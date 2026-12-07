@@ -12,9 +12,16 @@ import PlayerBar from '@/components/simulator/player/PlayerBar'
 import { useResponsive } from '@/hooks/useResponsive'
 import { ActiveScopeProvider } from '@/contexts/ActiveScopeContext'
 import { CallStackPanel } from '@/components/simulator/scope-carousel'
+import WalkthroughView from '@/components/walkthrough/WalkthroughView'
+import { useRunView } from '@/hooks/useRunView'
 
 const RunMode: React.FC = () => {
     const { isDesktop } = useResponsive()
+    const { view } = useRunView()
+
+    if (view === 'simple') {
+        return <WalkthroughView />
+    }
 
     if (isDesktop) {
         return (
