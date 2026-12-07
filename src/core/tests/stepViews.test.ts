@@ -70,6 +70,35 @@ describe('step views of fib(4)', () => {
         expect(view.leaving?.status).toBe('returning')
         expect(view.layers[view.layers.length - 1].status).toBe('running')
     })
+
+    it('keeps the focus on the call while its answer comes down', () => {
+        const view = findView('The fib(1) layer is removed. Its answer, 1, drops down to fib(2).')
+        const fib2 = view.layers[view.layers.length - 1]
+        expect(fib2.focus && FIBONACCI.slice(fib2.focus[0], fib2.focus[1])).toBe('fib(n - 1)')
+        expect(view.flights).toEqual([{
+            text: '1',
+            ref: undefined,
+            from: { layerId: view.leaving?.id, place: 'code', range: view.leaving?.subs[0].range },
+            to: { layerId: fib2.id, place: 'code', range: fib2.focus },
+            stays: true,
+        }])
+    })
+
+    it('hands each argument from the call to the new layer\'s memory', () => {
+        const view = findView('fib(3) gets its own memory: n = 3.')
+        const [fib4, fib3] = view.layers.slice(1)
+        expect(view.flights).toHaveLength(1)
+        expect(view.flights[0]).toMatchObject({
+            text: '3',
+            from: { layerId: fib4.id, place: 'summary' },
+            to: { layerId: fib3.id, place: 'memory', name: 'n' },
+            stays: false,
+        })
+    })
+
+    it('marks the program as done at the end', () => {
+        expect(views[views.length - 1].layers.map(layer => layer.status)).toEqual(['done'])
+    })
 })
 
 describe('step views with objects', () => {
@@ -82,5 +111,19 @@ describe('step views with objects', () => {
         ])
         const user = last.layers[0].memory.find(cell => cell.name === 'user')
         expect(user?.kind).toBe('object')
+    })
+
+    it('marks the property that a step just wrote', () => {
+        const views = viewsOf('const user = { name: "Ana" }\nuser.age = 30')
+        const written = views.filter(view => view.objects.some(object => object.entries.some(entry => entry.changed)))
+        expect(written).toHaveLength(1)
+        expect(written[0].objects[0].entries.filter(entry => entry.changed).map(entry => entry.key)).toEqual(['age'])
+    })
+
+    it('leaves an assignment as code and only replaces its right side', () => {
+        const code = 'let total = 1\ntotal = total + 2'
+        const views = viewsOf(code)
+        const last = views[views.length - 1].layers[0]
+        expect(last.line).toBe('total = 3')
     })
 })

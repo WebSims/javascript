@@ -23,26 +23,43 @@ export type Sub = {
     ref?: number
 }
 
-export type LayerStatus = 'running' | 'waiting' | 'returning'
+export type LayerStatus = 'running' | 'waiting' | 'returning' | 'done'
 
 export type Layer = {
     id: number
     depth: number
+    scopeIndex: number
     title: string
     codeRange: [number, number]
     subs: Sub[]
     focus: [number, number] | null
     line: string
+    lineRange: [number, number] | null
     memory: MemoryCell[]
     status: LayerStatus
     waitingFor?: string
     result?: string
 }
 
+// A place on a layer that a value can fly from or to.
+export type Anchor =
+    | { layerId: number, place: 'code' | 'summary', range: [number, number] }
+    | { layerId: number, place: 'memory', name: string }
+
+// A value that visibly moves in this step: memory to code, code to memory, or between layers.
+export type Flight = {
+    text: string
+    ref?: number
+    from: Anchor
+    to: Anchor
+    stays: boolean
+}
+
 export type ObjectEntry = {
     key: string
     value: string
     ref?: number
+    changed: boolean
 }
 
 export type HeapItem = {
@@ -56,6 +73,7 @@ export type StepView = {
     sentence: string
     layers: Layer[]
     leaving: Layer | null
+    flights: Flight[]
     objects: HeapItem[]
     output: string[]
 }
@@ -73,12 +91,15 @@ type FrameState = {
     waitingAt: [number, number] | null
     waitingFor?: string
     result?: string
+    resultRange?: [number, number]
+    argRanges: [number, number][]
 }
 
 type PendingCall = {
     title: string
     params: string[]
     args: string[]
+    argRanges: [number, number][]
     codeRange: [number, number]
     headerRange: [number, number] | null
     callRange: [number, number]
@@ -222,8 +243,10 @@ const toCell = (name: string, value: JSValue, heap: Heap, changed: boolean, read
     return { name, value: formatValue(value, heap), kind: 'primitive', changed, read }
 }
 
-const collectObjects = (heap: Heap): HeapItem[] =>
-    Object.entries(heap)
+const collectObjects = (step: ExecStep): HeapItem[] => {
+    const { heap } = step.memorySnapshot
+    const change = step.memoryChange
+    return Object.entries(heap)
         .filter(([, object]) => object.type !== 'function')
         .map(([refText, object]) => {
             const ref = Number(refText)
@@ -231,12 +254,14 @@ const collectObjects = (heap: Heap): HeapItem[] =>
                 key,
                 value: value.type === 'reference' ? (heap[value.ref]?.type === 'function' ? 'function' : '') : formatValue(value, heap),
                 ref: value.type === 'reference' && heap[value.ref]?.type !== 'function' ? value.ref : undefined,
+                changed: change.type === 'write_property' && change.ref === ref && String(change.property) === key,
             })
             if (object.type === 'array') {
                 return { ref, kind: 'array' as const, entries: object.elements.map((element, index) => toEntry(String(index), element)) }
             }
             return { ref, kind: 'object' as const, entries: Object.entries(object.properties).map(([key, value]) => toEntry(key, value)) }
         })
+}
 
 const describeBinary = (operator: string, left: string, right: string, value: string) => {
     const comparison = COMPARISON_WORDS[operator]
@@ -261,7 +286,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
         return frame.title
     }
 
-    const toLayer = (frame: FrameState, depth: number, step: ExecStep, groups: ReturnType<typeof groupScopesByLayer>, readScope: number): Layer => {
+    const toLayer = (frame: FrameState, depth: number, step: ExecStep, groups: ReturnType<typeof groupScopesByLayer>, readScope: number, focusOverride: [number, number] | null): Layer => {
         const { heap } = step.memorySnapshot
         const changed = getChangedCells(step)
         const memory: MemoryCell[] = []
@@ -276,14 +301,17 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
         let nodeFocus = node.range && isInside(node.range, frame.codeRange) && node.type !== 'Program' ? node.range : null
         if (isFunctionBody) nodeFocus = frame.headerRange
         if (nodeFocus && node.type === 'IfStatement') nodeFocus = getRootRange(code, node)
+        if (focusOverride) nodeFocus = focusOverride
         return {
             id: frame.id,
             depth,
+            scopeIndex: groups[depth]?.[0]?.scopeIndex ?? depth,
             title: frame.title,
             codeRange: frame.codeRange,
             subs: outermostSubs(frame.subs.values(), frame.codeRange),
             focus: isTop ? nodeFocus : frame.waitingAt,
             line: frame.root ? renderWithSubs(code, getRootRange(code, frame.root), frame.subs.values()) : '',
+            lineRange: frame.root ? getRootRange(code, frame.root) : null,
             memory,
             status: frame.status,
             waitingFor: frame.waitingFor,
@@ -299,6 +327,8 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
         let frame = top()
         let sentence = ''
         let leaving: Layer | null = null
+        let focusOverride: [number, number] | null = null
+        const flights: Flight[] = []
 
         switch (step.type) {
             case 'script_execution': {
@@ -311,6 +341,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     subs: new Map(),
                     status: 'running',
                     waitingAt: null,
+                    argRanges: [],
                 })
                 sentence = 'The computer is ready to run this code, one small step at a time.'
                 break
@@ -337,6 +368,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                         subs: new Map(),
                         status: 'running',
                         waitingAt: null,
+                        argRanges: call.argRanges,
                     })
                     frame = top()
                     sentence = `A new layer for ${call.title} goes on top. ${nameOf(caller, true)} waits underneath.`
@@ -370,6 +402,18 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 if (params.length) {
                     const inputs = params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}`).join(' and ')
                     sentence = `${frame.title} gets its own memory: ${inputs}.`
+                    const caller = frames[frames.length - 2]
+                    params.forEach((param, position) => {
+                        const from = frame.argRanges[position] ?? caller?.waitingAt
+                        if (!caller || !from || isFunctionValue(param.initialValue, heap)) return
+                        flights.push({
+                            text: formatShort(param.initialValue, heap),
+                            ref: param.initialValue.type === 'reference' ? param.initialValue.ref : undefined,
+                            from: { layerId: caller.id, place: 'summary', range: from },
+                            to: { layerId: frame.id, place: 'memory', name: param.variableName },
+                            stays: false,
+                        })
+                    })
                 } else if (names.length) {
                     sentence = `Make room for ${names.join(', ')} here.`
                 } else {
@@ -396,6 +440,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     title,
                     params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
                     args,
+                    argRanges: callNode.arguments.map(argument => (argument as RangedNode).range),
                     codeRange: fnNode ? [lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
                     headerRange: fnNode ? [fnNode.range[0], (fnNode.body as RangedNode).range[0] - 1] : null,
                     callRange: node.range,
@@ -413,6 +458,16 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     const lastSeen = previousLayers.find(layer => layer.id === finished.id)
                     leaving = lastSeen ? { ...lastSeen, status: 'returning', focus: null } : null
                     frames.pop()
+                    focusOverride = caller.waitingAt
+                    if (step.bubbleUp === 'return' && finished.resultRange && caller.waitingAt && !isFunctionValue(value, heap)) {
+                        flights.push({
+                            text: formatShort(value, heap),
+                            ref: value?.type === 'reference' ? value.ref : undefined,
+                            from: { layerId: finished.id, place: 'code', range: finished.resultRange },
+                            to: { layerId: caller.id, place: 'code', range: caller.waitingAt },
+                            stays: true,
+                        })
+                    }
                     caller.status = 'running'
                     caller.waitingAt = null
                     caller.waitingFor = undefined
@@ -473,8 +528,9 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 const before = renderWithSubs(code, node.range, frame.subs.values())
                 const isFunction = isFunctionValue(value, heap)
 
-                const isPlainValue = expression.type === 'Literal'
-                if (!isPlainValue && (!isFunction || expression.type === 'CallExpression')) {
+                // Plain values stay as written. An assignment stays too: only its right side turns into a value.
+                const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression'
+                if (!staysAsCode && (!isFunction || expression.type === 'CallExpression')) {
                     const ref = value?.type === 'reference' && !isFunction ? value.ref : undefined
                     frame.subs.set(rangeKey(node.range), { range: node.range, text: formatShort(value, heap), ref })
                 }
@@ -486,6 +542,15 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     const layerIndex = groups.findIndex(group => group.some(item => item.scopeIndex === scopeIndex))
                     const owner = frames[layerIndex]
                     const where = owner && owner !== frame ? `, found in ${nameOf(owner)}'s memory` : ''
+                    if (owner && !isFunction) {
+                        flights.push({
+                            text: formatShort(value, heap),
+                            ref: value?.type === 'reference' ? value.ref : undefined,
+                            from: { layerId: owner.id, place: 'memory', name: expression.name },
+                            to: { layerId: frame.id, place: 'code', range: node.range },
+                            stays: false,
+                        })
+                    }
                     sentence = isFunction
                         ? `${expression.name} is a function${where || ' in memory'}.`
                         : `${expression.name} is ${valueText}${where}.`
@@ -513,10 +578,23 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
                     frame.status = 'returning'
                     frame.result = valueText
+                    frame.resultRange = statement.argument ? (statement.argument as RangedNode).range : undefined
                     sentence = frame.id === 0 ? `Give back ${valueText}.` : `${frame.title} is done. It gives back ${valueText}.`
                 } else if (statement.type === 'VariableDeclaration' && step.memoryChange.type === 'write_variable') {
-                    const { variableName, value: written } = step.memoryChange
+                    const { variableName, value: written, scopeIndex } = step.memoryChange
                     sentence = `${variableName} now holds ${formatValue(written, heap)}.`
+                    const declarator = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)
+                    const layerIndex = groupScopesByLayer(step.memorySnapshot.scopes).findIndex(group => group.some(item => item.scopeIndex === scopeIndex))
+                    const owner = frames[layerIndex]
+                    if (declarator?.init && owner && !isFunctionValue(written, heap)) {
+                        flights.push({
+                            text: formatShort(written, heap),
+                            ref: written.type === 'reference' ? written.ref : undefined,
+                            from: { layerId: frame.id, place: 'code', range: (declarator.init as RangedNode).range },
+                            to: { layerId: owner.id, place: 'memory', name: variableName },
+                            stays: false,
+                        })
+                    }
                 } else if (step.bubbleUp === 'throw') {
                     sentence = 'Something went wrong here, so this part of the code stops.'
                 } else if (statement.type === 'IfStatement') {
@@ -534,6 +612,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     .filter(([, variable]) => !isFunctionValue(variable.value, heap))
                     .map(([name, variable]) => `${name} is ${formatValue(variable.value, heap)}`)
                 sentence = `Done! ${results.length ? results.join(', ') + '.' : 'The program has finished.'}`
+                frames.forEach(item => { item.status = 'done' })
                 break
             }
         }
@@ -544,14 +623,17 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
             ? findScopeIndexOf(scopes, (node as unknown as ESTree.Identifier).name)
             : -1
 
-        const layers = frames.map((item, depth) => toLayer(item, depth, step, groups, readScope))
+        const layers = frames.map((item, depth) =>
+            toLayer(item, depth, step, groups, readScope, depth === frames.length - 1 ? focusOverride : null)
+        )
         previousLayers = layers
         views.push({
             index: step.index,
             sentence,
             layers,
             leaving,
-            objects: collectObjects(heap),
+            flights,
+            objects: collectObjects(step),
             output: step.consoleSnapshot.map(entry =>
                 entry.values.map(item =>
                     item.type === 'primitive' && typeof item.value === 'string' ? item.value : formatValue(item, heap)
