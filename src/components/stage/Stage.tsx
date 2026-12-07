@@ -1,35 +1,17 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Volume2, VolumeX } from 'lucide-react'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
-import { collectTypes } from '@/core/stepViews'
-import { buildRunTree } from '@/core/runTree'
-import {
-    Camera,
-    CallPlace,
-    Place,
-    Point,
-    Rect,
-    SHELF,
-    Size,
-    clamp,
-    countLines,
-    fitCamera,
-    getCardHeight,
-    getFocusRect,
-    getMetrics,
-    getShelfSize,
-    layoutShelf,
-    layoutCalls,
-    moveCamera,
-    uniteRects,
-    zoomCamera,
-} from '@/components/stage/geometry'
-import { TIMING, getPace, isMotionReduced } from '@/components/stage/motion'
-import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, reverseCues, saveSoundSetting } from '@/components/stage/sound'
+import { StepView } from '@/core/stepViews'
+import { Camera, Point, Size, clamp, moveCamera, zoomCamera } from '@/components/stage/geometry'
+import { getCameraAt, getOverview, useCanvas } from '@/components/stage/canvas'
+import { Film, TIMING, createFilm, isMotionReduced } from '@/components/stage/motion'
+import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
+import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
 import Scene from '@/components/stage/Scene'
 import TypeKey from '@/components/stage/TypeKey'
 
@@ -40,15 +22,42 @@ const MARGINS = {
     wide: { x: 28, top: 56, bottom: 24 },
     narrow: { x: 10, top: 42, bottom: 60 },
 }
-// The card the camera follows is never drawn bigger than this.
-const MAX_CARD_SCALE = 1.3
 // How much one notch of the mouse wheel zooms. A pinch on a trackpad sends smaller numbers.
 const WHEEL_ZOOM = 0.0016
 const PINCH_ZOOM = 0.01
 // A flight of the camera is handed to the browser as this many positions along its path.
 const FLIGHT_SAMPLES = 24
+// A frame that took longer than this, in milliseconds, counts as this long: the film does not
+// leap when the page was busy.
+const MAX_FRAME = 64
+// At most this many changes of step start in one frame.
+const MAX_FILMS_PER_FRAME = 3
 
 const ease = (amount: number) => amount < 0.5 ? 4 * amount ** 3 : 1 - (-2 * amount + 2) ** 3 / 2
+
+// The clock of the films. It is the page's own animation clock, so tools that slow the page's
+// animations down slow the films down with them.
+const getNow = () => {
+    const time = typeof document !== 'undefined' ? document.timeline?.currentTime : null
+    return typeof time === 'number' ? time : performance.now()
+}
+
+// What is on the canvas: a step, or, with a film, the change from the step before to that step.
+type Shown = { views: StepView[], step: number, film: Film | null }
+
+// Where the canvas is in the run, like the playhead of a video.
+type Playhead = {
+    // The step it stands on. While a film plays: the step the film ends on when played forward.
+    step: number
+    isMoving: boolean
+    // where the film is, in milliseconds at normal speed
+    time: number
+    direction: 1 | -1
+    ahead: number
+    rate: number
+    // when the last frame was shown; null while nothing plays
+    at: number | null
+}
 
 const toTransform = (camera: Camera, stage: Size) =>
     `translate(${stage.width / 2 - camera.x * camera.zoom}px, ${stage.height / 2 - camera.y * camera.zoom}px) scale(${camera.zoom})`
@@ -62,8 +71,10 @@ const getSpread = (points: Point[]) => points.length > 1 ? Math.hypot(points[0].
 
 // The run view: the whole run on one endless canvas. A camera follows the call that is running.
 // The viewer can drag the canvas and zoom in and out; the player underneath moves through the steps.
+// The canvas follows the player like the picture of a video follows its playhead: every change of
+// step is a film that plays forward or backward, at the speed the player moves.
 const Stage: React.FC = () => {
-    const { steps, stepViews, stepsCode, currentStep, simulatorError, astError, isPlaying, speed } = useSimulatorStore()
+    const { stepViews, currentStep, simulatorError, astError, isPlaying, speed } = useSimulatorStore()
     const [sizeRef, stageSize] = useElementSize<HTMLDivElement>()
     const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null)
     const worldRef = useRef<HTMLDivElement>(null)
@@ -75,118 +86,22 @@ const Stage: React.FC = () => {
     const [isFollowing, setIsFollowing] = useState(true)
     const [isHeld, setIsHeld] = useState(false)
     const index = currentStep?.index ?? 0
-    const view = currentStep ? stepViews[index] : undefined
-
-    // Things animate when the viewer moves exactly one step, forward or back, every time.
-    // Jumping further shows the result at once.
-    const [lastMove, setLastMove] = useState({ index, by: 0, id: 0 })
-    if (lastMove.index !== index) setLastMove({ index, by: index - lastMove.index, id: lastMove.id + 1 })
-    const direction = lastMove.index !== index ? 0 : lastMove.by === 1 ? 1 : lastMove.by === -1 ? -1 : 0
-    const isSequential = direction !== 0 && !isMotionReduced()
 
     const isNarrow = stageSize.width < NARROW_BELOW
     const margins = isNarrow ? MARGINS.narrow : MARGINS.wide
-    const metrics = useMemo(() => getMetrics(stepsCode, isNarrow), [stepsCode, isNarrow])
-    const maxScopeIndex = useMemo(() => Math.max(0, ...steps.map(step => step.scopeIndex)), [steps])
-    const tree = useMemo(() => buildRunTree(stepViews), [stepViews])
-    const pace = getPace(isPlaying, speed)
+    const canvas = useCanvas(isNarrow)
 
-    // Everything the program will ever show is laid out once, so nothing on the canvas moves
-    // while the program runs: only the camera does.
-    const content = useMemo(() => {
-        const sizes = new Map<number, Size>()
-        tree.calls.forEach(call => sizes.set(call.id, {
-            width: metrics.cardWidth,
-            height: getCardHeight(countLines(stepsCode, call.codeRange), call.cellCount, metrics),
-        }))
-        const rootSize = tree.rootId !== null ? sizes.get(tree.rootId) : undefined
-        const shelves = stepViews.map(item => getShelfSize(item.objects))
-        const shelfSize = { width: Math.max(0, ...shelves.map(shelf => shelf.width)), height: Math.max(0, ...shelves.map(shelf => shelf.height)) }
-        const hasShelf = shelfSize.height > 0
+    const [shown, setShown] = useState<Shown>({ views: stepViews, step: index, film: null })
+    // Another program: its canvas starts on the step the player is on.
+    if (shown.views !== stepViews) setShown({ views: stepViews, step: index, film: null })
+    const view = currentStep ? stepViews[shown.step] : undefined
+    const before = shown.film ? stepViews[shown.step - 1] ?? null : null
 
-        const places: Map<number, CallPlace> = tree.rootId === null ? new Map() : layoutCalls(
-            tree.rootId,
-            id => tree.calls.get(id)?.children ?? [],
-            id => {
-                const size = sizes.get(id) ?? { width: metrics.cardWidth, height: 0 }
-                if (id !== tree.rootId || !hasShelf) return size
-                // The calls the main program makes stand under the objects too: beside the main
-                // program on a wide screen, under it on a narrow one.
-                return {
-                    width: size.width,
-                    height: metrics.isNarrow ? size.height + SHELF.gap + shelfSize.height : Math.max(size.height, shelfSize.height),
-                }
-            },
-        )
-        const root = tree.rootId !== null ? places.get(tree.rootId) : undefined
-        const shelfPlace: Place = !root || !rootSize
-            ? { x: 0, y: 0, scale: 1 }
-            : metrics.isNarrow
-                ? { x: root.card.x + SHELF.indent, y: root.card.y + rootSize.height + SHELF.gap, scale: 1 }
-                : { x: root.card.x + rootSize.width + SHELF.gap, y: root.card.y, scale: 1 }
-        const shelfRect: Rect | null = hasShelf ? { x: shelfPlace.x, y: shelfPlace.y, ...shelfSize } : null
-        const rects = [...(root ? [root.box] : []), ...(shelfRect ? [shelfRect] : [])]
+    const overview = useMemo(() => getOverview(canvas, stageSize, margins), [canvas, stageSize, margins])
+    const limits = useMemo(() => ({ min: overview.zoom * 0.4, max: 3 / canvas.smallest }), [overview, canvas])
 
-        return {
-            sizes,
-            places,
-            shelfPlace,
-            shelfRect,
-            bounds: rects.length > 0 ? uniteRects(rects) : { x: 0, y: 0, width: 1, height: 1 },
-            smallest: Math.min(1, ...[...places.values()].map(place => place.card.scale)),
-            types: collectTypes(stepViews),
-        }
-    }, [tree, stepViews, stepsCode, metrics])
-
-    const overview = useMemo(() => fitCamera(content.bounds, stageSize, margins, 1.2), [content, stageSize, margins])
-    const limits = useMemo(() => ({ min: overview.zoom * 0.4, max: 3 / content.smallest }), [overview, content])
-
-    // The objects that this step made or changed, as boxes in the objects' column.
-    const touched = useMemo(() => {
-        const objects = view?.objects ?? []
-        const before = new Set((stepViews[index - 1]?.objects ?? []).map(object => object.ref))
-        const rects = layoutShelf(objects)
-        return rects.filter((_, position) => !before.has(objects[position].ref) || objects[position].entries.some(entry => entry.changed))
-    }, [view, stepViews, index])
-
-    // What the camera shows when it follows the run: the call that is running now.
-    const activeId = view?.layers[view.layers.length - 1]?.id ?? tree.rootId
-    const target = useMemo(() => {
-        const call = activeId !== null ? tree.calls.get(activeId) : undefined
-        const place = call && content.places.get(call.id)?.card
-        const size = call && content.sizes.get(call.id)
-        if (!call || !place || !size) return overview
-        // The calls it made come into view under it once the first of them has been made.
-        const hasCalls = call.children.some(id => (tree.calls.get(id)?.firstStep ?? Infinity) <= index)
-        const own = getFocusRect(place, size, call.parentId !== null, hasCalls)
-        const isByObjects = call.parentId === null && content.shelfRect !== null
-        // The objects stand beside the main program and belong in its view. On a narrow screen
-        // they stand under it, and come into view when a step makes or changes one.
-        const others = !isByObjects || !content.shelfRect ? [] : metrics.isNarrow ? touched.map(rect => ({ ...rect, x: rect.x + content.shelfPlace.x, y: rect.y + content.shelfPlace.y })) : [content.shelfRect]
-        const rect = uniteRects([own, ...others])
-        const maxZoom = MAX_CARD_SCALE / place.scale
-        if (!isByObjects || !content.shelfRect || !metrics.isNarrow) return fitCamera(rect, stageSize, margins, maxZoom)
-        // The room left under the main program on a narrow screen shows the objects under it.
-        const zoom = Math.min(maxZoom, (stageSize.width - 2 * margins.x) / rect.width)
-        const room = (stageSize.height - margins.top - margins.bottom) / zoom
-        const bottom = content.shelfRect.y + content.shelfRect.height
-        return fitCamera({ ...rect, height: Math.min(Math.max(rect.height, room), bottom - rect.y) }, stageSize, margins, maxZoom)
-    }, [activeId, index, tree, content, touched, metrics.isNarrow, overview, stageSize, margins])
-
-    // Every step forward can be heard, unless the viewer turned the sound off.
     const [isSoundOn, setIsSoundOn] = useState(readSoundSetting)
     const soundRef = useRef<SoundPlayer | null>(null)
-    useEffect(() => {
-        if (!isSoundOn || direction === 0 || !view) return
-        soundRef.current ??= createSoundPlayer()
-        const flight = isSequential ? TIMING.flight * pace : 0
-        // A step back sounds like the step it undoes, turned around.
-        soundRef.current.play(direction === 1
-            ? getCues(view, stepViews[index - 1], { flight, isLastStep: index === stepViews.length - 1 })
-            : reverseCues(getCues(stepViews[index + 1], view, { flight, isLastStep: false })))
-        // Only a move to another step makes a sound, not a redraw of the same one.
-    }, [lastMove.id]) // eslint-disable-line react-hooks/exhaustive-deps
-    useEffect(() => () => soundRef.current?.stop(), [])
 
     const handleSoundClick = () => {
         const isOn = !isSoundOn
@@ -218,7 +133,8 @@ const Stage: React.FC = () => {
         showCamera(moveCamera(flight.from, flight.to, ease(typeof progress === 'number' ? progress : 1)))
     }, [showCamera])
 
-    const flyTo = useCallback((to: Camera, duration: number) => {
+    // `delay` holds the camera where it is for a while first.
+    const flyTo = useCallback((to: Camera, duration: number, delay = 0) => {
         stopCamera()
         const from = cameraRef.current
         const world = worldRef.current
@@ -229,32 +145,166 @@ const Stage: React.FC = () => {
             transform: toTransform(moveCamera(from, to, ease(position / FLIGHT_SAMPLES)), stageSizeRef.current),
             offset: position / FLIGHT_SAMPLES,
         }))
-        const animation = world.animate(frames, { duration, easing: 'linear' })
+        const animation = world.animate(frames, { duration, delay, easing: 'linear', fill: 'backwards' })
         flightRef.current = { animation, from, to }
         animation.finished
             .then(() => { if (flightRef.current?.animation === animation) flightRef.current = null })
             .catch(() => undefined)
     }, [showCamera, stopCamera])
 
-    // Like the path of a presentation: every step brings the camera to the call that runs now.
+    // The newest of everything the frames of a film need, which run outside React's own order.
+    const live = useRef({ stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn })
+    live.current = { stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn }
+
+    const headRef = useRef<Playhead>({ step: index, isMoving: false, time: 0, direction: 1, ahead: 0, rate: 1, at: null })
+    const targetRef = useRef(index)
+    const filmRef = useRef<Film | null>(null)
+    const loopRef = useRef(0)
+    // the step the camera was last sent to
+    const aimRef = useRef(index)
+    // when the player last moved, and whether it moves too fast for sound
+    const paceRef = useRef({ at: -Infinity, isQuiet: false })
+
+    // Like the path of a presentation: every step brings the camera to the call that runs then.
     // In between, the viewer is free to look around.
+    const aim = useCallback((step: number, duration: number, delay = 0) => {
+        aimRef.current = step
+        const { canvas: laidOut, stageSize: size, margins: room, isFollowing: follows } = live.current
+        if (follows && size.width > 0) flyTo(getCameraAt(laidOut, step, size, room), duration, delay)
+    }, [flyTo])
+
+    const show = (step: number, film: Film | null) => {
+        filmRef.current?.clear()
+        filmRef.current = film
+        // The page is laid out and the film is filled before this returns.
+        flushSync(() => setShown({ views: live.current.stepViews, step, film }))
+    }
+
+    // What a change of step sounds like. Undone, it plays backward, like its film.
+    const playSound = (step: number, direction: 1 | -1, length: number, rate: number) => {
+        const { stepViews: views, isSoundOn: isOn } = live.current
+        if (!isOn || !views[step]) return
+        soundRef.current ??= createSoundPlayer()
+        const flight = length > 0 && views[step].flights.length > 0 ? TIMING.flight : 0
+        const cues = getCues(views[step], views[step - 1], { flight, isLastStep: step === views.length - 1 })
+        soundRef.current.play(cues, { rate, isReversed: direction === -1, total: length })
+    }
+
+    // One frame: moves the film on by the time that has passed, and starts the next film when
+    // one is over, until the canvas stands on the step the player is on.
+    const tick = () => {
+        loopRef.current = 0
+        const head = headRef.current
+        const { stepViews: views, isPlaying: plays, speed: pace } = live.current
+        const target = clamp(targetRef.current, 0, Math.max(0, views.length - 1))
+        const now = getNow()
+        let left = head.at === null ? 0 : clamp(now - head.at, 0, MAX_FRAME)
+        head.at = now
+
+        for (let count = 0; count < MAX_FILMS_PER_FRAME; count++) {
+            let hasStarted = false
+            if (!head.isMoving) {
+                if (head.step === target) {
+                    head.at = null
+                    return
+                }
+                if (isMotionReduced()) {
+                    // Nothing moves: the canvas shows the step at once. One step still has its sound.
+                    const direction = target > head.step ? 1 : -1
+                    if (Math.abs(target - head.step) === 1 && !paceRef.current.isQuiet) playSound(direction === 1 ? target : head.step, direction, 0, 1)
+                    show(target, null)
+                    aim(target, 0)
+                    Object.assign(head, { step: target, at: null })
+                    return
+                }
+                const change = getNextChange(head.step, target)
+                const film = createFilm(change.direction === -1)
+                show(change.step, film)
+                Object.assign(head, { step: change.step, isMoving: true, direction: change.direction, time: change.direction === 1 ? 0 : film.getLength() })
+                hasStarted = true
+            }
+
+            const film = filmRef.current
+            const length = film?.getLength() ?? 0
+            const direction = target >= head.step ? 1 : -1
+            const ahead = countAhead(head.step, direction, target)
+            const remaining = direction === 1 ? length - head.time : head.time
+
+            if (hasStarted || direction !== head.direction || ahead !== head.ahead) {
+                const base = getBaseRate(length, plays, pace)
+                const rate = getRate({ ahead, remaining, base })
+                const hasTurned = direction !== head.direction
+                Object.assign(head, { direction, ahead, rate })
+                if (hasStarted || hasTurned) {
+                    // Forward, the camera leaves with the film. Backward, it arrives with it.
+                    const wait = direction === 1 ? 0 : Math.max(0, remaining - TIMING.camera)
+                    aim(direction === 1 ? head.step : head.step - 1, TIMING.camera / rate, wait / rate)
+                }
+                // Only a step that plays at its own speed is heard: a scrub is silent.
+                if (hasStarted && ahead === 0 && !paceRef.current.isQuiet) playSound(head.step, direction, length, rate)
+                else soundRef.current?.hush()
+            }
+
+            const need = remaining / head.rate
+            if (left < need) {
+                head.time += direction * left * head.rate
+                film?.seek(head.time)
+                break
+            }
+            // This film is over: the canvas stands on a step again.
+            left -= need
+            head.isMoving = false
+            if (direction === -1) head.step -= 1
+            if (head.step === target) {
+                show(head.step, null)
+                head.at = null
+                return
+            }
+        }
+        loopRef.current = requestAnimationFrame(() => tickRef.current())
+    }
+    const tickRef = useRef(tick)
+    tickRef.current = tick
+
+    // Another program: the canvas stands on its current step, and nothing plays.
+    useLayoutEffect(() => {
+        if (loopRef.current) cancelAnimationFrame(loopRef.current)
+        loopRef.current = 0
+        filmRef.current?.clear()
+        filmRef.current = null
+        soundRef.current?.hush()
+        headRef.current = { step: index, isMoving: false, time: 0, direction: 1, ahead: 0, rate: 1, at: null }
+        targetRef.current = index
+        aimRef.current = index
+    }, [stepViews]) // eslint-disable-line react-hooks/exhaustive-deps
+
+    // The player moved: the canvas goes after it.
+    useEffect(() => {
+        if (targetRef.current === index) return
+        const now = performance.now()
+        paceRef.current = { at: now, isQuiet: now - paceRef.current.at < QUIET_GAP }
+        targetRef.current = index
+        if (!loopRef.current) loopRef.current = requestAnimationFrame(() => tickRef.current())
+    }, [index])
+
+    useEffect(() => () => {
+        if (loopRef.current) cancelAnimationFrame(loopRef.current)
+        filmRef.current?.clear()
+        soundRef.current?.stop()
+    }, [])
+
+    // The camera's place on the screen depends on the size of the screen and on what is laid out.
     useLayoutEffect(() => {
         if (stageSize.width === 0) return
+        const target = getCameraAt(canvas, aimRef.current, stageSize, margins)
         if (!hasCameraRef.current) {
             hasCameraRef.current = true
             showCamera(isFollowing ? target : overview)
             return
         }
-        if (isFollowing) flyTo(target, isSequential ? TIMING.camera * pace : TIMING.camera / 2)
-        // `index` is listed so that every step brings the camera back, even inside the same call.
-    }, [index, target, isFollowing]) // eslint-disable-line react-hooks/exhaustive-deps
-
-    // The camera's place on the screen depends on the size of the screen.
-    useLayoutEffect(() => {
-        if (stageSize.width === 0 || !hasCameraRef.current) return
         stopCamera()
         showCamera(isFollowing ? target : cameraRef.current)
-    }, [stageSize.width, stageSize.height]) // eslint-disable-line react-hooks/exhaustive-deps
+    }, [stageSize.width, stageSize.height, canvas]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // The wheel zooms around the pointer. React listens passively, so this is a listener of its own.
     useEffect(() => {
@@ -333,7 +383,7 @@ const Stage: React.FC = () => {
 
     const handleFollowClick = () => {
         setIsFollowing(true)
-        flyTo(target, TIMING.camera)
+        flyTo(getCameraAt(canvas, aimRef.current, stageSize, margins), TIMING.camera)
     }
 
     const handleOverviewClick = () => {
@@ -359,23 +409,21 @@ const Stage: React.FC = () => {
                 <div ref={worldRef} role='group' aria-label={description} className='absolute left-0 top-0 origin-top-left [font-variant-ligatures:none]'>
                     <Scene
                         view={view}
-                        cameFrom={isSequential ? stepViews[index - direction] ?? null : null}
-                        direction={direction === -1 ? -1 : 1}
-                        moveId={lastMove.id}
-                        code={stepsCode}
-                        metrics={metrics}
-                        tree={tree}
-                        places={content.places}
-                        sizes={content.sizes}
-                        shelf={content.shelfPlace}
-                        maxScopeIndex={maxScopeIndex}
-                        pace={pace}
+                        before={before}
+                        film={shown.film}
+                        code={canvas.code}
+                        metrics={canvas.metrics}
+                        tree={canvas.tree}
+                        places={canvas.places}
+                        sizes={canvas.sizes}
+                        shelf={canvas.shelfPlace}
+                        maxScopeIndex={canvas.maxScopeIndex}
                     />
                 </div>
             )}
 
             <div className='absolute left-2 right-2 top-2 sm:right-56 sm:top-3 md:right-[27rem]'>
-                <TypeKey types={content.types} />
+                <TypeKey types={canvas.types} />
             </div>
 
             <div className='absolute bottom-3 right-3 flex items-center gap-3 sm:bottom-auto sm:top-3'>

@@ -1,14 +1,14 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { Brain } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell, Shown } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
-import { useIsAwaitingMemoryValue, useStageMotion } from '@/components/stage/motion'
+import { TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
 import Token, { TokenText } from '@/components/stage/Token'
 
 type MemoryPanelProps = {
     layer: Layer
-    // The same layer one step earlier, when the viewer just moved one step forward.
+    // The same layer one step earlier, while the change from that step is on the screen.
     previous: Layer | null
     isNarrow: boolean
     style: React.CSSProperties
@@ -35,11 +35,10 @@ type SlotValueProps = {
     cell: Held
     name: string
     isNow: boolean
-    isAnimated: boolean
 }
 
 // What a variable holds: the token of its value, or an empty outline before it gets one.
-const SlotValue: React.FC<SlotValueProps> = ({ cell, name, isNow, isAnimated }) => {
+const SlotValue: React.FC<SlotValueProps> = ({ cell, name, isNow }) => {
     const value = toShown(cell)
     if (!value) {
         return <span className='block rounded-md border-2 border-dashed border-slate-300 px-2 text-sm leading-7 text-slate-400'>empty</span>
@@ -48,39 +47,76 @@ const SlotValue: React.FC<SlotValueProps> = ({ cell, name, isNow, isAnimated }) 
     const text = fitValue(value, name.length > 6 ? 7 : 11)
     return (
         <Token
-            key={`${value.type}-${value.text}`}
             value={value}
             isNow={isNow}
-            className={cn('block min-w-9 leading-7', text === value.text && text.length <= 5 && value.ref === undefined ? 'text-lg' : 'text-sm', isAnimated && 'animate-in zoom-in-50 duration-300')}
+            className={cn('block min-w-9 leading-7', text === value.text && text.length <= 5 && value.ref === undefined ? 'text-lg' : 'text-sm')}
         >
             <TokenText value={value} text={text} />
         </Token>
     )
 }
 
+const PLAIN_ROW = { backgroundColor: 'rgb(241, 245, 249)', boxShadow: '0 0 0 0px rgba(251, 191, 36, 0)' }
+const READ_ROW = { backgroundColor: 'rgb(241, 245, 249)', boxShadow: '0 0 0 2px rgb(251, 191, 36)' }
+const CHANGED_ROW = { backgroundColor: 'rgb(254, 243, 199)', boxShadow: '0 0 0 2px rgb(251, 191, 36)' }
+
+const isSameValue = (a: Held, b: Held) => a.value === b.value && a.type === b.type && a.ref === b.ref
+
 // One variable: a slot with its name on it, and the value it holds.
 const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
-    const { isAnimated } = useStageMotion()
-    const isAwaited = useIsAwaitingMemoryValue(layerId, cell.name)
-    // While a value is flying here, the box still holds what it held before.
-    const shown = isAwaited ? before ?? EMPTY : cell
-    const isChanged = cell.changed && !isAwaited
+    const rowRef = useRef<HTMLLIElement>(null)
+    const valueRef = useRef<HTMLSpanElement>(null)
+    const oldRef = useRef<HTMLSpanElement>(null)
+    const { film } = useStageMotion()
+    // A value that flies here takes its place when it lands. Until then the slot holds what it held.
+    const landing = useMemoryLanding(layerId, cell.name)
+    const old = film && landing > 0 ? before ?? EMPTY : null
+
+    useFilmParts(parts => {
+        if (isNew) {
+            parts.add(
+                rowRef.current,
+                [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'translateY(0)' }],
+                { duration: TIMING.pop, easing: 'ease-out' },
+            )
+        }
+        if (!isNew && !before) return
+        const hasNewValue = cell.type !== 'empty' && (!before || !isSameValue(before, cell))
+        if (hasNewValue || old) {
+            parts.add(
+                valueRef.current,
+                [{ opacity: 0, transform: 'scale(0.5)' }, { opacity: 1, transform: 'scale(1)' }],
+                { at: landing, duration: TIMING.pop, easing: 'ease-out' },
+            )
+        }
+        parts.add(oldRef.current, [{ opacity: 1 }, { opacity: 0 }], { at: landing, duration: 60 })
+        // Amber marks what this step touches: an outline for a read, filled for a change.
+        const look = cell.changed ? CHANGED_ROW : cell.read ? READ_ROW : PLAIN_ROW
+        const lookBefore = isNew || landing > 0 ? PLAIN_ROW : before?.changed ? CHANGED_ROW : before?.read ? READ_ROW : PLAIN_ROW
+        if (look !== lookBefore) parts.add(rowRef.current, [lookBefore, look], { at: landing, duration: 200 })
+    })
 
     return (
         <li
+            ref={rowRef}
             className={cn(
-                'flex min-w-0 items-center justify-between gap-2 rounded-lg bg-slate-100 pl-2 pr-1 transition-[background-color,box-shadow] duration-300',
-                // Amber marks what this step touches: an outline for a read, filled for a change.
-                (cell.read || isChanged) && 'ring-2 ring-amber-400',
-                isChanged && 'bg-amber-100',
-                isNew && isAnimated && 'animate-in fade-in slide-in-from-top-2 duration-300',
+                'flex min-w-0 items-center justify-between gap-2 rounded-lg bg-slate-100 pl-2 pr-1',
+                (cell.read || cell.changed) && 'ring-2 ring-amber-400',
+                cell.changed && 'bg-amber-100',
             )}
             style={{ height: MEMORY.row - 6 }}
             aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}`}
         >
             <span className='shrink-0 font-code text-sm font-semibold text-slate-700'>{shorten(cell.name, MAX_NAME_LENGTH)}</span>
-            <span data-memory={cell.name} className='shrink-0'>
-                <SlotValue cell={shown} name={cell.name} isNow={isChanged} isAnimated={isAnimated} />
+            <span data-memory={cell.name} className='relative shrink-0'>
+                <span ref={valueRef} className='block'>
+                    <SlotValue cell={cell} name={cell.name} isNow={cell.changed} />
+                </span>
+                {old && (
+                    <span ref={oldRef} aria-hidden='true' className='pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-0'>
+                        <SlotValue cell={old} name={cell.name} isNow={false} />
+                    </span>
+                )}
             </span>
         </li>
     )
@@ -136,7 +172,7 @@ export const MemoryChips: React.FC<MemoryChipsProps> = ({ layer, textColor }) =>
     const hidden = Math.max(0, cells.length - MAX_CHIPS)
 
     return (
-        <span className='ml-auto flex min-w-0 items-center justify-end gap-3 overflow-hidden animate-in fade-in duration-500' style={{ color: textColor }}>
+        <span className='ml-auto flex min-w-0 items-center justify-end gap-3 overflow-hidden' style={{ color: textColor }}>
             {hidden > 0 && <span className='text-xs opacity-80'>+{hidden}</span>}
             {cells.slice(hidden).map((cell, position) => {
                 const value = toShown(cell)

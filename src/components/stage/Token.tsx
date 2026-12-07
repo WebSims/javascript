@@ -77,7 +77,7 @@ const Token = forwardRef<HTMLSpanElement, TokenProps>(({ value, isNow = false, c
             {...(badge ? { 'data-link': value.ref } : {})}
             {...rest}
             className={cn(
-                'relative inline-block overflow-hidden whitespace-nowrap border-2 text-center align-middle font-code font-bold transition-[border-color,box-shadow] duration-300',
+                'relative inline-block overflow-hidden whitespace-nowrap border-2 text-center align-middle font-code font-bold',
                 SHAPE_CLASSES[look.shape],
                 look.ink,
                 !isHexagon && look.fill,
@@ -88,7 +88,7 @@ const Token = forwardRef<HTMLSpanElement, TokenProps>(({ value, isNow = false, c
         >
             {isHexagon && (
                 <>
-                    <span aria-hidden='true' className={cn('absolute inset-0 transition-colors duration-300', isNow ? 'bg-amber-500' : look.edge)} style={{ clipPath: HEXAGON }} />
+                    <span aria-hidden='true' className={cn('absolute inset-0', isNow ? 'bg-amber-500' : look.edge)} style={{ clipPath: HEXAGON }} />
                     <span aria-hidden='true' className={cn('absolute inset-0.5', look.fill)} style={{ clipPath: HEXAGON }} />
                 </>
             )}

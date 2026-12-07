@@ -1,4 +1,5 @@
 import { StepView } from '@/core/stepViews'
+import { LEAD } from '@/components/stage/motion'
 
 // What a step sounds like. Every kind of action has a sound of its own, so that a viewer can
 // follow the run with their ears: a value leaving, a value landing, a call opening, an answer
@@ -9,9 +10,6 @@ export type SoundName = 'tick' | 'send' | 'land' | 'solve' | 'call' | 'answer' |
 
 // One sound of a step, and how long after the start of the step it plays, in milliseconds.
 export type Cue = { name: SoundName, at: number }
-
-// A value waits this share of its flight for its pipe to reach the target, then it leaves.
-export const LEAD = 0.2
 
 const keysOf = (view: StepView) => new Set(view.layers.flatMap(layer => layer.subs.map(sub => `${layer.id}:${sub.range[0]}:${sub.range[1]}`)))
 
@@ -45,14 +43,6 @@ export const getCues = (view: StepView, previous: StepView | undefined, { flight
     const isSolved = !!previous && [...keysOf(view)].some(key => !before.has(key))
     return [{ name: isSolved ? 'solve' : 'tick', at: 0 }]
 }
-
-const TURNED: Partial<Record<SoundName, SoundName | null>> = { call: 'close', close: 'call', answer: 'land', done: null }
-
-// The sounds of a step that is undone: a card that opened now closes, and the other way around.
-export const reverseCues = (cues: Cue[]): Cue[] => cues.flatMap(cue => {
-    const name = cue.name in TURNED ? TURNED[cue.name] : cue.name
-    return name ? [{ ...cue, name }] : []
-})
 
 type Tone = {
     type: OscillatorType
@@ -100,11 +90,53 @@ const SOUNDS: Record<SoundName, Tone[]> = {
 const MASTER_VOLUME = 0.7
 const SILENT = 0.0001
 
+export type PlayOptions = {
+    // how fast the step plays: its sounds come sooner when it plays faster
+    rate?: number
+    // true for a step that is undone: its sounds then play backward, last one first
+    isReversed?: boolean
+    // how long the step takes, in milliseconds at normal speed
+    total?: number
+}
+
+// One tone as the synthesizer plays it. Times are in seconds after the start of the step.
+export type Note = {
+    type: OscillatorType
+    start: number
+    length: number
+    from: number
+    to: number
+    volume: number
+    // 'strike' is loud at once and dies away. 'swell' is the same tone played backward.
+    shape: 'strike' | 'swell'
+}
+
+// Writes the sounds of a step out as notes. Backward, the step is a tape played in reverse: the
+// last sound comes first, every pitch slides the other way, and every tone swells where it died away.
+export const toNotes = (cues: Cue[], { rate = 1, isReversed = false, total = 0 }: PlayOptions = {}): Note[] => {
+    const notes = cues.flatMap(cue => SOUNDS[cue.name].map((tone): Note => ({
+        type: tone.type,
+        start: cue.at / 1000 / rate + (tone.delay ?? 0),
+        length: tone.length,
+        from: tone.from,
+        to: tone.to,
+        volume: tone.volume,
+        shape: 'strike',
+    })))
+    if (!isReversed) return notes
+    const end = Math.max(total / 1000 / rate, ...notes.map(note => note.start + note.length))
+    return notes
+        .map((note): Note => ({ ...note, start: end - note.start - note.length, from: note.to, to: note.from, shape: 'swell' }))
+        .sort((a, b) => a.start - b.start)
+}
+
 type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext }
 
 export type SoundPlayer = {
     // Plays the sounds of a step. What the step before still had to say goes quiet.
-    play: (cues: Cue[]) => void
+    play: (cues: Cue[], options?: PlayOptions) => void
+    // Makes what is playing go quiet at once.
+    hush: () => void
     stop: () => void
 }
 
@@ -133,7 +165,7 @@ export const createSoundPlayer = (): SoundPlayer => {
     }
 
     return {
-        play: cues => {
+        play: (cues, options) => {
             const synth = getContext()
             if (!synth) return
             hush()
@@ -142,24 +174,25 @@ export const createSoundPlayer = (): SoundPlayer => {
             out.connect(synth.destination)
             voice = out
 
-            for (const cue of cues) {
-                for (const tone of SOUNDS[cue.name]) {
-                    const start = synth.currentTime + cue.at / 1000 + (tone.delay ?? 0) + 0.01
-                    const oscillator = synth.createOscillator()
-                    const gain = synth.createGain()
-                    oscillator.type = tone.type
-                    oscillator.frequency.setValueAtTime(tone.from, start)
-                    if (tone.to !== tone.from) oscillator.frequency.exponentialRampToValueAtTime(tone.to, start + tone.length)
-                    gain.gain.setValueAtTime(SILENT, start)
-                    gain.gain.exponentialRampToValueAtTime(tone.volume, start + Math.min(0.012, tone.length / 4))
-                    gain.gain.exponentialRampToValueAtTime(SILENT, start + tone.length)
-                    oscillator.connect(gain)
-                    gain.connect(out)
-                    oscillator.start(start)
-                    oscillator.stop(start + tone.length + 0.03)
-                }
+            for (const note of toNotes(cues, options)) {
+                const start = synth.currentTime + note.start + 0.01
+                const end = start + note.length
+                const edge = Math.min(0.012, note.length / 4)
+                const oscillator = synth.createOscillator()
+                const gain = synth.createGain()
+                oscillator.type = note.type
+                oscillator.frequency.setValueAtTime(note.from, start)
+                if (note.to !== note.from) oscillator.frequency.exponentialRampToValueAtTime(note.to, end)
+                gain.gain.setValueAtTime(SILENT, start)
+                gain.gain.exponentialRampToValueAtTime(note.volume, note.shape === 'strike' ? start + edge : end - edge)
+                gain.gain.exponentialRampToValueAtTime(SILENT, end)
+                oscillator.connect(gain)
+                gain.connect(out)
+                oscillator.start(start)
+                oscillator.stop(end + 0.03)
             }
         },
+        hush,
         stop: () => {
             hush()
             context?.close().catch(() => undefined)

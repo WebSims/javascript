@@ -1,8 +1,8 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
 import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCodeHeight, shorten, toSummary } from '@/components/stage/geometry'
-import { useIsAwaitingResult } from '@/components/stage/motion'
+import { TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
 import CodeSheet from '@/components/stage/CodeSheet'
 import MemoryPanel, { MemoryChips } from '@/components/stage/MemoryPanel'
 import Token, { TokenText } from '@/components/stage/Token'
@@ -12,7 +12,7 @@ type LayerColor = { backgroundColor: string, textColor: string }
 
 type LayerCardProps = {
     layer: Layer
-    // The same layer one step earlier, when the viewer just moved one step forward.
+    // The same layer one step earlier, while the change from that step is on the screen.
     previous: Layer | null
     code: string
     metrics: Metrics
@@ -25,6 +25,8 @@ type LayerCardProps = {
     caller: { layer: Layer, color: LayerColor, marks: Range[] } | null
     // true once the call has given its answer back
     isOver: boolean
+    // How the card stood one step earlier, while the change from that step is on the screen.
+    was: { hadCaller: boolean, isOver: boolean } | null
 }
 
 const MAX_TITLE_LENGTH = 22
@@ -69,16 +71,20 @@ const WaitingLine: React.FC<WaitingLineProps> = ({ layer, code, marks }) => (
 )
 
 const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) => {
-    const isAwaited = useIsAwaitingResult(layer.id)
+    const pillRef = useRef<HTMLSpanElement>(null)
+    const landing = useResultLanding(layer.id)
+
+    // The answer shows on the card when it has flown there from the code.
+    useFilmParts(film => {
+        if (landing > 0) film.add(pillRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: landing, duration: 200 })
+    })
 
     if (layer.result && (layer.status === 'returning' || isOver)) {
         return (
             <span
+                ref={pillRef}
                 data-result=''
-                className={cn(
-                    'flex items-center gap-2 rounded-full bg-emerald-500 py-0.5 pl-3 pr-1 text-sm font-semibold text-white shadow-sm transition-opacity duration-200',
-                    isAwaited && 'opacity-0',
-                )}
+                className='flex items-center gap-2 rounded-full bg-emerald-500 py-0.5 pl-3 pr-1 text-sm font-semibold text-white shadow-sm'
             >
                 {layer.status === 'returning' ? 'gives back' : 'gave back'}
                 <Token value={layer.result} className='text-sm leading-5'>
@@ -107,7 +113,33 @@ const ON_SCREEN = 'var(--zoom, 1) * var(--scale, 1)'
 
 // One call on the canvas: the main program, or one call of a function.
 // A card with the call's name on top, its code, and its own memory.
-const LayerCard: React.FC<LayerCardProps> = ({ layer, previous, code, metrics, color, place, height, marks, caller, isOver }) => {
+const LayerCard: React.FC<LayerCardProps> = ({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was }) => {
+    const tabRef = useRef<HTMLDivElement>(null)
+    const bodyRef = useRef<HTMLDivElement>(null)
+
+    useFilmParts(film => {
+        if (!was) return
+        // The caller's line comes up onto the tab when the caller starts to wait for this call.
+        if (caller && !was.hadCaller) {
+            film.add(
+                tabRef.current,
+                [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }],
+                { duration: TIMING.move, easing: 'ease-out' },
+            )
+        }
+        // A call that is over steps back a little.
+        if (isOver && !was.isOver) {
+            film.add(
+                bodyRef.current,
+                [
+                    { transform: 'scale(1)', opacity: 1, filter: 'saturate(1)' },
+                    { transform: 'scale(0.96)', opacity: 0.8, filter: 'saturate(0.75)' },
+                ],
+                { duration: TIMING.move, easing: 'ease-out' },
+            )
+        }
+    })
+
     const codeHeight = getCodeHeight(countLines(code, layer.codeRange), metrics)
     const bodyHeight = height - CARD.header - 2 * CARD.pad
 
@@ -128,8 +160,9 @@ const LayerCard: React.FC<LayerCardProps> = ({ layer, previous, code, metrics, c
             {/* The line of the caller that waits for this call, so it stays in view while this call runs. */}
             {caller && (
                 <div
+                    ref={tabRef}
                     data-tab-of={caller.layer.id}
-                    className='absolute left-5 right-5 flex items-center gap-3 rounded-t-xl px-4 shadow-md animate-in fade-in slide-in-from-bottom-2 duration-500'
+                    className='absolute left-5 right-5 flex items-center gap-3 rounded-t-xl px-4 shadow-md'
                     style={{ top: -TREE.tab + 4, height: TREE.tab - 4, backgroundColor: caller.color.backgroundColor, color: caller.color.textColor }}
                 >
                     <span className={cn('shrink-0 text-sm font-bold opacity-90', caller.layer.depth > 0 && 'font-code')}>
@@ -141,7 +174,7 @@ const LayerCard: React.FC<LayerCardProps> = ({ layer, previous, code, metrics, c
             )}
 
             {/* A call that is over steps back a little: it shrinks and fades, and stays on the canvas. */}
-            <div className={cn('origin-center transition-[transform,opacity,filter] duration-500', isOver && 'scale-[0.96] opacity-80 saturate-[0.75]')}>
+            <div ref={bodyRef} className={cn('origin-center', isOver && 'scale-[0.96] opacity-80 saturate-[0.75]')}>
                 <section
                     aria-label={`${layer.title}, ${isOver ? 'finished' : layer.status}`}
                     className={cn(

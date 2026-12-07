@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
-import { LEAD, getCues } from '@/components/stage/sound'
+import { LEAD } from '@/components/stage/motion'
+import { getCues, toNotes } from '@/components/stage/sound'
 
 const FIBONACCI = `function fib(n) {
   if (n <= 1) {
@@ -54,5 +55,31 @@ describe('the sounds of a step', () => {
         const last = views.length - 1
         const names = getCues(views[last], views[last - 1], { flight: FLIGHT, isLastStep: true }).map(cue => cue.name)
         expect(names[names.length - 1]).toBe('done')
+    })
+})
+
+describe('a step played backward', () => {
+    const cues = [{ name: 'send' as const, at: 100 }, { name: 'land' as const, at: 600 }]
+
+    it('plays like a tape in reverse: the last sound first, every tone turned around', () => {
+        const forward = toNotes(cues)
+        const backward = toNotes(cues, { isReversed: true, total: 1000 })
+
+        expect(forward.map(note => note.shape)).toEqual(['strike', 'strike'])
+        expect(backward).toHaveLength(2)
+        // the landing, heard last going forward, is heard first going back, and slides up
+        expect(backward[0]).toMatchObject({ from: 250, to: 540, shape: 'swell' })
+        expect(backward[0].start).toBeCloseTo(1 - 0.6 - 0.12)
+        expect(backward[1]).toMatchObject({ from: 740, to: 360, shape: 'swell' })
+        expect(backward[1].start).toBeCloseTo(1 - 0.1 - 0.16)
+    })
+
+    it('never starts a sound before the step does', () => {
+        const backward = toNotes(cues, { isReversed: true, total: 0 })
+        expect(Math.min(...backward.map(note => note.start))).toBeCloseTo(0)
+    })
+
+    it('brings the sounds closer together when the step plays faster', () => {
+        expect(toNotes(cues, { rate: 2 }).map(note => note.start)).toEqual([0.05, 0.3])
     })
 })

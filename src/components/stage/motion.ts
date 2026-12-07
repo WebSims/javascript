@@ -1,14 +1,18 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef } from 'react'
 import { Anchor } from '@/core/stepViews'
 
-// How long each kind of movement takes, in milliseconds, when stepping by hand.
+// How long each kind of movement takes, in milliseconds, at normal speed.
 export const TIMING = {
     // a call's card opening
     move: 520,
-    // a value travelling from where it was to where it is needed: its pipe grows, then it goes
+    // a value travelling from where it was to where it is needed
     flight: 680,
     // a part of the code turning into its value
     morph: 340,
+    // something small showing up: a new variable, a value dropping into its box
+    pop: 300,
+    // the ring that leaves a target when a value has landed
+    ring: 380,
     // the camera flying to the call that runs now
     camera: 620,
 }
@@ -19,36 +23,105 @@ export const EASING = {
     pop: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
 }
 
-export type StageMotion = {
-    // true when the viewer moved one step forward: only then do things animate
-    isAnimated: boolean
-    // true while values are in the air; their targets keep showing what was there before
-    isFlying: boolean
-    targets: Anchor[]
-    // 1 when stepping by hand, smaller when the player runs fast
-    pace: number
+// A value waits this share of its flight before it leaves.
+export const LEAD = 0.2
+
+export type FilmTiming = {
+    // when the movement starts, in milliseconds after the start of the film
+    at?: number
+    duration: number
+    easing?: string
 }
 
-export const StageMotionContext = createContext<StageMotion>({ isAnimated: false, isFlying: false, targets: [], pace: 1 })
+// The change from one step to the next, as a film. Every movement of the step is a part of it,
+// with its own start and length. A film has no clock of its own: whoever shows it says which
+// moment to show. So the same film plays forward, backward, fast or slow, like a video.
+export type Film = {
+    // how long the film is, in milliseconds at normal speed
+    getLength: () => number
+    // the moment it shows now; past its length for a film that waits on its last moment
+    getTime: () => number
+    // Adds a movement: `keyframes` go from how the element looked before the step to how it looks after.
+    add: (element: Element | null | undefined, keyframes: Keyframe[], timing: FilmTiming) => void
+    seek: (time: number) => void
+    // Takes every movement off the page again. What is left is the page as it is.
+    clear: () => void
+}
+
+// Stands for the end of a film whose length is not known yet.
+const THE_END = 1e7
+
+// `isAtEnd` makes a film that starts on its last moment, to be played backward.
+export const createFilm = (isAtEnd = false): Film => {
+    let parts: Animation[] = []
+    let length = 0
+    let time = isAtEnd ? THE_END : 0
+
+    return {
+        getLength: () => length,
+        getTime: () => time,
+        add: (element, keyframes, { at = 0, duration, easing = 'linear' }) => {
+            if (!element) return
+            const part = element.animate(keyframes, { delay: at, duration, easing, fill: 'both' })
+            part.pause()
+            part.currentTime = time
+            parts.push(part)
+            length = Math.max(length, at + duration)
+        },
+        seek: moment => {
+            time = moment
+            parts.forEach(part => { part.currentTime = moment })
+        },
+        clear: () => {
+            parts.forEach(part => part.cancel())
+            parts = []
+            length = 0
+        },
+    }
+}
+
+export type StageMotion = {
+    // The film of the change of step that is on the screen now. null when the canvas stands still.
+    film: Film | null
+    // When the values that fly in this step land, in milliseconds after the start of the film.
+    // 0 when nothing flies.
+    land: number
+    // where they land
+    targets: Anchor[]
+}
+
+export const StageMotionContext = createContext<StageMotion>({ film: null, land: 0, targets: [] })
 
 export const useStageMotion = () => useContext(StageMotionContext)
 
-// While a value is flying to a variable, its box keeps the old content until the value lands.
-export const useIsAwaitingMemoryValue = (layerId: number, name: string) => {
-    const { isFlying, targets } = useStageMotion()
-    return isFlying && targets.some(target => target.place === 'memory' && target.layerId === layerId && target.name === name)
+// Lets a part of the stage add its movements to every film, once the page is laid out and
+// before it is painted. The film takes them off again by itself.
+export const useFilmParts = (addParts: (film: Film) => void) => {
+    const { film } = useStageMotion()
+    const latest = useRef(addParts)
+    latest.current = addParts
+
+    useLayoutEffect(() => {
+        if (film) latest.current(film)
+    }, [film])
 }
 
-export const useIsAwaitingResult = (layerId: number) => {
-    const { isFlying, targets } = useStageMotion()
-    return isFlying && targets.some(target => target.place === 'result' && target.layerId === layerId)
+const isSameRange = (a: [number, number], b: [number, number]) => a[0] === b[0] && a[1] === b[1]
+
+// A value that flies to a place takes its place there when it lands; anything else changes at
+// the start of the film. These say when, for each kind of place.
+export const useMemoryLanding = (layerId: number, name: string) => {
+    const { land, targets } = useStageMotion()
+    return targets.some(target => target.place === 'memory' && target.layerId === layerId && target.name === name) ? land : 0
 }
+
+export const useResultLanding = (layerId: number) => {
+    const { land, targets } = useStageMotion()
+    return targets.some(target => target.place === 'result' && target.layerId === layerId) ? land : 0
+}
+
+export const getCodeLanding = ({ land, targets }: StageMotion, layerId: number, range: [number, number]) =>
+    targets.some(target => target.place === 'code' && target.layerId === layerId && isSameRange(target.range, range)) ? land : 0
 
 export const isMotionReduced = () =>
     typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-// The player's speed is in steps per second. Movements must be over before the next step.
-export const getPace = (isPlaying: boolean, speed: number) => {
-    if (!isPlaying || speed <= 0) return 1
-    return Math.min(1, Math.max(0.25, (1000 / speed - 40) / TIMING.flight))
-}

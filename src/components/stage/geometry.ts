@@ -348,7 +348,7 @@ export const uniteRects = (rects: Rect[]): Rect => {
     }
 }
 
-type Margins = { x: number, top: number, bottom: number }
+export type Margins = { x: number, top: number, bottom: number }
 
 // The camera that shows all of `rect`, as big as the screen and `maxZoom` allow.
 export const fitCamera = (rect: Rect, stage: Size, margins: Margins, maxZoom: number): Camera => {
