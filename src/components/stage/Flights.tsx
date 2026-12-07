@@ -5,8 +5,8 @@ import { TRAIL_COLORS } from '@/components/stage/colors'
 import { EASING, TIMING, useStageMotion } from '@/components/stage/motion'
 import Token, { TokenText } from '@/components/stage/Token'
 
-// A place in the scene, with the size of what stands there.
-export type Spot = Point & { width: number, height: number }
+// The middle of something on the canvas, with its size there and how big its card is drawn.
+export type Spot = Point & { width: number, height: number, scale: number }
 
 export type Route = {
     flight: Flight
@@ -21,15 +21,12 @@ type FlightTokenProps = {
 }
 
 const MAX_TOKEN_LENGTH = 16
-// Tokens and trails stay just in front of the surface they travel over.
-const CLEARANCE = 4
-
 const cancelAll = (animations: (Animation | undefined)[]) => animations.forEach(animation => animation?.cancel())
 
-const getDistance = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z)
+const getDistance = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y)
 
-// A value on the move: it lifts off where it was, flies in an arc toward the viewer,
-// and lands where it is needed.
+// A value on the move: it lifts off where it was, flies in an arc, and lands where it is needed.
+// Between two cards it also grows or shrinks to the size of the card it lands on.
 export const FlightToken: React.FC<FlightTokenProps> = ({ route, fontSize, onLand }) => {
     const pathRef = useRef<HTMLDivElement>(null)
     const arcRef = useRef<HTMLDivElement>(null)
@@ -45,8 +42,8 @@ export const FlightToken: React.FC<FlightTokenProps> = ({ route, fontSize, onLan
         if (!path || !arc) return
         const { from: start, to: end, pace: speed } = launch.current
         const duration = TIMING.flight * speed
-        const height = 50 + getDistance(start, end) * 0.12
-        const place = (spot: Point) => `translate3d(${spot.x}px, ${spot.y}px, ${spot.z + CLEARANCE}px)`
+        const rise = Math.min(46, 14 + (getDistance(start, end) / Math.max(start.scale, end.scale)) * 0.06)
+        const place = (spot: Spot) => `translate(${spot.x}px, ${spot.y}px) scale(${spot.scale})`
 
         const travel = path.animate(
             [{ transform: place(start) }, { transform: place(end) }],
@@ -54,9 +51,9 @@ export const FlightToken: React.FC<FlightTokenProps> = ({ route, fontSize, onLan
         )
         const lift = arc.animate(
             [
-                { transform: 'translateZ(0px) scale(1)', easing: 'ease-out' },
-                { transform: `translateZ(${height}px) scale(1.25)`, easing: 'ease-in', offset: 0.45 },
-                { transform: 'translateZ(0px) scale(1)' },
+                { transform: 'translateY(0px) scale(1)', easing: 'ease-out' },
+                { transform: `translateY(${-rise}px) scale(1.25)`, easing: 'ease-in', offset: 0.45 },
+                { transform: 'translateY(0px) scale(1)' },
             ],
             { duration, fill: 'forwards' },
         )
@@ -72,10 +69,10 @@ export const FlightToken: React.FC<FlightTokenProps> = ({ route, fontSize, onLan
         <div
             ref={pathRef}
             aria-hidden='true'
-            className='pointer-events-none absolute left-0 top-0 [transform-style:preserve-3d]'
-            style={{ transform: `translate3d(${from.x}px, ${from.y}px, ${from.z + CLEARANCE}px)` }}
+            className='pointer-events-none absolute left-0 top-0'
+            style={{ transform: `translate(${from.x}px, ${from.y}px) scale(${from.scale})` }}
         >
-            <div ref={arcRef} className='[transform-style:preserve-3d]'>
+            <div ref={arcRef}>
                 <Token
                     value={flight}
                     isNow
@@ -98,8 +95,9 @@ type TrailProps = {
 
 const MIN_TRAIL_LENGTH = 14
 
-// The path a value took: a thin dashed line from where it came from to where it went.
+// The path a value took on one card: a thin dashed line from where it came from to where it went.
 // It stays for the whole step, so the viewer can still see where the value came from.
+// Its route is in the card's own pixels.
 export const Trail: React.FC<TrailProps> = ({ route, lineHeight, isDrawing }) => {
     const wipeRef = useRef<SVGPathElement>(null)
     const id = useId().replace(/:/g, '')
@@ -137,7 +135,6 @@ export const Trail: React.FC<TrailProps> = ({ route, lineHeight, isDrawing }) =>
             width={1}
             height={1}
             className='pointer-events-none absolute left-0 top-0 overflow-visible'
-            style={{ transform: `translateZ(${Math.min(from.z, to.z) + CLEARANCE - 1}px)` }}
         >
             <defs>
                 <marker id={`${id}-head`} viewBox='0 0 10 10' refX={7} refY={5} markerWidth={5} markerHeight={5} orient='auto'>

@@ -396,7 +396,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 const change = step.memoryChange
                 if (change.type !== 'push_scope') break
                 if (change.kind === 'program') {
-                    sentence = 'The main program gets the first layer, with its own memory.'
+                    sentence = 'The main program gets the first card, with its own memory.'
                 } else if (change.kind === 'function' && pendingCall) {
                     const call: PendingCall = pendingCall
                     pendingCall = null
@@ -416,7 +416,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                         argRanges: call.argRanges,
                     })
                     frame = top()
-                    sentence = `A new layer for ${call.title} opens in front. ${nameOf(caller, true)} waits behind it.`
+                    sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
                 } else if (change.kind === 'loop') {
                     sentence = 'Start the loop.'
                 } else if (change.kind === 'catch') {
@@ -532,8 +532,8 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     caller.waitingFor = undefined
                     frame = caller
                     sentence = step.bubbleUp === 'return'
-                        ? `The ${finished.title} layer closes. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
-                        : `The ${finished.title} layer closes.`
+                        ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
+                        : `The ${finished.title} card is finished.`
                 } else if (change.kind === 'loop') {
                     sentence = 'The loop is finished.'
                 } else {

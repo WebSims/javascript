@@ -1,30 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import { buildStepViews, HeapItem, StepView } from '@/core/stepViews'
+import { buildRunTree } from '@/core/runTree'
 import { runEngine } from '@/core/tests/run'
 import {
     CODE,
+    CallPlace,
     MEMORY,
     SHELF,
-    STACK,
-    centerStack,
+    TREE,
     countLines,
     describeRange,
+    fitCamera,
     fitValue,
-    frameStage,
     getCardHeight,
-    getCardPosition,
+    getFocusRect,
     getMetrics,
+    getObjectHeight,
     getShelfSize,
-    getSpacing,
     getTrailLength,
-    getVisibleHeight,
-    layoutShelf,
+    layoutCalls,
+    moveCamera,
     pageLines,
     routeTrail,
+    routeWire,
     toLines,
     toPieces,
     toRoundedPath,
     toSummary,
+    uniteRects,
+    zoomCamera,
 } from '@/components/stage/geometry'
 
 const FIBONACCI = `function fib(n) {
@@ -140,7 +144,7 @@ describe('the code on a card', () => {
     })
 })
 
-describe('the header of a waiting layer', () => {
+describe('the tab of a waiting call', () => {
     it('shows the line the layer stopped on, with the call it waits for in focus', () => {
         const view = findView('fib(3) gets its own memory: n = 3.')
         const summary = toSummary(FIBONACCI, view.layers[1])
@@ -149,81 +153,171 @@ describe('the header of a waiting layer', () => {
     })
 })
 
-describe('the stack of cards', () => {
-    const frame = frameStage({ width: 1400, height: 800 }, { cardWidth: metrics.cardWidth, cardHeight: 400, maxLayers: 5, shelf: { width: 0, height: 0 } }, margins)
-    const spacing = getSpacing(0)
+describe('the calls on the canvas', () => {
+    const tree = buildRunTree(views)
+    const rootId = tree.rootId as number
+    const size = { width: metrics.cardWidth, height: 400 }
+    const places = layoutCalls(rootId, id => tree.calls.get(id)?.children ?? [], () => size)
+    const byTitle = (title: string) => [...tree.calls.values()].filter(call => call.title === title).map(call => places.get(call.id) as CallPlace)
 
-    it('puts each older layer one step behind the one in front, and a little higher', () => {
-        const front = getCardPosition(0, spacing, frame)
-        const behind = getCardPosition(1, spacing, frame)
-        expect(behind.x).toBe(front.x)
-        expect(front.y - behind.y).toBe(STACK.rise)
-        expect(front.z - behind.z).toBe(STACK.gap)
+    it('gives every call of the run a place', () => {
+        expect(places.size).toBe(tree.calls.size)
+        expect(places.get(rootId)?.card).toEqual({ x: expect.any(Number), y: 0, scale: 1 })
     })
 
-    it('packs layers tightly once the stack is deeper than the view can show', () => {
-        const last = getCardPosition(STACK.framed - 1, spacing, frame)
-        const deeper = getCardPosition(STACK.framed, spacing, frame)
-        expect(last.y - deeper.y).toBeCloseTo(STACK.rise * STACK.packed)
+    it('draws a call smaller than its caller, and puts it under its caller', () => {
+        const main = places.get(rootId) as CallPlace
+        const [fib4] = byTitle('fib(4)')
+        const [fib3] = byTitle('fib(3)')
+        expect(fib4.card.scale).toBeCloseTo(TREE.shrink)
+        expect(fib3.card.scale).toBeCloseTo(TREE.shrink ** 2)
+        // under the caller's card, with room for the line between them and for the tab
+        expect(fib4.card.y).toBeCloseTo(main.card.y + size.height + TREE.drop + TREE.tab * TREE.shrink)
     })
 
-    it('fans the layers out when the viewer turns the stack', () => {
-        const turned = getSpacing(STACK.fanTurn)
-        expect(turned.gap).toBe(STACK.fanGap)
-        expect(turned.rise).toBe(STACK.fanRise)
-        expect(getSpacing(-STACK.fanTurn / 2).gap).toBeGreaterThan(STACK.gap)
+    it('puts the calls one caller made side by side, in the order it made them', () => {
+        const [fib3] = byTitle('fib(3)')
+        // fib(2) is called twice: first by fib(3), then by fib(4).
+        const [underFib3, underFib4] = byTitle('fib(2)')
+        expect(underFib3.card.scale).toBeCloseTo(TREE.shrink ** 3)
+        expect(underFib4.card.scale).toBeCloseTo(TREE.shrink ** 2)
+        expect(underFib4.card.y).toBeCloseTo(fib3.card.y)
+        expect(underFib4.card.x).toBeGreaterThan(fib3.card.x + size.width * fib3.card.scale)
     })
 
-    it('cuts a card behind the front one off at the bottom of the front card', () => {
-        expect(getVisibleHeight(400, 300, 1, spacing)).toBe(300 + STACK.rise)
-        expect(getVisibleHeight(200, 300, 1, spacing)).toBe(200)
+    it('keeps every call inside the room of its caller', () => {
+        for (const call of tree.calls.values()) {
+            if (call.parentId === null) continue
+            const own = (places.get(call.id) as CallPlace).box
+            const outer = (places.get(call.parentId) as CallPlace).box
+            expect(own.x).toBeGreaterThanOrEqual(outer.x - 0.001)
+            expect(own.x + own.width).toBeLessThanOrEqual(outer.x + outer.width + 0.001)
+            expect(own.y + own.height).toBeLessThanOrEqual(outer.y + outer.height + 0.001)
+        }
     })
 
-    it('fits the deepest stack inside the stage, in the middle', () => {
-        expect(frame.height).toBe(400 + 4 * STACK.rise)
-        expect(frame.height * frame.scale).toBeLessThanOrEqual(800 - margins.top - margins.bottom)
-        expect(frame.left).toBe(-metrics.cardWidth / 2)
-        expect(frame.top).toBe(-frame.height / 2 + 4 * STACK.rise)
-    })
-
-    it('keeps the layers that stand now in the middle', () => {
-        const frame = frameStage({ width: 1400, height: 800 }, { cardWidth: metrics.cardWidth, cardHeight: 400, maxLayers: 5, shelf: { width: 0, height: 0 } }, margins)
-        const spacing = getSpacing(0)
-        // One layer: lifted by half of the room kept for the four layers to come.
-        expect(centerStack(frame, 1, spacing)).toEqual({ lift: 2 * STACK.rise, pivot: 0 })
-        // The deepest stack fills the room, so nothing moves.
-        expect(centerStack(frame, 5, spacing)).toEqual({ lift: 0, pivot: 2 * STACK.gap })
-        // The stack itself is then centered on the frame.
-        const top = getCardPosition(2, spacing, frame).y - centerStack(frame, 3, spacing).lift
-        const bottom = getCardPosition(0, spacing, frame).y + 400 - centerStack(frame, 3, spacing).lift
-        expect(top + bottom).toBeCloseTo(0)
-    })
-
-    it('makes room for objects beside the cards', () => {
-        const withShelf = frameStage({ width: 1400, height: 800 }, { cardWidth: metrics.cardWidth, cardHeight: 400, maxLayers: 1, shelf: { width: SHELF.width, height: 0 } }, margins)
-        expect(withShelf.width).toBe(metrics.cardWidth + SHELF.gap + SHELF.width)
+    it('starts a new row when one caller made many calls', () => {
+        const children = Array.from({ length: TREE.perRow + 1 }, (_, index) => index + 1)
+        const rows = layoutCalls(0, id => id === 0 ? children : [], () => size)
+        const first = rows.get(1) as CallPlace
+        const last = rows.get(TREE.perRow + 1) as CallPlace
+        expect(rows.get(TREE.perRow)?.card.y).toBeCloseTo(first.card.y)
+        expect(last.card.y).toBeGreaterThan(first.card.y + size.height * TREE.shrink)
     })
 })
 
-describe('the objects beside the stack', () => {
+describe('the camera', () => {
+    const stage = { width: 1400, height: 800 }
+
+    it('shows a call with the tab of its caller above and the top of its calls below', () => {
+        const place = { x: 100, y: 200, scale: 0.5 }
+        const size = { width: 800, height: 400 }
+        const alone = getFocusRect(place, size, false, false)
+        const between = getFocusRect(place, size, true, true)
+        expect(alone.y).toBeLessThan(place.y)
+        expect(between.y).toBeLessThan(alone.y)
+        expect(between.y + between.height).toBeGreaterThan(alone.y + alone.height)
+        expect(alone.width).toBeGreaterThan(size.width * place.scale)
+    })
+
+    it('fits a part of the canvas into the free part of the screen', () => {
+        const rect = { x: 0, y: 0, width: 700, height: 370 }
+        const camera = fitCamera(rect, stage, margins, 10)
+        expect(camera.zoom).toBeCloseTo(Math.min((1400 - 40) / 700, (800 - 60) / 370))
+        expect(camera.x).toBeCloseTo(350)
+        // The free part starts lower than the screen does, so the canvas is shown a little lower.
+        expect(camera.y).toBeLessThan(185)
+    })
+
+    it('never zooms in further than allowed', () => {
+        expect(fitCamera({ x: 0, y: 0, width: 10, height: 10 }, stage, margins, 1.5).zoom).toBe(1.5)
+    })
+
+    it('flies by zooming around one fixed point of the screen', () => {
+        const from = { x: 0, y: 0, zoom: 1 }
+        const to = { x: 300, y: 100, zoom: 4 }
+        expect(moveCamera(from, to, 0)).toEqual(from)
+        expect(moveCamera(from, to, 1)).toEqual(to)
+        const middle = moveCamera(from, to, 0.5)
+        expect(middle.zoom).toBeCloseTo(2)
+        // The canvas point that stays put on the screen is the same during the whole flight.
+        const fixed = { x: (to.x - from.x / 4) / (1 - 1 / 4), y: (to.y - from.y / 4) / (1 - 1 / 4) }
+        const onScreen = (camera: typeof from) => (fixed.x - camera.x) * camera.zoom
+        expect(onScreen(middle)).toBeCloseTo(onScreen(from))
+        expect(onScreen(to)).toBeCloseTo(onScreen(from))
+    })
+
+    it('moves straight when the zoom stays the same', () => {
+        expect(moveCamera({ x: 0, y: 0, zoom: 2 }, { x: 100, y: 40, zoom: 2 }, 0.25)).toEqual({ x: 25, y: 10, zoom: 2 })
+    })
+
+    it('zooms around the point under the pointer', () => {
+        const camera = { x: 50, y: 50, zoom: 1 }
+        const point = { x: 200, y: -100 }
+        const zoomed = zoomCamera(camera, point, 2)
+        const under = (view: typeof camera) => ({ x: view.x + point.x / view.zoom, y: view.y + point.y / view.zoom })
+        expect(under(zoomed)).toEqual(under(camera))
+    })
+
+    it('finds the room that holds several parts of the canvas', () => {
+        expect(uniteRects([{ x: 0, y: 0, width: 10, height: 10 }, { x: 30, y: -5, width: 10, height: 10 }])).toEqual({ x: 0, y: -5, width: 40, height: 15 })
+    })
+})
+
+describe('the objects on the canvas', () => {
     const toObject = (ref: number, entryCount: number): HeapItem => ({
         ref,
         type: 'object',
         entries: Array.from({ length: entryCount }, (_, index) => ({ key: `k${index}`, text: String(index), type: 'number' as const, changed: false })),
     })
 
-    it('starts a new column when a column would be taller than the cards', () => {
-        const objects = [toObject(1, 2), toObject(2, 2), toObject(3, 3), toObject(4, 3), toObject(5, 2)]
-        const columns = layoutShelf(objects, 400)
-        expect(columns.length).toBeGreaterThan(1)
-        expect(columns.flat().map(object => object.ref)).toEqual([1, 2, 3, 4, 5])
-        expect(getShelfSize(objects, 400, false).width).toBe(columns.length * SHELF.width + (columns.length - 1) * SHELF.between)
+    it('gives the objects one column, with room for the wires at their right', () => {
+        const objects = [toObject(1, 2), toObject(2, 3)]
+        const size = getShelfSize(objects)
+        expect(size.width).toBe(SHELF.width + SHELF.arcs)
+        expect(size.height).toBe(SHELF.head + getObjectHeight(objects[0]) + SHELF.between + getObjectHeight(objects[1]))
+    })
+
+    it('gives every entry of an object its own row', () => {
+        expect(getObjectHeight(toObject(1, 3)) - getObjectHeight(toObject(1, 2))).toBe(SHELF.row)
+        expect(getObjectHeight(toObject(1, 0))).toBe(getObjectHeight(toObject(1, 1)))
     })
 
     it('needs no room when there are no objects', () => {
-        expect(getShelfSize([], 400, false)).toEqual({ width: 0, height: 0 })
-        expect(getShelfSize([toObject(1, 1)], 400, true).width).toBe(0)
-        expect(getShelfSize([toObject(1, 1)], 400, true).height).toBeGreaterThan(0)
+        expect(getShelfSize([])).toEqual({ width: 0, height: 0 })
+    })
+})
+
+describe('the wire from a link to its object', () => {
+    const object = { x: 500, y: 100, width: SHELF.width, height: 120 }
+    const numbers = (path: string) => (path.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
+    const xs = (path: string) => numbers(path).filter((_, position) => position % 2 === 0)
+
+    it('crosses the gap from a variable beside the objects and comes in from the left', () => {
+        const wire = routeWire({ x: 300, y: 200, width: 60, height: 24 }, object, { isFromObject: false, lane: 0, zoneTop: 60 })
+        expect(wire.end).toEqual({ x: 500, y: 100 + SHELF.title / 2 })
+        expect(wire.path.startsWith('M 360 212 C')).toBe(true)
+        expect(Math.max(...xs(wire.path))).toBeLessThanOrEqual(500)
+    })
+
+    it('bends around the right side between two objects, and never runs over them', () => {
+        const link = { x: 640, y: 320, width: 70, height: 22 }
+        const wire = routeWire(link, object, { isFromObject: true, lane: 0, zoneTop: 60 })
+        expect(wire.end).toEqual({ x: 500 + SHELF.width, y: 100 + SHELF.title / 2 })
+        const [, , firstBendX] = numbers(wire.path)
+        expect(firstBendX).toBeGreaterThan(500 + SHELF.width)
+        expect(firstBendX).toBeLessThanOrEqual(500 + SHELF.width + SHELF.arcs)
+    })
+
+    it('runs down a lane at the left when the variable is above the objects', () => {
+        const link = { x: 600, y: 20, width: 60, height: 24 }
+        const first = routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 60 })
+        const second = routeWire(link, { ...object, y: 300 }, { isFromObject: false, lane: 1, zoneTop: 60 })
+        expect(first.end.x).toBe(500)
+        expect(Math.min(...xs(first.path))).toBeLessThan(500)
+        // every object has its own lane, so two wires do not run on top of each other
+        expect(Math.min(...xs(second.path))).toBe(Math.min(...xs(first.path)) - SHELF.lane)
+        expect(Math.min(...xs(second.path))).toBeGreaterThan(500 - SHELF.indent)
     })
 })
 

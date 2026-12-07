@@ -1,16 +1,14 @@
 import { Anchor } from '@/core/stepViews'
 
 // Finds things on a card and says where they are, in the card's own pixels.
-// Positions come from the layout, not from the screen, so they stay right while a card moves,
-// while a value pops in, and however the viewer has turned the stack.
+// Positions come from the layout, not from the screen, so they stay right while a value pops
+// in, and wherever the camera is.
 
 export type Box = {
     x: number
     y: number
     width: number
     height: number
-    // how far the thing floats in front of its card
-    lift: number
 }
 
 export const getBoxWithin = (element: HTMLElement, card: HTMLElement): Box => {
@@ -22,9 +20,7 @@ export const getBoxWithin = (element: HTMLElement, card: HTMLElement): Box => {
         y += node.offsetTop
         node = node.offsetParent as HTMLElement | null
     }
-    const lifted = element.closest<HTMLElement>('[data-lift]')
-    const lift = lifted && card.contains(lifted) ? Number(lifted.dataset.lift) : 0
-    return { x, y, width: element.offsetWidth, height: element.offsetHeight, lift }
+    return { x, y, width: element.offsetWidth, height: element.offsetHeight }
 }
 
 const parseRange = (text: string | undefined) => (text ?? '').split(':').map(Number)
@@ -42,14 +38,9 @@ const findRanged = (card: HTMLElement, name: 'code' | 'summary', range: [number,
 
 const last = <T,>(items: T[]): T | null => items.length > 0 ? items[items.length - 1] : null
 
-// A variable is shown twice: as a chip in the header while its layer waits, and in the memory
-// panel. The chip wins, because the panel of a waiting layer is hidden behind the layers in front.
-// With two variables of the same name, the newest one wins.
-const findVariable = (card: HTMLElement, name: string) => {
-    const matches = (attribute: string) =>
-        [...card.querySelectorAll<HTMLElement>(`[${attribute}]`)].filter(item => item.getAttribute(attribute) === name)
-    return last(matches('data-chip')) ?? last(matches('data-memory'))
-}
+// A variable in the card's memory. With two variables of the same name, the newest one wins.
+const findVariable = (card: HTMLElement, name: string) =>
+    last([...card.querySelectorAll<HTMLElement>('[data-memory]')].filter(item => item.dataset.memory === name))
 
 export const findAnchor = (card: HTMLElement, anchor: Anchor): HTMLElement | null => {
     if (anchor.place === 'memory') return findVariable(card, anchor.name)
@@ -57,11 +48,8 @@ export const findAnchor = (card: HTMLElement, anchor: Anchor): HTMLElement | nul
     return findRanged(card, anchor.place, anchor.range) ?? (anchor.place === 'summary' ? card.querySelector<HTMLElement>('[data-title]') : null)
 }
 
-// The part of a card's code that is in focus: for a waiting layer, the call it waits for.
-export const getFocusBox = (card: HTMLElement): Box | null => {
-    const parts = [...card.querySelectorAll<HTMLElement>('[data-code][data-focus]')]
-    if (parts.length === 0) return null
-    const boxes = parts.map(part => getBoxWithin(part, card))
+const uniteBoxes = (boxes: Box[]): Box | null => {
+    if (boxes.length === 0) return null
     const x = Math.min(...boxes.map(box => box.x))
     const y = Math.min(...boxes.map(box => box.y))
     return {
@@ -69,6 +57,20 @@ export const getFocusBox = (card: HTMLElement): Box | null => {
         y,
         width: Math.max(...boxes.map(box => box.x + box.width)) - x,
         height: Math.max(...boxes.map(box => box.y + box.height)) - y,
-        lift: 0,
     }
+}
+
+// The part of a card's code that is in focus: for a waiting layer, the call it waits for.
+export const getFocusBox = (card: HTMLElement): Box | null =>
+    uniteBoxes([...card.querySelectorAll<HTMLElement>('[data-code][data-focus]')].map(part => getBoxWithin(part, card)))
+
+// Where a stretch of a card's code stands, however many parts it is cut into.
+export const getCodeBox = (card: HTMLElement, range: [number, number]): Box | null => {
+    const parts = [...card.querySelectorAll<HTMLElement>('[data-code]')].filter(part => {
+        const [start, end] = parseRange(part.dataset.code)
+        return start >= range[0] && end <= range[1]
+    })
+    if (parts.length > 0) return uniteBoxes(parts.map(part => getBoxWithin(part, card)))
+    const holder = findRanged(card, 'code', range)
+    return holder ? getBoxWithin(holder, card) : null
 }

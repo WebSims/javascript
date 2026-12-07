@@ -3,12 +3,14 @@ import { Anchor } from '@/core/stepViews'
 
 // How long each kind of movement takes, in milliseconds, when stepping by hand.
 export const TIMING = {
-    // cards moving in the stack, a function opening or closing
+    // a call's card opening
     move: 520,
     // a value flying from where it was to where it is needed
     flight: 560,
     // a part of the code turning into its value
     morph: 340,
+    // the camera flying to the call that runs now
+    camera: 620,
 }
 
 export const EASING = {

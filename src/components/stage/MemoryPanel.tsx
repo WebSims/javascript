@@ -86,14 +86,13 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
     )
 }
 
-// The memory of one layer: a panel that floats in front of the layer's card.
+// The memory of one call: a panel on the call's card.
 const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, style }) => {
     const hidden = Math.max(0, layer.memory.length - MEMORY.maxRows)
     const cells = layer.memory.slice(hidden)
 
     return (
         <div
-            data-lift={MEMORY.lift}
             className={cn(
                 'absolute overflow-hidden rounded-xl border bg-white px-2.5 pb-2.5 transition-shadow duration-500',
                 layer.status === 'waiting' ? 'border-slate-200 shadow' : 'border-slate-300 shadow-xl',
@@ -129,10 +128,10 @@ type MemoryChipsProps = {
     textColor: string
 }
 
-// The memory of a waiting layer, small enough for its header: each variable stays in view
-// while the layers in front of it run.
+// The memory of a waiting call, small enough for the tab on the call it waits for: each
+// variable stays in view while that call runs.
 export const MemoryChips: React.FC<MemoryChipsProps> = ({ layer, textColor }) => {
-    // Only variables that hold a value: there is little room, and these are what the layers in front may use.
+    // Only variables that hold a value: there is little room, and these are what the call may use.
     const cells = layer.memory.filter(cell => cell.type !== 'function' && cell.type !== 'empty')
     const hidden = Math.max(0, cells.length - MAX_CHIPS)
 
@@ -145,7 +144,7 @@ export const MemoryChips: React.FC<MemoryChipsProps> = ({ layer, textColor }) =>
                     <span key={`${cell.name}-${position}`} className='flex shrink-0 items-center gap-1.5'>
                         <span className='font-code text-sm font-medium opacity-90'>{shorten(cell.name, MAX_NAME_LENGTH)}</span>
                         {value && (
-                            <span data-chip={cell.name}>
+                            <span>
                                 <Token value={value} isNow={cell.read} className={cn('block leading-6 shadow-sm', value.text.length > 5 || value.ref !== undefined ? 'text-sm' : 'text-base')}>
                                     <TokenText value={value} text={fitValue(value, 8)} />
                                 </Token>

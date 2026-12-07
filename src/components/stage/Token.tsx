@@ -74,6 +74,7 @@ const Token = forwardRef<HTMLSpanElement, TokenProps>(({ value, isNow = false, c
     return (
         <span
             ref={ref}
+            {...(badge ? { 'data-link': value.ref } : {})}
             {...rest}
             className={cn(
                 'relative inline-block overflow-hidden whitespace-nowrap border-2 text-center align-middle font-code font-bold transition-[border-color,box-shadow] duration-300',

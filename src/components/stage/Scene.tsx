@@ -1,12 +1,14 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, StepView } from '@/core/stepViews'
-import { Frame, Metrics, Point, Range, SHELF, Spacing, getCardPosition, getVisibleHeight, layoutShelf } from '@/components/stage/geometry'
-import { Box, findAnchor, getBoxWithin, getFocusBox } from '@/components/stage/anchors'
+import { RunTree, getCallsAt } from '@/core/runTree'
+import { CallPlace, Metrics, Place, Range, Rect, Size, routeWire } from '@/components/stage/geometry'
+import { findAnchor, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
 import { EASING, StageMotionContext, TIMING } from '@/components/stage/motion'
-import { getLayerColor } from '@/components/stage/colors'
+import { getLayerColor, getObjectBadge } from '@/components/stage/colors'
 import LayerCard from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
 import { FlightToken, Route, Spot, Trail } from '@/components/stage/Flights'
+import { CallLine, CallLines, ObjectWire, ObjectWires } from '@/components/stage/Links'
 
 type SceneProps = {
     view: StepView
@@ -14,14 +16,25 @@ type SceneProps = {
     previous: StepView | null
     code: string
     metrics: Metrics
-    frame: Frame
-    spacing: Spacing
-    // How tall each layer's card is, by layer id.
-    heights: Map<number, number>
-    maxCardHeight: number
+    tree: RunTree
+    // where every call of the run stands on the canvas, and how big its card is
+    places: Map<number, CallPlace>
+    sizes: Map<number, Size>
+    // where the objects stand
+    shelf: Place
     maxScopeIndex: number
-    isHeld: boolean
     pace: number
+}
+
+// What is read from the laid out cards at every step: positions that depend on the text in them.
+type Measured = {
+    step: number
+    routes: Route[]
+    // Flights that stay on one card leave a trail there, in that card's own pixels.
+    trails: { route: Route, place: Place }[]
+    // For every call, where it is written in its caller's code: the middle of the call, across.
+    sites: Map<number, number>
+    wires: ObjectWire[]
 }
 
 const isSameRange = (a: Range, b: Range) => a[0] === b[0] && a[1] === b[1]
@@ -30,43 +43,31 @@ const isWithin = (inner: Range, outer: Range) => inner[0] >= outer[0] && inner[1
 
 const cancelAll = (animations: (Animation | undefined)[]) => animations.forEach(animation => animation?.cancel())
 
-// A function call opens: its card grows out of the call in the caller's code.
-// A function call closes: its card shrinks back into that call, where its answer lands.
-const morphCard = (card: HTMLElement, site: Box, at: Point, home: Point, mode: 'open' | 'close', duration: number) => {
-    const small = `translate3d(${at.x + site.x}px, ${at.y + site.y}px, ${at.z + 2}px) scale(${site.width / card.offsetWidth}, ${site.height / card.offsetHeight})`
-    const full = `translate3d(${home.x}px, ${home.y}px, ${home.z}px) scale(1, 1)`
+// A function call opens: its card grows out of the call in the caller's code, down to its own place.
+const openCard = (card: HTMLElement, site: Rect, home: Place, duration: number) => {
+    const small = `translate(${site.x}px, ${site.y}px) scale(${site.width / card.offsetWidth}, ${site.height / card.offsetHeight})`
+    const full = `translate(${home.x}px, ${home.y}px) scale(${home.scale}, ${home.scale})`
     const cover = card.querySelector<HTMLElement>('[data-morph]')
-
-    if (mode === 'open') {
-        return [
-            card.animate([{ transform: small }, { transform: full }], { duration, easing: EASING.flight }),
-            cover?.animate([{ opacity: 1 }, { opacity: 0.9, offset: 0.3 }, { opacity: 0 }], { duration, easing: 'ease-in' }),
-        ]
-    }
     return [
-        card.animate(
-            [{ transform: full, opacity: 1 }, { transform: small, opacity: 1, offset: 0.9 }, { transform: small, opacity: 0 }],
-            { duration, easing: EASING.flight, fill: 'forwards' },
-        ),
-        cover?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration * 0.8, easing: 'ease-in', fill: 'forwards' }),
+        card.animate([{ transform: small }, { transform: full }], { duration, easing: EASING.flight }),
+        cover?.animate([{ opacity: 1 }, { opacity: 0.9, offset: 0.3 }, { opacity: 0 }], { duration, easing: 'ease-in' }),
     ]
 }
 
-// Everything that stands in the 3D scene: one card per layer, the objects beside them,
-// and the values that fly between them.
-const Scene: React.FC<SceneProps> = ({ view, previous, code, metrics, frame, spacing, heights, maxCardHeight, maxScopeIndex, isHeld, pace }) => {
+// Everything that stands on the canvas: one card for every call so far, the lines between them,
+// the objects with their wires, and the values that fly.
+const Scene: React.FC<SceneProps> = ({ view, previous, code, metrics, tree, places, sizes, shelf, maxScopeIndex, pace }) => {
     const sceneRef = useRef<HTMLDivElement>(null)
     const [landedStep, setLandedStep] = useState(-1)
-    const [routes, setRoutes] = useState<{ step: number, items: Route[] } | null>(null)
+    const [measured, setMeasured] = useState<Measured | null>(null)
     const isAnimated = previous !== null
     const isTakingOff = isAnimated && view.flights.length > 0 && landedStep !== view.index
-    const leaving = isAnimated ? view.leaving : null
-    const count = view.layers.length
-    const frontHeight = heights.get(view.layers[count - 1]?.id) ?? maxCardHeight
 
-    // The newest values for the effects below, which must not run again when only these change.
-    const latest = useRef({ frame, spacing, pace })
-    latest.current = { frame, spacing, pace }
+    // The newest pace for the effect below, which must not run again when only the pace changes.
+    const latest = useRef({ pace })
+    latest.current = { pace }
+
+    const layers = useMemo(() => getCallsAt(tree, view), [tree, view])
 
     const cards = useMemo(() => {
         // While a value flies toward the code, the code still shows what was there before.
@@ -76,76 +77,134 @@ const Scene: React.FC<SceneProps> = ({ view, previous, code, metrics, frame, spa
         const isAwaited = (layer: Layer, range: Range) => incoming.some(target =>
             target.place === 'code' && target.layerId === layer.id && isSameRange(target.range, range)
         )
-        const toCard = (layer: Layer, isLeaving: boolean) => ({
-            layer: {
-                ...layer,
-                subs: [
-                    ...layer.subs.filter(sub => !isAwaited(layer, sub.range)),
-                    // What the awaited value will cover is still in view until it lands.
-                    ...layer.covered.filter(sub => layer.subs.some(outer => isAwaited(layer, outer.range) && isWithin(sub.range, outer.range))),
-                ],
-            },
-            marks: anchors.flatMap(anchor => anchor.layerId === layer.id && 'range' in anchor ? [anchor.range] : []),
-            distance: isLeaving ? 0 : count - 1 - layer.depth,
-            isLeaving,
-        })
-        return [...view.layers.map(layer => toCard(layer, false)), ...(leaving ? [toCard(leaving, true)] : [])]
-    }, [view, leaving, isTakingOff, count])
+        const marksOf = (layer: Layer) => anchors.flatMap(anchor => anchor.layerId === layer.id && 'range' in anchor ? [anchor.range] : [])
+        const shown = new Map(layers.map(layer => [layer.id, {
+            ...layer,
+            subs: [
+                ...layer.subs.filter(sub => !isAwaited(layer, sub.range)),
+                // What the awaited value will cover is still in view until it lands.
+                ...layer.covered.filter(sub => layer.subs.some(outer => isAwaited(layer, outer.range) && isWithin(sub.range, outer.range))),
+            ],
+        }]))
+        const live = new Set(view.layers.map(layer => layer.id))
 
-    // Finds where each flight starts and ends, once the cards of this step are laid out.
+        return layers.flatMap(({ id }) => {
+            const layer = shown.get(id)
+            const call = tree.calls.get(id)
+            if (!layer || !call) return []
+            const parent = call.parentId !== null ? shown.get(call.parentId) : undefined
+            // The caller's line stands on this card's tab for as long as the caller waits for this call.
+            const isAwaitedCall = !!parent && parent.status === 'waiting' && view.layers[parent.depth + 1]?.id === id
+            return [{
+                layer,
+                marks: marksOf(layer),
+                caller: parent && isAwaitedCall
+                    ? { layer: parent, marks: marksOf(parent), color: getLayerColor(parent.scopeIndex, maxScopeIndex) }
+                    : null,
+                isOver: !live.has(id),
+            }]
+        })
+    }, [layers, view, tree, isTakingOff, maxScopeIndex])
+
+    // Reads positions from the cards of this step, once they are laid out.
     useLayoutEffect(() => {
         const scene = sceneRef.current
         if (!scene) return
-        const locate = (anchor: Anchor): Spot | null => {
-            const layer = view.layers.find(item => item.id === anchor.layerId)
-            const isLeaving = !layer && leaving?.id === anchor.layerId
-            const card = scene.querySelector<HTMLElement>(`[data-layer="${anchor.layerId}"]`)
-            const element = card && findAnchor(card, anchor)
-            if (!card || !element || (!layer && !isLeaving)) return null
-            const at = getCardPosition(layer ? count - 1 - layer.depth : 0, spacing, frame)
-            const box = getBoxWithin(element, card)
-            return { x: at.x + box.x + box.width / 2, y: at.y + box.y + box.height / 2, z: at.z + box.lift, width: box.width, height: box.height }
+        const cardOf = (id: number) => scene.querySelector<HTMLElement>(`[data-layer="${id}"]`)
+        const placeOf = (card: HTMLElement) => places.get(Number(card.dataset.layer))?.card
+        const toSpot = (element: HTMLElement, within: HTMLElement, place: Place): Spot => {
+            const box = getBoxWithin(element, within)
+            return {
+                x: place.x + (box.x + box.width / 2) * place.scale,
+                y: place.y + (box.y + box.height / 2) * place.scale,
+                width: box.width * place.scale,
+                height: box.height * place.scale,
+                scale: place.scale,
+            }
         }
-        const items = view.flights.flatMap(flight => {
-            const from = locate(flight.from)
-            const to = locate(flight.to)
-            return from && to ? [{ flight, from, to }] : []
-        })
-        setRoutes({ step: view.index, items })
-    }, [view, leaving, count, frame, spacing])
+        const find = (anchor: Anchor) => {
+            // The line a caller waits on stands on the tab of the call it waits for.
+            const tab = anchor.place === 'summary' ? scene.querySelector<HTMLElement>(`[data-tab-of="${anchor.layerId}"]`) : null
+            const card = tab ? tab.closest<HTMLElement>('[data-layer]') : cardOf(anchor.layerId)
+            const place = card && placeOf(card)
+            const element = card && findAnchor(card, anchor)
+            return card && place && element ? { card, place, element } : null
+        }
+
+        const routes: Route[] = []
+        const trails: Measured['trails'] = []
+        for (const flight of view.flights) {
+            const from = find(flight.from)
+            const to = find(flight.to)
+            if (!from || !to) continue
+            routes.push({ flight, from: toSpot(from.element, from.card, from.place), to: toSpot(to.element, to.card, to.place) })
+            if (from.card === to.card) {
+                const local = { x: 0, y: 0, scale: 1 }
+                trails.push({ route: { flight, from: toSpot(from.element, from.card, local), to: toSpot(to.element, to.card, local) }, place: from.place })
+            }
+        }
+
+        const sites = new Map<number, number>()
+        for (const { id } of layers) {
+            const call = tree.calls.get(id)
+            const callerCard = call && call.parentId !== null ? cardOf(call.parentId) : null
+            const callerPlace = callerCard && placeOf(callerCard)
+            if (!call || call.parentId === null || !call.site || !callerCard || !callerPlace) continue
+            const written = getCodeBox(callerCard, call.site)
+            if (written) sites.set(id, callerPlace.x + (written.x + written.width / 2) * callerPlace.scale)
+        }
+
+        const wires: ObjectWire[] = []
+        const zone = scene.querySelector<HTMLElement>('[data-zone]')
+        if (zone) {
+            const toRect = (element: HTMLElement, within: HTMLElement, place: Place): Rect => {
+                const box = getBoxWithin(element, within)
+                return { x: place.x + box.x * place.scale, y: place.y + box.y * place.scale, width: box.width * place.scale, height: box.height * place.scale }
+            }
+            const targets = [...zone.querySelectorAll<HTMLElement>('[data-object]')]
+            scene.querySelectorAll<HTMLElement>('[data-memory] [data-link], [data-object] [data-link]').forEach((token, position) => {
+                const ref = Number(token.dataset.link)
+                const lane = targets.findIndex(item => Number(item.dataset.object) === ref)
+                const card = token.closest<HTMLElement>('[data-layer]')
+                const place = card ? placeOf(card) : shelf
+                if (lane < 0 || !place) return
+                wires.push({
+                    key: `${position}-${ref}`,
+                    ...routeWire(toRect(token, card ?? zone, place), toRect(targets[lane], zone, shelf), { isFromObject: !card, lane, zoneTop: shelf.y }),
+                    color: getObjectBadge(ref).color,
+                    width: 2 * place.scale,
+                })
+            })
+        }
+        setMeasured({ step: view.index, routes, trails, sites, wires })
+    }, [view, layers, tree, places, shelf])
 
     // Nothing to wait for when a flight has no visible start or end.
     useEffect(() => {
-        if (isTakingOff && routes?.step === view.index && routes.items.length === 0) setLandedStep(view.index)
-    }, [isTakingOff, routes, view.index])
+        if (isTakingOff && measured?.step === view.index && measured.routes.length === 0) setLandedStep(view.index)
+    }, [isTakingOff, measured, view.index])
 
-    // Opens the card of a call that just started, and closes the card of a call that just finished.
+    // Opens the card of a call that just started.
     useLayoutEffect(() => {
         const scene = sceneRef.current
         if (!scene || !previous) return
-        const front = getCardPosition(0, latest.current.spacing, latest.current.frame)
-        const duration = TIMING.move * latest.current.pace
-        const cardOf = (layer: Layer | undefined) => layer ? scene.querySelector<HTMLElement>(`[data-layer="${layer.id}"]`) : null
+        const cardOf = (id: number) => scene.querySelector<HTMLElement>(`[data-layer="${id}"]`)
+        const known = new Set(previous.layers.map(layer => layer.id))
         const animations: (Animation | undefined)[] = []
 
-        const known = new Set(previous.layers.map(layer => layer.id))
         view.layers.filter(layer => layer.depth > 0 && !known.has(layer.id)).forEach(layer => {
-            const card = cardOf(layer)
-            const callerCard = cardOf(view.layers[layer.depth - 1])
+            const caller = view.layers[layer.depth - 1]
+            const card = cardOf(layer.id)
+            const callerCard = cardOf(caller.id)
+            const home = places.get(layer.id)?.card
+            const from = places.get(caller.id)?.card
             const site = callerCard && getFocusBox(callerCard)
-            const home = getCardPosition(view.layers.length - 1 - layer.depth, latest.current.spacing, latest.current.frame)
-            // The caller stood in front when it made the call, so that is where the new card comes from.
-            if (card && site) animations.push(...morphCard(card, site, front, home, 'open', duration))
+            if (!card || !home || !from || !site) return
+            const written = { x: from.x + site.x * from.scale, y: from.y + site.y * from.scale, width: site.width * from.scale, height: site.height * from.scale }
+            animations.push(...openCard(card, written, home, TIMING.move * latest.current.pace))
         })
-
-        if (view.leaving) {
-            const card = cardOf(view.leaving)
-            const callerCard = cardOf(view.layers[view.layers.length - 1])
-            const site = callerCard && getFocusBox(callerCard)
-            if (card && site) animations.push(...morphCard(card, site, front, front, 'close', duration))
-        }
         return () => cancelAll(animations)
-    }, [view, previous])
+    }, [view, previous, places])
 
     const motion = useMemo(() => ({
         isAnimated,
@@ -154,51 +213,65 @@ const Scene: React.FC<SceneProps> = ({ view, previous, code, metrics, frame, spa
         pace,
     }), [isAnimated, isTakingOff, view, pace])
 
-    const shelfStyle: React.CSSProperties = metrics.isNarrow
-        ? { transform: `translate3d(${frame.left}px, ${frame.top + maxCardHeight + SHELF.gap}px, 0)`, width: metrics.cardWidth }
-        : { transform: `translate3d(${frame.left + metrics.cardWidth + SHELF.gap}px, ${frame.top}px, 0)` }
+    const lines: CallLine[] = cards.flatMap(({ layer, isOver }) => {
+        const call = tree.calls.get(layer.id)
+        const place = places.get(layer.id)?.card
+        const size = sizes.get(layer.id)
+        const callerPlace = call && call.parentId !== null ? places.get(call.parentId)?.card : undefined
+        const callerSize = call && call.parentId !== null ? sizes.get(call.parentId) : undefined
+        if (!place || !size || !callerPlace || !callerSize) return []
+        return [{
+            id: layer.id,
+            from: {
+                x: measured?.sites.get(layer.id) ?? callerPlace.x + (callerSize.width / 2) * callerPlace.scale,
+                y: callerPlace.y + callerSize.height * callerPlace.scale,
+            },
+            to: { x: place.x + (size.width / 2) * place.scale, y: place.y },
+            color: getLayerColor(layer.scopeIndex, maxScopeIndex).backgroundColor,
+            width: 5 * place.scale,
+            isOver,
+        }]
+    })
 
-    const shownRoutes = routes?.step === view.index ? routes.items : []
-    // A trail is drawn only where all of it can be seen: on one card that is still there.
-    const trails = shownRoutes.filter(({ flight }) => flight.from.layerId === flight.to.layerId && flight.from.layerId !== leaving?.id)
+    const isMeasured = measured?.step === view.index
     const handleLand = () => setLandedStep(view.index)
 
     return (
         <StageMotionContext.Provider value={motion}>
-            <div ref={sceneRef} className='absolute left-0 top-0 [transform-style:preserve-3d]'>
-                {cards.map(({ layer, marks, distance, isLeaving }) => {
-                    const height = heights.get(layer.id) ?? maxCardHeight
-                    const position = getCardPosition(distance, spacing, frame)
-                    return (
-                        <LayerCard
-                            key={layer.id}
-                            layer={layer}
-                            previous={previous?.layers.find(item => item.id === layer.id) ?? null}
-                            code={code}
-                            metrics={metrics}
-                            color={getLayerColor(layer.scopeIndex, maxScopeIndex)}
-                            position={isLeaving ? { ...position, z: position.z + 2 } : position}
-                            height={height}
-                            visibleHeight={isLeaving ? height : getVisibleHeight(height, frontHeight, distance, spacing)}
-                            marks={marks}
-                            isLeaving={isLeaving}
-                            isHeld={isHeld}
-                        />
-                    )
-                })}
+            <div ref={sceneRef} className='absolute left-0 top-0'>
+                <CallLines calls={lines} />
+
+                {cards.map(({ layer, marks, caller, isOver }) => (
+                    <LayerCard
+                        key={layer.id}
+                        layer={layer}
+                        previous={previous?.layers.find(item => item.id === layer.id) ?? null}
+                        code={code}
+                        metrics={metrics}
+                        color={getLayerColor(layer.scopeIndex, maxScopeIndex)}
+                        place={places.get(layer.id)?.card ?? { x: 0, y: 0, scale: 1 }}
+                        height={sizes.get(layer.id)?.height ?? 0}
+                        marks={marks}
+                        caller={caller}
+                        isOver={isOver}
+                    />
+                ))}
 
                 {view.objects.length > 0 && (
-                    <ObjectsShelf
-                        columns={metrics.isNarrow ? [view.objects] : layoutShelf(view.objects, maxCardHeight)}
-                        isNarrow={metrics.isNarrow}
-                        style={shelfStyle}
-                    />
+                    <ObjectsShelf objects={view.objects} style={{ transform: `translate(${shelf.x}px, ${shelf.y}px)` }} />
                 )}
+                <ObjectWires wires={measured?.wires ?? []} />
 
-                {trails.map((route, position) => (
-                    <Trail key={`trail-${view.index}-${position}`} route={route} lineHeight={metrics.line} isDrawing={isTakingOff} />
+                {isMeasured && measured.trails.map(({ route, place }, position) => (
+                    <div
+                        key={`trail-${view.index}-${position}`}
+                        className='pointer-events-none absolute left-0 top-0 origin-top-left'
+                        style={{ transform: `translate(${place.x}px, ${place.y}px) scale(${place.scale})` }}
+                    >
+                        <Trail route={route} lineHeight={metrics.line} isDrawing={isTakingOff} />
+                    </div>
                 ))}
-                {isTakingOff && shownRoutes.map((route, position) => (
+                {isTakingOff && isMeasured && measured.routes.map((route, position) => (
                     <FlightToken key={`token-${view.index}-${position}`} route={route} fontSize={metrics.font} onLand={handleLand} />
                 ))}
             </div>

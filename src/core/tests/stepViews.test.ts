@@ -30,14 +30,14 @@ describe('step views of fib(4)', () => {
     })
 
     it('stacks one layer per call, up to 5 deep', () => {
-        const newLayers = sentences.filter(sentence => sentence.startsWith('A new layer for'))
+        const newLayers = sentences.filter(sentence => sentence.startsWith('A new card opens for'))
         expect(newLayers).toHaveLength(9)
         expect(Math.max(...views.map(view => view.layers.length))).toBe(5)
         expect(views[views.length - 1].layers.map(layer => layer.title)).toEqual(['Main program'])
     })
 
     it('marks the layers behind as waiting for the call in front of them', () => {
-        const view = findView('A new layer for fib(3) opens in front. fib(4) waits behind it.')
+        const view = findView('A new card opens for fib(3). fib(4) waits for its answer.')
         expect(view.layers.map(layer => [layer.title, layer.status, layer.waitingFor])).toEqual([
             ['Main program', 'waiting', 'fib(4)'],
             ['fib(4)', 'waiting', 'fib(3)'],
@@ -65,14 +65,14 @@ describe('step views of fib(4)', () => {
     })
 
     it('closes a finished layer and passes its answer back', () => {
-        const view = findView('The fib(1) layer closes. Its answer, 1, goes back to fib(2).')
+        const view = findView('The fib(1) card is finished. Its answer, 1, goes back to fib(2).')
         expect(view.leaving?.title).toBe('fib(1)')
         expect(view.leaving?.status).toBe('returning')
         expect(view.layers[view.layers.length - 1].status).toBe('running')
     })
 
     it('keeps the focus on the call while its answer comes back', () => {
-        const view = findView('The fib(1) layer closes. Its answer, 1, goes back to fib(2).')
+        const view = findView('The fib(1) card is finished. Its answer, 1, goes back to fib(2).')
         const fib2 = view.layers[view.layers.length - 1]
         expect(fib2.focus && FIBONACCI.slice(fib2.focus[0], fib2.focus[1])).toBe('fib(n - 1)')
         expect(view.flights).toEqual([{
@@ -86,7 +86,7 @@ describe('step views of fib(4)', () => {
     })
 
     it('puts the answer in place of the call as soon as the layer closes', () => {
-        const view = findView('The fib(1) layer closes. Its answer, 1, goes back to fib(2).')
+        const view = findView('The fib(1) card is finished. Its answer, 1, goes back to fib(2).')
         const fib2 = view.layers[view.layers.length - 1]
         expect(fib2.subs).toContainEqual({ range: fib2.focus, text: '1', type: 'number', ref: undefined })
         const next = views[view.index + 1]

@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest'
+import { buildStepViews } from '@/core/stepViews'
+import { buildRunTree, getCallsAt } from '@/core/runTree'
+import { runEngine } from '@/core/tests/run'
+
+const FIBONACCI = `function fib(n) {
+  if (n <= 1) {
+    return n
+  }
+  return fib(n - 1) + fib(n - 2)
+}
+
+let result = fib(4)
+`
+
+const views = buildStepViews(runEngine(FIBONACCI), FIBONACCI)
+const tree = buildRunTree(views)
+const titlesOf = (ids: number[]) => ids.map(id => tree.calls.get(id)?.title)
+const callOf = (title: string) => [...tree.calls.values()].find(call => call.title === title)
+
+describe('the tree of calls of a run', () => {
+    it('holds the main program and every call that was made', () => {
+        expect(tree.calls.size).toBe(10)
+        expect(tree.rootId).not.toBeNull()
+        expect(tree.calls.get(tree.rootId as number)?.title).toBe('Main program')
+    })
+
+    it('puts every call under the call that made it, in the order they were made', () => {
+        expect(titlesOf(tree.calls.get(tree.rootId as number)?.children ?? [])).toEqual(['fib(4)'])
+        expect(titlesOf(callOf('fib(4)')?.children ?? [])).toEqual(['fib(3)', 'fib(2)'])
+        expect(titlesOf(callOf('fib(3)')?.children ?? [])).toEqual(['fib(2)', 'fib(1)'])
+        expect(callOf('fib(1)')?.children).toEqual([])
+    })
+
+    it('knows where each call is written in the code of its caller', () => {
+        const site = callOf('fib(3)')?.site
+        expect(site && FIBONACCI.slice(site[0], site[1])).toBe('fib(n - 1)')
+        // fib(2) is called twice: first by fib(3), then by fib(4).
+        const sites = [...tree.calls.values()].filter(call => call.title === 'fib(2)').map(call => call.site && FIBONACCI.slice(call.site[0], call.site[1]))
+        expect(sites).toEqual(['fib(n - 1)', 'fib(n - 2)'])
+    })
+
+    it('knows when each call runs and how it ended', () => {
+        const fib1 = callOf('fib(1)')
+        expect(fib1 && views[fib1.firstStep].sentence).toBe('A new card opens for fib(1). fib(2) waits for its answer.')
+        expect(fib1 && views[fib1.lastStep + 1].sentence).toBe('The fib(1) card is finished. Its answer, 1, goes back to fib(2).')
+        expect(fib1?.last.result).toMatchObject({ text: '1', type: 'number' })
+        expect(fib1?.cellCount).toBe(1)
+    })
+})
+
+describe('the calls on the canvas at one step', () => {
+    it('shows only the calls made so far', () => {
+        const view = views.find(item => item.sentence === 'fib(2) gets its own memory: n = 2.')
+        expect(view && getCallsAt(tree, view).map(layer => layer.title)).toEqual(['Main program', 'fib(4)', 'fib(3)', 'fib(2)'])
+    })
+
+    it('keeps a finished call, as it ended and with nothing in focus', () => {
+        const view = views.find(item => item.sentence === 'Back in fib(2): fib(1) is replaced by its answer, 1.')
+        const fib1 = view && getCallsAt(tree, view).find(layer => layer.title === 'fib(1)')
+        expect(fib1).toMatchObject({ status: 'done', focus: null, result: { text: '1' } })
+        expect(fib1?.memory.every(cell => !cell.changed && !cell.read)).toBe(true)
+    })
+
+    it('shows a call that is just closing as it gives its answer back', () => {
+        const view = views.find(item => item.sentence === 'The fib(1) card is finished. Its answer, 1, goes back to fib(2).')
+        const fib1 = view && getCallsAt(tree, view).find(layer => layer.title === 'fib(1)')
+        expect(fib1?.status).toBe('returning')
+    })
+
+    it('shows the whole run at the last step', () => {
+        const calls = getCallsAt(tree, views[views.length - 1])
+        expect(calls).toHaveLength(10)
+        expect(calls.filter(layer => layer.status === 'done')).toHaveLength(10)
+    })
+})

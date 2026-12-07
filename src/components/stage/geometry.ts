@@ -1,10 +1,10 @@
 import { HeapItem, Layer, Shown, Sub } from '@/core/stepViews'
 
-// Sizes and positions on the stage, in design pixels. No rendering here.
+// Sizes and positions on the canvas, in design pixels. No rendering here.
 //
-// Every layer is a card that stands upright and faces the viewer. Cards are stacked in depth:
-// the layer that is running stands in front, and each older layer stands one step behind it and
-// a little higher, so its header stays in view. The whole stack is scaled to fit the screen.
+// The whole run is laid out on one endless canvas. Every call is a card. The calls a card made
+// stand under it, smaller, so going into a call means zooming in. A camera moves over the canvas:
+// it follows the call that is running, and the viewer can drag and zoom it freely.
 
 // JetBrains Mono: every character is 0.6 of the font size wide.
 export const CHAR_RATIO = 0.6
@@ -36,43 +36,42 @@ export const MEMORY = {
     padBottom: 10,
     gap: 14,
     maxRows: 7,
-    // How far the memory panel floats in front of its card.
-    lift: 30,
     // On a narrow screen memory is one row under the code.
     narrowHeight: 86,
 }
 
-export const STACK = {
-    // Each older layer stands this much higher and this much further back.
-    rise: 60,
-    gap: 130,
-    // When the viewer turns the stack, the layers fan out so each one can be seen.
-    fanRise: 24,
-    fanGap: 250,
-    fanTurn: 40,
-    // This many layers get a full step. Older ones are packed tightly behind them.
-    framed: 6,
-    packed: 0.1,
+export const TREE = {
+    // A call's card is this much smaller than the card of its caller.
+    shrink: 0.66,
+    // the room between a card and the calls it made, and between those calls, in the caller's pixels
+    drop: 72,
+    between: 36,
+    // The calls one caller made stand in rows of this many.
+    perRow: 4,
+    // the tab on top of a card: the line of its caller that waits for it
+    tab: 48,
 }
 
 export const SHELF = {
-    width: 220,
-    gap: 32,
+    width: 232,
+    // between the main program and the objects: wires from memory cross this gap
+    gap: 64,
     head: 28,
-    between: 12,
-    // sizes of one object on the shelf: its title, a row of entries, and the room around them
+    between: 18,
+    // sizes of one object: its title, one entry, and the room under the entries
     title: 30,
-    row: 54,
-    pad: 22,
-    entriesPerRow: 2,
-    narrowPerRow: 3,
+    row: 34,
+    pad: 6,
+    // room at the right of the objects for the wires that run between them
+    arcs: 64,
+    // on a narrow screen the objects stand under the main program, moved in to leave lanes for wires
+    indent: 46,
+    lane: 6,
+    lanes: 5,
 }
 
 // A value tile is about this much wider than its text.
 export const TILE_PAD = 18
-
-const MAX_SCALE = 1.5
-const MIN_SCALE = 0.2
 
 export type Range = [number, number]
 
@@ -100,27 +99,25 @@ export type CodeLine = {
     pieces: Piece[]
 }
 
-export type Spacing = {
-    rise: number
-    gap: number
+export type Size = { width: number, height: number }
+
+export type Point = { x: number, y: number }
+
+export type Rect = Point & Size
+
+// Where something stands on the canvas: its top left corner, and how big it is drawn.
+export type Place = Point & { scale: number }
+
+export type CallPlace = {
+    card: Place
+    // the room on the canvas of the call and of all the calls under it
+    box: Rect
 }
 
-export type Point = { x: number, y: number, z: number }
-
-export type Frame = {
-    scale: number
-    // Where the front card's top left corner is, measured from the middle of the stage.
-    left: number
-    top: number
-    width: number
-    height: number
-    // How many steps back the oldest layer can stand.
-    steps: number
-}
+// The camera: the point of the canvas in the middle of the screen, and how big things are drawn.
+export type Camera = Point & { zoom: number }
 
 export const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
-
-const lerp = (from: number, to: number, amount: number) => from + (to - from) * amount
 
 // Long names and values are cut short so they fit on a card.
 export const shorten = (text: string, max: number) => text.length > max ? `${text.slice(0, max - 1)}…` : text
@@ -267,88 +264,186 @@ export const getBodyHeight = (lineCount: number, cellCount: number, metrics: Met
 export const getCardHeight = (lineCount: number, cellCount: number, metrics: Metrics) =>
     CARD.header + 2 * CARD.pad + getBodyHeight(lineCount, cellCount, metrics)
 
-// Turning the stack fans the layers out: further apart in depth, closer in height.
-export const getSpacing = (turn: number): Spacing => {
-    const fan = clamp(Math.abs(turn) / STACK.fanTurn, 0, 1)
-    return { rise: lerp(STACK.rise, STACK.fanRise, fan), gap: lerp(STACK.gap, STACK.fanGap, fan) }
-}
+type Room = Size & { ownHeight: number, rows: { ids: number[], width: number, height: number }[] }
 
-// How many steps back a layer stands. `distance` is 0 for the layer in front.
-export const getStackSteps = (distance: number) => {
-    const near = Math.min(distance, STACK.framed - 1)
-    const far = Math.max(0, distance - (STACK.framed - 1))
-    return near + far * STACK.packed
-}
-
-export const getCardPosition = (distance: number, spacing: Spacing, frame: Frame): Point => {
-    const steps = getStackSteps(distance)
-    return { x: frame.left, y: frame.top - steps * spacing.rise, z: -steps * spacing.gap }
-}
-
-// A card behind the front one is cut off at the bottom of the front card, so nothing sticks out under it.
-export const getVisibleHeight = (height: number, frontHeight: number, distance: number, spacing: Spacing) =>
-    Math.min(height, frontHeight + getStackSteps(distance) * spacing.rise)
-
-const getObjectHeight = (object: HeapItem) =>
-    SHELF.title + Math.max(1, Math.ceil(object.entries.length / SHELF.entriesPerRow)) * SHELF.row + SHELF.pad
-
-// Objects stand in columns beside the cards. A column is never taller than the cards.
-export const layoutShelf = (objects: HeapItem[], maxHeight: number): HeapItem[][] => {
-    const columns: HeapItem[][] = [[]]
-    let height = SHELF.head
-    for (const object of objects) {
-        const needed = getObjectHeight(object) + SHELF.between
-        if (height + needed > maxHeight && columns[columns.length - 1].length > 0) {
-            columns.push([])
-            height = SHELF.head
+// Lays out the whole run. Every call gets its card, and under it rows with the calls it made,
+// each drawn `TREE.shrink` times smaller. `getSize` gives the room a call needs for itself.
+export const layoutCalls = (
+    rootId: number,
+    getChildren: (id: number) => number[],
+    getSize: (id: number) => Size,
+): Map<number, CallPlace> => {
+    const rooms = new Map<number, Room>()
+    const measure = (id: number): Room => {
+        const known = rooms.get(id)
+        if (known) return known
+        const own = getSize(id)
+        const ownHeight = own.height + (id === rootId ? 0 : TREE.tab)
+        const children = getChildren(id)
+        const rows: Room['rows'] = []
+        for (let start = 0; start < children.length; start += TREE.perRow) {
+            const ids = children.slice(start, start + TREE.perRow)
+            const sizes = ids.map(measure)
+            rows.push({
+                ids,
+                width: sizes.reduce((sum, size) => sum + size.width * TREE.shrink, 0) + (ids.length - 1) * TREE.between,
+                height: Math.max(...sizes.map(size => size.height * TREE.shrink)),
+            })
         }
-        columns[columns.length - 1].push(object)
-        height += needed
+        const below = rows.reduce((sum, row) => sum + row.height, 0) + Math.max(0, rows.length - 1) * TREE.between
+        const room = {
+            width: Math.max(own.width, ...rows.map(row => row.width)),
+            height: ownHeight + (rows.length > 0 ? TREE.drop + below : 0),
+            ownHeight,
+            rows,
+        }
+        rooms.set(id, room)
+        return room
     }
-    return columns
+
+    const places = new Map<number, CallPlace>()
+    const place = (id: number, x: number, y: number, scale: number) => {
+        const room = measure(id)
+        const own = getSize(id)
+        places.set(id, {
+            card: { x: x + ((room.width - own.width) / 2) * scale, y: y + (room.ownHeight - own.height) * scale, scale },
+            box: { x, y, width: room.width * scale, height: room.height * scale },
+        })
+        let rowY = y + (room.ownHeight + TREE.drop) * scale
+        for (const row of room.rows) {
+            let childX = x + ((room.width - row.width) / 2) * scale
+            for (const child of row.ids) {
+                place(child, childX, rowY, scale * TREE.shrink)
+                childX += (measure(child).width * TREE.shrink + TREE.between) * scale
+            }
+            rowY += (row.height + TREE.between) * scale
+        }
+    }
+    place(rootId, 0, 0, 1)
+    return places
 }
 
-// The room the objects need: beside the cards, or under them in rows on a narrow screen.
-export const getShelfSize = (objects: HeapItem[], cardHeight: number, isNarrow: boolean) => {
-    if (objects.length === 0) return { width: 0, height: 0 }
-    if (isNarrow) {
-        const tallest = Math.max(...objects.map(getObjectHeight))
-        const rows = Math.ceil(objects.length / SHELF.narrowPerRow)
-        return { width: 0, height: SHELF.head + rows * (tallest + SHELF.between) }
+// What the camera shows when it follows a call: the card, the tab of its caller above it, and
+// the top of the calls it made under it.
+export const getFocusRect = (place: Place, size: Size, hasCaller: boolean, hasCalls: boolean): Rect => {
+    const pad = 16
+    const above = hasCaller ? TREE.tab + pad : pad
+    const below = hasCalls ? TREE.drop + (TREE.tab + CARD.header) * TREE.shrink + pad : pad
+    return {
+        x: place.x - pad * place.scale,
+        y: place.y - above * place.scale,
+        width: (size.width + 2 * pad) * place.scale,
+        height: (above + size.height + below) * place.scale,
     }
-    const columns = layoutShelf(objects, cardHeight).length
-    return { width: columns * SHELF.width + (columns - 1) * SHELF.between, height: 0 }
 }
 
-type Content = {
-    cardWidth: number
-    cardHeight: number
-    maxLayers: number
-    // extra room for the objects: beside the cards (width) or under them (height)
-    shelf: { width: number, height: number }
+export const uniteRects = (rects: Rect[]): Rect => {
+    const x = Math.min(...rects.map(rect => rect.x))
+    const y = Math.min(...rects.map(rect => rect.y))
+    return {
+        x,
+        y,
+        width: Math.max(...rects.map(rect => rect.x + rect.width)) - x,
+        height: Math.max(...rects.map(rect => rect.y + rect.height)) - y,
+    }
 }
 
 type Margins = { x: number, top: number, bottom: number }
 
-// Frames everything the program will ever show, so the view stays still while the stack grows.
-export const frameStage = (stage: { width: number, height: number }, content: Content, margins: Margins): Frame => {
-    const steps = getStackSteps(Math.max(0, content.maxLayers - 1))
-    const width = content.cardWidth + (content.shelf.width > 0 ? SHELF.gap + content.shelf.width : 0)
-    const height = content.cardHeight + steps * STACK.rise + (content.shelf.height > 0 ? SHELF.gap + content.shelf.height : 0)
-    const scale = clamp(
-        Math.min((stage.width - 2 * margins.x) / width, (stage.height - margins.top - margins.bottom) / height),
-        MIN_SCALE,
-        MAX_SCALE,
-    )
-    return { scale, left: -width / 2, top: -height / 2 + steps * STACK.rise, width, height, steps }
+// The camera that shows all of `rect`, as big as the screen and `maxZoom` allow.
+export const fitCamera = (rect: Rect, stage: Size, margins: Margins, maxZoom: number): Camera => {
+    const width = Math.max(1, stage.width - 2 * margins.x)
+    const height = Math.max(1, stage.height - margins.top - margins.bottom)
+    const zoom = Math.min(width / rect.width, height / rect.height, maxZoom)
+    // The free part of the screen is not in its middle when the margins differ.
+    const shift = (margins.top - margins.bottom) / 2
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 - shift / zoom, zoom }
 }
 
-// The frame keeps room for the deepest stack. This says where the layers that stand now are in
-// that room: how far to lift them so they are in the middle of the screen, and how deep their
-// own middle is, so the viewer turns them around it.
-export const centerStack = (frame: Frame, layerCount: number, spacing: Spacing) => {
-    const steps = getStackSteps(Math.max(0, layerCount - 1))
-    return { lift: (frame.steps * STACK.rise - steps * spacing.rise) / 2, pivot: (steps * spacing.gap) / 2 }
+// The camera on its way from one view to another. It zooms around one fixed point of the screen,
+// so the thing it flies to grows from where it already is, instead of sliding in from the side.
+export const moveCamera = (from: Camera, to: Camera, amount: number): Camera => {
+    if (amount <= 0) return from
+    if (amount >= 1) return to
+    const zoom = from.zoom * Math.pow(to.zoom / from.zoom, amount)
+    const ratio = from.zoom / to.zoom
+    const along = Math.abs(1 - ratio) < 1e-6 ? amount : (1 - from.zoom / zoom) / (1 - ratio)
+    return { x: from.x + (to.x - from.x) * along, y: from.y + (to.y - from.y) * along, zoom }
+}
+
+// Zooms the camera while the canvas point under `point` stays where it is on the screen.
+// `point` is measured from the middle of the screen.
+export const zoomCamera = (camera: Camera, point: Point, zoom: number): Camera => ({
+    x: camera.x + point.x / camera.zoom - point.x / zoom,
+    y: camera.y + point.y / camera.zoom - point.y / zoom,
+    zoom,
+})
+
+// Every entry of an object has a row of its own, like a variable in memory.
+export const getObjectHeight = (object: HeapItem) =>
+    SHELF.title + Math.max(1, object.entries.length) * SHELF.row + SHELF.pad
+
+// The objects stand in one column, under their heading. Where each one is, from the column's corner.
+export const layoutShelf = (objects: HeapItem[]): Rect[] => {
+    let y = SHELF.head
+    return objects.map(object => {
+        const rect = { x: 0, y, width: SHELF.width, height: getObjectHeight(object) }
+        y += rect.height + SHELF.between
+        return rect
+    })
+}
+
+// The room the objects need, with the wires at their right.
+export const getShelfSize = (objects: HeapItem[]): Size => {
+    const last = layoutShelf(objects).pop()
+    return last ? { width: SHELF.width + SHELF.arcs, height: last.y + last.height } : { width: 0, height: 0 }
+}
+
+export type Wire = { path: string, end: Point }
+
+type WireOptions = {
+    // true when the link is an entry of an object, not a variable of a call
+    isFromObject: boolean
+    // wires that run side by side each take a lane: one lane per object
+    lane: number
+    // where the objects begin, from the top
+    zoneTop: number
+}
+
+const roundTo = (value: number) => Math.round(value * 10) / 10
+
+// A wire from a link to the object it points at. `link` and `object` are their boxes on the canvas.
+// - An object links to an object: the wire leaves at the right, bends around and comes in from the right.
+// - A variable beside the objects: the wire crosses the gap and comes in from the left.
+// - A variable above or under the objects: the wire runs along a lane at their left and comes in from the left.
+// So wires never run over an object, and the two sides tell the two kinds of link apart.
+export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTop }: WireOptions): Wire => {
+    const y = object.y + Math.min(SHELF.title / 2, object.height / 2)
+    const middle = link.y + link.height / 2
+
+    if (isFromObject) {
+        const from = { x: link.x + link.width, y: middle }
+        const end = { x: object.x + object.width, y }
+        // The further apart the two ends are, the further out the wire bends, so wires fan out.
+        const side = Math.max(from.x, end.x) + 16 + (SHELF.arcs - 16) * (1 - Math.exp(-Math.abs(end.y - from.y) / 280))
+        return { end, path: `M ${roundTo(from.x)} ${roundTo(from.y)} C ${roundTo(side)} ${roundTo(from.y)} ${roundTo(side)} ${roundTo(end.y)} ${roundTo(end.x)} ${roundTo(end.y)}` }
+    }
+
+    const end = { x: object.x, y }
+    const reach = end.x - (link.x + link.width)
+    if (reach >= 24) {
+        const from = { x: link.x + link.width, y: middle }
+        const bend = Math.max(30, reach / 2)
+        return { end, path: `M ${roundTo(from.x)} ${roundTo(from.y)} C ${roundTo(from.x + bend)} ${roundTo(from.y)} ${roundTo(end.x - bend)} ${roundTo(end.y)} ${roundTo(end.x)} ${roundTo(end.y)}` }
+    }
+
+    const step = (lane % SHELF.lanes) * SHELF.lane
+    const laneX = object.x - 10 - step
+    const isAbove = link.y + link.height <= zoneTop
+    const dots: [number, number][] = isAbove
+        ? [[link.x + link.width / 2, link.y + link.height], [link.x + link.width / 2, zoneTop - 14 - step], [laneX, zoneTop - 14 - step], [laneX, y], [end.x, y]]
+        : [[link.x, middle], [laneX, middle], [laneX, y], [end.x, y]]
+    return { end, path: toRoundedPath(dots, 8) }
 }
 
 // A place on the stage with a size: `x` and `y` are its middle.
