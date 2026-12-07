@@ -116,6 +116,14 @@ describe('step views of fib(4)', () => {
         })
     })
 
+    it('saves a function in memory from the place where it is written', () => {
+        const view = views.find(item => item.sentence.startsWith('First, the computer reads all the code.'))
+        expect(view?.flights).toHaveLength(1)
+        const [flight] = view?.flights ?? []
+        expect(flight).toMatchObject({ kind: 'write', text: 'function', to: { layerId: 0, place: 'memory', name: 'fib' } })
+        expect(flight.from.place === 'code' && FIBONACCI.slice(...flight.from.range)).toBe('function fib(n)')
+    })
+
     it('marks the program as done at the end', () => {
         expect(views[views.length - 1].layers.map(layer => layer.status)).toEqual(['done'])
     })

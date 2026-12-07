@@ -404,6 +404,17 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     if (variables.length) parts.push(`It makes room for ${variables.join(', ')}, empty for now.`)
                     if (!functions.length && !variables.length) parts.push('There is nothing to set up yet.')
                     sentence = parts.join(' ')
+                    // Each function goes from where it is written into memory, under its name.
+                    for (const statement of (node as unknown as ESTree.Program).body) {
+                        if (statement.type !== 'FunctionDeclaration' || !statement.id || !functions.includes(statement.id.name)) continue
+                        const start = (statement as RangedNode).range[0]
+                        flights.push({
+                            kind: 'write',
+                            text: 'function',
+                            from: { layerId: frame.id, place: 'code', range: [start, (statement.body as RangedNode).range[0] - 1] },
+                            to: { layerId: frame.id, place: 'memory', name: statement.id.name },
+                        })
+                    }
                     break
                 }
 
