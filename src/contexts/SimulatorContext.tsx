@@ -35,6 +35,7 @@ type SimulatorContextType = {
     totalSteps: number
     codeAreaRef: React.RefObject<HTMLDivElement>
     cheatSheetRef: React.RefObject<HTMLDivElement>
+    speed: number
     setSpeed: (speed: number) => void
     highlightedId: string | null
     changeHighlightedId: (id: string) => void
@@ -249,6 +250,7 @@ export const SimulatorProvider = ({
                 totalSteps,
                 codeAreaRef,
                 cheatSheetRef,
+                speed,
                 setSpeed,
                 highlightedId,
                 changeHighlightedId,

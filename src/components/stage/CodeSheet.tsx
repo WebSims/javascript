@@ -1,107 +1,112 @@
 import React from 'react'
+import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
-import { CODE_GUTTER, CODE_PAD_TOP, CodeLayout, Metrics, Run, SLAB, getFocusRects, getLineTexts, getRunRect } from '@/components/stage/layout'
-import { Label, Plate, Pop, Tile } from '@/components/stage/primitives'
-import { COLORS, getObjectColor } from '@/components/stage/colors'
+import { CODE, Metrics, Piece, Range, describeRange, getCodeHeight, countLines, pageLines, toLines, toPieces } from '@/components/stage/geometry'
+import { Tone } from '@/components/stage/colors'
+import { EASING, TIMING, useStageMotion } from '@/components/stage/motion'
+import ValueTile from '@/components/stage/ValueTile'
 
 type CodeSheetProps = {
     layer: Layer
-    layout: CodeLayout
+    // The same layer one step earlier, when the viewer just moved one step forward.
+    previous: Layer | null
+    code: string
     metrics: Metrics
+    // Parts of the code that a value flies to or from in this step.
+    marks: Range[]
 }
 
-type ValueTileProps = {
-    run: Run
-    metrics: Metrics
-    isAnswer: boolean
+const keyOf = (range: Range) => `${range[0]}:${range[1]}`
+
+const getTone = (piece: Piece, isReturning: boolean): Tone => {
+    if (isReturning && piece.inFocus) return 'answer'
+    return piece.isFresh ? 'fresh' : 'value'
 }
 
-const getTileColors = (run: Run, isAnswer: boolean) => {
-    if (run.ref !== undefined) return { color: getObjectColor(run.ref), textColor: '#ffffff' }
-    if (isAnswer) return { color: COLORS.answer, textColor: COLORS.answerText }
-    if (run.isFresh) return { color: COLORS.moving, textColor: COLORS.movingText }
-    return { color: COLORS.value, textColor: COLORS.valueText }
-}
-
-// A part of the code that already has a value: the value lies on the code as a small tile.
-const ValueTile: React.FC<ValueTileProps> = ({ run, metrics, isAnswer }) => {
-    const rect = getRunRect(run, metrics)
-    const { color, textColor } = getTileColors(run, isAnswer)
-
-    return (
-        <Pop u={rect.u + rect.width / 2} v={rect.v}>
-            <Tile
-                width={rect.width - metrics.char * 0.2}
-                depth={metrics.pitch * 0.8}
-                color={color}
-                text={run.text}
-                textColor={textColor}
-                size={metrics.font}
-            />
-        </Pop>
-    )
-}
-
-// The code of one layer, written on its slab. Parts that have a value are replaced by that value.
-const CodeSheet: React.FC<CodeSheetProps> = ({ layer, layout, metrics }) => {
-    const lines = getLineTexts(layout.runs, layout.lineCount)
-    const focusRects = getFocusRects(layout.runs.filter(run => !run.isValue), run => getRunRect(run, metrics))
-    const focusLines = [...new Set(layout.runs.filter(run => run.inFocus).map(run => run.line))]
+// The code of one layer. Parts that have a value are replaced by that value, in place,
+// so the line reads like an equation being solved.
+const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, marks }) => {
+    const { pace } = useStageMotion()
+    const pieces = toPieces(code, layer.codeRange, layer.subs, layer.focus, marks)
+    const { lines, hasLinesAbove, hasLinesBelow } = pageLines(toLines(code, pieces))
     const isReturning = layer.status === 'returning'
-    const hasLineBand = focusLines.length > 0 && focusLines.length <= 2
+    const isWaiting = layer.status === 'waiting'
+
+    const focusLines = lines.flatMap((line, index) => line.pieces.some(piece => piece.inFocus) ? [index] : [])
+    const hasBand = focusLines.length > 0 && focusLines.length <= 2
+    const bandLine = focusLines[0] ?? 0
+
+    // A value that was not there one step ago grows out of the code it replaces.
+    const getBefore = (piece: Piece) => {
+        if (!previous || previous.subs.some(sub => keyOf(sub.range) === keyOf(piece.range))) return null
+        return describeRange(code, piece.range, previous.subs, metrics)
+    }
 
     return (
-        <group>
-            {hasLineBand && focusLines.map(line => (
-                <Plate
-                    key={`band-${line}`}
-                    u={SLAB.width / 2}
-                    v={getRunRect({ line, col: 0, cols: 0 } as Run, metrics).v}
-                    width={SLAB.width - 0.36}
-                    depth={metrics.pitch * 0.96}
-                    height={0.003}
-                    radius={0.1}
-                    color={isReturning ? COLORS.answerBand : COLORS.lineBand}
-                />
-            ))}
-            {!isReturning && focusRects.map(rect => (
-                <Plate
-                    key={`focus-${rect.v}`}
-                    u={rect.u + rect.width / 2}
-                    v={rect.v}
-                    width={rect.width + metrics.char * 0.5}
-                    depth={metrics.pitch * 0.8}
-                    height={0.006}
-                    radius={0.09}
-                    color={COLORS.focus}
-                />
-            ))}
-            {lines.map((text, line) => {
-                const v = getRunRect({ line, col: 0, cols: 0 } as Run, metrics).v
-                return (
-                    <React.Fragment key={line}>
-                        <Label
-                            text={String(layout.firstLineNumber + line)}
-                            u={CODE_GUTTER - metrics.char * 1.6}
-                            v={v}
-                            size={metrics.font * 0.7}
-                            color={COLORS.lineNumber}
-                            align='right'
-                        />
-                        {text.trim() && <Label text={text} u={CODE_GUTTER} v={v} height={0.01} size={metrics.font} color={COLORS.code} />}
-                    </React.Fragment>
-                )
-            })}
-            {layout.hasLinesAbove && (
-                <Label text='...' u={CODE_GUTTER} v={CODE_PAD_TOP * 0.45} size={metrics.font * 0.7} color={COLORS.lineNumber} />
-            )}
-            {layout.hasLinesBelow && (
-                <Label text='...' u={CODE_GUTTER} v={layout.depth - CODE_PAD_TOP * 0.4} size={metrics.font * 0.7} color={COLORS.lineNumber} />
-            )}
-            {layout.runs.filter(run => run.isValue).map(run => (
-                <ValueTile key={`${run.range[0]}-${run.range[1]}`} run={run} metrics={metrics} isAnswer={isReturning && run.inFocus} />
-            ))}
-        </group>
+        <div
+            className='relative min-w-0 flex-1 overflow-hidden rounded-xl bg-slate-50 font-code font-medium text-slate-800'
+            style={{ height: getCodeHeight(countLines(code, layer.codeRange), metrics), fontSize: metrics.font, lineHeight: `${metrics.line}px` }}
+        >
+            <div
+                aria-hidden='true'
+                className={cn('absolute left-1.5 right-1.5 rounded-lg transition-colors', isReturning ? 'bg-emerald-100' : isWaiting ? 'bg-amber-50' : 'bg-yellow-100')}
+                style={{
+                    top: CODE.padY + bandLine * metrics.line + 2,
+                    height: Math.max(focusLines.length, 1) * metrics.line - 4,
+                    opacity: hasBand ? 1 : 0,
+                    transition: `top ${TIMING.morph * pace}ms ${EASING.move}, height ${TIMING.morph * pace}ms ${EASING.move}, opacity 200ms`,
+                }}
+            />
+            {hasLinesAbove && <span aria-hidden='true' className='absolute left-3 top-0 text-xs leading-3 text-slate-300'>…</span>}
+            {hasLinesBelow && <span aria-hidden='true' className='absolute bottom-0.5 left-3 text-xs leading-3 text-slate-300'>…</span>}
+
+            <div className='relative' style={{ paddingTop: CODE.padY }}>
+                {lines.map(line => (
+                    <div key={line.number} className='flex' style={{ height: metrics.line }}>
+                        <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal text-slate-300' style={{ width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
+                            {line.number}
+                        </span>
+                        <span className='whitespace-pre'>
+                            {line.pieces.map((piece, index) => {
+                                const key = keyOf(piece.range)
+                                if (piece.isValue) {
+                                    return (
+                                        <ValueTile
+                                            key={`value-${key}`}
+                                            text={piece.text}
+                                            tone={getTone(piece, isReturning)}
+                                            objectRef={piece.ref}
+                                            before={getBefore(piece)}
+                                            anchor={{ 'data-code': key, ...(piece.inFocus ? { 'data-focus': '' } : {}) }}
+                                        />
+                                    )
+                                }
+                                if (!piece.inFocus || isReturning) {
+                                    return <span key={key} data-code={key}>{piece.text}</span>
+                                }
+                                const isFirst = !line.pieces[index - 1]?.inFocus
+                                const isLast = !line.pieces[index + 1]?.inFocus
+                                return (
+                                    <span
+                                        key={key}
+                                        data-code={key}
+                                        data-focus=''
+                                        className={cn(
+                                            'py-1',
+                                            isWaiting ? 'bg-amber-200 text-amber-950' : 'bg-yellow-300',
+                                            isFirst && '-ml-1 rounded-l-md pl-1',
+                                            isLast && '-mr-1 rounded-r-md pr-1',
+                                        )}
+                                    >
+                                        {piece.text}
+                                    </span>
+                                )
+                            })}
+                        </span>
+                    </div>
+                ))}
+            </div>
+        </div>
     )
 }
 

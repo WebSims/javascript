@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from 'react'
 import PlayerBar from '@/components/simulator/player/PlayerBar'
 
-// The 3D stage brings three.js with it, so it is loaded only when the run view opens.
+// The 3D stage is only needed in the run view, so it is loaded when that view opens.
 const Stage = lazy(() => import('@/components/stage/Stage'))
 
 const RunMode: React.FC = () => (

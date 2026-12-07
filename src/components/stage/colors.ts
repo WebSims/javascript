@@ -1,4 +1,5 @@
 import { getStepColorByDepth } from '@/helpers/steps'
+import { FlightKind } from '@/core/stepViews'
 
 const OBJECT_COLORS = ['#f97316', '#8b5cf6', '#10b981', '#ec4899', '#06b6d4', '#eab308']
 
@@ -8,25 +9,24 @@ export const getLayerColor = (scopeIndex: number, maxScopeIndex: number) =>
 
 export const getObjectColor = (ref: number) => OBJECT_COLORS[ref % OBJECT_COLORS.length]
 
-export const COLORS = {
-    sheet: '#ffffff',
-    code: '#1e293b',
-    lineNumber: '#cbd5e1',
-    lineBand: '#fef9c3',
-    focus: '#fde047',
-    value: '#d1fae5',
-    valueText: '#064e3b',
-    moving: '#fbbf24',
-    movingText: '#1e293b',
-    waiting: '#fcd34d',
-    waitingText: '#451a03',
-    answer: '#10b981',
-    answerText: '#ffffff',
-    answerBand: '#d1fae5',
-    box: '#ffffff',
-    boxText: '#0f172a',
-    boxChanged: '#fcd34d',
-    boxRead: '#bae6fd',
-    functionText: '#6d28d9',
-    running: '#34d399',
+// How a value looks: settled in the code, just worked out, or the answer a layer gives back.
+export type Tone = 'value' | 'fresh' | 'answer'
+
+export const TONE_CLASSES: Record<Tone, string> = {
+    value: 'bg-emerald-100 text-emerald-900',
+    fresh: 'bg-amber-300 text-slate-900',
+    answer: 'bg-emerald-500 text-white',
+}
+
+export const FLIGHT_TONES: Record<FlightKind, Tone> = {
+    read: 'fresh',
+    write: 'fresh',
+    argument: 'fresh',
+    answer: 'answer',
+}
+
+export const TRAIL_COLORS: Record<Tone, string> = {
+    value: '#10b981',
+    fresh: '#d97706',
+    answer: '#059669',
 }
