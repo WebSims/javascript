@@ -456,12 +456,12 @@ execHandlers["ObjectExpression"] = function (astNode, options) {
         this.traverseExec(property, options)
     }
 
-    for (let i = astNode.properties.length - 1; i >= 0; i--) {
-        const property = astNode.properties[i]
+    const values = astNode.properties.map(() => this.popMemval()).reverse()
+    astNode.properties.forEach((property, index) => {
         const keyNode = property.key
         const key = keyNode.name || keyNode.value
-        properties[key] = this.popMemval()
-    }
+        properties[key] = values[index]
+    })
 
     this.createHeapObject({ properties })
     this.pushMemval({ type: "reference", ref: this.getLastRef() })
