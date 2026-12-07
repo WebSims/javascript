@@ -1,5 +1,5 @@
 import React from 'react'
-import { Point, Wire } from '@/components/stage/geometry'
+import { Point, Wire, routeCall } from '@/components/stage/geometry'
 
 // The lines on the canvas that show how things belong together.
 
@@ -19,32 +19,23 @@ export type ObjectWire = Wire & {
     width: number
 }
 
-const round = (value: number) => Math.round(value * 100) / 100
-
-const toCallPath = ({ from, to }: CallLine) => {
-    const bend = (to.y - from.y) / 2
-    return `M ${round(from.x)} ${round(from.y)} C ${round(from.x)} ${round(from.y + bend)} ${round(to.x)} ${round(to.y - bend)} ${round(to.x)} ${round(to.y)}`
-}
-
 type LinesProps = {
     calls: CallLine[]
 }
 
-// One line from every call to the place in its caller's code where it was made.
+// One pipe from every call to the place in its caller's code where it was made. What goes into
+// the call went down this pipe, and its answer comes back up through it.
 export const CallLines: React.FC<LinesProps> = ({ calls }) => (
     <svg aria-hidden='true' width={1} height={1} className='pointer-events-none absolute left-0 top-0 overflow-visible'>
-        {calls.map(line => (
-            <path
-                key={line.id}
-                d={toCallPath(line)}
-                fill='none'
-                stroke={line.color}
-                strokeWidth={line.width}
-                strokeLinecap='round'
-                opacity={line.isOver ? 0.4 : 0.95}
-                className='transition-opacity duration-500'
-            />
-        ))}
+        {calls.map(line => {
+            const path = routeCall(line.from, line.to)
+            return (
+                <g key={line.id} fill='none' strokeLinecap='round' opacity={line.isOver ? 0.45 : 1} className='transition-opacity duration-500'>
+                    <path d={path} stroke={line.color} strokeWidth={line.width} />
+                    <path d={path} stroke='white' strokeWidth={line.width * 0.56} opacity={0.92} />
+                </g>
+            )
+        })}
     </svg>
 )
 

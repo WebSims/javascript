@@ -478,6 +478,46 @@ export const routeTrail = (from: Area, to: Area, channel: number | null): Dot[] 
     return leaveArea([...leaving].reverse(), to).reverse()
 }
 
+// The pipe a value takes on one card, from the edge of where it was to the edge of where it goes.
+// Next to code, it runs in the gap above or below the line, on the side the value comes from.
+export const routeOnCard = (from: Area, to: Area, codeEnd: 'from' | 'to' | null, lineHeight: number): Dot[] => {
+    const code = codeEnd === 'to' ? to : codeEnd === 'from' ? from : null
+    const other = code === to ? from : to
+    const channel = code ? code.y + (other.y <= code.y ? -1 : 1) * (lineHeight / 2 + 3) : null
+    return routeTrail(from, to, channel)
+}
+
+// Moves a path from a card's own pixels to the canvas.
+export const placeDots = (dots: Dot[], place: Place): Dot[] =>
+    dots.map(([x, y]) => [place.x + x * place.scale, place.y + y * place.scale])
+
+const fix = (value: number) => Math.round(value * 100) / 100
+
+// The pipe between a call, as it is written in its caller's code, and the card of that call:
+// from under the call, down to the top of the card.
+export const routeCall = (from: Point, to: Point) => {
+    const bend = (to.y - from.y) / 2
+    return `M ${fix(from.x)} ${fix(from.y)} C ${fix(from.x)} ${fix(from.y + bend)} ${fix(to.x)} ${fix(to.y - bend)} ${fix(to.x)} ${fix(to.y)}`
+}
+
+// The way an answer takes back to its caller: along the top of its own card, up the pipe of
+// the call (`top` and `bottom` are the ends of that pipe) and into the caller's code.
+export const routeAnswer = (start: Point, top: Point, bottom: Point, end: Point) => {
+    const bend = (top.y - bottom.y) / 2
+    return [
+        `M ${fix(start.x)} ${fix(start.y)}`,
+        `Q ${fix(top.x)} ${fix(start.y)} ${fix(top.x)} ${fix(top.y)}`,
+        `C ${fix(top.x)} ${fix(top.y - bend)} ${fix(bottom.x)} ${fix(bottom.y + bend)} ${fix(bottom.x)} ${fix(bottom.y)}`,
+        `L ${fix(end.x)} ${fix(end.y)}`,
+    ].join(' ')
+}
+
+// A short throw between two places that no pipe joins yet: a low arc.
+export const routeThrow = (from: Point, to: Point) => {
+    const lift = Math.min(60, 12 + Math.hypot(to.x - from.x, to.y - from.y) * 0.12)
+    return `M ${fix(from.x)} ${fix(from.y)} Q ${fix((from.x + to.x) / 2)} ${fix(Math.min(from.y, to.y) - lift)} ${fix(to.x)} ${fix(to.y)}`
+}
+
 export const getTrailLength = (dots: Dot[]) =>
     dots.slice(1).reduce((sum, dot, index) => sum + Math.hypot(dot[0] - dots[index][0], dot[1] - dots[index][1]), 0)
 

@@ -74,3 +74,12 @@ export const getCodeBox = (card: HTMLElement, range: [number, number]): Box | nu
     const holder = findRanged(card, 'code', range)
     return holder ? getBoxWithin(holder, card) : null
 }
+
+// Where the start or the end of a flight stands on a card. A stretch of code counts even when
+// values inside it have cut it into parts.
+export const getAnchorBox = (card: HTMLElement, anchor: Anchor): Box | null => {
+    if (anchor.place === 'code') return getCodeBox(card, anchor.range)
+    const element = findAnchor(card, anchor)
+    return element ? getBoxWithin(element, card) : null
+}
+

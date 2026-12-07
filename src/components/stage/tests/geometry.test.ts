@@ -21,6 +21,11 @@ import {
     layoutCalls,
     moveCamera,
     pageLines,
+    placeDots,
+    routeAnswer,
+    routeCall,
+    routeOnCard,
+    routeThrow,
     routeTrail,
     routeWire,
     toLines,
@@ -349,3 +354,38 @@ describe('the trail a value leaves', () => {
         expect(toRoundedPath([[0, 0]])).toBe('')
     })
 })
+
+describe('the pipes values travel in', () => {
+    const numbers = (path: string) => (path.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
+
+    it('runs beside the line of code a value goes to, on the side it comes from', () => {
+        const memory = { x: 400, y: 40, width: 40, height: 30 }
+        const code = { x: 100, y: 200, width: 20, height: 28 }
+        const dots = routeOnCard(memory, code, 'to', 34)
+        // above the line, because the value comes from above
+        expect(dots.some(dot => dot[1] === 200 - 34 / 2 - 3)).toBe(true)
+        expect(routeOnCard(memory, code, null, 34)).toHaveLength(2)
+    })
+
+    it('moves a path from a card to the canvas', () => {
+        expect(placeDots([[10, 20], [30, 40]], { x: 100, y: 200, scale: 0.5 })).toEqual([[105, 210], [115, 220]])
+    })
+
+    it('joins a call to its card from straight above', () => {
+        const path = routeCall({ x: 100, y: 50 }, { x: 300, y: 150 })
+        expect(path).toBe('M 100 50 C 100 100 300 100 300 150')
+    })
+
+    it('sends an answer up the pipe of its call and into the code', () => {
+        const path = routeAnswer({ x: 380, y: 170 }, { x: 300, y: 150 }, { x: 100, y: 50 }, { x: 100, y: 20 })
+        // out along the top of its card, then exactly the pipe of the call, backwards
+        expect(path.startsWith('M 380 170 Q 300 170 300 150 C 300 100 100 100 100 50')).toBe(true)
+        expect(numbers(path).slice(-2)).toEqual([100, 20])
+    })
+
+    it('throws a value in a low arc where there is no pipe', () => {
+        const [, , , bendY] = numbers(routeThrow({ x: 0, y: 100 }, { x: 200, y: 140 }))
+        expect(bendY).toBeLessThan(100)
+    })
+})
+

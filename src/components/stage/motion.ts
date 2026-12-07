@@ -5,8 +5,8 @@ import { Anchor } from '@/core/stepViews'
 export const TIMING = {
     // a call's card opening
     move: 520,
-    // a value flying from where it was to where it is needed
-    flight: 560,
+    // a value travelling from where it was to where it is needed: its pipe grows, then it goes
+    flight: 680,
     // a part of the code turning into its value
     morph: 340,
     // the camera flying to the call that runs now

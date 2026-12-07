@@ -1,13 +1,28 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, StepView } from '@/core/stepViews'
 import { RunTree, getCallsAt } from '@/core/runTree'
-import { CallPlace, Metrics, Place, Range, Rect, Size, routeWire } from '@/components/stage/geometry'
-import { findAnchor, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
+import {
+    CallPlace,
+    Metrics,
+    Place,
+    Point,
+    Range,
+    Rect,
+    Size,
+    getTrailLength,
+    placeDots,
+    routeAnswer,
+    routeOnCard,
+    routeThrow,
+    routeWire,
+    toRoundedPath,
+} from '@/components/stage/geometry'
+import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
 import { EASING, StageMotionContext, TIMING } from '@/components/stage/motion'
 import { getLayerColor, getObjectBadge } from '@/components/stage/colors'
 import LayerCard from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
-import { FlightToken, Route, Spot, Trail } from '@/components/stage/Flights'
+import { Packet, Pipe, Route, Spot } from '@/components/stage/Flights'
 import { CallLine, CallLines, ObjectWire, ObjectWires } from '@/components/stage/Links'
 
 type SceneProps = {
@@ -30,12 +45,13 @@ type SceneProps = {
 type Measured = {
     step: number
     routes: Route[]
-    // Flights that stay on one card leave a trail there, in that card's own pixels.
-    trails: { route: Route, place: Place }[]
     // For every call, where it is written in its caller's code: the middle of the call, across.
     sites: Map<number, number>
     wires: ObjectWire[]
 }
+
+// A way shorter than this needs no pipe: the value just hops over.
+const MIN_PIPE_LENGTH = 14
 
 const isSameRange = (a: Range, b: Range) => a[0] === b[0] && a[1] === b[1]
 
@@ -112,46 +128,87 @@ const Scene: React.FC<SceneProps> = ({ view, previous, code, metrics, tree, plac
         if (!scene) return
         const cardOf = (id: number) => scene.querySelector<HTMLElement>(`[data-layer="${id}"]`)
         const placeOf = (card: HTMLElement) => places.get(Number(card.dataset.layer))?.card
-        const toSpot = (element: HTMLElement, within: HTMLElement, place: Place): Spot => {
-            const box = getBoxWithin(element, within)
-            return {
-                x: place.x + (box.x + box.width / 2) * place.scale,
-                y: place.y + (box.y + box.height / 2) * place.scale,
-                width: box.width * place.scale,
-                height: box.height * place.scale,
-                scale: place.scale,
-            }
-        }
+        const toSpot = (box: Box, place: Place): Spot => ({
+            x: place.x + (box.x + box.width / 2) * place.scale,
+            y: place.y + (box.y + box.height / 2) * place.scale,
+            width: box.width * place.scale,
+            height: box.height * place.scale,
+            scale: place.scale,
+        })
         const find = (anchor: Anchor) => {
             // The line a caller waits on stands on the tab of the call it waits for.
             const tab = anchor.place === 'summary' ? scene.querySelector<HTMLElement>(`[data-tab-of="${anchor.layerId}"]`) : null
             const card = tab ? tab.closest<HTMLElement>('[data-layer]') : cardOf(anchor.layerId)
             const place = card && placeOf(card)
-            const element = card && findAnchor(card, anchor)
-            return card && place && element ? { card, place, element } : null
-        }
-
-        const routes: Route[] = []
-        const trails: Measured['trails'] = []
-        for (const flight of view.flights) {
-            const from = find(flight.from)
-            const to = find(flight.to)
-            if (!from || !to) continue
-            routes.push({ flight, from: toSpot(from.element, from.card, from.place), to: toSpot(to.element, to.card, to.place) })
-            if (from.card === to.card) {
-                const local = { x: 0, y: 0, scale: 1 }
-                trails.push({ route: { flight, from: toSpot(from.element, from.card, local), to: toSpot(to.element, to.card, local) }, place: from.place })
-            }
+            const box = card && getAnchorBox(card, anchor)
+            return card && place && box ? { card, place, box } : null
         }
 
         const sites = new Map<number, number>()
+        const pipes = new Map<number, { top: Point, bottom: Point }>()
         for (const { id } of layers) {
             const call = tree.calls.get(id)
             const callerCard = call && call.parentId !== null ? cardOf(call.parentId) : null
             const callerPlace = callerCard && placeOf(callerCard)
             if (!call || call.parentId === null || !call.site || !callerCard || !callerPlace) continue
             const written = getCodeBox(callerCard, call.site)
-            if (written) sites.set(id, callerPlace.x + (written.x + written.width / 2) * callerPlace.scale)
+            const place = places.get(id)?.card
+            const size = sizes.get(id)
+            const callerSize = sizes.get(call.parentId)
+            if (!written) continue
+            const x = callerPlace.x + (written.x + written.width / 2) * callerPlace.scale
+            sites.set(id, x)
+            if (place && size && callerSize) {
+                pipes.set(id, {
+                    top: { x: place.x + (size.width / 2) * place.scale, y: place.y },
+                    bottom: { x, y: callerPlace.y + callerSize.height * callerPlace.scale },
+                })
+            }
+        }
+
+        const routes: Route[] = []
+        for (const flight of view.flights) {
+            const from = find(flight.from)
+            const to = find(flight.to)
+            if (!from || !to) continue
+            const start = toSpot(from.box, from.place)
+            const end = toSpot(to.box, to.place)
+            if (from.card === to.card) {
+                // On one card the pipe runs between the lines of code, in the card's own pixels.
+                const local = { x: 0, y: 0, scale: 1 }
+                const codeEnd = flight.to.place === 'code' ? 'to' : flight.from.place === 'code' ? 'from' : null
+                const dots = routeOnCard(toSpot(from.box, local), toSpot(to.box, local), codeEnd, metrics.line)
+                const drawn = placeDots(dots, from.place)
+                const radius = 10 * from.place.scale
+                routes.push({
+                    flight,
+                    from: start,
+                    to: end,
+                    path: toRoundedPath([[start.x, start.y], ...drawn, [end.x, end.y]], radius),
+                    pipe: getTrailLength(dots) < MIN_PIPE_LENGTH ? null : {
+                        path: toRoundedPath(drawn, radius),
+                        start: { x: drawn[0][0], y: drawn[0][1] },
+                        end: { x: drawn[drawn.length - 1][0], y: drawn[drawn.length - 1][1] },
+                    },
+                    scale: from.place.scale,
+                })
+                continue
+            }
+            // An answer goes back up the pipe of its call: out of the side of "gives back", up the
+            // pipe, and in from under the line that waits for it.
+            const pipe = tree.calls.get(flight.from.layerId)?.parentId === flight.to.layerId ? pipes.get(flight.from.layerId) : undefined
+            if (pipe) {
+                const pill = from.card.querySelector<HTMLElement>('[data-result]')
+                const given = pill ? toSpot(getBoxWithin(pill, from.card), from.place) : start
+                const out = { x: given.x - given.width / 2, y: given.y }
+                const into = { x: end.x, y: end.y + end.height / 2 }
+                const drawn = routeAnswer(out, pipe.top, pipe.bottom, into)
+                routes.push({ flight, from: given, to: end, path: `${drawn} L ${end.x} ${end.y}`, pipe: { path: drawn, start: out, end: into }, scale: end.scale })
+                continue
+            }
+            // Anything else between two cards is thrown.
+            const path = routeThrow(start, end)
+            routes.push({ flight, from: start, to: end, path, pipe: { path, start, end }, scale: Math.max(start.scale, end.scale) })
         }
 
         const wires: ObjectWire[] = []
@@ -176,8 +233,8 @@ const Scene: React.FC<SceneProps> = ({ view, previous, code, metrics, tree, plac
                 })
             })
         }
-        setMeasured({ step: view.index, routes, trails, sites, wires })
-    }, [view, layers, tree, places, shelf])
+        setMeasured({ step: view.index, routes, sites, wires })
+    }, [view, layers, tree, places, sizes, shelf, metrics.line])
 
     // Nothing to wait for when a flight has no visible start or end.
     useEffect(() => {
@@ -228,7 +285,7 @@ const Scene: React.FC<SceneProps> = ({ view, previous, code, metrics, tree, plac
             },
             to: { x: place.x + (size.width / 2) * place.scale, y: place.y },
             color: getLayerColor(layer.scopeIndex, maxScopeIndex).backgroundColor,
-            width: 5 * place.scale,
+            width: 11 * place.scale,
             isOver,
         }]
     })
@@ -262,17 +319,11 @@ const Scene: React.FC<SceneProps> = ({ view, previous, code, metrics, tree, plac
                 )}
                 <ObjectWires wires={measured?.wires ?? []} />
 
-                {isMeasured && measured.trails.map(({ route, place }, position) => (
-                    <div
-                        key={`trail-${view.index}-${position}`}
-                        className='pointer-events-none absolute left-0 top-0 origin-top-left'
-                        style={{ transform: `translate(${place.x}px, ${place.y}px) scale(${place.scale})` }}
-                    >
-                        <Trail route={route} lineHeight={metrics.line} isDrawing={isTakingOff} />
-                    </div>
+                {isMeasured && measured.routes.map((route, position) => (
+                    <Pipe key={`pipe-${view.index}-${position}`} route={route} isFlowing={isTakingOff} />
                 ))}
                 {isTakingOff && isMeasured && measured.routes.map((route, position) => (
-                    <FlightToken key={`token-${view.index}-${position}`} route={route} fontSize={metrics.font} onLand={handleLand} />
+                    <Packet key={`packet-${view.index}-${position}`} route={route} fontSize={metrics.font} onLand={handleLand} />
                 ))}
             </div>
         </StageMotionContext.Provider>
