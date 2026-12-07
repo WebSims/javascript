@@ -1,0 +1,563 @@
+import * as ESTree from 'estree'
+import { ExecStep, Heap, JSValue, Scope } from '@/types/simulator'
+
+// Turns the engine's steps into what the 3D stage shows at each step:
+// one layer per running part of the code (the main program, then one per function call),
+// each with its code rewritten in place as parts get values, and its own memory.
+// Every engine step gets one plain sentence.
+
+export type CellKind = 'primitive' | 'function' | 'object' | 'empty'
+
+export type MemoryCell = {
+    name: string
+    value: string
+    kind: CellKind
+    ref?: number
+    changed: boolean
+    read: boolean
+}
+
+export type Sub = {
+    range: [number, number]
+    text: string
+    ref?: number
+}
+
+export type LayerStatus = 'running' | 'waiting' | 'returning'
+
+export type Layer = {
+    id: number
+    depth: number
+    title: string
+    codeRange: [number, number]
+    subs: Sub[]
+    focus: [number, number] | null
+    line: string
+    memory: MemoryCell[]
+    status: LayerStatus
+    waitingFor?: string
+    result?: string
+}
+
+export type ObjectEntry = {
+    key: string
+    value: string
+    ref?: number
+}
+
+export type HeapItem = {
+    ref: number
+    kind: 'object' | 'array'
+    entries: ObjectEntry[]
+}
+
+export type StepView = {
+    index: number
+    sentence: string
+    layers: Layer[]
+    leaving: Layer | null
+    objects: HeapItem[]
+    output: string[]
+}
+
+type RangedNode = ESTree.Node & { range: [number, number] }
+
+type FrameState = {
+    id: number
+    title: string
+    codeRange: [number, number]
+    headerRange: [number, number] | null
+    root: RangedNode | null
+    subs: Map<string, Sub>
+    status: LayerStatus
+    waitingAt: [number, number] | null
+    waitingFor?: string
+    result?: string
+}
+
+type PendingCall = {
+    title: string
+    params: string[]
+    args: string[]
+    codeRange: [number, number]
+    headerRange: [number, number] | null
+    callRange: [number, number]
+}
+
+const COMPARISON_WORDS: Record<string, string> = {
+    '<': 'less than',
+    '<=': 'less than or equal to',
+    '>': 'greater than',
+    '>=': 'greater than or equal to',
+    '===': 'equal to',
+    '==': 'equal to',
+    '!==': 'not equal to',
+    '!=': 'not equal to',
+}
+
+const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement']
+
+const isTdz = (value: JSValue) => value.type === 'primitive' && value.value === 'not_initialized'
+
+const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+const rangeKey = (range: [number, number]) => `${range[0]}:${range[1]}`
+
+const isInside = (inner: [number, number], outer: [number, number]) => inner[0] >= outer[0] && inner[1] <= outer[1]
+
+export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): string => {
+    if (!value) return 'undefined'
+    if (value.type === 'primitive') {
+        const raw = value.value
+        if (typeof raw === 'string') return JSON.stringify(raw)
+        if (raw === null) return 'null'
+        if (raw === undefined) return 'undefined'
+        return String(raw)
+    }
+    const object = heap[value.ref]
+    if (!object) return '…'
+    if (object.type === 'function') return 'function'
+    if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
+    if (object.type === 'array') {
+        return `[${object.elements.map(element => formatValue(element, heap, depth + 1)).join(', ')}]`
+    }
+    const entries = Object.entries(object.properties)
+    if (entries.length === 0) return '{}'
+    return `{ ${entries.map(([key, item]) => `${key}: ${formatValue(item, heap, depth + 1)}`).join(', ')} }`
+}
+
+// Short form for code and titles: objects and arrays are named, not spelled out
+const formatShort = (value: JSValue | undefined, heap: Heap) => {
+    if (value?.type === 'reference') {
+        const object = heap[value.ref]
+        if (object?.type === 'array') return 'array'
+        if (object?.type === 'object') return 'object'
+    }
+    return formatValue(value, heap)
+}
+
+const isFunctionValue = (value: JSValue | undefined, heap: Heap) =>
+    value?.type === 'reference' && heap[value.ref]?.type === 'function'
+
+const topOfMemval = (step: ExecStep) => {
+    const memval = step.memorySnapshot.memval
+    return memval[memval.length - 1]
+}
+
+const lineStart = (code: string, position: number) => code.lastIndexOf('\n', position - 1) + 1
+
+const getRootRange = (code: string, root: RangedNode): [number, number] => {
+    if (root.type === 'IfStatement') {
+        const test = root.test as RangedNode
+        const closeParen = code.indexOf(')', test.range[1])
+        return [root.range[0], closeParen === -1 ? test.range[1] : closeParen + 1]
+    }
+    const [start, end] = root.range
+    const newline = code.indexOf('\n', start)
+    return [start, newline !== -1 && newline < end ? newline : end]
+}
+
+// The outermost parts of `range` that already have a value.
+const outermostSubs = (subs: Iterable<Sub>, range: [number, number]) => {
+    const inside = [...subs]
+        .filter(sub => isInside(sub.range, range))
+        .sort((a, b) => a.range[0] - b.range[0] || b.range[1] - a.range[1])
+    const result: Sub[] = []
+    let cursor = range[0]
+    for (const sub of inside) {
+        if (sub.range[0] < cursor) continue
+        result.push(sub)
+        cursor = sub.range[1]
+    }
+    return result
+}
+
+const renderWithSubs = (code: string, range: [number, number], subs: Iterable<Sub>) => {
+    let text = ''
+    let cursor = range[0]
+    for (const sub of outermostSubs(subs, range)) {
+        text += code.slice(cursor, sub.range[0]) + sub.text
+        cursor = sub.range[1]
+    }
+    return squash(text + code.slice(cursor, range[1]))
+}
+
+// Groups the engine's scopes into one list per layer: block scopes belong to the layer around them.
+const groupScopesByLayer = (scopes: Scope[]) => {
+    const groups: { scope: Scope, scopeIndex: number }[][] = []
+    scopes.forEach((scope, scopeIndex) => {
+        if (scope.type === 'block' && groups.length > 0) {
+            groups[groups.length - 1].push({ scope, scopeIndex })
+        } else {
+            groups.push([{ scope, scopeIndex }])
+        }
+    })
+    return groups
+}
+
+const findScopeIndexOf = (scopes: Scope[], name: string) => {
+    for (let index = scopes.length - 1; index >= 0; index--) {
+        if (Object.prototype.hasOwnProperty.call(scopes[index].variables, name)) return index
+    }
+    return -1
+}
+
+const getChangedCells = (step: ExecStep) => {
+    const changed = new Set<string>()
+    const change = step.memoryChange
+    if (change.type === 'write_variable') changed.add(`${change.scopeIndex}:${change.variableName}`)
+    if (change.type === 'declaration') {
+        change.declarations.forEach(declaration => changed.add(`${declaration.scopeIndex}:${declaration.variableName}`))
+    }
+    return changed
+}
+
+const toCell = (name: string, value: JSValue, heap: Heap, changed: boolean, read: boolean): MemoryCell => {
+    if (isTdz(value)) return { name, value: '', kind: 'empty', changed, read }
+    if (value.type === 'reference') {
+        const object = heap[value.ref]
+        if (object?.type === 'function') return { name, value: 'function', kind: 'function', ref: value.ref, changed, read }
+        return { name, value: object?.type === 'array' ? 'array' : 'object', kind: 'object', ref: value.ref, changed, read }
+    }
+    return { name, value: formatValue(value, heap), kind: 'primitive', changed, read }
+}
+
+const collectObjects = (heap: Heap): HeapItem[] =>
+    Object.entries(heap)
+        .filter(([, object]) => object.type !== 'function')
+        .map(([refText, object]) => {
+            const ref = Number(refText)
+            const toEntry = (key: string, value: JSValue): ObjectEntry => ({
+                key,
+                value: value.type === 'reference' ? (heap[value.ref]?.type === 'function' ? 'function' : '') : formatValue(value, heap),
+                ref: value.type === 'reference' && heap[value.ref]?.type !== 'function' ? value.ref : undefined,
+            })
+            if (object.type === 'array') {
+                return { ref, kind: 'array' as const, entries: object.elements.map((element, index) => toEntry(String(index), element)) }
+            }
+            return { ref, kind: 'object' as const, entries: Object.entries(object.properties).map(([key, value]) => toEntry(key, value)) }
+        })
+
+const describeBinary = (operator: string, left: string, right: string, value: string) => {
+    const comparison = COMPARISON_WORDS[operator]
+    if (comparison) {
+        return `Is ${left} ${comparison} ${right}? ${value === 'true' ? 'Yes' : 'No'}, so it is ${value}.`
+    }
+    return `${left} ${operator} ${right} is ${value}.`
+}
+
+export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
+    const views: StepView[] = []
+    const frames: FrameState[] = []
+    let nextFrameId = 0
+    let pendingCall: PendingCall | null = null
+    let previousLayers: Layer[] = []
+
+    const src = (node: ESTree.Node) => squash(code.slice((node as RangedNode).range[0], (node as RangedNode).range[1]))
+    const top = () => frames[frames.length - 1]
+    const nameOf = (frame: FrameState | undefined, atStart = false) => {
+        if (!frame) return ''
+        if (frame.id === 0) return atStart ? 'The main program' : 'the main program'
+        return frame.title
+    }
+
+    const toLayer = (frame: FrameState, depth: number, step: ExecStep, groups: ReturnType<typeof groupScopesByLayer>, readScope: number): Layer => {
+        const { heap } = step.memorySnapshot
+        const changed = getChangedCells(step)
+        const memory: MemoryCell[] = []
+        for (const { scope, scopeIndex } of groups[depth] || []) {
+            for (const [name, variable] of Object.entries(scope.variables)) {
+                memory.push(toCell(name, variable.value, heap, changed.has(`${scopeIndex}:${name}`), readScope === scopeIndex && step.node.type === 'Identifier' && (step.node as ESTree.Identifier).name === name))
+            }
+        }
+        const node = step.node as RangedNode
+        const isTop = depth === frames.length - 1
+        const isFunctionBody = frame.headerRange !== null && ['push_scope', 'hoisting'].includes(step.type) && node.range[0] > frame.headerRange[1] && node.range[0] <= frame.headerRange[1] + 2
+        let nodeFocus = node.range && isInside(node.range, frame.codeRange) && node.type !== 'Program' ? node.range : null
+        if (isFunctionBody) nodeFocus = frame.headerRange
+        if (nodeFocus && node.type === 'IfStatement') nodeFocus = getRootRange(code, node)
+        return {
+            id: frame.id,
+            depth,
+            title: frame.title,
+            codeRange: frame.codeRange,
+            subs: outermostSubs(frame.subs.values(), frame.codeRange),
+            focus: isTop ? nodeFocus : frame.waitingAt,
+            line: frame.root ? renderWithSubs(code, getRootRange(code, frame.root), frame.subs.values()) : '',
+            memory,
+            status: frame.status,
+            waitingFor: frame.waitingFor,
+            result: frame.result,
+        }
+    }
+
+    for (const step of steps) {
+        const node = step.node as RangedNode
+        const heap = step.memorySnapshot.heap
+        const value = topOfMemval(step)
+        const valueText = formatValue(value, heap)
+        let frame = top()
+        let sentence = ''
+        let leaving: Layer | null = null
+
+        switch (step.type) {
+            case 'script_execution': {
+                frames.push({
+                    id: nextFrameId++,
+                    title: 'Main program',
+                    codeRange: [0, code.trimEnd().length],
+                    headerRange: null,
+                    root: null,
+                    subs: new Map(),
+                    status: 'running',
+                    waitingAt: null,
+                })
+                sentence = 'The computer is ready to run this code, one small step at a time.'
+                break
+            }
+
+            case 'push_scope': {
+                const change = step.memoryChange
+                if (change.type !== 'push_scope') break
+                if (change.kind === 'program') {
+                    sentence = 'The main program gets the first layer, with its own memory.'
+                } else if (change.kind === 'function' && pendingCall) {
+                    const call: PendingCall = pendingCall
+                    pendingCall = null
+                    const caller = frame
+                    caller.status = 'waiting'
+                    caller.waitingAt = call.callRange
+                    caller.waitingFor = call.title
+                    frames.push({
+                        id: nextFrameId++,
+                        title: call.title,
+                        codeRange: call.codeRange,
+                        headerRange: call.headerRange,
+                        root: null,
+                        subs: new Map(),
+                        status: 'running',
+                        waitingAt: null,
+                    })
+                    frame = top()
+                    sentence = `A new layer for ${call.title} goes on top. ${nameOf(caller, true)} waits underneath.`
+                } else if (change.kind === 'loop') {
+                    sentence = 'Start the loop.'
+                } else if (change.kind === 'catch') {
+                    sentence = 'Go into the catch block.'
+                } else {
+                    sentence = 'Go inside the { } block.'
+                }
+                break
+            }
+
+            case 'hoisting': {
+                if (step.memoryChange.type !== 'declaration') break
+                const declarations = step.memoryChange.declarations
+                const names = declarations.map(declaration => declaration.variableName)
+
+                if (node.type === 'Program') {
+                    const functions = declarations.filter(d => d.declarationType === 'function').map(d => d.variableName)
+                    const variables = declarations.filter(d => d.declarationType !== 'function').map(d => d.variableName)
+                    const parts = ['First, the computer reads all the code.']
+                    if (functions.length) parts.push(`It saves the function ${functions.join(', ')} in memory.`)
+                    if (variables.length) parts.push(`It makes room for ${variables.join(', ')}, empty for now.`)
+                    if (!functions.length && !variables.length) parts.push('There is nothing to set up yet.')
+                    sentence = parts.join(' ')
+                    break
+                }
+
+                const params = declarations.filter(d => d.declarationType === 'param')
+                if (params.length) {
+                    const inputs = params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}`).join(' and ')
+                    sentence = `${frame.title} gets its own memory: ${inputs}.`
+                } else if (names.length) {
+                    sentence = `Make room for ${names.join(', ')} here.`
+                } else {
+                    sentence = 'Nothing new to remember here.'
+                }
+                break
+            }
+
+            case 'function_call': {
+                const memval = step.memorySnapshot.memval
+                const fnRef = memval[memval.length - 1]
+                const countValue = memval[memval.length - 2]
+                const count = countValue?.type === 'primitive' && typeof countValue.value === 'number' ? countValue.value : 0
+                const args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
+                const fnObject = fnRef?.type === 'reference' ? heap[fnRef.ref] : undefined
+                const fnNode = fnObject?.type === 'function' ? fnObject.node as ESTree.Function & RangedNode : undefined
+                const callNode = node as unknown as ESTree.CallExpression
+                const name = callNode.callee.type === 'Identifier'
+                    ? callNode.callee.name
+                    : fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : 'function'
+                const title = `${name}(${args.join(', ')})`
+
+                pendingCall = {
+                    title,
+                    params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
+                    args,
+                    codeRange: fnNode ? [lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
+                    headerRange: fnNode ? [fnNode.range[0], (fnNode.body as RangedNode).range[0] - 1] : null,
+                    callRange: node.range,
+                }
+                sentence = `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
+                break
+            }
+
+            case 'pop_scope': {
+                const change = step.memoryChange
+                if (change.type !== 'pop_scope') break
+                if (change.kind === 'function') {
+                    const finished = frames[frames.length - 1]
+                    const caller = frames[frames.length - 2]
+                    const lastSeen = previousLayers.find(layer => layer.id === finished.id)
+                    leaving = lastSeen ? { ...lastSeen, status: 'returning', focus: null } : null
+                    frames.pop()
+                    caller.status = 'running'
+                    caller.waitingAt = null
+                    caller.waitingFor = undefined
+                    frame = caller
+                    sentence = step.bubbleUp === 'return'
+                        ? `The ${finished.title} layer is removed. Its answer, ${finished.result ?? valueText}, drops down to ${nameOf(caller)}.`
+                        : `The ${finished.title} layer is removed.`
+                } else if (change.kind === 'loop') {
+                    sentence = 'The loop is finished.'
+                } else {
+                    sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : 'Leave the { } block.'
+                }
+                break
+            }
+
+            case 'executing': {
+                const statement = node as ESTree.Statement
+                if (LINE_ROOTS.includes(statement.type)) {
+                    frame.root = node
+                    frame.subs.clear()
+                }
+                if (statement.type === 'VariableDeclaration') {
+                    const declarator = statement.declarations[0]
+                    const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
+                    sentence = declarator?.init ? `Next: put the value of ${src(declarator.init)} in ${name}.` : `Next: create ${name}.`
+                } else if (statement.type === 'IfStatement') {
+                    sentence = `Next: check the if. Is ${src(statement.test)}?`
+                } else if (statement.type === 'ReturnStatement') {
+                    sentence = statement.argument ? `Next: give back ${src(statement.argument)}.` : 'Next: stop and give back nothing.'
+                } else if (statement.type === 'ExpressionStatement') {
+                    sentence = `Next: run ${src(statement.expression)}.`
+                } else if (statement.type === 'ForStatement') {
+                    sentence = 'Next: a for loop.'
+                } else if (statement.type === 'TryStatement') {
+                    sentence = 'Next: try the code inside try.'
+                } else {
+                    sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
+                }
+                break
+            }
+
+            case 'evaluating': {
+                const expression = node as ESTree.Expression
+                if (expression.type === 'Identifier') {
+                    sentence = `Look up ${expression.name} in memory.`
+                } else if (expression.type === 'Literal') {
+                    sentence = `Read the value ${src(expression)}.`
+                } else if (expression.type === 'CallExpression') {
+                    sentence = `Get ready to call ${src(expression.callee)}.`
+                } else {
+                    sentence = `Work out ${renderWithSubs(code, node.range, frame.subs.values())}.`
+                }
+                break
+            }
+
+            case 'evaluated': {
+                const expression = node as ESTree.Expression
+                const before = renderWithSubs(code, node.range, frame.subs.values())
+                const isFunction = isFunctionValue(value, heap)
+
+                if (!isFunction || expression.type === 'CallExpression') {
+                    const ref = value?.type === 'reference' && !isFunction ? value.ref : undefined
+                    frame.subs.set(rangeKey(node.range), { range: node.range, text: formatShort(value, heap), ref })
+                }
+
+                if (expression.type === 'Identifier') {
+                    const scopes = step.memorySnapshot.scopes
+                    const groups = groupScopesByLayer(scopes)
+                    const scopeIndex = findScopeIndexOf(scopes, expression.name)
+                    const layerIndex = groups.findIndex(group => group.some(item => item.scopeIndex === scopeIndex))
+                    const owner = frames[layerIndex]
+                    const where = owner && owner !== frame ? `, found in ${nameOf(owner)}'s memory` : ''
+                    sentence = isFunction
+                        ? `${expression.name} is a function${where || ' in memory'}.`
+                        : `${expression.name} is ${valueText}${where}.`
+                } else if (expression.type === 'Literal') {
+                    sentence = `It is ${valueText}.`
+                } else if (expression.type === 'BinaryExpression') {
+                    const left = renderWithSubs(code, (expression.left as RangedNode).range, frame.subs.values())
+                    const right = renderWithSubs(code, (expression.right as RangedNode).range, frame.subs.values())
+                    const root = frame.root
+                    const isIfTest = root?.type === 'IfStatement' && rangeKey((root.test as RangedNode).range) === rangeKey(node.range)
+                    sentence = describeBinary(expression.operator, left, right, valueText)
+                    if (isIfTest) sentence += valueText === 'true' ? ' Run the code inside the if.' : ' Skip the code inside the if.'
+                } else if (expression.type === 'CallExpression') {
+                    sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
+                } else if (expression.type === 'AssignmentExpression') {
+                    sentence = `${src(expression.left)} now holds ${valueText}.`
+                } else {
+                    sentence = `${before} is ${valueText}.`
+                }
+                break
+            }
+
+            case 'executed': {
+                const statement = node as ESTree.Statement
+                if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
+                    frame.status = 'returning'
+                    frame.result = valueText
+                    sentence = frame.id === 0 ? `Give back ${valueText}.` : `${frame.title} is done. It gives back ${valueText}.`
+                } else if (statement.type === 'VariableDeclaration' && step.memoryChange.type === 'write_variable') {
+                    const { variableName, value: written } = step.memoryChange
+                    sentence = `${variableName} now holds ${formatValue(written, heap)}.`
+                } else if (step.bubbleUp === 'throw') {
+                    sentence = 'Something went wrong here, so this part of the code stops.'
+                } else if (statement.type === 'IfStatement') {
+                    sentence = 'The if is finished. Go to the next line.'
+                } else {
+                    sentence = 'This line is done.'
+                }
+                break
+            }
+
+            case 'script_executed': {
+                const globals = groupScopesByLayer(step.memorySnapshot.scopes)[0] || []
+                const results = globals
+                    .flatMap(({ scope }) => Object.entries(scope.variables))
+                    .filter(([, variable]) => !isFunctionValue(variable.value, heap))
+                    .map(([name, variable]) => `${name} is ${formatValue(variable.value, heap)}`)
+                sentence = `Done! ${results.length ? results.join(', ') + '.' : 'The program has finished.'}`
+                break
+            }
+        }
+
+        const scopes = step.memorySnapshot.scopes
+        const groups = groupScopesByLayer(scopes)
+        const readScope = step.type === 'evaluated' && node.type === 'Identifier'
+            ? findScopeIndexOf(scopes, (node as unknown as ESTree.Identifier).name)
+            : -1
+
+        const layers = frames.map((item, depth) => toLayer(item, depth, step, groups, readScope))
+        previousLayers = layers
+        views.push({
+            index: step.index,
+            sentence,
+            layers,
+            leaving,
+            objects: collectObjects(heap),
+            output: step.consoleSnapshot.map(entry =>
+                entry.values.map(item =>
+                    item.type === 'primitive' && typeof item.value === 'string' ? item.value : formatValue(item, heap)
+                ).join(' ')
+            ),
+        })
+    }
+
+    return views
+}
