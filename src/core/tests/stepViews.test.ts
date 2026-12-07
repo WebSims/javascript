@@ -36,8 +36,8 @@ describe('step views of fib(4)', () => {
         expect(views[views.length - 1].layers.map(layer => layer.title)).toEqual(['Main program'])
     })
 
-    it('marks the layers underneath as waiting for the call above them', () => {
-        const view = findView('A new layer for fib(3) goes on top. fib(4) waits underneath.')
+    it('marks the layers behind as waiting for the call in front of them', () => {
+        const view = findView('A new layer for fib(3) opens in front. fib(4) waits behind it.')
         expect(view.layers.map(layer => [layer.title, layer.status, layer.waitingFor])).toEqual([
             ['Main program', 'waiting', 'fib(4)'],
             ['fib(4)', 'waiting', 'fib(3)'],
@@ -64,23 +64,43 @@ describe('step views of fib(4)', () => {
         expect(view.layers[0].memory.find(cell => cell.name === 'fib')?.read).toBe(true)
     })
 
-    it('lifts away a finished layer and passes its answer down', () => {
-        const view = findView('The fib(1) layer is removed. Its answer, 1, drops down to fib(2).')
+    it('closes a finished layer and passes its answer back', () => {
+        const view = findView('The fib(1) layer closes. Its answer, 1, goes back to fib(2).')
         expect(view.leaving?.title).toBe('fib(1)')
         expect(view.leaving?.status).toBe('returning')
         expect(view.layers[view.layers.length - 1].status).toBe('running')
     })
 
-    it('keeps the focus on the call while its answer comes down', () => {
-        const view = findView('The fib(1) layer is removed. Its answer, 1, drops down to fib(2).')
+    it('keeps the focus on the call while its answer comes back', () => {
+        const view = findView('The fib(1) layer closes. Its answer, 1, goes back to fib(2).')
         const fib2 = view.layers[view.layers.length - 1]
         expect(fib2.focus && FIBONACCI.slice(fib2.focus[0], fib2.focus[1])).toBe('fib(n - 1)')
         expect(view.flights).toEqual([{
+            kind: 'answer',
             text: '1',
             ref: undefined,
             from: { layerId: view.leaving?.id, place: 'code', range: view.leaving?.subs[0].range },
             to: { layerId: fib2.id, place: 'code', range: fib2.focus },
-            stays: true,
+        }])
+    })
+
+    it('puts the answer in place of the call as soon as the layer closes', () => {
+        const view = findView('The fib(1) layer closes. Its answer, 1, goes back to fib(2).')
+        const fib2 = view.layers[view.layers.length - 1]
+        expect(fib2.subs).toContainEqual({ range: fib2.focus, text: '1', ref: undefined })
+        const next = views[view.index + 1]
+        expect(next.sentence).toBe('Back in fib(2): fib(1) is replaced by its answer, 1.')
+    })
+
+    it('shows where the answer of a finished layer comes from', () => {
+        const view = findView('fib(1) is done. It gives back 1.')
+        const fib1 = view.layers[view.layers.length - 1]
+        expect(view.flights).toEqual([{
+            kind: 'answer',
+            text: '1',
+            ref: undefined,
+            from: { layerId: fib1.id, place: 'code', range: fib1.subs[0].range },
+            to: { layerId: fib1.id, place: 'result' },
         }])
     })
 
@@ -90,9 +110,9 @@ describe('step views of fib(4)', () => {
         expect(view.flights).toHaveLength(1)
         expect(view.flights[0]).toMatchObject({
             text: '3',
+            kind: 'argument',
             from: { layerId: fib4.id, place: 'summary' },
             to: { layerId: fib3.id, place: 'memory', name: 'n' },
-            stays: false,
         })
     })
 
