@@ -538,7 +538,7 @@ execHandlers["IfStatement"] = function (astNode, options) {
     const testBool = this.toBoolean(evaluatedTest)
     if (testBool) {
         this.traverseExec(astNode.consequent, options)
-    } if (astNode.alternate) {
+    } else if (astNode.alternate) {
         this.traverseExec(astNode.alternate, options)
     }
 
