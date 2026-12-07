@@ -6,21 +6,28 @@ import { ExecStep, Heap, JSValue, Scope } from '@/types/simulator'
 // each with its code rewritten in place as parts get values, and its own memory.
 // Every engine step gets one plain sentence.
 
-export type CellKind = 'primitive' | 'function' | 'object' | 'empty'
+// What a value is, in JavaScript's own words. The stage draws every value by its type.
+export type ValueType = 'number' | 'string' | 'boolean' | 'undefined' | 'null' | 'function' | 'object' | 'array'
 
+// A value as the stage shows it: its text, its type and, for an object or an array, which one it is.
+export type Shown = {
+    text: string
+    type: ValueType
+    ref?: number
+}
+
+// One variable. It is 'empty' until the program puts its first value in.
 export type MemoryCell = {
     name: string
     value: string
-    kind: CellKind
+    type: ValueType | 'empty'
     ref?: number
     changed: boolean
     read: boolean
 }
 
-export type Sub = {
+export type Sub = Shown & {
     range: [number, number]
-    text: string
-    ref?: number
 }
 
 export type LayerStatus = 'running' | 'waiting' | 'returning' | 'done'
@@ -41,7 +48,7 @@ export type Layer = {
     memory: MemoryCell[]
     status: LayerStatus
     waitingFor?: string
-    result?: string
+    result?: Shown
 }
 
 // A place on a layer that a value can fly from or to: a part of its code, the same part on the
@@ -54,24 +61,20 @@ export type Anchor =
 export type FlightKind = 'read' | 'write' | 'argument' | 'answer'
 
 // A value that visibly moves in this step: memory to code, code to memory, or between layers.
-export type Flight = {
+export type Flight = Shown & {
     kind: FlightKind
-    text: string
-    ref?: number
     from: Anchor
     to: Anchor
 }
 
-export type ObjectEntry = {
+export type ObjectEntry = Shown & {
     key: string
-    value: string
-    ref?: number
     changed: boolean
 }
 
 export type HeapItem = {
     ref: number
-    kind: 'object' | 'array'
+    type: 'object' | 'array'
     entries: ObjectEntry[]
 }
 
@@ -87,6 +90,21 @@ export type StepView = {
 
 type RangedNode = ESTree.Node & { range: [number, number] }
 
+// Every type of value the program shows at some step, for the key on the stage.
+export const collectTypes = (views: StepView[]) => {
+    const types = new Set<ValueType>()
+    for (const view of views) {
+        view.flights.forEach(flight => types.add(flight.type))
+        view.objects.forEach(object => object.entries.forEach(entry => types.add(entry.type)))
+        for (const layer of view.layers) {
+            layer.subs.forEach(sub => types.add(sub.type))
+            layer.memory.forEach(cell => { if (cell.type !== 'empty') types.add(cell.type) })
+            if (layer.result) types.add(layer.result.type)
+        }
+    }
+    return types
+}
+
 type FrameState = {
     id: number
     title: string
@@ -98,6 +116,7 @@ type FrameState = {
     waitingAt: [number, number] | null
     waitingFor?: string
     result?: string
+    resultShown?: Shown
     resultRange?: [number, number]
     argRanges: [number, number][]
 }
@@ -166,6 +185,28 @@ const formatShort = (value: JSValue | undefined, heap: Heap) => {
 
 const isFunctionValue = (value: JSValue | undefined, heap: Heap) =>
     value?.type === 'reference' && heap[value.ref]?.type === 'function'
+
+export const getValueType = (value: JSValue | undefined, heap: Heap): ValueType => {
+    if (!value) return 'undefined'
+    if (value.type === 'reference') {
+        const object = heap[value.ref]
+        if (object?.type === 'function') return 'function'
+        return object?.type === 'array' ? 'array' : 'object'
+    }
+    const raw = value.value
+    if (raw === null) return 'null'
+    if (typeof raw === 'string') return 'string'
+    if (typeof raw === 'boolean') return 'boolean'
+    if (typeof raw === 'number' || typeof raw === 'bigint') return 'number'
+    return 'undefined'
+}
+
+// The value as the stage shows it. Only objects and arrays keep their `ref`: it says which one it is.
+const show = (value: JSValue | undefined, heap: Heap): Shown => {
+    const type = getValueType(value, heap)
+    const ref = value?.type === 'reference' && type !== 'function' ? value.ref : undefined
+    return { text: formatShort(value, heap), type, ref }
+}
 
 const topOfMemval = (step: ExecStep) => {
     const memval = step.memorySnapshot.memval
@@ -241,13 +282,9 @@ const getChangedCells = (step: ExecStep) => {
 }
 
 const toCell = (name: string, value: JSValue, heap: Heap, changed: boolean, read: boolean): MemoryCell => {
-    if (isTdz(value)) return { name, value: '', kind: 'empty', changed, read }
-    if (value.type === 'reference') {
-        const object = heap[value.ref]
-        if (object?.type === 'function') return { name, value: 'function', kind: 'function', ref: value.ref, changed, read }
-        return { name, value: object?.type === 'array' ? 'array' : 'object', kind: 'object', ref: value.ref, changed, read }
-    }
-    return { name, value: formatValue(value, heap), kind: 'primitive', changed, read }
+    if (isTdz(value)) return { name, value: '', type: 'empty', changed, read }
+    const { text, type } = show(value, heap)
+    return { name, value: text, type, ref: value.type === 'reference' ? value.ref : undefined, changed, read }
 }
 
 const collectObjects = (step: ExecStep): HeapItem[] => {
@@ -259,14 +296,13 @@ const collectObjects = (step: ExecStep): HeapItem[] => {
             const ref = Number(refText)
             const toEntry = (key: string, value: JSValue): ObjectEntry => ({
                 key,
-                value: value.type === 'reference' ? (heap[value.ref]?.type === 'function' ? 'function' : '') : formatValue(value, heap),
-                ref: value.type === 'reference' && heap[value.ref]?.type !== 'function' ? value.ref : undefined,
+                ...show(value, heap),
                 changed: change.type === 'write_property' && change.ref === ref && String(change.property) === key,
             })
             if (object.type === 'array') {
-                return { ref, kind: 'array' as const, entries: object.elements.map((element, index) => toEntry(String(index), element)) }
+                return { ref, type: 'array' as const, entries: object.elements.map((element, index) => toEntry(String(index), element)) }
             }
-            return { ref, kind: 'object' as const, entries: Object.entries(object.properties).map(([key, value]) => toEntry(key, value)) }
+            return { ref, type: 'object' as const, entries: Object.entries(object.properties).map(([key, value]) => toEntry(key, value)) }
         })
 }
 
@@ -324,7 +360,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
             memory,
             status: frame.status,
             waitingFor: frame.waitingFor,
-            result: frame.result,
+            result: frame.resultShown,
         }
     }
 
@@ -411,6 +447,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                         flights.push({
                             kind: 'write',
                             text: 'function',
+                            type: 'function',
                             from: { layerId: frame.id, place: 'code', range: [start, (statement.body as RangedNode).range[0] - 1] },
                             to: { layerId: frame.id, place: 'memory', name: statement.id.name },
                         })
@@ -428,8 +465,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                         if (!caller || !from || isFunctionValue(param.initialValue, heap)) return
                         flights.push({
                             kind: 'argument',
-                            text: formatShort(param.initialValue, heap),
-                            ref: param.initialValue.type === 'reference' ? param.initialValue.ref : undefined,
+                            ...show(param.initialValue, heap),
                             from: { layerId: caller.id, place: 'summary', range: from },
                             to: { layerId: frame.id, place: 'memory', name: param.variableName },
                         })
@@ -481,13 +517,11 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     focusOverride = caller.waitingAt
                     if (step.bubbleUp === 'return' && caller.waitingAt) {
                         // The answer takes the place of the call right away.
-                        const ref = value?.type === 'reference' && !isFunctionValue(value, heap) ? value.ref : undefined
-                        caller.subs.set(rangeKey(caller.waitingAt), { range: caller.waitingAt, text: formatShort(value, heap), ref })
+                        caller.subs.set(rangeKey(caller.waitingAt), { range: caller.waitingAt, ...show(value, heap) })
                         if (finished.resultRange) {
                             flights.push({
                                 kind: 'answer',
-                                text: formatShort(value, heap),
-                                ref,
+                                ...show(value, heap),
                                 from: { layerId: finished.id, place: 'code', range: finished.resultRange },
                                 to: { layerId: caller.id, place: 'code', range: caller.waitingAt },
                             })
@@ -558,8 +592,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 // Plain values stay as written. An assignment stays too: only its right side turns into a value.
                 const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression'
                 if (!staysAsCode && (!isFunction || expression.type === 'CallExpression')) {
-                    const ref = value?.type === 'reference' && !isFunction ? value.ref : undefined
-                    frame.subs.set(rangeKey(node.range), { range: node.range, text: formatShort(value, heap), ref })
+                    frame.subs.set(rangeKey(node.range), { range: node.range, ...show(value, heap) })
                 }
 
                 if (expression.type === 'Identifier') {
@@ -572,8 +605,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     if (owner && !isFunction) {
                         flights.push({
                             kind: 'read',
-                            text: formatShort(value, heap),
-                            ref: value?.type === 'reference' ? value.ref : undefined,
+                            ...show(value, heap),
                             from: { layerId: owner.id, place: 'memory', name: expression.name },
                             to: { layerId: frame.id, place: 'code', range: node.range },
                         })
@@ -601,8 +633,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                         if (owner) {
                             flights.push({
                                 kind: 'write',
-                                text: formatShort(value, heap),
-                                ref: value?.type === 'reference' ? value.ref : undefined,
+                                ...show(value, heap),
                                 from: { layerId: frame.id, place: 'code', range: (expression.right as RangedNode).range },
                                 to: { layerId: owner.id, place: 'memory', name: change.variableName },
                             })
@@ -619,13 +650,13 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
                     frame.status = 'returning'
                     frame.result = valueText
+                    frame.resultShown = show(value, heap)
                     frame.resultRange = statement.argument ? (statement.argument as RangedNode).range : undefined
                     sentence = frame.id === 0 ? `Give back ${valueText}.` : `${frame.title} is done. It gives back ${valueText}.`
                     if (frame.resultRange && frame.id !== 0) {
                         flights.push({
                             kind: 'answer',
-                            text: formatShort(value, heap),
-                            ref: value?.type === 'reference' && !isFunctionValue(value, heap) ? value.ref : undefined,
+                            ...show(value, heap),
                             from: { layerId: frame.id, place: 'code', range: frame.resultRange },
                             to: { layerId: frame.id, place: 'result' },
                         })
@@ -639,8 +670,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     if (declarator?.init && owner && !isFunctionValue(written, heap)) {
                         flights.push({
                             kind: 'write',
-                            text: formatShort(written, heap),
-                            ref: written.type === 'reference' ? written.ref : undefined,
+                            ...show(written, heap),
                             from: { layerId: frame.id, place: 'code', range: (declarator.init as RangedNode).range },
                             to: { layerId: owner.id, place: 'memory', name: variableName },
                         })

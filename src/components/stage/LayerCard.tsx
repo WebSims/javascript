@@ -1,10 +1,11 @@
 import React from 'react'
 import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
-import { CARD, MEMORY, Metrics, Point, Range, countLines, getCodeHeight, shorten, toSummary } from '@/components/stage/geometry'
+import { CARD, MEMORY, Metrics, Point, Range, countLines, fitValue, getCodeHeight, shorten, toSummary } from '@/components/stage/geometry'
 import { EASING, TIMING, useIsAwaitingResult, useStageMotion } from '@/components/stage/motion'
 import CodeSheet from '@/components/stage/CodeSheet'
 import MemoryPanel, { MemoryChips } from '@/components/stage/MemoryPanel'
+import Token, { TokenText } from '@/components/stage/Token'
 import ValueTile from '@/components/stage/ValueTile'
 
 type LayerCardProps = {
@@ -40,10 +41,10 @@ const WaitingLine: React.FC<WaitingLineProps> = ({ layer, code, marks }) => (
     <span className='min-w-12 shrink truncate font-code text-[15px] font-medium leading-8 animate-in fade-in duration-500'>
         {toSummary(code, layer, marks).map((piece, index, pieces) => {
             const key = keyOf(piece.range)
-            if (piece.isValue) {
+            if (piece.value) {
                 return (
                     <span key={`value-${key}`} className={cn(piece.inFocus && 'bg-amber-300 py-1.5')}>
-                        <ValueTile text={piece.text} tone='value' objectRef={piece.ref} isSmall anchor={{ 'data-summary': key }} />
+                        <ValueTile value={piece.value} isSmall anchor={{ 'data-summary': key }} />
                     </span>
                 )
             }
@@ -72,9 +73,10 @@ const Status: React.FC<{ layer: Layer }> = ({ layer }) => {
         return (
             <span
                 data-result=''
-                className={cn('block rounded-full bg-emerald-500 px-3 py-0.5 text-sm font-semibold text-white shadow-sm transition-opacity duration-200', isAwaited && 'opacity-0')}
+className={cn('flex items-center gap-2 rounded-full bg-emerald-500 py-0.5 pl-3 pr-1 text-sm font-semibold text-white shadow-sm transition-opacity duration-200', isAwaited && 'opacity-0')}
             >
-                gives back <span className='font-code font-bold'>{shorten(layer.result ?? '', MAX_RESULT_LENGTH)}</span>
+                gives back
+                {layer.result && <Token value={layer.result} className='text-sm leading-5'><TokenText value={layer.result} text={fitValue(layer.result, MAX_RESULT_LENGTH)} /></Token>}
             </span>
         )
     }

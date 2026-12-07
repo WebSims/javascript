@@ -1,9 +1,11 @@
 import React from 'react'
+import { Shapes } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem } from '@/core/stepViews'
-import { SHELF, shorten } from '@/components/stage/geometry'
-import { getObjectColor } from '@/components/stage/colors'
+import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
+import { getObjectBadge } from '@/components/stage/colors'
 import { useStageMotion } from '@/components/stage/motion'
+import Token, { ObjectBadge, TokenText } from '@/components/stage/Token'
 
 type ObjectsShelfProps = {
     // Objects in columns, or in one group that wraps into rows on a narrow screen.
@@ -14,9 +16,11 @@ type ObjectsShelfProps = {
 
 const MAX_VALUE_LENGTH = 8
 
+// One object or array. Its badge is its identity: every value that points to this object
+// carries the same badge.
 const ObjectCard: React.FC<{ object: HeapItem }> = ({ object }) => {
     const { isAnimated } = useStageMotion()
-    const color = getObjectColor(object.ref)
+    const { color } = getObjectBadge(object.ref)
 
     return (
         <div
@@ -24,41 +28,48 @@ const ObjectCard: React.FC<{ object: HeapItem }> = ({ object }) => {
             className={cn('min-w-0 rounded-xl border-2 bg-white px-2 pb-2 shadow-lg', isAnimated && 'animate-in fade-in zoom-in-90 duration-300')}
             style={{ borderColor: color }}
         >
-            <div className='flex items-center gap-1.5 text-sm font-semibold' style={{ color, height: SHELF.title }}>
-                <span className='h-2.5 w-2.5 rounded-full' style={{ backgroundColor: color }} />
-                {object.kind}
+            <div className='flex items-center gap-1.5 text-sm font-bold text-slate-800' style={{ height: SHELF.title }}>
+                <ObjectBadge objectRef={object.ref} className='h-4 w-4' />
+                {object.type}
             </div>
             {object.entries.length === 0 && <span className='text-sm text-slate-400'>empty</span>}
             <ul className='flex flex-wrap gap-1.5'>
-                {object.entries.map(entry => (
-                    <li
-                        key={entry.key}
-                        className={cn(
-                            'flex flex-col items-center justify-center rounded-md border-2 px-2 transition-colors duration-500',
-                            entry.changed ? 'border-amber-400 bg-amber-200' : 'border-slate-200 bg-white',
-                        )}
-                        style={{ height: SHELF.row - 6 }}
-                    >
-                        <span className='font-code text-xs text-slate-400'>{shorten(entry.key, MAX_VALUE_LENGTH)}</span>
-                        {entry.ref !== undefined ? (
-                            <span className='my-1 h-3 w-3 rounded-full' style={{ backgroundColor: getObjectColor(entry.ref) }} />
-                        ) : (
-                            <span key={entry.value} className={cn('font-code text-sm font-bold text-slate-800', isAnimated && 'animate-in zoom-in-50 duration-300')}>
-                                {shorten(entry.value, MAX_VALUE_LENGTH)}
-                            </span>
-                        )}
-                    </li>
-                ))}
+                {object.entries.map(entry => {
+                    const text = fitValue(entry, MAX_VALUE_LENGTH)
+                    return (
+                        <li
+                            key={entry.key}
+                            className={cn(
+                                'flex flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 transition-[background-color,box-shadow] duration-500',
+                                entry.changed ? 'bg-amber-100 ring-2 ring-amber-400' : 'bg-slate-100',
+                            )}
+                            style={{ height: SHELF.row - 6 }}
+                        >
+                            <span className='font-code text-xs font-semibold leading-4 text-slate-600'>{shorten(entry.key, MAX_VALUE_LENGTH)}</span>
+                            <Token
+                                key={`${entry.type}-${entry.text}`}
+                                value={entry}
+                                isNow={entry.changed}
+                                className={cn('leading-5', text.length > 5 || entry.ref !== undefined ? 'text-xs' : 'text-sm', text.length > 8 && 'tracking-tighter', isAnimated && 'animate-in zoom-in-50 duration-300')}
+                            >
+                                <TokenText value={entry} text={text} />
+                            </Token>
+                        </li>
+                    )
+                })}
             </ul>
         </div>
     )
 }
 
 // Objects and arrays stand beside the stack, because every layer can reach them.
-// A variable that holds one shows a dot in the same color.
+// A variable does not hold one: it holds a link, drawn with the object's badge.
 const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ columns, isNarrow, style }) => (
     <section aria-label='Objects' className='absolute left-0 top-0' style={style}>
-        <h3 className='text-xs font-semibold uppercase tracking-wide text-slate-400' style={{ height: SHELF.head }}>Objects</h3>
+        <h3 className='flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
+            <Shapes aria-hidden='true' className='h-4 w-4 text-indigo-500' />
+            Objects
+        </h3>
         <div className='flex items-start' style={{ gap: SHELF.between }}>
             {columns.map((objects, position) => (
                 <div

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStepViews } from '@/core/stepViews'
+import { buildStepViews, collectTypes } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
 
 const FIBONACCI = `function fib(n) {
@@ -78,6 +78,7 @@ describe('step views of fib(4)', () => {
         expect(view.flights).toEqual([{
             kind: 'answer',
             text: '1',
+            type: 'number',
             ref: undefined,
             from: { layerId: view.leaving?.id, place: 'code', range: view.leaving?.subs[0].range },
             to: { layerId: fib2.id, place: 'code', range: fib2.focus },
@@ -87,7 +88,7 @@ describe('step views of fib(4)', () => {
     it('puts the answer in place of the call as soon as the layer closes', () => {
         const view = findView('The fib(1) layer closes. Its answer, 1, goes back to fib(2).')
         const fib2 = view.layers[view.layers.length - 1]
-        expect(fib2.subs).toContainEqual({ range: fib2.focus, text: '1', ref: undefined })
+        expect(fib2.subs).toContainEqual({ range: fib2.focus, text: '1', type: 'number', ref: undefined })
         const next = views[view.index + 1]
         expect(next.sentence).toBe('Back in fib(2): fib(1) is replaced by its answer, 1.')
     })
@@ -98,6 +99,7 @@ describe('step views of fib(4)', () => {
         expect(view.flights).toEqual([{
             kind: 'answer',
             text: '1',
+            type: 'number',
             ref: undefined,
             from: { layerId: fib1.id, place: 'code', range: fib1.subs[0].range },
             to: { layerId: fib1.id, place: 'result' },
@@ -133,12 +135,30 @@ describe('step views with objects', () => {
     it('puts objects and arrays on the shared layer, in code order', () => {
         const views = viewsOf('const user = { name: "Ana", age: 30 }\nconst scores = [7, 9]')
         const last = views[views.length - 1]
-        expect(last.objects.map(object => [object.kind, object.entries.map(entry => `${entry.key}=${entry.value}`)])).toEqual([
+        expect(last.objects.map(object => [object.type, object.entries.map(entry => `${entry.key}=${entry.text}`)])).toEqual([
             ['object', ['name="Ana"', 'age=30']],
             ['array', ['0=7', '1=9']],
         ])
         const user = last.layers[0].memory.find(cell => cell.name === 'user')
-        expect(user?.kind).toBe('object')
+        expect(user?.type).toBe('object')
+    })
+
+    it('says what type every value is', () => {
+        const views = viewsOf('const user = { name: "Ana", age: 30, isNew: true, pet: null }\nconst scores = [7, 9]\nlet later\nfunction greet() {}')
+        const last = views[views.length - 1]
+        expect(last.objects[0].entries.map(entry => entry.type)).toEqual(['string', 'number', 'boolean', 'null'])
+        expect(last.layers[0].memory.map(cell => `${cell.name}:${cell.type}`)).toEqual(
+            expect.arrayContaining(['user:object', 'scores:array', 'later:undefined', 'greet:function']),
+        )
+        expect([...collectTypes(views)].sort()).toEqual(['array', 'boolean', 'function', 'null', 'number', 'object', 'string', 'undefined'])
+    })
+
+    it('gives a value that points to an object the ref of that object', () => {
+        const views = viewsOf('const user = { name: "Ana" }\nconst same = user')
+        const last = views[views.length - 1]
+        const [user, same] = ['user', 'same'].map(name => last.layers[0].memory.find(cell => cell.name === name))
+        expect(user?.ref).toBe(last.objects[0].ref)
+        expect(same?.ref).toBe(user?.ref)
     })
 
     it('marks the property that a step just wrote', () => {

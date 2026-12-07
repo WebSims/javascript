@@ -1,9 +1,9 @@
 import React, { useId, useLayoutEffect, useRef } from 'react'
-import { cn } from '@/lib/utils'
 import { Flight } from '@/core/stepViews'
-import { Point, getTrailLength, routeTrail, shorten, toRoundedPath } from '@/components/stage/geometry'
-import { FLIGHT_TONES, TONE_CLASSES, TRAIL_COLORS, getObjectColor } from '@/components/stage/colors'
+import { Point, fitValue, getTrailLength, routeTrail, toRoundedPath } from '@/components/stage/geometry'
+import { TRAIL_COLORS } from '@/components/stage/colors'
 import { EASING, TIMING, useStageMotion } from '@/components/stage/motion'
+import Token, { TokenText } from '@/components/stage/Token'
 
 // A place in the scene, with the size of what stands there.
 export type Spot = Point & { width: number, height: number }
@@ -35,7 +35,6 @@ export const FlightToken: React.FC<FlightTokenProps> = ({ route, fontSize, onLan
     const arcRef = useRef<HTMLDivElement>(null)
     const { pace } = useStageMotion()
     const { flight, from, to } = route
-    const color = flight.ref !== undefined ? getObjectColor(flight.ref) : null
     // Only what was true at lift-off matters: the flight must not restart when something else redraws.
     const launch = useRef({ from, to, pace, onLand })
     launch.current.onLand = onLand
@@ -77,16 +76,14 @@ export const FlightToken: React.FC<FlightTokenProps> = ({ route, fontSize, onLan
             style={{ transform: `translate3d(${from.x}px, ${from.y}px, ${from.z + CLEARANCE}px)` }}
         >
             <div ref={arcRef} className='[transform-style:preserve-3d]'>
-                <span
-                    className={cn(
-                        'absolute left-0 top-0 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-md px-2 font-code font-bold leading-[1.7] shadow-xl ring-2 ring-white/70',
-                        color ? 'border-2 bg-white' : TONE_CLASSES[FLIGHT_TONES[flight.kind]],
-                    )}
-                    style={{ fontSize, ...(color ? { borderColor: color, color } : {}) }}
+                <Token
+                    value={flight}
+                    isNow
+                    className='absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 leading-[1.6] shadow-xl'
+                    style={{ fontSize }}
                 >
-                    {color && <span className='h-2.5 w-2.5 rounded-full' style={{ backgroundColor: color }} />}
-                    {shorten(flight.text, MAX_TOKEN_LENGTH)}
-                </span>
+                    <TokenText value={flight} text={fitValue(flight, MAX_TOKEN_LENGTH)} />
+                </Token>
             </div>
         </div>
     )
@@ -116,7 +113,7 @@ export const Trail: React.FC<TrailProps> = ({ route, lineHeight, isDrawing }) =>
     const channel = codeEnd ? codeEnd.y + (otherEnd.y <= codeEnd.y ? -1 : 1) * (lineHeight / 2 + 3) : null
     const dots = routeTrail(from, to, channel)
     const path = toRoundedPath(dots)
-    const color = TRAIL_COLORS[FLIGHT_TONES[flight.kind]]
+    const color = TRAIL_COLORS[flight.kind]
 
     useLayoutEffect(() => {
         const wipe = wipeRef.current

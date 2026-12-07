@@ -2,7 +2,6 @@ import React from 'react'
 import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
 import { CODE, Metrics, Piece, Range, describeRange, getCodeHeight, countLines, pageLines, toLines, toPieces } from '@/components/stage/geometry'
-import { Tone } from '@/components/stage/colors'
 import { EASING, TIMING, useStageMotion } from '@/components/stage/motion'
 import ValueTile from '@/components/stage/ValueTile'
 
@@ -17,11 +16,6 @@ type CodeSheetProps = {
 }
 
 const keyOf = (range: Range) => `${range[0]}:${range[1]}`
-
-const getTone = (piece: Piece, isReturning: boolean): Tone => {
-    if (isReturning && piece.inFocus) return 'answer'
-    return piece.isFresh ? 'fresh' : 'value'
-}
 
 // The code of one layer. Parts that have a value are replaced by that value, in place,
 // so the line reads like an equation being solved.
@@ -69,13 +63,12 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                         <span className='whitespace-pre'>
                             {line.pieces.map((piece, index) => {
                                 const key = keyOf(piece.range)
-                                if (piece.isValue) {
+                                if (piece.value) {
                                     return (
                                         <ValueTile
                                             key={`value-${key}`}
-                                            text={piece.text}
-                                            tone={getTone(piece, isReturning)}
-                                            objectRef={piece.ref}
+                                            value={piece.value}
+                                            isNow={piece.isFresh}
                                             before={getBefore(piece)}
                                             anchor={{ 'data-code': key, ...(piece.inFocus ? { 'data-focus': '' } : {}) }}
                                         />

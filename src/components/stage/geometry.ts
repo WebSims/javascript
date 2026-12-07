@@ -1,4 +1,4 @@
-import { HeapItem, Layer, Sub } from '@/core/stepViews'
+import { HeapItem, Layer, Shown, Sub } from '@/core/stepViews'
 
 // Sizes and positions on the stage, in design pixels. No rendering here.
 //
@@ -68,8 +68,8 @@ export const SHELF = {
     narrowPerRow: 3,
 }
 
-// A value tile is this much wider than its text.
-export const TILE_PAD = 12
+// A value tile is about this much wider than its text.
+export const TILE_PAD = 18
 
 const MAX_SCALE = 1.5
 const MIN_SCALE = 0.2
@@ -91,7 +91,8 @@ export type Piece = {
     inFocus: boolean
     // true when this piece is exactly the part in focus: the value that was just worked out
     isFresh: boolean
-    ref?: number
+    // the value that stands here, when `isValue`
+    value?: Shown
 }
 
 export type CodeLine = {
@@ -123,6 +124,11 @@ const lerp = (from: number, to: number, amount: number) => from + (to - from) * 
 
 // Long names and values are cut short so they fit on a card.
 export const shorten = (text: string, max: number) => text.length > max ? `${text.slice(0, max - 1)}…` : text
+
+// A value's text, cut to fit. Only numbers and text can be long. Every other value is one word,
+// such as `true`, `undefined` or `function`, and stays whole.
+export const fitValue = (value: Shown, max: number) =>
+    value.type === 'number' || value.type === 'string' ? shorten(value.text, max) : value.text
 
 const isWithin = (start: number, end: number, focus: Range | null) =>
     !!focus && start >= focus[0] && end <= focus[1]
@@ -166,7 +172,7 @@ export const toPieces = (code: string, range: Range, subs: Sub[], focus: Range |
                 isValue: true,
                 inFocus: isWithin(sub.range[0], sub.range[1], focus),
                 isFresh: !!focus && sub.range[0] === focus[0] && sub.range[1] === focus[1],
-                ref: sub.ref,
+                value: { text: sub.text, type: sub.type, ref: sub.ref },
             })
             cursor = sub.range[1]
             continue
@@ -335,6 +341,14 @@ export const frameStage = (stage: { width: number, height: number }, content: Co
         MAX_SCALE,
     )
     return { scale, left: -width / 2, top: -height / 2 + steps * STACK.rise, width, height, steps }
+}
+
+// The frame keeps room for the deepest stack. This says where the layers that stand now are in
+// that room: how far to lift them so they are in the middle of the screen, and how deep their
+// own middle is, so the viewer turns them around it.
+export const centerStack = (frame: Frame, layerCount: number, spacing: Spacing) => {
+    const steps = getStackSteps(Math.max(0, layerCount - 1))
+    return { lift: (frame.steps * STACK.rise - steps * spacing.rise) / 2, pivot: (steps * spacing.gap) / 2 }
 }
 
 // A place on the stage with a size: `x` and `y` are its middle.

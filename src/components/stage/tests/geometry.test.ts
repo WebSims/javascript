@@ -6,8 +6,10 @@ import {
     MEMORY,
     SHELF,
     STACK,
+    centerStack,
     countLines,
     describeRange,
+    fitValue,
     frameStage,
     getCardHeight,
     getCardPosition,
@@ -106,15 +108,22 @@ describe('the code on a card', () => {
     it('lets an outer value hide the values inside it', () => {
         const code = 'let a = add(1 + 2)'
         const pieces = toPieces(code, [0, code.length], [
-            { range: [12, 17], text: '3' },
-            { range: [8, 18], text: '9' },
+            { range: [12, 17], text: '3', type: 'number' },
+            { range: [8, 18], text: '9', type: 'number' },
         ], null)
         expect(pieces.map(piece => piece.text)).toEqual(['let a = ', '9'])
     })
 
+    it('cuts long numbers and text short, but never a value that is one word', () => {
+        expect(fitValue({ text: '"a long sentence"', type: 'string' }, 8)).toBe('"a long…')
+        expect(fitValue({ text: 'function', type: 'function' }, 4)).toBe('function')
+        expect(fitValue({ text: 'object', type: 'object', ref: 2 }, 4)).toBe('object')
+        expect(fitValue({ text: 'undefined', type: 'undefined' }, 8)).toBe('undefined')
+    })
+
     it('says what a part showed before, for the value that grows out of it', () => {
         const code = 'return fib(n - 1) + 2'
-        const before = describeRange(code, [7, 17], [{ range: [11, 16], text: '3' }], metrics)
+        const before = describeRange(code, [7, 17], [{ range: [11, 16], text: '3', type: 'number' }], metrics)
         expect(before.text).toBe('fib(3)')
         expect(before.width).toBeGreaterThan(5 * metrics.char)
     })
@@ -177,6 +186,19 @@ describe('the stack of cards', () => {
         expect(frame.top).toBe(-frame.height / 2 + 4 * STACK.rise)
     })
 
+    it('keeps the layers that stand now in the middle', () => {
+        const frame = frameStage({ width: 1400, height: 800 }, { cardWidth: metrics.cardWidth, cardHeight: 400, maxLayers: 5, shelf: { width: 0, height: 0 } }, margins)
+        const spacing = getSpacing(0)
+        // One layer: lifted by half of the room kept for the four layers to come.
+        expect(centerStack(frame, 1, spacing)).toEqual({ lift: 2 * STACK.rise, pivot: 0 })
+        // The deepest stack fills the room, so nothing moves.
+        expect(centerStack(frame, 5, spacing)).toEqual({ lift: 0, pivot: 2 * STACK.gap })
+        // The stack itself is then centered on the frame.
+        const top = getCardPosition(2, spacing, frame).y - centerStack(frame, 3, spacing).lift
+        const bottom = getCardPosition(0, spacing, frame).y + 400 - centerStack(frame, 3, spacing).lift
+        expect(top + bottom).toBeCloseTo(0)
+    })
+
     it('makes room for objects beside the cards', () => {
         const withShelf = frameStage({ width: 1400, height: 800 }, { cardWidth: metrics.cardWidth, cardHeight: 400, maxLayers: 1, shelf: { width: SHELF.width, height: 0 } }, margins)
         expect(withShelf.width).toBe(metrics.cardWidth + SHELF.gap + SHELF.width)
@@ -186,8 +208,8 @@ describe('the stack of cards', () => {
 describe('the objects beside the stack', () => {
     const toObject = (ref: number, entryCount: number): HeapItem => ({
         ref,
-        kind: 'object',
-        entries: Array.from({ length: entryCount }, (_, index) => ({ key: `k${index}`, value: String(index), changed: false })),
+        type: 'object',
+        entries: Array.from({ length: entryCount }, (_, index) => ({ key: `k${index}`, text: String(index), type: 'number' as const, changed: false })),
     })
 
     it('starts a new column when a column would be taller than the cards', () => {

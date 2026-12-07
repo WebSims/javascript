@@ -1,32 +1,60 @@
 import { getStepColorByDepth } from '@/helpers/steps'
-import { FlightKind } from '@/core/stepViews'
-
-const OBJECT_COLORS = ['#f97316', '#8b5cf6', '#10b981', '#ec4899', '#06b6d4', '#eab308']
+import { FlightKind, ValueType } from '@/core/stepViews'
 
 // Same depth colors as the step slider, so a layer and its part of the timeline match.
 export const getLayerColor = (scopeIndex: number, maxScopeIndex: number) =>
     getStepColorByDepth(scopeIndex, Math.max(maxScopeIndex, 1), scopeIndex > 0)
 
-export const getObjectColor = (ref: number) => OBJECT_COLORS[ref % OBJECT_COLORS.length]
+// The outline of a value's token.
+//   pill: round ends             box: square corners        hexagon: pointed ends
+//   tab: a cap with ƒ in front   dashed: an empty outline   link: a badge that points to an object
+export type TokenShape = 'pill' | 'box' | 'hexagon' | 'tab' | 'dashed' | 'link'
 
-// How a value looks: settled in the code, just worked out, or the answer a layer gives back.
-export type Tone = 'value' | 'fresh' | 'answer'
-
-export const TONE_CLASSES: Record<Tone, string> = {
-    value: 'bg-emerald-100 text-emerald-900',
-    fresh: 'bg-amber-300 text-slate-900',
-    answer: 'bg-emerald-500 text-white',
+export type TypeLook = {
+    shape: TokenShape
+    // Tailwind classes: what fills the token, its edge (as a border, and as a fill for shapes drawn in layers), its text
+    fill: string
+    border: string
+    edge: string
+    ink: string
+    // what a beginner would call this type, and a value to show beside the word
+    word: string
+    sample: string
 }
 
-export const FLIGHT_TONES: Record<FlightKind, Tone> = {
-    read: 'fresh',
-    write: 'fresh',
-    argument: 'fresh',
-    answer: 'answer',
+// Every type of value has one look, everywhere on the stage. Shape and color say the same thing
+// twice, so types can be told apart without relying on color alone.
+export const TYPE_LOOKS: Record<ValueType, TypeLook> = {
+    number: { shape: 'pill', fill: 'bg-sky-100', border: 'border-sky-400', edge: 'bg-sky-400', ink: 'text-sky-950', word: 'number', sample: '42' },
+    string: { shape: 'box', fill: 'bg-rose-100', border: 'border-rose-400', edge: 'bg-rose-400', ink: 'text-rose-950', word: 'text', sample: '"hi"' },
+    boolean: { shape: 'hexagon', fill: 'bg-violet-100', border: 'border-transparent', edge: 'bg-violet-400', ink: 'text-violet-950', word: 'true or false', sample: 'true' },
+    undefined: { shape: 'dashed', fill: 'bg-white', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-500', word: 'no value yet', sample: 'undefined' },
+    null: { shape: 'box', fill: 'bg-slate-200', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-600', word: 'nothing, on purpose', sample: 'null' },
+    function: { shape: 'tab', fill: 'bg-teal-50', border: 'border-teal-500', edge: 'bg-teal-500', ink: 'text-teal-900', word: 'function', sample: 'function' },
+    object: { shape: 'link', fill: 'bg-white', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-800', word: 'link to an object', sample: 'object' },
+    array: { shape: 'link', fill: 'bg-white', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-800', word: 'link to an array', sample: 'array' },
 }
 
-export const TRAIL_COLORS: Record<Tone, string> = {
-    value: '#10b981',
-    fresh: '#d97706',
+// The order in which the key lists the types.
+export const TYPE_ORDER: ValueType[] = ['number', 'string', 'boolean', 'undefined', 'null', 'function', 'object', 'array']
+
+export const BADGE_SHAPES = ['circle', 'triangle', 'square', 'star', 'diamond', 'hexagon', 'heart'] as const
+export type BadgeShape = typeof BADGE_SHAPES[number]
+
+const BADGE_COLORS = ['#ea580c', '#2563eb', '#c026d3', '#65a30d', '#0891b2']
+
+// Every object and array gets a badge of its own: a shape in a color. The badge is on the object
+// and on every value that points to it, so the viewer can see when two names share one object.
+// Five colors and seven shapes give 35 different badges before one repeats.
+export const getObjectBadge = (ref: number): { color: string, shape: BadgeShape } => ({
+    color: BADGE_COLORS[ref % BADGE_COLORS.length],
+    shape: BADGE_SHAPES[ref % BADGE_SHAPES.length],
+})
+
+// The path a value took: amber for what this step moves, green for an answer on its way back.
+export const TRAIL_COLORS: Record<FlightKind, string> = {
+    read: '#d97706',
+    write: '#d97706',
+    argument: '#d97706',
     answer: '#059669',
 }

@@ -4,9 +4,11 @@ import '@fontsource/jetbrains-mono/latin-700.css'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
-import { clamp, countLines, frameStage, getCardHeight, getMetrics, getShelfSize, getSpacing } from '@/components/stage/geometry'
+import { collectTypes } from '@/core/stepViews'
+import { centerStack, clamp, countLines, frameStage, getCardHeight, getMetrics, getShelfSize, getSpacing } from '@/components/stage/geometry'
 import { getPace, isMotionReduced } from '@/components/stage/motion'
 import Scene from '@/components/stage/Scene'
+import TypeKey from '@/components/stage/TypeKey'
 
 type Camera = {
     // how far the viewer has walked around the stack, in degrees
@@ -25,10 +27,11 @@ const VIEWS: Record<ViewName, { label: string, camera: Camera }> = {
 }
 
 const NARROW_BELOW = 640
-// Room kept free around the stack. The view buttons sit on top, or at the bottom on a narrow screen.
+// Room kept free around the stack: the key sits on top, and the view buttons too, or at the
+// bottom on a narrow screen.
 const MARGINS = {
     wide: { x: 28, top: 56, bottom: 20 },
-    narrow: { x: 10, top: 12, bottom: 56 },
+    narrow: { x: 10, top: 42, bottom: 56 },
 }
 const PERSPECTIVE = 2200
 const MAX_TURN = 65
@@ -74,6 +77,7 @@ const Stage: React.FC = () => {
             heights,
             cardHeight,
             maxLayers: Math.max(1, ...stepViews.map(item => item.layers.length)),
+            types: collectTypes(stepViews),
             shelf: { width: Math.max(0, ...shelves.map(shelf => shelf.width)), height: Math.max(0, ...shelves.map(shelf => shelf.height)) },
         }
     }, [stepViews, stepsCode, metrics])
@@ -103,7 +107,7 @@ const Stage: React.FC = () => {
     }
 
     const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-        if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+        if (event.button !== 0 || (event.target as HTMLElement).closest('button, [data-no-drag]')) return
         event.currentTarget.setPointerCapture(event.pointerId)
         dragRef.current = { x: event.clientX, y: event.clientY, camera }
         setIsHeld(true)
@@ -133,11 +137,13 @@ const Stage: React.FC = () => {
 
     const margins = isNarrow ? MARGINS.narrow : MARGINS.wide
     const centerY = margins.top + (stageSize.height - margins.top - margins.bottom) / 2
-    // The stack turns around its own middle, so it stays in the middle of the screen.
-    const pivot = (frame.steps * spacing.gap) / 2
+    // The layers that stand now stay in the middle of the screen, from the first step to the
+    // deepest call, and turn around their own middle.
+    const { lift, pivot } = centerStack(frame, view.layers.length, spacing)
     const world = [
         `translate(${stageSize.width / 2}px, ${centerY}px)`,
         `scale(${frame.scale * camera.zoom})`,
+        `translateY(${-lift}px)`,
         `translateZ(${-pivot}px)`,
         `rotateX(${camera.tilt}deg)`,
         `rotateY(${camera.turn}deg)`,
@@ -181,6 +187,10 @@ const Stage: React.FC = () => {
                     />
                 </div>
             )}
+
+            <div className='absolute left-2 right-2 top-2 sm:right-56 sm:top-3 md:right-[26rem]'>
+                <TypeKey types={content.types} />
+            </div>
 
             <div className='absolute bottom-3 right-3 flex items-center gap-3 sm:bottom-auto sm:top-3'>
                 <span className='hidden text-xs text-slate-400 md:inline'>Drag to turn · Scroll to zoom</span>
