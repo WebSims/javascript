@@ -4,7 +4,6 @@ import { Link } from 'react-router'
 
 import { useResponsive } from '@/hooks/useResponsive'
 import { useModeToggle } from '@/hooks/useModeToggle'
-import { useRunView } from '@/hooks/useRunView'
 import { MenuIcon, PlayIcon, CodeIcon } from 'lucide-react'
 import DesktopMenu from '@/layouts/components/DesktopMenu'
 import MobileMenu from '@/layouts/components/MobileMenu'
@@ -13,7 +12,6 @@ import { getAppVersion } from '@/lib/utils'
 const Header: React.FC = () => {
     const { isDesktop } = useResponsive()
     const { currentMode, toggleMode } = useModeToggle()
-    const { view, changeView } = useRunView()
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
     const appVersion = getAppVersion()
 
@@ -56,21 +54,6 @@ const Header: React.FC = () => {
             </div>
 
             <div className='flex items-center gap-2'>
-                {currentMode === 'RUN' && (
-                    <div role='group' aria-label='View' className='hidden rounded-md sm:flex border border-slate-200 p-0.5 text-sm'>
-                        {(['simple', 'detailed'] as const).map(option => (
-                            <button
-                                key={option}
-                                type='button'
-                                aria-pressed={view === option}
-                                onClick={() => changeView(option)}
-                                className={`rounded px-3 py-1 capitalize transition-colors ${view === option ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-                            >
-                                {option}
-                            </button>
-                        ))}
-                    </div>
-                )}
                 <div className="flex items-center space-x-2">
                     <Button
                         variant='default'

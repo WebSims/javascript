@@ -5,6 +5,7 @@ import * as ts from "typescript"
 import { ExecStep } from "@/types/simulator"
 import * as ESTree from 'estree'
 import Simulator from "@/core/simulator"
+import { buildStepViews, StepView } from "@/core/stepViews"
 
 // Represents a single scope's memory (e.g., global, function scope)
 // Values can be primitives or references to other objects/arrays/functions
@@ -21,6 +22,8 @@ type SimulatorContextType = {
     astError: string | null
     simulatorError: string | null
     steps: ExecStep[]
+    stepViews: StepView[]
+    stepsCode: string
     currentStep: ExecStep | null
     isPlaying: boolean
     togglePlaying: (state?: boolean) => void
@@ -64,6 +67,7 @@ export const SimulatorProvider = ({
 
     const astChangedRef = useRef(false)
     const previousStepsRef = useRef<ExecStep[]>([])
+    const stepsCodeRef = useRef('')
 
     // Use the cheat sheet highlighter hook
     const { codeAreaRef, cheatSheetRef } = useCheatSheetHighlighter({
@@ -105,6 +109,7 @@ export const SimulatorProvider = ({
             try {
                 const simulator = new Simulator(astOfCode as ESTree.Program)
                 const newSteps = simulator.run()
+                stepsCodeRef.current = files[activeFile] || ''
                 console.log('Generated steps:', newSteps.length, 'First step:', newSteps[0], 'Steps:', newSteps)
                 setCurrentExecStep(newSteps[0])
                 setSimulatorError(null)
@@ -121,6 +126,17 @@ export const SimulatorProvider = ({
         // Return previous steps if AST hasn't changed or we're in CODE mode
         return previousStepsRef.current
     }, [mode, astOfCode])
+
+    // Beginner view of each step: layers, memory and one sentence (built from the code the steps came from)
+    const stepViews = useMemo(() => {
+        if (steps.length === 0) return []
+        try {
+            return buildStepViews(steps, stepsCodeRef.current)
+        } catch (error) {
+            console.error('Step view error:', error)
+            return []
+        }
+    }, [steps])
 
     // Memoize totalSteps based on steps
     const totalSteps = useMemo(() => steps.length, [steps])
@@ -220,6 +236,8 @@ export const SimulatorProvider = ({
                 astError,
                 simulatorError,
                 steps,
+                stepViews,
+                stepsCode: stepsCodeRef.current,
                 currentStep,
                 isPlaying,
                 togglePlaying,
