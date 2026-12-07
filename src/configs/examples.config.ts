@@ -10,8 +10,8 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     },
     {
         id: 'fibonacci',
-        title: 'Fibonacci Function',
-        description: 'Recursive function implementation',
+        title: 'Fibonacci',
+        description: 'A function that calls itself to add up numbers',
         category: 'functions',
         active: true
     },
