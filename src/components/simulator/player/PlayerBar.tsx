@@ -1,4 +1,5 @@
 import React from 'react'
+import { useHotkeys } from 'react-hotkeys-hook'
 import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon } from 'lucide-react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -16,6 +17,10 @@ const PlayerBar = () => {
 
     // Disable player controls when there's an AST error or no current step
     const isDisabled = Boolean(astError) || !currentStep
+
+    // Arrow keys and presentation clickers (Page Up / Page Down) move one step
+    useHotkeys('right, pagedown', () => !isDisabled && stepForward(), { preventDefault: true }, [isDisabled, stepForward])
+    useHotkeys('left, pageup', () => !isDisabled && stepBackward(), { preventDefault: true }, [isDisabled, stepBackward])
 
     const handleKeyDown = (e: React.KeyboardEvent, action: () => void) => {
         if (e.key === 'Enter' || e.key === ' ') {

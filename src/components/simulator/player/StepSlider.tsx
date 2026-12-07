@@ -14,6 +14,7 @@ import { getStepTag, getStepClassName, getStepTooltip } from '@/helpers/steps'
 const StepSlider: React.FC = () => {
     const {
         steps,
+        stepViews,
         currentStep,
         changeStep,
         astError,
@@ -340,7 +341,7 @@ const StepSlider: React.FC = () => {
                 {/* Mobile Tooltip */}
                 {isMobile && currentStep && (() => {
                     const stepTag = getStepTag(currentStep.type, currentStep)
-                    const stepType = getStepTooltip(currentStep.type)
+                    const stepType = stepViews[currentStep.index]?.sentence || getStepTooltip(currentStep.type)
                     const stepClassName = getStepClassName(currentStep.type, currentStep)
                     const stepNumber = `${currentStep.index + 1}/${steps.length}`
 
@@ -351,7 +352,7 @@ const StepSlider: React.FC = () => {
                                     {stepTag}
                                 </span>
                             )}
-                            <span className="flex-1 text-gray-700">{stepType}</span>
+                            <span className="flex-1 text-gray-700 line-clamp-2">{stepType}</span>
                             <span className="text-xs opacity-75">{stepNumber}</span>
                         </div>
                     )
@@ -490,10 +491,10 @@ const StepSlider: React.FC = () => {
 
             {/* Desktop Description */}
             {!isMobile && (() => {
-                const stepTooltip = getStepTooltip(currentStep.type)
+                const sentence = stepViews[currentStep.index]?.sentence || getStepTooltip(currentStep.type)
                 return (
                     <div className="pl-0.5 pr-2.5 pb-2 text-sm flex items-center gap-1">
-                        <span className="flex-1 text-gray-700">Step description here! ({stepTooltip})</span>
+                        <span className="flex-1 text-lg font-medium text-gray-900" aria-live="polite">{sentence}</span>
                         <span className="text-xs opacity-75">Step {currentStep.index + 1} of {steps.length}</span>
                     </div>
                 )
