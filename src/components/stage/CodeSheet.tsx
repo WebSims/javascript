@@ -1,106 +1,107 @@
 import React from 'react'
-import { cn } from '@/lib/utils'
-import { Sub } from '@/core/stepViews'
-import { getObjectColor } from '@/components/stage/colors'
+import { Layer } from '@/core/stepViews'
+import { CODE_GUTTER, CODE_PAD_TOP, CodeLayout, Metrics, Run, SLAB, getFocusRects, getLineTexts, getRunRect } from '@/components/stage/layout'
+import { Label, Plate, Pop, Tile } from '@/components/stage/primitives'
+import { COLORS, getObjectColor } from '@/components/stage/colors'
 
 type CodeSheetProps = {
-    code: string
-    range: [number, number]
-    subs: Sub[]
-    focus: [number, number] | null
-    isWaiting: boolean
+    layer: Layer
+    layout: CodeLayout
+    metrics: Metrics
 }
 
-type Piece = {
-    text: string
-    isValue: boolean
-    inFocus: boolean
-    ref?: number
+type ValueTileProps = {
+    run: Run
+    metrics: Metrics
+    isAnswer: boolean
 }
 
-const isWithin = (start: number, end: number, focus: [number, number] | null) =>
-    !!focus && start >= focus[0] && end <= focus[1]
-
-// Splits the code into plain parts, parts that already have a value, and the part in focus.
-const toPieces = (code: string, range: [number, number], subs: Sub[], focus: [number, number] | null): Piece[] => {
-    const pieces: Piece[] = []
-    const sorted = [...subs].sort((a, b) => a.range[0] - b.range[0])
-    let cursor = range[0]
-
-    while (cursor < range[1]) {
-        const sub = sorted.find(item => item.range[0] >= cursor)
-        if (sub && sub.range[0] === cursor) {
-            pieces.push({ text: sub.text, isValue: true, inFocus: isWithin(sub.range[0], sub.range[1], focus), ref: sub.ref })
-            cursor = sub.range[1]
-            continue
-        }
-        const stops = [range[1], sub?.range[0] ?? range[1]]
-        if (focus && focus[0] > cursor) stops.push(focus[0])
-        if (focus && focus[1] > cursor) stops.push(focus[1])
-        const next = Math.min(...stops)
-        pieces.push({ text: code.slice(cursor, next), isValue: false, inFocus: isWithin(cursor, next, focus) })
-        cursor = next
-    }
-    return pieces
+const getTileColors = (run: Run, isAnswer: boolean) => {
+    if (run.ref !== undefined) return { color: getObjectColor(run.ref), textColor: '#ffffff' }
+    if (isAnswer) return { color: COLORS.answer, textColor: COLORS.answerText }
+    if (run.isFresh) return { color: COLORS.moving, textColor: COLORS.movingText }
+    return { color: COLORS.value, textColor: COLORS.valueText }
 }
 
-const CodeSheet: React.FC<CodeSheetProps> = ({ code, range, subs, focus, isWaiting }) => {
-    const firstLine = code.slice(0, range[0]).split('\n').length
-    const lineCount = code.slice(range[0], range[1]).split('\n').length
-    const pieces = toPieces(code, range, subs, focus)
+// A part of the code that already has a value: the value lies on the code as a small tile.
+const ValueTile: React.FC<ValueTileProps> = ({ run, metrics, isAnswer }) => {
+    const rect = getRunRect(run, metrics)
+    const { color, textColor } = getTileColors(run, isAnswer)
 
     return (
-        <div className='flex min-w-0 flex-1 rounded-xl bg-slate-50 py-3 font-mono text-[15px] leading-8 lg:text-lg lg:leading-9'>
-            <div aria-hidden='true' className='select-none px-3 text-right text-slate-300'>
-                {Array.from({ length: lineCount }, (_, index) => (
-                    <div key={index}>{firstLine + index}</div>
-                ))}
-            </div>
-            <pre className='min-w-0 flex-1 overflow-x-auto whitespace-pre pr-4 text-slate-800'>
-                {pieces.map((piece, index) => {
-                    if (piece.isValue && piece.ref !== undefined) {
-                        const color = getObjectColor(piece.ref)
-                        return (
-                            <span
-                                key={`${index}-${piece.text}`}
-                                className='inline-flex items-center gap-1 rounded-md border-2 bg-white px-1.5 text-base font-semibold leading-6 animate-in zoom-in-50 duration-300'
-                                style={{ borderColor: color, color }}
-                            >
-                                <span className='h-2.5 w-2.5 rounded-full' style={{ backgroundColor: color }} />
-                                {piece.text}
-                            </span>
-                        )
-                    }
-                    if (piece.isValue) {
-                        return (
-                            <span
-                                key={`${index}-${piece.text}`}
-                                className={cn(
-                                    'inline-block rounded-md px-1.5 font-semibold leading-7 animate-in zoom-in-50 duration-300',
-                                    piece.inFocus && !isWaiting ? 'bg-amber-300 text-slate-900' : 'bg-emerald-100 text-emerald-900'
-                                )}
-                            >
-                                {piece.text}
-                            </span>
-                        )
-                    }
-                    if (piece.inFocus) {
-                        return (
-                            <span
-                                key={index}
-                                className={cn(
-                                    'rounded-md',
-                                    isWaiting ? 'outline-dashed outline-2 outline-offset-2 outline-amber-500' : 'bg-yellow-200 ring-2 ring-yellow-400'
-                                )}
-                            >
-                                {piece.text}
-                            </span>
-                        )
-                    }
-                    return <span key={index}>{piece.text}</span>
-                })}
-            </pre>
-        </div>
+        <Pop u={rect.u + rect.width / 2} v={rect.v}>
+            <Tile
+                width={rect.width - metrics.char * 0.2}
+                depth={metrics.pitch * 0.8}
+                color={color}
+                text={run.text}
+                textColor={textColor}
+                size={metrics.font}
+            />
+        </Pop>
+    )
+}
+
+// The code of one layer, written on its slab. Parts that have a value are replaced by that value.
+const CodeSheet: React.FC<CodeSheetProps> = ({ layer, layout, metrics }) => {
+    const lines = getLineTexts(layout.runs, layout.lineCount)
+    const focusRects = getFocusRects(layout.runs.filter(run => !run.isValue), run => getRunRect(run, metrics))
+    const focusLines = [...new Set(layout.runs.filter(run => run.inFocus).map(run => run.line))]
+    const isReturning = layer.status === 'returning'
+    const hasLineBand = focusLines.length > 0 && focusLines.length <= 2
+
+    return (
+        <group>
+            {hasLineBand && focusLines.map(line => (
+                <Plate
+                    key={`band-${line}`}
+                    u={SLAB.width / 2}
+                    v={getRunRect({ line, col: 0, cols: 0 } as Run, metrics).v}
+                    width={SLAB.width - 0.36}
+                    depth={metrics.pitch * 0.96}
+                    height={0.003}
+                    radius={0.1}
+                    color={isReturning ? COLORS.answerBand : COLORS.lineBand}
+                />
+            ))}
+            {!isReturning && focusRects.map(rect => (
+                <Plate
+                    key={`focus-${rect.v}`}
+                    u={rect.u + rect.width / 2}
+                    v={rect.v}
+                    width={rect.width + metrics.char * 0.5}
+                    depth={metrics.pitch * 0.8}
+                    height={0.006}
+                    radius={0.09}
+                    color={COLORS.focus}
+                />
+            ))}
+            {lines.map((text, line) => {
+                const v = getRunRect({ line, col: 0, cols: 0 } as Run, metrics).v
+                return (
+                    <React.Fragment key={line}>
+                        <Label
+                            text={String(layout.firstLineNumber + line)}
+                            u={CODE_GUTTER - metrics.char * 1.6}
+                            v={v}
+                            size={metrics.font * 0.7}
+                            color={COLORS.lineNumber}
+                            align='right'
+                        />
+                        {text.trim() && <Label text={text} u={CODE_GUTTER} v={v} height={0.01} size={metrics.font} color={COLORS.code} />}
+                    </React.Fragment>
+                )
+            })}
+            {layout.hasLinesAbove && (
+                <Label text='...' u={CODE_GUTTER} v={CODE_PAD_TOP * 0.45} size={metrics.font * 0.7} color={COLORS.lineNumber} />
+            )}
+            {layout.hasLinesBelow && (
+                <Label text='...' u={CODE_GUTTER} v={layout.depth - CODE_PAD_TOP * 0.4} size={metrics.font * 0.7} color={COLORS.lineNumber} />
+            )}
+            {layout.runs.filter(run => run.isValue).map(run => (
+                <ValueTile key={`${run.range[0]}-${run.range[1]}`} run={run} metrics={metrics} isAnswer={isReturning && run.inFocus} />
+            ))}
+        </group>
     )
 }
 
