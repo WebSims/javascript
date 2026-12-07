@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
 import { StepView } from '@/core/stepViews'
-import { Camera, Point, Size, clamp, moveCamera, zoomCamera } from '@/components/stage/geometry'
+import { Camera, Point, clamp, moveCamera, toCameraTransform, zoomCamera } from '@/components/stage/geometry'
 import { getCameraAt, getOverview, useCanvas } from '@/components/stage/canvas'
 import { Film, TIMING, createFilm, isMotionReduced } from '@/components/stage/motion'
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
@@ -58,9 +58,6 @@ type Playhead = {
     // when the last frame was shown; null while nothing plays
     at: number | null
 }
-
-const toTransform = (camera: Camera, stage: Size) =>
-    `translate(${stage.width / 2 - camera.x * camera.zoom}px, ${stage.height / 2 - camera.y * camera.zoom}px) scale(${camera.zoom})`
 
 const getMiddle = (points: Point[]): Point => ({
     x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
@@ -118,7 +115,7 @@ const Stage: React.FC = () => {
         cameraRef.current = camera
         const world = worldRef.current
         if (!world) return
-        world.style.transform = toTransform(camera, stageSizeRef.current)
+        world.style.transform = toCameraTransform(camera, stageSizeRef.current)
         // Cards read this to know how small they are on the screen.
         world.style.setProperty('--zoom', String(camera.zoom))
     }, [])
@@ -142,7 +139,7 @@ const Stage: React.FC = () => {
         showCamera(to)
         if (!world || duration <= 0 || isThere || isMotionReduced()) return
         const frames = Array.from({ length: FLIGHT_SAMPLES + 1 }, (_, position) => ({
-            transform: toTransform(moveCamera(from, to, ease(position / FLIGHT_SAMPLES)), stageSizeRef.current),
+            transform: toCameraTransform(moveCamera(from, to, ease(position / FLIGHT_SAMPLES)), stageSizeRef.current),
             offset: position / FLIGHT_SAMPLES,
         }))
         const animation = world.animate(frames, { duration, delay, easing: 'linear', fill: 'backwards' })

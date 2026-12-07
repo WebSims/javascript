@@ -371,6 +371,11 @@ export const moveCamera = (from: Camera, to: Camera, amount: number): Camera => 
     return { x: from.x + (to.x - from.x) * along, y: from.y + (to.y - from.y) * along, zoom }
 }
 
+// The canvas as the camera sees it: moved so that the camera's point is in the middle of the
+// screen, and scaled by the camera's zoom.
+export const toCameraTransform = (camera: Camera, stage: Size) =>
+    `translate(${stage.width / 2 - camera.x * camera.zoom}px, ${stage.height / 2 - camera.y * camera.zoom}px) scale(${camera.zoom})`
+
 // Zooms the camera while the canvas point under `point` stays where it is on the screen.
 // `point` is measured from the middle of the screen.
 export const zoomCamera = (camera: Camera, point: Point, zoom: number): Camera => ({

@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react'
+import React, { Suspense, lazy, useMemo, useState, useCallback } from 'react'
 import { EXEC_STEP_TYPE } from '@/types/simulator'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
@@ -10,6 +10,10 @@ import { useSpringFollower } from '@/hooks/useSpringFollower'
 import { TOOLTIP_WIDTH } from '@/configs/steps.config'
 import { getStepColorByDepth } from '@/helpers/steps'
 import { getStepTag, getStepClassName, getStepTooltip } from '@/helpers/steps'
+
+// The picture of the hovered step comes with the canvas, which is loaded on its own.
+const Snapshot = lazy(() => import('@/components/stage/Snapshot'))
+const SNAPSHOT_HEIGHT = Math.round(TOOLTIP_WIDTH * 0.62)
 
 const StepSlider: React.FC = () => {
     const {
@@ -414,6 +418,14 @@ const StepSlider: React.FC = () => {
                                 minWidth: `${TOOLTIP_WIDTH}px`,
                             }}
                         >
+                            {/* Like the preview on a video's timeline: the canvas as it is at the hovered step */}
+                            {!isDragging && (
+                                <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 overflow-hidden rounded-md border border-gray-700 bg-slate-100 shadow-lg">
+                                    <Suspense fallback={<div style={{ width: TOOLTIP_WIDTH, height: SNAPSHOT_HEIGHT }} />}>
+                                        <Snapshot index={stepIndex} width={TOOLTIP_WIDTH} height={SNAPSHOT_HEIGHT} />
+                                    </Suspense>
+                                </div>
+                            )}
                             <div className="flex items-center gap-2 text-nowrap">
                                 {stepTag && stepTag.trim() && (
                                     <span className={cn("inline-flex items-center justify-center w-6 h-6 text-gray-800 text-xs font-bold rounded-full", stepClassName)}>
