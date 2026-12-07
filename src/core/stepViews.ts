@@ -473,7 +473,8 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 const before = renderWithSubs(code, node.range, frame.subs.values())
                 const isFunction = isFunctionValue(value, heap)
 
-                if (!isFunction || expression.type === 'CallExpression') {
+                const isPlainValue = expression.type === 'Literal'
+                if (!isPlainValue && (!isFunction || expression.type === 'CallExpression')) {
                     const ref = value?.type === 'reference' && !isFunction ? value.ref : undefined
                     frame.subs.set(rangeKey(node.range), { range: node.range, text: formatShort(value, heap), ref })
                 }
