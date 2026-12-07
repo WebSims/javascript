@@ -23,19 +23,22 @@ type LinesProps = {
     calls: CallLine[]
 }
 
-// One pipe from every call to the place in its caller's code where it was made. What goes into
-// the call went down this pipe, and its answer comes back up through it.
+// One line from every call to the place in its caller's code where it was made. What goes into
+// the call went down this line, and its answer comes back up along it.
 export const CallLines: React.FC<LinesProps> = ({ calls }) => (
     <svg aria-hidden='true' width={1} height={1} className='pointer-events-none absolute left-0 top-0 overflow-visible'>
-        {calls.map(line => {
-            const path = routeCall(line.from, line.to)
-            return (
-                <g key={line.id} fill='none' strokeLinecap='round' opacity={line.isOver ? 0.45 : 1} className='transition-opacity duration-500'>
-                    <path d={path} stroke={line.color} strokeWidth={line.width} />
-                    <path d={path} stroke='white' strokeWidth={line.width * 0.56} opacity={0.92} />
-                </g>
-            )
-        })}
+        {calls.map(line => (
+            <path
+                key={line.id}
+                d={routeCall(line.from, line.to)}
+                fill='none'
+                stroke={line.color}
+                strokeWidth={line.width}
+                strokeLinecap='round'
+                opacity={line.isOver ? 0.35 : 0.9}
+                className='transition-opacity duration-500'
+            />
+        ))}
     </svg>
 )
 

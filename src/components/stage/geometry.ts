@@ -35,7 +35,7 @@ export const MEMORY = {
     row: 44,
     padBottom: 10,
     gap: 14,
-    maxRows: 7,
+    maxRows: 12,
     // On a narrow screen memory is one row under the code.
     narrowHeight: 86,
 }
@@ -446,62 +446,19 @@ export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTo
     return { end, path: toRoundedPath(dots, 8) }
 }
 
-// A place on the stage with a size: `x` and `y` are its middle.
-export type Area = { x: number, y: number, width: number, height: number }
-
 type Dot = [number, number]
-
-const TRAIL_PAD = 2
-
-const isInArea = (area: Area, [x, y]: Dot) =>
-    Math.abs(x - area.x) <= area.width / 2 + TRAIL_PAD && Math.abs(y - area.y) <= area.height / 2 + TRAIL_PAD
-
-// Cuts the start of a path so that it begins at the edge of `area`, not in its middle.
-const leaveArea = (dots: Dot[], area: Area): Dot[] => {
-    const rest = [...dots]
-    while (rest.length >= 2 && isInArea(area, rest[1])) rest.shift()
-    if (rest.length < 2) return []
-    const [[ax, ay], [bx, by]] = rest
-    const reach = (from: number, to: number, middle: number, half: number) =>
-        to === from ? Infinity : (half + TRAIL_PAD - Math.sign(to - from) * (from - middle)) / Math.abs(to - from)
-    const amount = clamp(Math.min(reach(ax, bx, area.x, area.width / 2), reach(ay, by, area.y, area.height / 2)), 0, 1)
-    return [[ax + (bx - ax) * amount, ay + (by - ay) * amount], ...rest.slice(1)]
-}
-
-// The path a trail takes from one area to another. With a `channel`, it runs sideways at that
-// height: the gap between two lines of code, so the trail never crosses out the code itself.
-export const routeTrail = (from: Area, to: Area, channel: number | null): Dot[] => {
-    const dots: Dot[] = channel === null
-        ? [[from.x, from.y], [to.x, to.y]]
-        : [[from.x, from.y], [from.x, channel], [to.x, channel], [to.x, to.y]]
-    const leaving = leaveArea(dots, from)
-    return leaveArea([...leaving].reverse(), to).reverse()
-}
-
-// The pipe a value takes on one card, from the edge of where it was to the edge of where it goes.
-// Next to code, it runs in the gap above or below the line, on the side the value comes from.
-export const routeOnCard = (from: Area, to: Area, codeEnd: 'from' | 'to' | null, lineHeight: number): Dot[] => {
-    const code = codeEnd === 'to' ? to : codeEnd === 'from' ? from : null
-    const other = code === to ? from : to
-    const channel = code ? code.y + (other.y <= code.y ? -1 : 1) * (lineHeight / 2 + 3) : null
-    return routeTrail(from, to, channel)
-}
-
-// Moves a path from a card's own pixels to the canvas.
-export const placeDots = (dots: Dot[], place: Place): Dot[] =>
-    dots.map(([x, y]) => [place.x + x * place.scale, place.y + y * place.scale])
 
 const fix = (value: number) => Math.round(value * 100) / 100
 
-// The pipe between a call, as it is written in its caller's code, and the card of that call:
+// The line between a call, as it is written in its caller's code, and the card of that call:
 // from under the call, down to the top of the card.
 export const routeCall = (from: Point, to: Point) => {
     const bend = (to.y - from.y) / 2
     return `M ${fix(from.x)} ${fix(from.y)} C ${fix(from.x)} ${fix(from.y + bend)} ${fix(to.x)} ${fix(to.y - bend)} ${fix(to.x)} ${fix(to.y)}`
 }
 
-// The way an answer takes back to its caller: along the top of its own card, up the pipe of
-// the call (`top` and `bottom` are the ends of that pipe) and into the caller's code.
+// The way an answer takes back to its caller: along the top of its own card, up the line of
+// the call (`top` and `bottom` are the ends of that line) and into the caller's code.
 export const routeAnswer = (start: Point, top: Point, bottom: Point, end: Point) => {
     const bend = (top.y - bottom.y) / 2
     return [
@@ -512,24 +469,25 @@ export const routeAnswer = (start: Point, top: Point, bottom: Point, end: Point)
     ].join(' ')
 }
 
-// A short throw between two places that no pipe joins yet: a low arc.
-export const routeThrow = (from: Point, to: Point) => {
-    const lift = Math.min(60, 12 + Math.hypot(to.x - from.x, to.y - from.y) * 0.12)
+// A value is thrown from one place to another: it rises, crosses over, and drops in. `scale` is
+// how big the card is drawn, so that a throw looks the same on a small card as on a big one.
+export const routeThrow = (from: Point, to: Point, scale = 1) => {
+    const lift = Math.min(64, 16 + (Math.hypot(to.x - from.x, to.y - from.y) / scale) * 0.1) * scale
     return `M ${fix(from.x)} ${fix(from.y)} Q ${fix((from.x + to.x) / 2)} ${fix(Math.min(from.y, to.y) - lift)} ${fix(to.x)} ${fix(to.y)}`
 }
 
-export const getTrailLength = (dots: Dot[]) =>
+const getPathLength = (dots: Dot[]) =>
     dots.slice(1).reduce((sum, dot, index) => sum + Math.hypot(dot[0] - dots[index][0], dot[1] - dots[index][1]), 0)
 
 // Draws a path through the dots as an SVG path, with its corners rounded.
-export const toRoundedPath = (dots: Dot[], radius = 10) => {
+const toRoundedPath = (dots: Dot[], radius = 10) => {
     if (dots.length < 2) return ''
     const round = (value: number) => Math.round(value * 10) / 10
     let path = `M ${round(dots[0][0])} ${round(dots[0][1])}`
     for (let index = 1; index < dots.length - 1; index++) {
         const [before, corner, after] = [dots[index - 1], dots[index], dots[index + 1]]
-        const into = getTrailLength([before, corner])
-        const out = getTrailLength([corner, after])
+        const into = getPathLength([before, corner])
+        const out = getPathLength([corner, after])
         const cut = Math.min(radius, into / 2, out / 2)
         if (cut <= 0) continue
         const start = [corner[0] + ((before[0] - corner[0]) / into) * cut, corner[1] + ((before[1] - corner[1]) / into) * cut]

@@ -17,20 +17,15 @@ import {
     getMetrics,
     getObjectHeight,
     getShelfSize,
-    getTrailLength,
     layoutCalls,
     moveCamera,
     pageLines,
-    placeDots,
     routeAnswer,
     routeCall,
-    routeOnCard,
     routeThrow,
-    routeTrail,
     routeWire,
     toLines,
     toPieces,
-    toRoundedPath,
     toSummary,
     uniteRects,
     zoomCamera,
@@ -326,66 +321,27 @@ describe('the wire from a link to its object', () => {
     })
 })
 
-describe('the trail a value leaves', () => {
-    const box = { x: 400, y: 100, width: 40, height: 30 }
-    const tile = { x: 100, y: 110, width: 20, height: 28 }
-
-    it('starts and ends at the edges of the two places, not in their middles', () => {
-        const dots = routeTrail(box, tile, null)
-        expect(dots).toHaveLength(2)
-        expect(dots[0][0]).toBeLessThan(box.x - box.width / 2)
-        expect(dots[1][0]).toBeGreaterThan(tile.x + tile.width / 2)
-    })
-
-    it('runs in the gap between two lines of code, so it does not cross out the code', () => {
-        const channel = tile.y - 21
-        const dots = routeTrail(box, tile, channel)
-        const sideways = dots.filter(dot => dot[1] === channel)
-        expect(sideways.length).toBeGreaterThanOrEqual(2)
-        const last = dots[dots.length - 1]
-        expect(last[0]).toBe(tile.x)
-        expect(last[1]).toBeLessThan(tile.y - tile.height / 2)
-        expect(getTrailLength(dots)).toBeGreaterThan(250)
-    })
-
-    it('draws the path with rounded corners', () => {
-        const path = toRoundedPath([[0, 0], [0, 50], [80, 50]])
-        expect(path).toBe('M 0 0 L 0 40 Q 0 50 10 50 L 80 50')
-        expect(toRoundedPath([[0, 0]])).toBe('')
-    })
-})
-
-describe('the pipes values travel in', () => {
+describe('the ways values travel', () => {
     const numbers = (path: string) => (path.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
 
-    it('runs beside the line of code a value goes to, on the side it comes from', () => {
-        const memory = { x: 400, y: 40, width: 40, height: 30 }
-        const code = { x: 100, y: 200, width: 20, height: 28 }
-        const dots = routeOnCard(memory, code, 'to', 34)
-        // above the line, because the value comes from above
-        expect(dots.some(dot => dot[1] === 200 - 34 / 2 - 3)).toBe(true)
-        expect(routeOnCard(memory, code, null, 34)).toHaveLength(2)
-    })
-
-    it('moves a path from a card to the canvas', () => {
-        expect(placeDots([[10, 20], [30, 40]], { x: 100, y: 200, scale: 0.5 })).toEqual([[105, 210], [115, 220]])
-    })
-
     it('joins a call to its card from straight above', () => {
-        const path = routeCall({ x: 100, y: 50 }, { x: 300, y: 150 })
-        expect(path).toBe('M 100 50 C 100 100 300 100 300 150')
+        expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 150 })).toBe('M 100 50 C 100 100 300 100 300 150')
     })
 
-    it('sends an answer up the pipe of its call and into the code', () => {
+    it('sends an answer up the line of its call and into the code', () => {
         const path = routeAnswer({ x: 380, y: 170 }, { x: 300, y: 150 }, { x: 100, y: 50 }, { x: 100, y: 20 })
-        // out along the top of its card, then exactly the pipe of the call, backwards
+        // out along the top of its card, then exactly the line of the call, backward
         expect(path.startsWith('M 380 170 Q 300 170 300 150 C 300 100 100 100 100 50')).toBe(true)
         expect(numbers(path).slice(-2)).toEqual([100, 20])
     })
 
-    it('throws a value in a low arc where there is no pipe', () => {
+    it('throws a value in an arc that rises above both ends', () => {
         const [, , , bendY] = numbers(routeThrow({ x: 0, y: 100 }, { x: 200, y: 140 }))
         expect(bendY).toBeLessThan(100)
     })
-})
 
+    it('throws just as high on a card that is drawn smaller', () => {
+        const lift = (scale: number) => 100 * scale - numbers(routeThrow({ x: 0, y: 100 * scale }, { x: 300 * scale, y: 100 * scale }, scale))[3]
+        expect(lift(0.5)).toBeCloseTo(lift(1) / 2)
+    })
+})

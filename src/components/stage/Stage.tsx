@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Volume2, VolumeX } from 'lucide-react'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
 import { cn } from '@/lib/utils'
@@ -28,6 +29,7 @@ import {
     zoomCamera,
 } from '@/components/stage/geometry'
 import { TIMING, getPace, isMotionReduced } from '@/components/stage/motion'
+import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, reverseCues, saveSoundSetting } from '@/components/stage/sound'
 import Scene from '@/components/stage/Scene'
 import TypeKey from '@/components/stage/TypeKey'
 
@@ -75,10 +77,12 @@ const Stage: React.FC = () => {
     const index = currentStep?.index ?? 0
     const view = currentStep ? stepViews[index] : undefined
 
-    // Things only animate when the viewer moves one step forward; jumping around shows the result at once.
-    const [lastMove, setLastMove] = useState({ index, isSequential: false })
-    if (lastMove.index !== index) setLastMove({ index, isSequential: index === lastMove.index + 1 })
-    const isSequential = lastMove.index === index && lastMove.isSequential && !isMotionReduced()
+    // Things animate when the viewer moves exactly one step, forward or back, every time.
+    // Jumping further shows the result at once.
+    const [lastMove, setLastMove] = useState({ index, by: 0, id: 0 })
+    if (lastMove.index !== index) setLastMove({ index, by: index - lastMove.index, id: lastMove.id + 1 })
+    const direction = lastMove.index !== index ? 0 : lastMove.by === 1 ? 1 : lastMove.by === -1 ? -1 : 0
+    const isSequential = direction !== 0 && !isMotionReduced()
 
     const isNarrow = stageSize.width < NARROW_BELOW
     const margins = isNarrow ? MARGINS.narrow : MARGINS.wide
@@ -168,6 +172,29 @@ const Stage: React.FC = () => {
         const bottom = content.shelfRect.y + content.shelfRect.height
         return fitCamera({ ...rect, height: Math.min(Math.max(rect.height, room), bottom - rect.y) }, stageSize, margins, maxZoom)
     }, [activeId, index, tree, content, touched, metrics.isNarrow, overview, stageSize, margins])
+
+    // Every step forward can be heard, unless the viewer turned the sound off.
+    const [isSoundOn, setIsSoundOn] = useState(readSoundSetting)
+    const soundRef = useRef<SoundPlayer | null>(null)
+    useEffect(() => {
+        if (!isSoundOn || direction === 0 || !view) return
+        soundRef.current ??= createSoundPlayer()
+        const flight = isSequential ? TIMING.flight * pace : 0
+        // A step back sounds like the step it undoes, turned around.
+        soundRef.current.play(direction === 1
+            ? getCues(view, stepViews[index - 1], { flight, isLastStep: index === stepViews.length - 1 })
+            : reverseCues(getCues(stepViews[index + 1], view, { flight, isLastStep: false })))
+        // Only a move to another step makes a sound, not a redraw of the same one.
+    }, [lastMove.id]) // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => () => soundRef.current?.stop(), [])
+
+    const handleSoundClick = () => {
+        const isOn = !isSoundOn
+        setIsSoundOn(isOn)
+        saveSoundSetting(isOn)
+        if (!isOn) soundRef.current?.stop()
+        if (!isOn) soundRef.current = null
+    }
 
     const stageSizeRef = useRef(stageSize)
     stageSizeRef.current = stageSize
@@ -332,7 +359,9 @@ const Stage: React.FC = () => {
                 <div ref={worldRef} role='group' aria-label={description} className='absolute left-0 top-0 origin-top-left [font-variant-ligatures:none]'>
                     <Scene
                         view={view}
-                        previous={isSequential ? stepViews[index - 1] ?? null : null}
+                        cameFrom={isSequential ? stepViews[index - direction] ?? null : null}
+                        direction={direction === -1 ? -1 : 1}
+                        moveId={lastMove.id}
                         code={stepsCode}
                         metrics={metrics}
                         tree={tree}
@@ -350,7 +379,20 @@ const Stage: React.FC = () => {
             </div>
 
             <div className='absolute bottom-3 right-3 flex items-center gap-3 sm:bottom-auto sm:top-3'>
-                <span className='hidden text-xs text-slate-400 md:inline'>Drag to move · Scroll to zoom</span>
+                <span className='hidden rounded-md bg-slate-100/85 px-2 py-1 text-xs text-slate-500 md:inline'>Drag to move · Scroll to zoom</span>
+                <button
+                    type='button'
+                    aria-label='Sound'
+                    aria-pressed={isSoundOn}
+                    title={isSoundOn ? 'Sound is on' : 'Sound is off'}
+                    onClick={handleSoundClick}
+                    className={cn(
+                        'flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white/90 shadow-sm transition-colors hover:bg-slate-100',
+                        isSoundOn ? 'text-slate-800' : 'text-slate-400',
+                    )}
+                >
+                    {isSoundOn ? <Volume2 aria-hidden='true' className='h-4 w-4' /> : <VolumeX aria-hidden='true' className='h-4 w-4' />}
+                </button>
                 <div role='group' aria-label='Camera' className='flex cursor-default rounded-lg border border-slate-200 bg-white/90 p-0.5 text-sm shadow-sm'>
                     <button
                         type='button'
