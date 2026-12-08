@@ -1,7 +1,7 @@
 import React from 'react'
 import { cn } from '@/lib/utils'
 import Token from '@/components/stage/Token'
-import { CodeContext, FOCUS_MARK, LOOKS, Look, useCode } from '@/components/code-view/context'
+import { CodeContext, FOCUS_MARK, GAPS, LOOKS, Look, useCode } from '@/components/code-view/context'
 import { Role, getKind } from '@/components/code-view/kinds'
 import { RangedNode, isInside, isSameRange, keyOf } from '@/components/code-view/source'
 
@@ -30,7 +30,7 @@ const Part: React.FC<PartProps> = ({ node, role, look, className, children }) =>
 
     const value = state?.values[key]
     if (value) {
-        return <Token {...marks} value={value} isNow={isSameRange(state.focus ?? undefined, node.range)} className='mx-px py-0 leading-snug' />
+        return <Token {...marks} value={value} isNow={isSameRange(state.focus ?? undefined, node.range)} className={cn(GAPS, 'py-0 leading-snug')} />
     }
 
     const isFocus = Boolean(state?.focus && !isInFocus && isInside(node.range, state.focus))
