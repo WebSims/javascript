@@ -45,7 +45,7 @@ const EDITOR_OPTIONS: MonacoEditor.IStandaloneEditorConstructionOptions = {
     automaticLayout: true,
     fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     fontSize: 14,
-    lineHeight: 28,
+    lineHeight: 22,
     fontLigatures: false,
     tabSize: 2,
     padding: { top: 12, bottom: 12 },
