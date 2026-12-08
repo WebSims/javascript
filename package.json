@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "version": "node scripts/changelog.mjs && git add CHANGELOG.md"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.1",
