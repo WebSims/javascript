@@ -15,7 +15,7 @@ const getInk = (value: ESTree.Literal['value']) => {
 const Literal: NodeComponent<ESTree.Literal> = ({ node, role }) => {
     const { code } = useCode()
     return (
-        <Part node={node} role={role} className={getInk(node.value)}>
+        <Part node={node} role={role} look='leaf' className={getInk(node.value)}>
             {code.slice(node.range[0], node.range[1])}
         </Part>
     )

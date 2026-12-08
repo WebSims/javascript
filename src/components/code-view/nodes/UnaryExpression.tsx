@@ -5,7 +5,7 @@ import { NodeComponent } from '@/components/code-view/nodes/types'
 
 // A sign in front of one value: !done, -x, typeof x
 const UnaryExpression: NodeComponent<ESTree.UnaryExpression> = ({ node, role }) => (
-    <Part node={node} role={role}>
+    <Part node={node} role={role} look='expression'>
         <Slots range={node.range} parts={[node.argument]} />
     </Part>
 )

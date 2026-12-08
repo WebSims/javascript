@@ -26,6 +26,9 @@ const decode = (html: string) => html
 
 const textOf = (element: React.ReactElement) => decode(renderToStaticMarkup(element))
 
+// The parts lay the code out themselves, so only the spaces may differ from the source.
+const withoutSpaces = (text: string) => text.replace(/\s+/g, '')
+
 const FIBONACCI = `function fib(n) {
   if (n <= 1) {
     return n
@@ -37,20 +40,26 @@ let result = fib(4)
 `
 
 describe('code view', () => {
-    it.each(readExamples())('draws $name exactly as written', ({ code }) => {
+    it.each(readExamples())('draws every character of $name, in order', ({ code }) => {
         const ast = astOf(code) as unknown as ESTree.Program
-        expect(textOf(<CodeView code={code} node={ast} />)).toBe(code)
+        expect(withoutSpaces(textOf(<CodeView code={code} node={ast} />))).toBe(withoutSpaces(code))
     })
 
-    it('draws any part on its own, lined up to the left', () => {
+    it('draws any part on its own', () => {
         const ast = astOf(FIBONACCI) as unknown as ESTree.Program
         const nodes = collectNodes(ast as unknown as RangedNode)
         const ifStatement = nodes.find(node => node.type === 'IfStatement') as RangedNode
-        expect(textOf(<CodeView code={FIBONACCI} node={ifStatement} />)).toBe('if (n <= 1) {\n  return n\n}')
-        const body = nodes.find(node => node.type === 'BlockStatement') as RangedNode
-        expect(textOf(<CodeView code={FIBONACCI} node={body} />)).toBe('{\n  if (n <= 1) {\n    return n\n  }\n  return fib(n - 1) + fib(n - 2)\n}')
+        expect(textOf(<CodeView code={FIBONACCI} node={ifStatement} />)).toBe('if (n <= 1) {return n}')
         const call = nodes.find(node => node.type === 'CallExpression') as RangedNode
         expect(textOf(<CodeView code={FIBONACCI} node={call} />)).toBe('fib(n - 1)')
+    })
+
+    it('puts each statement on its own row and keeps comments', () => {
+        const code = 'let a = 1 // first\n\n// then\na = a + 1\n'
+        const html = renderToStaticMarkup(<CodeView code={code} node={astOf(code) as unknown as ESTree.Program} />)
+        expect(html.match(/data-node="(VariableDeclaration|ExpressionStatement)"/g)).toHaveLength(2)
+        expect(decode(html)).toContain('// first')
+        expect(decode(html)).toContain('// then')
     })
 
     it('names each part and links it to the cheat sheet', () => {

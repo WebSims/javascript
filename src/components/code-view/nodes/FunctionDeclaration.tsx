@@ -5,7 +5,7 @@ import { NodeComponent, withRole } from '@/components/code-view/nodes/types'
 
 // Make a named function: function fib(n) { … }
 const FunctionDeclaration: NodeComponent<ESTree.FunctionDeclaration> = ({ node }) => (
-    <Part node={node}>
+    <Part node={node} look='statement'>
         <Slots
             range={node.range}
             parts={[

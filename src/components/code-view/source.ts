@@ -13,34 +13,48 @@ export const isInside = (inner: Range, outer: Range) => inner[0] >= outer[0] && 
 
 export const isSameRange = (a: Range | undefined, b: Range | undefined) => Boolean(a && b && a[0] === b[0] && a[1] === b[1])
 
-// How far a position is from the start of its line.
-export const columnOf = (code: string, position: number) => position - (code.lastIndexOf('\n', position - 1) + 1)
+// Spaces and line breaks inside a line of parts shrink to one space: the layout comes from
+// the parts themselves, not from how the source was typed.
+export const collapseSpaces = (text: string) => text.replace(/\s+/g, ' ')
 
-// How far the line that holds `position` is indented.
-export const indentOf = (code: string, position: number) => {
-    const start = code.lastIndexOf('\n', position - 1) + 1
-    return code.slice(start).length - code.slice(start).replace(/^[ \t]+/, '').length
-}
+export type BodyRow =
+    | { kind: 'statement', node: RangedNode, trailing: string }
+    | { kind: 'comment', text: string }
+    | { kind: 'blank' }
 
-// Removes `column` spaces after every line break, so a part cut out of the middle of the code
-// lines up as if it started at the left edge.
-export const dedent = (text: string, column: number) => {
-    if (column <= 0) return text
-    return text.replace(/\n[ \t]*/g, indent => '\n' + indent.slice(1 + Math.min(column, indent.length - 1)))
-}
+// The rows of a list of statements (a program or the inside of { }): one per statement, plus
+// the comments and the empty lines between them as written. A comment at the end of a
+// statement's line stays on its row.
+export const toBodyRows = (code: string, range: Range, statements: RangedNode[]): BodyRow[] => {
+    const rows: BodyRow[] = []
+    const addGap = (text: string) => {
+        let rest = text
+        const last = rows[rows.length - 1]
+        if (last?.kind === 'statement') {
+            const lineEnd = rest.indexOf('\n')
+            const sameLine = lineEnd === -1 ? rest : rest.slice(0, lineEnd)
+            if (sameLine.trim()) last.trailing = sameLine.trim()
+            rest = lineEnd === -1 ? '' : rest.slice(lineEnd + 1)
+        }
+        const lines = rest.split('\n')
+        lines.forEach((line, index) => {
+            const text = line.trim()
+            const previous = rows[rows.length - 1]
+            if (text) rows.push({ kind: 'comment', text })
+            else if (index < lines.length - 1 && previous && previous.kind !== 'blank') rows.push({ kind: 'blank' })
+        })
+    }
 
-// Where a position shows on screen, in characters from the left edge, when the code on screen
-// starts at `rootStart` and later lines move left by `column` (see `dedent`).
-export const getScreenColumn = (code: string, position: number, rootStart: number, column: number) => {
-    const isOnFirstLine = !code.slice(rootStart, position).includes('\n')
-    return isOnFirstLine ? columnOf(code, position) - columnOf(code, rootStart) : columnOf(code, position) - column
-}
-
-// The screen column of the least indented line of a range.
-export const getLeftColumn = (code: string, range: Range, rootStart: number, column: number) => {
-    const lines = code.slice(range[0], range[1]).split('\n').slice(1).filter(line => line.trim() !== '')
-    const starts = lines.map(line => line.length - line.trimStart().length - column)
-    return Math.min(getScreenColumn(code, range[0], rootStart, column), ...starts)
+    let cursor = range[0]
+    for (const node of statements) {
+        if (node.range[0] < cursor) continue
+        addGap(code.slice(cursor, node.range[0]))
+        rows.push({ kind: 'statement', node, trailing: '' })
+        cursor = node.range[1]
+    }
+    addGap(code.slice(cursor, range[1]))
+    while (rows[rows.length - 1]?.kind === 'blank') rows.pop()
+    return rows
 }
 
 export const KEYWORDS = new Set([

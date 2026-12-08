@@ -1,13 +1,14 @@
 import React from 'react'
 import { cn } from '@/lib/utils'
 import Token from '@/components/stage/Token'
-import { CodeContext, FOCUS_MARK, useCode } from '@/components/code-view/context'
+import { CodeContext, FOCUS_MARK, LOOKS, Look, useCode } from '@/components/code-view/context'
 import { Role, getKind } from '@/components/code-view/kinds'
 import { RangedNode, isInside, isSameRange, keyOf } from '@/components/code-view/source'
 
 type PartProps = {
     node: RangedNode
     role?: Role
+    look: Look
     className?: string
     children: React.ReactNode
 }
@@ -15,7 +16,7 @@ type PartProps = {
 // The frame every part of the code sits in. It names the part for the hover label and the
 // cheat sheet. With a step state, a part that has a value by now shows its value instead of
 // its code, and the part the computer works on is marked.
-const Part: React.FC<PartProps> = ({ node, role, className, children }) => {
+const Part: React.FC<PartProps> = ({ node, role, look, className, children }) => {
     const context = useCode()
     const { state, isInFocus } = context
     const kind = getKind(node, role)
@@ -35,7 +36,7 @@ const Part: React.FC<PartProps> = ({ node, role, className, children }) => {
     const isFocus = Boolean(state?.focus && !isInFocus && isInside(node.range, state.focus))
     const isWaiting = Boolean(state?.waiting.some(range => isSameRange(range, node.range)))
     const part = (
-        <span {...marks} className={cn(className, isFocus && state && FOCUS_MARK[state.tone], isWaiting && FOCUS_MARK.waiting)}>
+        <span {...marks} className={cn(LOOKS[look], className, isFocus && state && FOCUS_MARK[state.tone], isWaiting && FOCUS_MARK.waiting)}>
             {children}
         </span>
     )

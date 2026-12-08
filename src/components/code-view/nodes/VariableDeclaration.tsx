@@ -5,7 +5,7 @@ import { NodeComponent } from '@/components/code-view/nodes/types'
 
 // Make one or more variables: let result = fib(4)
 const VariableDeclaration: NodeComponent<ESTree.VariableDeclaration> = ({ node }) => (
-    <Part node={node}>
+    <Part node={node} look='statement'>
         <Slots range={node.range} parts={node.declarations} />
     </Part>
 )

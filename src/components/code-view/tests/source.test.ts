@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dedent, getLeftColumn, getScreenColumn, indentOf, splitByMark, tokenizeGap } from '@/components/code-view/source'
-
-const CODE = `function fib(n) {
-  if (n <= 1) {
-    return n
-  }
-}`
+import { RangedNode, collapseSpaces, splitByMark, toBodyRows, tokenizeGap } from '@/components/code-view/source'
 
 describe('source helpers', () => {
     it('colors keywords and comments between parts, and nothing else', () => {
@@ -18,10 +12,8 @@ describe('source helpers', () => {
         ])
     })
 
-    it('moves later lines left without touching the first one', () => {
-        expect(dedent('{\n    return n\n  }', 2)).toBe('{\n  return n\n}')
-        expect(dedent('a\n b', 4)).toBe('a\nb')
-        expect(dedent('a\n  b', 0)).toBe('a\n  b')
+    it('shrinks spaces and line breaks to one space', () => {
+        expect(collapseSpaces(') {\n    ')).toBe(') { ')
     })
 
     it('cuts a range where a mark starts and ends', () => {
@@ -34,17 +26,21 @@ describe('source helpers', () => {
         expect(splitByMark([4, 8], [0, 20])).toEqual([{ range: [4, 8], isMarked: true }])
     })
 
-    it('knows where a part shows on screen when it stands on its own', () => {
-        const block = CODE.indexOf('{')
-        const ifStart = CODE.indexOf('if')
-        expect(indentOf(CODE, block)).toBe(0)
-        expect(indentOf(CODE, ifStart)).toBe(2)
-        // the body of fib, cut out on its own: { starts at the left edge, if two characters in
-        expect(getScreenColumn(CODE, block, block, 0)).toBe(0)
-        expect(getScreenColumn(CODE, ifStart, block, 0)).toBe(2)
-        expect(getLeftColumn(CODE, [block, CODE.length], block, 0)).toBe(0)
-        // the if, cut out on its own
-        expect(getScreenColumn(CODE, ifStart, ifStart, 2)).toBe(0)
-        expect(getLeftColumn(CODE, [ifStart, CODE.lastIndexOf('}', CODE.length - 2) + 1], ifStart, 2)).toBe(0)
+    it('gives each statement a row and keeps comments and empty lines', () => {
+        const code = 'a() // one\n\n\n// two\nb()\n'
+        const a = { type: 'ExpressionStatement', range: [0, 3] } as unknown as RangedNode
+        const b = { type: 'ExpressionStatement', range: [20, 23] } as unknown as RangedNode
+        expect(toBodyRows(code, [0, code.length], [a, b])).toEqual([
+            { kind: 'statement', node: a, trailing: '// one' },
+            { kind: 'blank' },
+            { kind: 'comment', text: '// two' },
+            { kind: 'statement', node: b, trailing: '' },
+        ])
+    })
+
+    it('starts and ends a block without empty rows', () => {
+        const code = '{\n  a()\n}'
+        const a = { type: 'ExpressionStatement', range: [4, 7] } as unknown as RangedNode
+        expect(toBodyRows(code, [1, code.length - 1], [a])).toEqual([{ kind: 'statement', node: a, trailing: '' }])
     })
 })

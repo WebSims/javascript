@@ -5,7 +5,7 @@ import { NodeComponent } from '@/components/code-view/nodes/types'
 
 // Stop with an error: throw "Out of stock"
 const ThrowStatement: NodeComponent<ESTree.ThrowStatement> = ({ node }) => (
-    <Part node={node}>
+    <Part node={node} look='statement'>
         <Slots range={node.range} parts={[node.argument]} />
     </Part>
 )
