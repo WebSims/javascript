@@ -10,7 +10,7 @@ const Program: NodeComponent<ESTree.Program> = ({ node }) => {
     const { code } = useCode()
     return (
         <Part node={{ ...node, range: [0, code.length] }} look='none' className='block'>
-            <Body range={[0, code.length]} statements={node.body as RangedNode[]} />
+            <Body range={[0, code.length]} statements={node.body as RangedNode[]} isCard />
         </Part>
     )
 }

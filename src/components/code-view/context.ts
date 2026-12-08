@@ -13,22 +13,25 @@ export const CodeContext = createContext<CodeContextValue>({ code: '', state: nu
 
 export const useCode = () => useContext(CodeContext)
 
-// How a part is framed:
-//   statement: a box that starts on its own row, like `let x = 1` or a whole `if { … }`
-//   expression: a thin box inside a line, around a piece that works out a value, like `n - 1`
-//   call: an expression box in the color of functions, like `fib(n - 1)`
-//   leaf: a tinted word with no edge, like a name or a number
+// How a part is framed. No part draws an edge, so nested parts never stack lines on each other:
+//   statement: starts on its own row, like `let x = 1` or a whole `if { … }`
+//   expression: a soft fill inside a line, around a piece that works out a value, like `n - 1`.
+//     The fill is see-through, so a part inside another one looks a little darker.
+//   call: an expression fill in the color of functions, like `fib(n - 1)`
+//   leaf: a colored word, like a name or a number
 //   none: no frame, for parts that only hold others, like `result = fib(4)` inside `let`
 export type Look = 'statement' | 'expression' | 'call' | 'leaf' | 'none'
 
-// Boxes sit on the text baseline, so nested boxes never push the words out of line.
 export const LOOKS: Record<Look, string> = {
-    statement: 'inline-block align-top rounded-lg border border-slate-200 bg-white px-2 py-0.5',
-    expression: 'inline-block rounded-md border border-slate-300 bg-white px-[3px]',
-    call: 'inline-block rounded-md border border-teal-300 bg-white px-[3px]',
+    statement: 'inline-block align-top rounded-md',
+    expression: 'inline-block rounded-md bg-slate-500/[0.08] px-1',
+    call: 'inline-block rounded-md bg-teal-500/[0.12] px-1',
     leaf: 'inline-block rounded px-[3px]',
     none: '',
 }
+
+// Each statement of the program sits on one card. Statements inside it have no card of their own.
+export const CARD = 'rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm'
 
 // Tailwind classes for the text of each kind of token. Numbers, text, true/false and functions
 // use the colors of their value tokens on the stage.
@@ -36,13 +39,13 @@ export const INK = {
     keyword: 'font-medium text-indigo-700',
     comment: 'italic text-slate-400',
     plain: 'text-slate-500',
-    name: 'bg-slate-100 text-slate-800',
-    declaration: 'bg-slate-100 font-semibold text-slate-900',
-    function: 'bg-teal-50 text-teal-800',
-    number: 'bg-sky-50 text-sky-800',
-    string: 'bg-rose-50 text-rose-800',
-    boolean: 'bg-violet-50 text-violet-800',
-    empty: 'bg-slate-100 text-slate-500',
+    name: 'text-slate-900',
+    declaration: 'font-semibold text-slate-900',
+    function: 'font-medium text-teal-700',
+    number: 'text-sky-700',
+    string: 'text-rose-700',
+    boolean: 'text-violet-700',
+    empty: 'text-slate-500',
 } as const
 
 // The mark on the part the computer works on in this step.
