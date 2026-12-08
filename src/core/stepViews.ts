@@ -119,6 +119,8 @@ type FrameState = {
     resultShown?: Shown
     resultRange?: [number, number]
     argRanges: [number, number][]
+    // The built-in that called this function, like 'map': its answer goes back there, not into the code.
+    calledBy?: string
 }
 
 type PendingCall = {
@@ -129,6 +131,7 @@ type PendingCall = {
     codeRange: [number, number]
     headerRange: [number, number] | null
     callRange: [number, number]
+    calledBy?: string
 }
 
 const COMPARISON_WORDS: Record<string, string> = {
@@ -142,7 +145,7 @@ const COMPARISON_WORDS: Record<string, string> = {
     '!=': 'not equal to',
 }
 
-const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement']
+const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement', 'ClassDeclaration']
 
 // Statements whose line is only their head, like `while (n > 0)`: the code inside runs as lines of its own.
 const HEADED = ['IfStatement', 'WhileStatement', 'DoWhileStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement', 'SwitchStatement']
@@ -194,7 +197,8 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): 
     }
     const object = heap[value.ref]
     if (!object) return '…'
-    if (object.type === 'function') return 'function'
+    if (object.type === 'function') return object.classNode ? 'class' : 'function'
+    if (object.builtin) return object.builtin
     if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
     if (object.type === 'array') {
         return `[${object.elements.map(element => formatValue(element, heap, depth + 1)).join(', ')}]`
@@ -204,10 +208,16 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): 
     return `{ ${entries.map(([key, item]) => `${key}: ${formatValue(item, heap, depth + 1)}`).join(', ')} }`
 }
 
+// A printed line: texts as they are, other values as they look in code.
+const formatPrint = (values: JSValue[], heap: Heap) => values
+    .map(item => item.type === 'primitive' && typeof item.value === 'string' ? item.value : formatValue(item, heap))
+    .join(' ')
+
 // Short form for code and titles: objects and arrays are named, not spelled out
 const formatShort = (value: JSValue | undefined, heap: Heap) => {
     if (value?.type === 'reference') {
         const object = heap[value.ref]
+        if (object?.builtin && object.type !== 'function') return object.builtin
         if (object?.type === 'array') return 'array'
         if (object?.type === 'object') return 'object'
     }
@@ -216,6 +226,15 @@ const formatShort = (value: JSValue | undefined, heap: Heap) => {
 
 const isFunctionValue = (value: JSValue | undefined, heap: Heap) =>
     value?.type === 'reference' && heap[value.ref]?.type === 'function'
+
+const isClassValue = (value: JSValue | undefined, heap: Heap) => {
+    const object = value?.type === 'reference' ? heap[value.ref] : undefined
+    return object?.type === 'function' && Boolean(object.classNode)
+}
+
+// Part of JavaScript itself, like console, Math or a class's prototype: not drawn as the program's own.
+const isBuiltin = (value: JSValue | undefined, heap: Heap) =>
+    value?.type === 'reference' && Boolean(heap[value.ref]?.builtin)
 
 export const getValueType = (value: JSValue | undefined, heap: Heap): ValueType => {
     if (!value) return 'undefined'
@@ -235,7 +254,7 @@ export const getValueType = (value: JSValue | undefined, heap: Heap): ValueType 
 // The value as the stage shows it. Only objects and arrays keep their `ref`: it says which one it is.
 const show = (value: JSValue | undefined, heap: Heap): Shown => {
     const type = getValueType(value, heap)
-    const ref = value?.type === 'reference' && type !== 'function' ? value.ref : undefined
+    const ref = value?.type === 'reference' && type !== 'function' && !isBuiltin(value, heap) ? value.ref : undefined
     return { text: formatShort(value, heap), type, ref }
 }
 
@@ -324,14 +343,15 @@ const getChangedCells = (step: ExecStep) => {
 const toCell = (name: string, value: JSValue, heap: Heap, changed: boolean, read: boolean): MemoryCell => {
     if (isTdz(value)) return { name, value: '', type: 'empty', changed, read }
     const { text, type } = show(value, heap)
-    return { name, value: text, type, ref: value.type === 'reference' ? value.ref : undefined, changed, read }
+    const ref = value.type === 'reference' && !isBuiltin(value, heap) ? value.ref : undefined
+    return { name, value: text, type, ref, changed, read }
 }
 
 const collectObjects = (step: ExecStep): HeapItem[] => {
     const { heap } = step.memorySnapshot
     const change = step.memoryChange
     return Object.entries(heap)
-        .filter(([, object]) => object.type !== 'function')
+        .filter(([, object]) => object.type !== 'function' && !object.builtin)
         .map(([refText, object]) => {
             const ref = Number(refText)
             const toEntry = (key: string, value: JSValue): ObjectEntry => ({
@@ -360,6 +380,8 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
     let nextFrameId = 0
     let pendingCall: PendingCall | null = null
     let previousLayers: Layer[] = []
+    // Each printed line, written as it was when printed: a later change to the object does not change it.
+    const printed: string[] = []
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
 
     const src = (node: ESTree.Node) => squash(code.slice((node as RangedNode).range[0], (node as RangedNode).range[1]))
@@ -455,6 +477,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                         status: 'running',
                         waitingAt: null,
                         argRanges: call.argRanges,
+                        calledBy: call.calledBy,
                     })
                     frame = top()
                     sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
@@ -462,6 +485,8 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     sentence = 'Start the loop.'
                 } else if (change.kind === 'catch') {
                     sentence = 'Go into the catch block.'
+                } else if (node.type === 'ClassBody') {
+                    sentence = 'Set up the fields of the new object.'
                 } else {
                     sentence = 'Go inside the { } block.'
                 }
@@ -524,28 +549,53 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 const fnRef = memval[memval.length - 1]
                 const countValue = memval[memval.length - 2]
                 const count = countValue?.type === 'primitive' && typeof countValue.value === 'number' ? countValue.value : 0
-                const args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
                 const fnObject = fnRef?.type === 'reference' ? heap[fnRef.ref] : undefined
                 const fnNode = fnObject?.type === 'function' ? fnObject.node as ESTree.Function & RangedNode : undefined
-                const callNode = node as unknown as ESTree.CallExpression
+                const ownName = fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : undefined
+                const callNode = node as unknown as ESTree.CallExpression | ESTree.NewExpression
                 const callee = callNode.callee
-                const name = callee.type === 'Identifier'
-                    ? callee.name
-                    : callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier'
-                        ? callee.property.name
-                        : fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : 'function'
+                const calledBy = step.calledBy
+                const argNodes = callNode.arguments as RangedNode[]
+                let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
+                let argRanges = argNodes.map(argument => argument.range)
+                let name = ownName ?? 'function'
+                if (calledBy) {
+                    // A built-in like map calls the function once per item. Show only the values it takes.
+                    const fnArgument = argNodes[calledBy === 'Array.from' ? 1 : 0] as ESTree.Node | undefined
+                    if (!ownName && fnArgument?.type === 'Identifier') name = fnArgument.name
+                    if (fnNode && !fnNode.params.some(param => param.type === 'RestElement')) args = args.slice(0, fnNode.params.length)
+                    argRanges = []
+                } else if (callNode.type === 'NewExpression') {
+                    name = `new ${callee.type === 'Identifier' ? callee.name : src(callee)}`
+                } else if (callee.type === 'Super') {
+                    name = 'super'
+                } else if (callee.type === 'Identifier') {
+                    name = callee.name
+                } else if (callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier') {
+                    const method = callee.property.name
+                    // greet.call(user, "hi") runs greet: the first value is `this`, not an input.
+                    if ((method === 'call' || method === 'apply') && fnObject?.type === 'function' && !fnObject.native) {
+                        name = src(callee.object)
+                        argRanges = method === 'call' ? argRanges.slice(1) : []
+                    } else {
+                        name = method
+                    }
+                }
                 const title = `${name}(${args.join(', ')})`
 
                 pendingCall = {
                     title,
                     params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
                     args,
-                    argRanges: callNode.arguments.map(argument => (argument as RangedNode).range),
-                    codeRange: fnNode ? [lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
+                    argRanges,
+                    codeRange: fnNode ? [calledBy ? fnNode.range[0] : lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
                     headerRange: fnNode ? [fnNode.range[0], (fnNode.body as RangedNode).range[0] - 1] : null,
                     callRange: node.range,
+                    calledBy,
                 }
-                sentence = `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
+                sentence = calledBy
+                    ? `${calledBy} calls ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
+                    : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
                 break
             }
 
@@ -559,7 +609,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     leaving = lastSeen ? { ...lastSeen, status: 'returning', focus: null } : null
                     frames.pop()
                     focusOverride = caller.waitingAt
-                    if (step.bubbleUp === 'return' && caller.waitingAt) {
+                    if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy) {
                         // The answer takes the place of the call right away.
                         caller.subs.set(rangeKey(caller.waitingAt), { range: caller.waitingAt, ...show(value, heap) })
                         if (finished.resultRange) {
@@ -575,11 +625,17 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     caller.waitingAt = null
                     caller.waitingFor = undefined
                     frame = caller
-                    sentence = step.bubbleUp === 'return'
-                        ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
-                        : `The ${finished.title} card is finished.`
+                    if (finished.calledBy) {
+                        sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
+                    } else {
+                        sentence = step.bubbleUp === 'return'
+                            ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
+                            : `The ${finished.title} card is finished.`
+                    }
                 } else if (change.kind === 'loop') {
                     sentence = 'The loop is finished.'
+                } else if (node.type === 'ClassBody') {
+                    sentence = 'The fields are set.'
                 } else {
                     sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : 'Leave the { } block.'
                 }
@@ -622,6 +678,11 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     sentence = `Next: throw ${src(statement.argument)} as an error.`
                 } else if (statement.type === 'TryStatement') {
                     sentence = 'Next: try the code inside try.'
+                } else if (statement.type === 'ClassDeclaration') {
+                    sentence = `Next: make the class ${statement.id?.name ?? ''}.`
+                } else if ((statement as ESTree.Node).type === 'PropertyDefinition') {
+                    const field = statement as unknown as ESTree.PropertyDefinition
+                    sentence = `Next: give the new object its field ${src(field.key)}.`
                 } else {
                     sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
                 }
@@ -654,14 +715,28 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 if (expression.type === 'CallExpression') frame.subs.delete(rangeKey(node.range))
                 const before = renderWithSubs(code, node.range, frame.subs.values())
                 const isFunction = isFunctionValue(value, heap)
+                const builtIn = isBuiltin(value, heap)
+                const isPrint = step.nativeCall?.startsWith('console.')
 
                 // Plain values stay as written. An assignment stays too: only its right side turns into a value.
-                const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression'
-                if (!staysAsCode && (!isFunction || expression.type === 'CallExpression')) {
+                // console.log(…) stays too: what it prints goes to the screen, not into the code.
+                const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint
+                if (!staysAsCode && ((!isFunction && !builtIn) || expression.type === 'CallExpression' || expression.type === 'NewExpression')) {
                     frame.subs.set(rangeKey(node.range), { range: node.range, ...show(value, heap) })
                 }
 
-                if (expression.type === 'Identifier') {
+                if (isPrint) {
+                    const entry = step.consoleSnapshot[step.consoleSnapshot.length - 1]
+                    const line = entry ? formatPrint(entry.values, heap) : ''
+                    sentence = line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.'
+                } else if (step.nativeCall) {
+                    sentence = `${before} is ${valueText}.`
+                } else if (builtIn) {
+                    const what = isFunction ? 'a function built into JavaScript' : 'built into JavaScript'
+                    sentence = `${src(expression)} is ${what}.`
+                } else if (expression.type === 'ClassExpression') {
+                    sentence = 'The class is ready.'
+                } else if (expression.type === 'Identifier') {
                     const scopes = step.memorySnapshot.scopes
                     const groups = groupScopesByLayer(scopes)
                     const scopeIndex = step.lookup ? step.lookup.scopeIndex : findScopeIndexOf(scopes, expression.name)
@@ -676,8 +751,9 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                             to: { layerId: frame.id, place: 'code', range: node.range },
                         })
                     }
+                    const kind = isClassValue(value, heap) ? 'class' : 'function'
                     sentence = isFunction
-                        ? `${expression.name} is a function${where || ' in memory'}.`
+                        ? `${expression.name} is a ${kind}${where || ' in memory'}.`
                         : `${expression.name} is ${valueText}${where}.`
                 } else if (expression.type === 'Literal') {
                     sentence = `It is ${valueText}.`
@@ -705,6 +781,8 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                             })
                         }
                     }
+                } else if (isFunction) {
+                    sentence = `${before} is a function.`
                 } else {
                     sentence = `${before} is ${valueText}.`
                 }
@@ -741,6 +819,10 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                             to: { layerId: owner.id, place: 'memory', name: variableName },
                         })
                     }
+                } else if (statement.type === 'ClassDeclaration') {
+                    sentence = `The class ${statement.id?.name ?? ''} is ready.`
+                } else if ((statement as ESTree.Node).type === 'PropertyDefinition' && step.memoryChange.type === 'write_property') {
+                    sentence = `${String(step.memoryChange.property)} is set to ${formatValue(step.memoryChange.value, heap)}.`
                 } else if (step.bubbleUp === 'throw') {
                     const change = step.memoryChange
                     const error = change.type === 'create_heap_object' ? change.value.properties : null
@@ -786,6 +868,8 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
             }
         }
 
+        for (const entry of step.consoleSnapshot.slice(printed.length)) printed.push(formatPrint(entry.values, heap))
+
         const scopes = step.memorySnapshot.scopes
         const groups = groupScopesByLayer(scopes)
         const readScope = step.type === 'evaluated' && node.type === 'Identifier'
@@ -803,11 +887,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
             leaving,
             flights,
             objects: collectObjects(step),
-            output: step.consoleSnapshot.map(entry =>
-                entry.values.map(item =>
-                    item.type === 'primitive' && typeof item.value === 'string' ? item.value : formatValue(item, heap)
-                ).join(' ')
-            ),
+            output: [...printed],
         })
     }
 

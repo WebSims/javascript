@@ -226,3 +226,74 @@ describe('step views of loops, jumps and errors', () => {
         expect(sentences).toContain('Call add(1). The main program pauses here and waits for the answer.')
     })
 })
+
+describe('step views of built-ins and classes', () => {
+    const sentencesOf = (code: string) => viewsOf(code).map(view => view.sentence)
+
+    it('says what console.log prints, and keeps the call as code', () => {
+        const code = 'const name = "Ana"\nconsole.log("Hi", name, [1, 2])'
+        const views = viewsOf(code)
+        const print = views.find(view => view.sentence === 'Print Hi Ana [1, 2] on the screen.')
+        expect(print).toBeDefined()
+        expect(print?.layers[0].line).toBe('console.log("Hi", "Ana", array)')
+        expect(views[views.length - 1].output).toEqual(['Hi Ana [1, 2]'])
+    })
+
+    it('keeps each printed line as it was when printed', () => {
+        const views = viewsOf('const list = [1]\nconsole.log(list)\nlist.push(2)\nconsole.log(list)')
+        expect(views[views.length - 1].output).toEqual(['[1]', '[1, 2]'])
+    })
+
+    it('names built-in things instead of spelling them out', () => {
+        const sentences = sentencesOf('let r = Math.max(2, 7)')
+        expect(sentences).toContain('Math is built into JavaScript.')
+        expect(sentences).toContain('Math.max is a function built into JavaScript.')
+        expect(sentences).toContain('Math.max(2, 7) is 7.')
+    })
+
+    it('does not draw built-in objects or prototypes as the program\'s own', () => {
+        const views = viewsOf('class A { m() {} }\nfunction F() {}\nF.prototype.x = 1\nconst a = new A()\nlet m = Math')
+        const last = views[views.length - 1]
+        expect(last.objects).toHaveLength(1)
+        const cell = last.layers[0].memory.find(item => item.name === 'm')
+        expect(cell).toMatchObject({ value: 'Math', ref: undefined })
+    })
+
+    it('opens a card for each call that map makes, and sends the answer back to map', () => {
+        const code = 'const doubled = [1, 2].map(n => n * 2)'
+        const sentences = sentencesOf(code)
+        expect(sentences).toContain('map calls function(1). The main program waits until map is done.')
+        expect(sentences).toContain('The function(1) card is finished. Its answer, 2, goes back to map.')
+        expect(sentences).toContain('array.map(n => n * 2) is [2, 4].')
+        expect(sentences[sentences.length - 1]).toBe('Done! doubled is [2, 4].')
+    })
+
+    it('names a callback by the name it was passed with', () => {
+        const sentences = sentencesOf('function square(n) { return n * n }\nconst r = [3].map(square)')
+        expect(sentences).toContain('map calls square(3). The main program waits until map is done.')
+    })
+
+    it('says what a class and its fields do', () => {
+        const code = 'class Counter {\n  count = 0\n  constructor(start) { this.count = start }\n}\nconst c = new Counter(5)'
+        const sentences = sentencesOf(code)
+        expect(sentences).toContain('Next: make the class Counter.')
+        expect(sentences).toContain('The class Counter is ready.')
+        expect(sentences).toContain('Call new Counter(5). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('Next: give the new object its field count.')
+        expect(sentences).toContain('count is set to 0.')
+        expect(sentences[sentences.length - 1]).toBe('Done! c is { count: 5 }.')
+    })
+
+    it('sets the fields of a class without a constructor in their own block', () => {
+        const sentences = sentencesOf('class Box { items = [] }\nconst b = new Box()')
+        expect(sentences).toContain('Set up the fields of the new object.')
+        expect(sentences).toContain('The fields are set.')
+    })
+
+    it('names super() and call() after what they run', () => {
+        const sentences = sentencesOf('class A { constructor(x) { this.x = x } }\nclass B extends A { constructor() { super(1) } }\nconst b = new B()\nfunction hi(greeting) { return greeting + this.x }\nlet r = hi.call(b, "x is ")')
+        expect(sentences).toContain('Call super(1). new B() pauses here and waits for the answer.')
+        expect(sentences).toContain('A is a class in memory.')
+        expect(sentences).toContain('Call hi("x is "). The main program pauses here and waits for the answer.')
+    })
+})
