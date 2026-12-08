@@ -16,7 +16,8 @@ export const useCode = () => useContext(CodeContext)
 // How a part is framed. No part draws an edge, so nested parts never stack lines on each other:
 //   statement: starts on its own row, like `let x = 1` or a whole `if { … }`
 //   expression: a soft fill inside a line, around a piece that works out a value, like `n - 1`.
-//     The fill is see-through, so a part inside another one looks a little darker.
+//     The fill is see-through, so a part inside another one looks a little darker. Each fill has
+//     room on every side, so a part inside another one never touches its edges.
 //   call: an expression fill in the color of functions, like `fib(n - 1)`
 //   leaf: a colored word, like a name or a number
 //   none: no frame, for parts that only hold others, like `result = fib(4)` inside `let`
@@ -24,8 +25,8 @@ export type Look = 'statement' | 'expression' | 'call' | 'leaf' | 'none'
 
 export const LOOKS: Record<Look, string> = {
     statement: 'inline-block align-top rounded-md',
-    expression: 'inline-block rounded-md bg-slate-500/[0.08] px-1',
-    call: 'inline-block rounded-md bg-teal-500/[0.12] px-1',
+    expression: 'mx-0.5 inline-block rounded-md bg-slate-500/[0.08] px-1.5 py-0.5',
+    call: 'mx-0.5 inline-block rounded-md bg-teal-500/[0.12] px-1.5 py-0.5',
     leaf: 'inline-block rounded px-[3px]',
     none: '',
 }
