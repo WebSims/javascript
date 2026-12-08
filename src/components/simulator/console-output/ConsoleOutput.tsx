@@ -123,7 +123,7 @@ const ConsoleOutput: React.FC<ConsoleProps> = () => {
                                 key={index}
                                 className={`flex items-start space-x-2 px-3 py-2 hover:bg-gray-50 transition-colors ${getConsoleStyle(entry.type)}`}
                             >
-                                <div className="flex-shrink-0 mt-0.5">
+                                <div className="shrink-0 mt-0.5">
                                     {getConsoleIcon(entry.type)}
                                 </div>
                                 <div className="flex-1 font-mono text-sm leading-relaxed">

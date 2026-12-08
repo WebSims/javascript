@@ -125,7 +125,7 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
                     <span aria-hidden='true' className='pointer-events-none absolute rounded-md ring-2 ring-sky-500' style={hover} />
                     <span
                         aria-hidden='true'
-                        className='pointer-events-none absolute z-10 -translate-y-full whitespace-nowrap rounded-md bg-sky-600 px-1.5 py-px font-sans text-[11px] font-medium leading-4 text-white shadow-sm'
+                        className='pointer-events-none absolute z-10 -translate-y-full whitespace-nowrap rounded-md bg-sky-600 px-1.5 py-px font-sans text-[11px] font-medium leading-4 text-white shadow-xs'
                         style={{ left: hover.left, top: hover.top - 3 }}
                     >
                         {hover.label}

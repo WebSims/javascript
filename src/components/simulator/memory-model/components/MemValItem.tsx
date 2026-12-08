@@ -58,12 +58,12 @@ const MemValItem = ({ memval, index }: MemValItemProps) => {
             relations={relations}
         >
             <div
-                className={`bg-white p-2 border-2 rounded-lg flex-shrink-0 transition-all duration-200 hover:shadow-lg w-full ${
+                className={`bg-white p-2 border-2 rounded-lg shrink-0 transition-all duration-200 hover:shadow-lg w-full ${
                     isReference ? 'border-purple-300 bg-purple-50/30' : 'border-gray-300'
                 } ${getAnimationClass(memval.animation)}`}
             >
-                <div className="text-xs font-medium text-gray-500 mb-2 break-words">{memval.id}</div>
-                <div className={`font-bold text-base mb-2 break-words ${isReference ? 'text-purple-600' : 'text-gray-800'}`}>
+                <div className="text-xs font-medium text-gray-500 mb-2 wrap-break-word">{memval.id}</div>
+                <div className={`font-bold text-base mb-2 wrap-break-word ${isReference ? 'text-purple-600' : 'text-gray-800'}`}>
                     {memval.value}
                 </div>
                 <div className={`text-xs font-medium px-2 py-0.5 rounded-md inline-block break-all ${

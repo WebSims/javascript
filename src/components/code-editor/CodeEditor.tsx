@@ -254,7 +254,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                     ))}
                 </TabsList>
             </Tabs>
-            <div className="flex-grow">
+            <div className="grow">
                 <Editor
                     path={MODEL_PATH}
                     language="javascript"

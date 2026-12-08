@@ -59,7 +59,7 @@ const ScopeDrawer = ({ className }: ScopeDrawerProps) => {
           "flex items-center gap-2 px-4 py-2 rounded-full",
           "bg-blue-600 text-white shadow-lg",
           "hover:bg-blue-700 transition-colors",
-          "focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2"
+          "focus:outline-hidden focus:ring-2 focus:ring-blue-400 focus:ring-offset-2"
         )}
         aria-label="Restore call stack view"
       >
@@ -80,7 +80,7 @@ const ScopeDrawer = ({ className }: ScopeDrawerProps) => {
     <Drawer open={isOpen} onOpenChange={handleOpenChange}>
       <DrawerContent 
         className={cn(
-          "max-h-[85vh] focus:outline-none",
+          "max-h-[85vh] focus:outline-hidden",
           className
         )}
       >
@@ -101,7 +101,7 @@ const ScopeDrawer = ({ className }: ScopeDrawerProps) => {
                 onClick={handleMinimize}
                 className={cn(
                   "p-1.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100",
-                  "focus:outline-none focus:ring-2 focus:ring-blue-400"
+                  "focus:outline-hidden focus:ring-2 focus:ring-blue-400"
                 )}
                 aria-label="Minimize call stack"
               >
@@ -111,7 +111,7 @@ const ScopeDrawer = ({ className }: ScopeDrawerProps) => {
                 onClick={() => setIsOpen(false)}
                 className={cn(
                   "p-1.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100",
-                  "focus:outline-none focus:ring-2 focus:ring-blue-400"
+                  "focus:outline-hidden focus:ring-2 focus:ring-blue-400"
                 )}
                 aria-label="Close call stack"
               >

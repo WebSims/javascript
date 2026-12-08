@@ -14,7 +14,7 @@ const TypeKey: React.FC<TypeKeyProps> = ({ types }) => (
     <ul
         aria-label='Types of values in this program'
         data-no-drag=''
-        className='flex cursor-default touch-pan-x items-center gap-3 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+        className='flex cursor-default touch-pan-x items-center gap-3 overflow-x-auto p-1 scrollbar-none [&::-webkit-scrollbar]:hidden'
     >
         {TYPE_ORDER.filter(type => types.has(type)).map(type => (
             <li key={type} title={type} className='flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-slate-500'>

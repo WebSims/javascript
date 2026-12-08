@@ -398,7 +398,7 @@ const Stage: React.FC = () => {
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             className={cn(
-                'relative h-full touch-none select-none overflow-hidden bg-slate-100 bg-[radial-gradient(circle,_#cbd5e1_1px,_transparent_1.5px)] [background-size:28px_28px]',
+                'relative h-full touch-none select-none overflow-hidden bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]',
                 isHeld ? 'cursor-grabbing' : 'cursor-grab',
             )}
         >
@@ -419,7 +419,7 @@ const Stage: React.FC = () => {
                 </div>
             )}
 
-            <div className='absolute left-2 right-2 top-2 sm:right-56 sm:top-3 md:right-[27rem]'>
+            <div className='absolute left-2 right-2 top-2 sm:right-56 sm:top-3 md:right-108'>
                 <TypeKey types={canvas.types} />
             </div>
 
@@ -432,13 +432,13 @@ const Stage: React.FC = () => {
                     title={isSoundOn ? 'Sound is on' : 'Sound is off'}
                     onClick={handleSoundClick}
                     className={cn(
-                        'flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white/90 shadow-sm transition-colors hover:bg-slate-100',
+                        'flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white/90 shadow-xs transition-colors hover:bg-slate-100',
                         isSoundOn ? 'text-slate-800' : 'text-slate-400',
                     )}
                 >
                     {isSoundOn ? <Volume2 aria-hidden='true' className='h-4 w-4' /> : <VolumeX aria-hidden='true' className='h-4 w-4' />}
                 </button>
-                <div role='group' aria-label='Camera' className='flex cursor-default rounded-lg border border-slate-200 bg-white/90 p-0.5 text-sm shadow-sm'>
+                <div role='group' aria-label='Camera' className='flex cursor-default rounded-lg border border-slate-200 bg-white/90 p-0.5 text-sm shadow-xs'>
                     <button
                         type='button'
                         aria-pressed={isFollowing}
@@ -459,7 +459,7 @@ const Stage: React.FC = () => {
             </div>
 
             {view.output.length > 0 && (
-                <div data-no-drag='' className='absolute bottom-3 left-3 max-w-sm cursor-default rounded-xl border border-slate-200 bg-white/95 p-3 shadow'>
+                <div data-no-drag='' className='absolute bottom-3 left-3 max-w-sm cursor-default rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm'>
                     <h3 className='mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400'>Printed</h3>
                     <pre className='whitespace-pre-wrap font-mono text-sm text-slate-800'>{view.output.join('\n')}</pre>
                 </div>

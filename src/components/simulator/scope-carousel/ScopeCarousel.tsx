@@ -150,7 +150,7 @@ const ScopeCarousel = ({
     >
       {/* Header with function name and params */}
       {showHeader && (
-        <div className="bg-gradient-to-r from-slate-100 to-slate-50 border-b border-slate-200 px-3 py-2">
+        <div className="bg-linear-to-r from-slate-100 to-slate-50 border-b border-slate-200 px-3 py-2">
           <div className="flex items-center justify-between gap-2">
             {/* Nav left */}
             {showNavigation && (
@@ -159,7 +159,7 @@ const ScopeCarousel = ({
                 disabled={isAtRoot}
                 className={cn(
                   "flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors",
-                  "hover:bg-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-400",
+                  "hover:bg-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-400",
                   isAtRoot && "opacity-30 cursor-not-allowed"
                 )}
                 aria-label="Previous scope"
@@ -203,7 +203,7 @@ const ScopeCarousel = ({
                 disabled={isAtDeepest}
                 className={cn(
                   "flex items-center gap-1 px-2 py-1 rounded text-xs transition-colors",
-                  "hover:bg-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-400",
+                  "hover:bg-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-400",
                   isAtDeepest && "opacity-30 cursor-not-allowed"
                 )}
                 aria-label="Next scope"
@@ -247,7 +247,7 @@ const ScopeCarousel = ({
                 className={cn(
                   "flex items-center gap-1 px-2 py-1 rounded text-xs",
                   "bg-green-100 text-green-700 hover:bg-green-200 transition-colors",
-                  "focus:outline-none focus:ring-2 focus:ring-green-400"
+                  "focus:outline-hidden focus:ring-2 focus:ring-green-400"
                 )}
                 aria-label="Jump to currently executing frame"
               >

@@ -73,7 +73,7 @@ const CallStackPanel = ({ className, compact = false }: CallStackPanelProps) => 
                 onClick={() => setActiveFrame(index)}
                 className={cn(
                   "w-full text-left px-2 py-1.5 transition-all duration-150",
-                  "hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-400",
+                  "hover:bg-slate-100 focus:outline-hidden focus:ring-2 focus:ring-inset focus:ring-blue-400",
                   "flex items-center gap-1 group",
                   isActive && "bg-blue-50 hover:bg-blue-100 border-l-2 border-blue-500",
                   !isActive && "border-l-2 border-transparent"

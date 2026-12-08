@@ -84,7 +84,7 @@ const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) 
             <span
                 ref={pillRef}
                 data-result=''
-                className='flex items-center gap-2 rounded-full bg-emerald-500 py-0.5 pl-3 pr-1 text-sm font-semibold text-white shadow-sm'
+                className='flex items-center gap-2 rounded-full bg-emerald-500 py-0.5 pl-3 pr-1 text-sm font-semibold text-white shadow-xs'
             >
                 {layer.status === 'returning' ? 'gives back' : 'gave back'}
                 <Token value={layer.result} className='text-sm leading-5'>
@@ -174,7 +174,7 @@ const LayerCard: React.FC<LayerCardProps> = ({ layer, previous, code, metrics, c
             )}
 
             {/* A call that is over steps back a little: it shrinks and fades, and stays on the canvas. */}
-            <div ref={bodyRef} className={cn('origin-center', isOver && 'scale-[0.96] opacity-80 saturate-[0.75]')}>
+            <div ref={bodyRef} className={cn('origin-center', isOver && '[transform:scale(0.96)] opacity-80 saturate-[0.75]')}>
                 <section
                     aria-label={`${layer.title}, ${isOver ? 'finished' : layer.status}`}
                     className={cn(
