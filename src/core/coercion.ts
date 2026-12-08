@@ -1,5 +1,6 @@
 import * as ESTree from "estree"
-import { JSValue, HEAP_OBJECT_TYPE, PrimitiveValue, CoerceHandlerMap, JSValuePrimitive, JS_VALUE_UNDEFINED } from "../types/simulator"
+import Simulator from "@/core/simulator"
+import { JSValue, HEAP_OBJECT_TYPE, PrimitiveValue, CoerceHandlerMap, JSValuePrimitive, JSValueReference, JS_VALUE_UNDEFINED } from "../types/simulator"
 
 /**
  * JavaScript Type Coercion Utilities
@@ -95,202 +96,97 @@ coerceHandlers['toPrimitive'] = function (jsValue: JSValue): PrimitiveValue {
     if (jsValue.type === "primitive") {
         return jsValue.value
     }
-
-    const heapObj = this.getHeapObject(jsValue.ref)
-    let primitiveResult: PrimitiveValue
-
-    if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY) {
-        // Arrays convert to their string representation
-        const elements = heapObj.elements.map(el => {
-            if (el.type === "primitive") {
-                return String(el.value)
-            } else {
-                return this.toPrimitive(el)
-            }
-        })
-        primitiveResult = elements.join(",")
-    } else if (heapObj.type === HEAP_OBJECT_TYPE.FUNCTION) {
-        if (heapObj.node.type === "FunctionDeclaration") {
-            primitiveResult = `function ${heapObj.node.id?.name || 'anonymous'}() { [native code] }`
-        } else if (heapObj.node.type === "ArrowFunctionExpression") {
-            primitiveResult = `() => { [native code] }`
-        } else {
-            primitiveResult = "[object Function]"
-        }
-    } else {
-        primitiveResult = "[object Object]"
-    }
-
-    // const coercion = {
-    //     type: COERCION_TYPE.TO_PRIMITIVE,
-    //     from: jsValue,
-    //     to: primitiveResult,
-    //     operation: "to_primitive"
-    // }
-    return primitiveResult
+    return objectToText(this, jsValue.ref, [])
 }
+
+// An object as text, the way String(value) writes it. `seen` stops an array that holds itself.
+const objectToText = (simulator: Simulator, ref: number, seen: number[]): string => {
+    const heapObj = simulator.getHeapObject(ref)
+    if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY) {
+        if (seen.includes(ref)) return ''
+        // [1, [2, 3], null] becomes "1,2,3," : null and undefined are left empty.
+        return heapObj.elements.map(element => {
+            if (element.type === 'reference') return objectToText(simulator, element.ref, [...seen, ref])
+            return element.value === null || element.value === undefined ? '' : String(element.value)
+        }).join(',')
+    }
+    if (heapObj.type === HEAP_OBJECT_TYPE.FUNCTION) {
+        const name = 'id' in heapObj.node && heapObj.node.id ? heapObj.node.id.name : ''
+        return `function ${name}() { [code] }`
+    }
+    return "[object Object]"
+}
+
+// Every value that is not an object is a real JavaScript value here, so once both sides are
+// primitives, JavaScript's own operators give the exact answer, with all of their quirks.
+type Operand = string & number
 
 coerceHandlers['binaryOperator'] = function (
     operator: ESTree.BinaryOperator,
     left: JSValue,
     right: JSValue,
 ): JSValuePrimitive {
-
-    const abstractEquality = (left: JSValue, right: JSValue): boolean => {
-        if (left.type === "reference" && right.type === "reference") {
-            return left.ref === right.ref
-        }
-
-        if (left.type === "primitive" && right.type === "primitive") {
-            if (typeof left.value === typeof right.value) {
-                return left.value === right.value
-            }
-
-            if ((left.value === null && right.value === undefined) || (left.value === undefined && right.value === null)) {
-                return true
-            }
-
-            const typesToConvert = ["string", "boolean"]
-            if (typesToConvert.includes(typeof left.value) || typesToConvert.includes(typeof right.value)) {
-                const leftNum = typeof left.value === "number" ? left.value : this.toNumber(left)
-                const rightNum = typeof right.value === "number" ? right.value : this.toNumber(right)
-                return leftNum === rightNum
-            }
-        }
-
-        if (left.type === "reference" && right.type === "primitive") {
-            const leftPrimitive = this.toPrimitive(left)
-            return abstractEquality({ type: "primitive", value: leftPrimitive }, right)
-        }
-        if (left.type === "primitive" && right.type === "reference") {
-            const rightPrimitive = this.toPrimitive(right)
-            return abstractEquality(left, { type: "primitive", value: rightPrimitive })
-        }
-
-        console.warn("Abstract equality failed", left, right)
-        return false
-    }
+    const result = (value: PrimitiveValue): JSValuePrimitive => ({ type: 'primitive', value })
 
     switch (operator) {
-        // Equality operators
-        case "===": {
-            if (left.type === "reference" && right.type === "reference") {
-                return { type: "primitive", value: left.ref === right.ref }
-            }
-            if (left.type === "primitive" && right.type === "primitive") {
-                return { type: "primitive", value: left.value === right.value }
-            }
-            return { type: "primitive", value: false }
-        }
+        case "===":
         case "!==": {
-            const result = this.binaryOperatorHandler("===", left, right)
-            return { type: "primitive", value: !result.value }
+            const same = left.type === "reference" || right.type === "reference"
+                ? left.type === right.type && (left as JSValueReference).ref === (right as JSValueReference).ref
+                : left.value === right.value
+            return result(operator === "===" ? same : !same)
         }
-        case "==": {
-            return { type: "primitive", value: abstractEquality(left, right) }
-        }
+        case "==":
         case "!=": {
-            const result = abstractEquality(left, right)
-            return { type: "primitive", value: !result }
-        }
-
-        // Relational operators
-        case "<":
-        case "<=":
-        case ">":
-        case ">=": {
-            const leftPrimitive = this.toPrimitive(left)
-            const rightPrimitive = this.toPrimitive(right)
-            if (typeof leftPrimitive === "string" && typeof rightPrimitive === "string") {
-                const result = eval(`"${leftPrimitive}" ${operator} "${rightPrimitive}"`)
-                return { type: "primitive", value: result }
+            let same: boolean
+            if (left.type === "reference" && right.type === "reference") {
+                same = left.ref === right.ref
+            } else if (left.type === "reference" || right.type === "reference") {
+                const primitive = left.type === "primitive" ? left.value : right.type === "primitive" ? right.value : undefined
+                // null and undefined are only equal to each other, never to an object.
+                same = primitive !== null && primitive !== undefined && this.toPrimitive(left) == this.toPrimitive(right)
             } else {
-                const leftNum = typeof leftPrimitive === "number" ? leftPrimitive : this.toNumber(left)
-                const rightNum = typeof rightPrimitive === "number" ? rightPrimitive : this.toNumber(right)
-                const result = eval(`${leftNum} ${operator} ${rightNum}`)
-                return { type: "primitive", value: result }
+                same = left.value == right.value
             }
+            return result(operator === "==" ? same : !same)
         }
-
-        // Arithmetic operators
-        case "+": {
-            const leftPrimitive = this.toPrimitive(left)
-            const rightPrimitive = this.toPrimitive(right)
-            if (typeof leftPrimitive === "string" || typeof rightPrimitive === "string") {
-                const leftString = typeof leftPrimitive === "string" ? leftPrimitive : this.toString(left)
-                const rightString = typeof rightPrimitive === "string" ? rightPrimitive : this.toString(right)
-                const result = eval(`"${leftString}" ${operator} "${rightString}"`)
-                return { type: "primitive", value: result }
-            } else {
-                const leftNum = typeof leftPrimitive === "number" ? leftPrimitive : this.toNumber(left)
-                const rightNum = typeof rightPrimitive === "number" ? rightPrimitive : this.toNumber(right)
-                const result = eval(`${leftNum} ${operator} ${rightNum}`)
-                return { type: "primitive", value: result }
-            }
-        }
-        case "-":
-        case "*":
-        case "/":
-        case "%":
-        case "**": {
-            const leftPrimitive = this.toPrimitive(left)
-            const rightPrimitive = this.toPrimitive(right)
-            const leftNum = typeof leftPrimitive === "number" ? leftPrimitive : this.toNumber(left)
-            const rightNum = typeof rightPrimitive === "number" ? rightPrimitive : this.toNumber(right)
-            const result = eval(`${leftNum} ${operator} ${rightNum}`)
-            return { type: "primitive", value: result }
-        }
-
-        // Bitwise operators
-        case "<<":
-        case ">>": {
-            const leftInt = this.toInt32(left)
-            const rightInt = this.toUint32(right) & 0x1F // Only use lower 5 bits
-            const result = eval(`${leftInt} ${operator} ${rightInt}`)
-            return { type: "primitive", value: result }
-        }
-        case ">>>": {
-            const leftInt = this.toUint32(left)
-            const rightInt = this.toUint32(right) & 0x1F // Only use lower 5 bits
-            const result = leftInt >>> rightInt
-            return { type: "primitive", value: result }
-        }
-        case "|":
-        case "^":
-        case "&": {
-            const leftInt = this.toInt32(left)
-            const rightInt = this.toInt32(right)
-            const result = eval(`${leftInt} ${operator} ${rightInt}`)
-            return { type: "primitive", value: result }
-        }
-
-        // Special operators
         case "in": {
-            const prop = this.toString(left)
-            if (right.type === "reference") {
-                const obj = this.getHeapObject(right.ref)
-                const hasProperty = prop in obj.properties ||
-                    (obj.type === HEAP_OBJECT_TYPE.ARRAY && !isNaN(Number(prop)) && Number(prop) < obj.elements.length) ||
-                    (obj.type === HEAP_OBJECT_TYPE.ARRAY && prop === "length")
-                return { type: "primitive", value: hasProperty }
-            } else {
-                throw new Error(`TypeError: Cannot use 'in' operator to search for '${prop}' in '${right.value}'`)
+            if (right.type !== "reference") {
+                throw new Error(`Cannot use 'in' operator to search for '${this.toString(left)}' in ${this.toString(right)}`)
             }
+            const key = this.toString(left)
+            const object = this.getHeapObject(right.ref)
+            const has = Object.prototype.hasOwnProperty.call(object.properties, key)
+                || (object.type === HEAP_OBJECT_TYPE.ARRAY && (key === "length" || (this.isArrayIndex(key) && Number(key) < object.elements.length)))
+            return result(has)
         }
-        case "instanceof": {
-            // Simplified instanceof check
-            if (left.type !== "reference" || right.type !== "reference") {
-                return { type: "primitive", value: false }
-            }
-            // This would need more complex prototype chain checking in a full implementation
-            return { type: "primitive", value: false }
-        }
+        case "instanceof":
+            throw new Error("instanceof is not supported yet")
+    }
 
+    const a = this.toPrimitive(left) as Operand
+    const b = this.toPrimitive(right) as Operand
+    switch (operator) {
+        case "+": return result(a + b)
+        case "-": return result(a - b)
+        case "*": return result(a * b)
+        case "/": return result(a / b)
+        case "%": return result(a % b)
+        case "**": return result(a ** b)
+        case "<": return result(a < b)
+        case "<=": return result(a <= b)
+        case ">": return result(a > b)
+        case ">=": return result(a >= b)
+        case "<<": return result(a << b)
+        case ">>": return result(a >> b)
+        case ">>>": return result(a >>> b)
+        case "|": return result(a | b)
+        case "^": return result(a ^ b)
+        case "&": return result(a & b)
         default:
             throw new Error(`Unsupported binary operator: ${operator}`)
     }
 }
-
 coerceHandlers['logicalOperator'] = function (
     operator: ESTree.LogicalOperator,
     left: JSValue,

@@ -39,6 +39,9 @@ export interface ArrayObject extends BaseObject {
 export interface FunctionObject extends BaseObject {
     type: typeof HEAP_OBJECT_TYPE.FUNCTION
     node: ESTree.Function
+    // the scope the function was written in: it looks up names there, even after that scope has ended
+    scopeId: number
+    strict: boolean
 }
 
 export type HeapObject = Object | ArrayObject | FunctionObject
@@ -66,10 +69,13 @@ export type VariableValue = {
 }
 
 export type Scope = {
+    // stays the same while the scope lives, even when other scopes open and close around it
+    id: number
+    // the scope around it in the code (not the one that called it), where names not found here are looked up
+    parentId: number | null
     type: ScopeType
     variables: Record<string, VariableValue> // Maps variable names to their values (primitive or reference)
     thisValue?: JSValue // The 'this' binding for this scope
-    // Add other scope-specific info if needed (e.g., is it a block scope?)
 }
 
 export const SCOPE_KIND = {
@@ -198,17 +204,17 @@ export type ExecStep = {
     consoleAdded?: ConsoleEntry
     consoleSnapshot: ConsoleEntry[]
     bubbleUp?: BubbleUp
+    // where the name read in this step was found: index into memorySnapshot.scopes, or -1 when
+    // it lives in a scope that has ended (kept alive by a function written inside it)
+    lookup?: { name: string, scopeIndex: number }
 }
 
 export type TraverseASTOptions = {
-    parentScopeIndex: number,
-    strict?: boolean,
-    callee?: ESTree.Function
-    catch?: ESTree.CatchClause
+    strict?: boolean
+    // the name is read by typeof, so a missing name gives "undefined" instead of an error
     typeof?: boolean
-    isRoot?: boolean
-    for?: ESTree.ForStatement
-    forInit?: ESTree.ForStatement['init']
+    // the labels written right before this loop, for break and continue
+    labels?: string[]
 }
 
 export type NodeHandler<T extends ESTree.Node> = (this: Simulator, node: T, options: TraverseASTOptions) => void
