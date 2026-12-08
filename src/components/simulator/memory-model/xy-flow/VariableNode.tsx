@@ -1,6 +1,6 @@
 import React from 'react'
 import { VariableIcon } from 'lucide-react'
-import { Handle, Position, useStore } from '@xyflow/react'
+import { Handle, Position, useEdges } from '@xyflow/react'
 
 interface VariableNodeProps {
     data: {
@@ -11,7 +11,7 @@ interface VariableNodeProps {
 }
 
 const VariableNode: React.FC<VariableNodeProps> = ({ data, id }) => {
-    const edges = useStore((state) => state.edges)
+    const edges = useEdges()
     const hasConnections = edges.some(edge => edge.source === id || edge.target === id)
 
     return (

@@ -1,13 +1,13 @@
 import React from 'react'
 import { TablePropertiesIcon } from 'lucide-react'
-import { Handle, Position, useStore } from '@xyflow/react'
+import { Handle, Position, useEdges } from '@xyflow/react'
 
 interface ObjectNode {
     id: string
 }
 
 const ObjectNode: React.FC<ObjectNode> = ({ id }) => {
-    const edges = useStore((state) => state.edges)
+    const edges = useEdges()
     const hasConnections = edges.some(edge => edge.source === id || edge.target === id)
 
     return (

@@ -33,10 +33,10 @@ const CodeMode: React.FC = () => {
 
   if (isDesktop) {
     return (
-      <ResizablePanelGroup direction="vertical">
+      <ResizablePanelGroup orientation="vertical">
         <ResizablePanel>
-          <ResizablePanelGroup direction="horizontal">
-            <ResizablePanel minSize={20} maxSize={80}>
+          <ResizablePanelGroup orientation="horizontal">
+            <ResizablePanel minSize="20%" maxSize="80%">
               <CodeEditor />
             </ResizablePanel>
             <ResizableHandle withHandle className="bg-slate-100 hover:bg-slate-200 transition-colors" />
@@ -47,9 +47,9 @@ const CodeMode: React.FC = () => {
         </ResizablePanel>
         <ResizableHandle withHandle className="bg-slate-100 hover:bg-slate-200 transition-colors" />
         <ResizablePanel
-          defaultSize={30}
-          minSize={30}
-          maxSize={isCheatSheetOpen ? 70 : 5}
+          defaultSize="30%"
+          minSize="30%"
+          maxSize={isCheatSheetOpen ? "70%" : "5%"}
         >
           <CheatSheetAccordion onOpenChange={setIsCheatSheetOpen} />
         </ResizablePanel>
@@ -58,7 +58,7 @@ const CodeMode: React.FC = () => {
   }
 
   return (
-    <ResizablePanelGroup direction="vertical">
+    <ResizablePanelGroup orientation="vertical">
       <ResizablePanel className='p-1'>
         <Tabs
           className='h-full'
@@ -81,11 +81,11 @@ const CodeMode: React.FC = () => {
       </ResizablePanel>
       <ResizableHandle withHandle className="bg-slate-100 hover:bg-slate-200 transition-colors" />
       <ResizablePanel
-        defaultSize={50}
-        maxSize={isCheatSheetOpen ? 70 : 5}
-        minSize={30}
+        defaultSize="50%"
+        maxSize={isCheatSheetOpen ? "70%" : "5%"}
+        minSize="30%"
         onResize={(size) => {
-          if (size === 5) {
+          if (Math.round(size.asPercentage) === 5) {
             setIsCheatSheetOpen(false)
           }
         }}

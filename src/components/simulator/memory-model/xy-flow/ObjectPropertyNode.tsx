@@ -1,5 +1,5 @@
 import React from 'react'
-import { Handle, Position, useStore } from '@xyflow/react'
+import { Handle, Position, useEdges } from '@xyflow/react'
 
 interface ObjectPropertyNode {
     data: {
@@ -10,7 +10,7 @@ interface ObjectPropertyNode {
 }
 
 const ObjectPropertyNode: React.FC<ObjectPropertyNode> = ({ data, id }) => {
-    const edges = useStore((state) => state.edges)
+    const edges = useEdges()
     const hasConnections = edges.some(edge => edge.source === id || edge.target === id)
 
     return (
