@@ -1,6 +1,6 @@
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
-import { Editor, OnMount } from '@monaco-editor/react'
-import React, { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
+import { BeforeMount, Editor, OnMount } from '@monaco-editor/react'
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import type { editor as MonacoEditor, IDisposable, Uri as MonacoUri } from 'monaco-editor'
 import type * as MonacoType from 'monaco-editor'
 import { Tabs, TabsList, TabsTrigger } from '@radix-ui/react-tabs'
@@ -9,6 +9,60 @@ import { useNavigate, useParams } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
 
 const MODEL_PATH = "file:///main-editor-content.js"
+
+// The same colors as the parts on the right: numbers, text and true/false match their value tokens.
+const handleEditorWillMount: BeforeMount = (monaco) => {
+    monaco.editor.defineTheme('websims', {
+        base: 'vs',
+        inherit: true,
+        rules: [
+            { token: 'keyword', foreground: '4338ca' },
+            { token: 'number', foreground: '0369a1' },
+            { token: 'string', foreground: 'be123c' },
+            { token: 'regexp', foreground: 'be123c' },
+            { token: 'comment', foreground: '94a3b8', fontStyle: 'italic' },
+            { token: 'identifier', foreground: '1e293b' },
+            { token: 'type.identifier', foreground: '1e293b' },
+            { token: 'delimiter', foreground: '64748b' },
+        ],
+        colors: {
+            'editor.background': '#ffffff',
+            'editor.lineHighlightBackground': '#f8fafc',
+            'editor.lineHighlightBorder': '#00000000',
+            'editorLineNumber.foreground': '#cbd5e1',
+            'editorLineNumber.activeForeground': '#64748b',
+            'editorIndentGuide.background1': '#f1f5f9',
+            'editorIndentGuide.activeBackground1': '#e2e8f0',
+            'editorBracketMatch.background': '#e0f2fe',
+            'editorBracketMatch.border': '#00000000',
+            // brackets keep one quiet color instead of a color per nesting level
+            ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(level => [`editorBracketHighlight.foreground${level}`, '#64748b'])),
+        },
+    })
+}
+
+const EDITOR_OPTIONS: MonacoEditor.IStandaloneEditorConstructionOptions = {
+    automaticLayout: true,
+    fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    fontSize: 14,
+    lineHeight: 28,
+    fontLigatures: false,
+    tabSize: 2,
+    padding: { top: 12, bottom: 12 },
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false,
+    overviewRulerLanes: 0,
+    overviewRulerBorder: false,
+    hideCursorInOverviewRuler: true,
+    bracketPairColorization: { enabled: false },
+    guides: { indentation: true, bracketPairs: false },
+    renderLineHighlight: 'line',
+    folding: false,
+    glyphMargin: false,
+    lineNumbersMinChars: 3,
+    stickyScroll: { enabled: false },
+    scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false },
+}
 
 interface InternalMonacoModel extends MonacoEditor.ITextModel {
     _commandManager?: {
@@ -23,7 +77,7 @@ export interface CodeEditorRef {
     focus: () => void
 }
 
-const CodeEditor = forwardRef<CodeEditorRef>((props, ref) => {
+const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     const { files, updateFileContent, activeFile, changeCurrentFile, settings } = useSimulatorStore()
     const fileContent = files[activeFile]
     const navigate = useNavigate()
@@ -49,23 +103,6 @@ const CodeEditor = forwardRef<CodeEditorRef>((props, ref) => {
     const activeFileRef = useRef(activeFile)
     useEffect(() => { filesRef.current = files }, [files])
     useEffect(() => { activeFileRef.current = activeFile }, [activeFile])
-
-    // Load saved files from localStorage to compare with current files
-    useEffect(() => {
-        const savedFilesString = localStorage.getItem('simulatorFiles')
-        if (!savedFilesString) return
-
-        const savedFiles = JSON.parse(savedFilesString)
-        const newUnsavedFiles = new Set<string>()
-
-        // Check which files have unsaved changes
-        Object.entries(files).forEach(([fileName, content]) => {
-            if (savedFiles[fileName] !== content) {
-                newUnsavedFiles.add(fileName)
-            }
-        })
-
-    }, [files])
 
     const saveModelSnapshot = () => {
         if (editorRef.current) {
@@ -101,6 +138,9 @@ const CodeEditor = forwardRef<CodeEditorRef>((props, ref) => {
         editorRef.current = editor
         monacoRef.current = monaco
         setIsEditorReady(true)
+
+        // Monaco measures the font once; measure again when the code font has loaded.
+        document.fonts?.ready.then(() => monaco.editor.remeasureFonts())
 
         restoreModelSnapshot()
 
@@ -219,12 +259,10 @@ const CodeEditor = forwardRef<CodeEditorRef>((props, ref) => {
                     language="javascript"
                     value={fileContent}
                     onChange={handleEditorChange}
+                    beforeMount={handleEditorWillMount}
                     onMount={handleEditorDidMount}
-                    options={{
-                        minimap: { enabled: false },
-                        scrollBeyondLastLine: false,
-                        fontSize: 14,
-                    }}
+                    theme='websims'
+                    options={EDITOR_OPTIONS}
                 />
             </div>
         </div>
