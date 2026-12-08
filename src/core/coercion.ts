@@ -111,9 +111,13 @@ const objectToText = (simulator: Simulator, ref: number, seen: number[]): string
         }).join(',')
     }
     if (heapObj.type === HEAP_OBJECT_TYPE.FUNCTION) {
-        const name = 'id' in heapObj.node && heapObj.node.id ? heapObj.node.id.name : ''
+        if (heapObj.classNode) return `class ${heapObj.classNode.id?.name ?? ''} { [code] }`
+        if (heapObj.native) return `function ${heapObj.native.split('.').pop()}() { [native code] }`
+        const name = heapObj.node && 'id' in heapObj.node && heapObj.node.id ? heapObj.node.id.name : ''
         return `function ${name}() { [code] }`
     }
+    // An error reads as "TypeError: message".
+    if (simulator.isError({ type: 'reference', ref })) return simulator.describeThrown({ type: 'reference', ref })
     return "[object Object]"
 }
 
@@ -154,14 +158,22 @@ coerceHandlers['binaryOperator'] = function (
             if (right.type !== "reference") {
                 throw new Error(`Cannot use 'in' operator to search for '${this.toString(left)}' in ${this.toString(right)}`)
             }
+            // Own properties and the ones from its prototypes, like "push" in [].
             const key = this.toString(left)
-            const object = this.getHeapObject(right.ref)
-            const has = Object.prototype.hasOwnProperty.call(object.properties, key)
-                || (object.type === HEAP_OBJECT_TYPE.ARRAY && (key === "length" || (this.isArrayIndex(key) && Number(key) < object.elements.length)))
-            return result(has)
+            let current: JSValue | null = right
+            while (current) {
+                if (this.hasOwnKey(current, key)) return result(true)
+                const proto = this.getPrototypeRef(current)
+                current = proto === null ? null : { type: 'reference', ref: proto }
+            }
+            return result(false)
         }
-        case "instanceof":
-            throw new Error("instanceof is not supported yet")
+        case "instanceof": {
+            if (right.type !== "reference") throw new Error("Right-hand side of 'instanceof' is not an object")
+            if (!this.isCallable(right)) throw new Error("Right-hand side of 'instanceof' is not callable")
+            const prototype = this.readProperty(right, 'prototype')
+            return result(prototype.type === 'reference' && this.isInstanceOf(left, prototype.ref))
+        }
     }
 
     const a = this.toPrimitive(left) as Operand

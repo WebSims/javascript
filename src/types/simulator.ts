@@ -25,6 +25,12 @@ export type HeapObjectType = 'object' | 'array' | 'function'
 
 export interface BaseObject {
     properties: Record<string, JSValue>
+    // the object it takes missing properties from (its prototype). Left out: the usual one for its
+    // type (Array.prototype for arrays, ...). null: none at all.
+    proto?: HeapRef | null
+    // set on objects JavaScript itself provides, like 'Math' or 'Array.prototype.push'.
+    // They live at negative refs and the views leave them out.
+    builtin?: string
 }
 
 export interface Object extends BaseObject {
@@ -38,10 +44,18 @@ export interface ArrayObject extends BaseObject {
 
 export interface FunctionObject extends BaseObject {
     type: typeof HEAP_OBJECT_TYPE.FUNCTION
-    node: ESTree.Function
+    // the code of the function. null for a built-in function, and for a class without a constructor.
+    node: ESTree.Function | null
     // the scope the function was written in: it looks up names there, even after that scope has ended
     scopeId: number
     strict: boolean
+    // a built-in function: the name of what it runs, like 'Math.max'
+    native?: string
+    // a class: its code
+    classNode?: ESTree.Class
+    // a method or constructor: the object it belongs to (a class's prototype, or the class for static
+    // methods), where `super` starts looking
+    homeObject?: HeapRef
 }
 
 export type HeapObject = Object | ArrayObject | FunctionObject
@@ -207,6 +221,11 @@ export type ExecStep = {
     // where the name read in this step was found: index into memorySnapshot.scopes, or -1 when
     // it lives in a scope that has ended (kept alive by a function written inside it)
     lookup?: { name: string, scopeIndex: number }
+    // on the 'evaluated' step of a call to a built-in function: which one ran, like 'console.log'
+    nativeCall?: string
+    // on the 'function_call' step of a function that a built-in calls, like the one given to
+    // list.map(): that built-in
+    calledBy?: string
 }
 
 export type TraverseASTOptions = {

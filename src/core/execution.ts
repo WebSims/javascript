@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, JSValue, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, TraverseASTOptions } from "@/types/simulator"
+import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, FunctionObject, JSValue, JSValueReference, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, TraverseASTOptions } from "@/types/simulator"
 import Simulator, { SHORT_CIRCUIT, describeNode, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
 
@@ -34,7 +34,15 @@ function evaluateKey(this: Simulator, node: ESTree.MemberExpression, options: Tr
 function evaluateMember(this: Simulator, node: ESTree.MemberExpression, options: TraverseASTOptions): JSValue {
     this.addEvaluatingStep(node)
     if (node.object.type === 'Super') {
-        throw new Error("This code uses super, which the simulator can't run yet.")
+        // super.greet: the method of the class this one extends, run on the same object.
+        const target = this.getSuperTarget()
+        if (!target) throw new Error("'super' can only be used inside a class.")
+        const key = evaluateKey.call(this, node, options)
+        const parent = this.getPrototypeRef({ type: 'reference', ref: target.homeObject })
+        const value = parent === null ? JS_VALUE_UNDEFINED : this.readProperty({ type: 'reference', ref: parent }, key)
+        this.pushMemval(value)
+        this.addEvaluatedStep(node)
+        return this.lookupThis()
     }
     this.traverseExec(node.object, options)
     const object = this.readMemval()
@@ -454,7 +462,7 @@ execHandlers["Identifier"] = function (astNode, options) {
         this.addEvaluatedStep(astNode)
         return
     }
-    const known = GLOBAL_VALUES[astNode.name]
+    const known = GLOBAL_VALUES[astNode.name] ?? this.getGlobal(astNode.name)
     if (known || options.typeof) {
         this.pushMemval(known ?? JS_VALUE_UNDEFINED)
         this.addEvaluatedStep(astNode)
@@ -722,7 +730,15 @@ execHandlers["ObjectExpression"] = function (astNode, options) {
     }
 
     this.createHeapObject({ properties })
-    this.pushMemval({ type: "reference", ref: this.getLastRef() })
+    const objectRef = this.getLastRef()
+    // A method like `greet() { … }` belongs to its object: it can use super, and new can't call it.
+    for (const property of astNode.properties) {
+        if (property.type !== 'Property' || !property.method) continue
+        const method = properties[property.key.type === 'Identifier' && !property.computed ? property.key.name : '']
+        const fn = method?.type === 'reference' ? this.getHeapObject(method.ref) as FunctionObject : undefined
+        if (fn?.type === 'function' && fn.node === property.value) fn.homeObject = objectRef
+    }
+    this.pushMemval({ type: "reference", ref: objectRef })
     this.addEvaluatedStep(astNode)
 }
 
@@ -766,7 +782,8 @@ execHandlers["CallExpression"] = function (astNode, options) {
     this.addEvaluatingStep(astNode)
     const callee = astNode.callee
     if (callee.type === 'Super') {
-        throw new Error("This code uses super, which the simulator can't run yet.")
+        callSuper.call(this, astNode, options)
+        return
     }
 
     // A method call like user.greet() runs with `this` set to user.
@@ -788,6 +805,16 @@ execHandlers["CallExpression"] = function (astNode, options) {
     if (!this.isCallable(fnValue)) {
         this.throwError(astNode, 'TypeError', `${describeNode(callee)} is not a function`)
     }
+    const fn = this.getHeapObject(fnValue.ref) as FunctionObject
+    if (fn.classNode) this.throwClassCall(astNode, fn)
+
+    // A built-in function runs in one step: there is no code of it to show.
+    if (fn.native) {
+        this.pushMemval(this.callNative(astNode, fnValue, args, thisValue, false))
+        this.noteNativeCall(fn.native)
+        this.addEvaluatedStep(astNode)
+        return
+    }
 
     let bubbleUp
     try {
@@ -797,4 +824,116 @@ execHandlers["CallExpression"] = function (astNode, options) {
         throw error
     }
     this.addEvaluatedStep(astNode, bubbleUp)
+}
+
+// super(...) in a constructor: the class this one extends sets up the object first, then this
+// class's own fields are added.
+function callSuper(this: Simulator, astNode: ESTree.CallExpression, options: TraverseASTOptions) {
+    const target = this.getSuperTarget()
+    const parent = target?.fn.classNode && typeof target.fn.proto === 'number' ? { type: 'reference', ref: target.fn.proto } as const : null
+    if (!target || !parent) throw new Error("'super()' can only be used in the constructor of a class that extends another.")
+    const args = evaluateArguments.call(this, astNode.arguments, options)
+    const instance = this.lookupThis()
+    if (instance.type !== 'reference') throw new Error("'super()' needs the new object as this.")
+    try {
+        this.initializeInstance(astNode, parent, instance, args)
+    } catch (error) {
+        if (error === BUBBLE_UP_TYPE.THROW) this.addRethrownStep(astNode)
+        throw error
+    }
+    this.initializeFields(target.fn, instance)
+    this.pushMemval(instance)
+    this.addEvaluatedStep(astNode)
+}
+
+// new Person("Ana"): a new object, set up by the class.
+execHandlers["NewExpression"] = function (astNode, options) {
+    this.addEvaluatingStep(astNode)
+    this.traverseExec(astNode.callee as ESTree.Expression, options)
+    const args = evaluateArguments.call(this, astNode.arguments, options)
+    const fnValue = this.popMemval()
+    if (!this.isConstructor(fnValue)) {
+        this.throwError(astNode, 'TypeError', `${describeNode(astNode.callee)} is not a constructor`)
+    }
+    const fn = this.getHeapObject(fnValue.ref) as FunctionObject
+    let result: JSValue
+    try {
+        result = this.construct(astNode, fnValue, args)
+    } catch (error) {
+        if (error === BUBBLE_UP_TYPE.THROW && !fn.native) this.addRethrownStep(astNode)
+        throw error
+    }
+    this.pushMemval(result)
+    if (fn.native) this.noteNativeCall(fn.native)
+    this.addEvaluatedStep(astNode)
+}
+
+execHandlers["ThisExpression"] = function (astNode) {
+    this.addEvaluatingStep(astNode)
+    this.pushMemval(this.lookupThis())
+    this.addEvaluatedStep(astNode)
+}
+
+// Makes a class: its prototype with the methods, and the class itself with the static parts.
+function defineClass(this: Simulator, astNode: ESTree.Class, options: TraverseASTOptions): JSValueReference {
+    let parent: JSValueReference | null = null
+    if (astNode.superClass) {
+        this.traverseExec(astNode.superClass, options)
+        const value = this.popMemval()
+        if (!this.isConstructor(value)) {
+            this.throwError(astNode.superClass, 'TypeError', `Class extends value ${this.toString(value)} is not a constructor or null`)
+        }
+        parent = value
+    }
+    const classRef = this.createClass(astNode, parent)
+    const prototype = this.readProperty(classRef, 'prototype') as JSValueReference
+    const statics: ESTree.PropertyDefinition[] = []
+
+    for (const member of astNode.body.body) {
+        if (member.type === 'StaticBlock') {
+            throw new Error("This code uses a static block, which the simulator can't run yet.")
+        }
+        if (member.type === 'PropertyDefinition') {
+            this.getMemberKey(member)
+            if (member.static) statics.push(member)
+            continue
+        }
+        if (member.kind === 'constructor') continue
+        if (member.kind !== 'method') {
+            throw new Error(`This code uses a ${member.kind}ter, which the simulator can't run yet.`)
+        }
+        const key = this.getMemberKey(member)
+        const home = member.static ? classRef : prototype
+        this.writeProperty(home.ref, key, this.createFunction(member.value, true, home.ref))
+    }
+
+    // static count = 0: set on the class itself, with `this` as the class.
+    if (statics.length) {
+        this.runInScope(astNode.body, SCOPE_KIND.BLOCK, this.getCurrentScope().id, () => { }, () => {
+            for (const member of statics) {
+                this.addExecutingStep(member)
+                let value: JSValue = JS_VALUE_UNDEFINED
+                if (member.value) {
+                    this.traverseExec(member.value, { ...options, strict: true })
+                    value = this.popMemval()
+                }
+                this.writeProperty(classRef.ref, this.getMemberKey(member), value)
+                this.addExecutedStep(member)
+            }
+        }, classRef)
+    }
+    return classRef
+}
+
+execHandlers["ClassDeclaration"] = function (astNode, options) {
+    this.addExecutingStep(astNode)
+    const classRef = defineClass.call(this, astNode, options)
+    if (astNode.id) this.writeVariable(astNode.id.name, classRef)
+    this.addExecutedStep(astNode)
+}
+
+execHandlers["ClassExpression"] = function (astNode, options) {
+    this.addEvaluatingStep(astNode)
+    this.pushMemval(defineClass.call(this, astNode, options))
+    this.addEvaluatedStep(astNode)
 }

@@ -33,6 +33,7 @@ import {
 import { execHandlers } from './execution'
 import { hoistDeclarations } from './hoisting'
 import { coerceHandlers } from './coercion'
+import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
 export const MAX_STEPS = 20000
@@ -47,7 +48,8 @@ const hasOwn = (object: object, key: string) => Object.prototype.hasOwnProperty.
 
 const copyScope = (scope: Scope): Scope => ({ ...scope, variables: { ...scope.variables } })
 
-const copyHeapObject = (object: HeapObject): HeapObject => object.type === HEAP_OBJECT_TYPE.ARRAY
+// Built-in objects (at negative refs) are shared by all snapshots: the code rarely changes them.
+const copyHeapObject = (object: HeapObject): HeapObject => object.builtin && object.type !== HEAP_OBJECT_TYPE.OBJECT ? object : object.type === HEAP_OBJECT_TYPE.ARRAY
     ? { ...object, properties: { ...object.properties }, elements: [...object.elements] }
     : { ...object, properties: { ...object.properties } }
 
@@ -85,7 +87,15 @@ class Simulator {
     private stepCounter: number
     private stepMemoryChange: MemoryChange
     private stepMemvalChanges: MemvalChange[]
-    private stepLookup: ExecStep['lookup']
+    // what the next step also tells the views
+    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy'>
+    private lastBuiltinRef: number
+    // names JavaScript provides, like console and Math
+    private globals: Record<string, JSValue>
+    // the built-in prototypes by name, like 'Array.prototype'
+    private prototypes: Record<string, HeapRef>
+    // the function each running function scope belongs to, for `super`
+    private scopeFunctions: Record<number, HeapRef>
     private declarations: Declaration[]
     private execHandlers: NodeHandlerMap
     private consoleOutput: ConsoleEntry[]
@@ -112,12 +122,67 @@ class Simulator {
         this.stepCounter = 0
         this.stepMemoryChange = { type: 'none' }
         this.stepMemvalChanges = []
-        this.stepLookup = undefined
+        this.stepExtra = {}
+        this.lastBuiltinRef = 0
+        this.globals = {}
+        this.prototypes = {}
+        this.scopeFunctions = {}
         this.declarations = []
         this.execHandlers = execHandlers
         this.consoleOutput = []
         this.thrownValue = JS_VALUE_UNDEFINED
         this.jumpLabel = null
+        this.installBuiltins()
+    }
+
+    /* Built-ins */
+    // Makes console, Math, the prototypes of arrays and texts and the global functions, before
+    // the first step. They live at negative refs, so the program's own objects start at 0.
+    private installBuiltins() {
+        const define = (object: HeapObject): HeapRef => {
+            this.heap[--this.lastBuiltinRef] = object
+            return this.lastBuiltinRef
+        }
+        const nativeFunction = (name: string): JSValueReference => {
+            if (!NATIVES[name]) throw new Error(`Missing built-in ${name}`)
+            const ref = define({ type: HEAP_OBJECT_TYPE.FUNCTION, node: null, scopeId: -1, strict: true, native: name, builtin: name, properties: {} })
+            return { type: 'reference', ref }
+        }
+        const fill = (ref: HeapRef, owner: string, methods: string[] = [], values: Record<string, PrimitiveValue> = {}) => {
+            const properties = this.heap[ref].properties
+            for (const method of methods) properties[method] = nativeFunction(`${owner}.${method}`)
+            for (const [key, value] of Object.entries(values)) properties[key] = primitive(value)
+        }
+
+        for (const { name, methods, values } of BUILTIN_OBJECTS) {
+            const ref = define({ type: HEAP_OBJECT_TYPE.OBJECT, properties: {}, builtin: name })
+            fill(ref, name, methods, values)
+            if (name.endsWith('.prototype')) this.prototypes[name] = ref
+            else this.globals[name] = { type: 'reference', ref }
+        }
+        this.heap[this.prototypes['Object.prototype']].proto = null
+        for (const type of ERROR_TYPES) {
+            this.prototypes[`${type}.prototype`] = define({
+                type: HEAP_OBJECT_TYPE.OBJECT,
+                properties: { name: primitive(type), message: primitive('') },
+                proto: this.prototypes['Error.prototype'],
+                builtin: `${type}.prototype`,
+            })
+        }
+        for (const { name, methods, values, prototype } of BUILTIN_FUNCTIONS) {
+            const fn = nativeFunction(name)
+            fill(fn.ref, name, methods, values)
+            if (prototype) {
+                this.heap[fn.ref].properties.prototype = { type: 'reference', ref: this.prototypes[prototype] }
+                Object.assign(this.heap[this.prototypes[prototype]].properties, { constructor: fn })
+            }
+            this.globals[name] = fn
+        }
+    }
+
+    // A name JavaScript knows without the code declaring it.
+    getGlobal(name: string): JSValue | undefined {
+        return Object.prototype.hasOwnProperty.call(this.globals, name) ? this.globals[name] : undefined
     }
 
     /* Run */
@@ -167,11 +232,11 @@ class Simulator {
             consoleSnapshot: this.getConsoleSnapshot(),
             bubbleUp,
         }
-        if (this.stepLookup) step.lookup = this.stepLookup
+        Object.assign(step, this.stepExtra)
         this.steps.push(step)
         this.stepMemoryChange = { type: "none" }
         this.stepMemvalChanges = []
-        this.stepLookup = undefined
+        this.stepExtra = {}
     }
 
     addPushScopeStep(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, thisValue?: JSValue) {
@@ -297,11 +362,12 @@ class Simulator {
         return this.heap[ref]
     }
 
-    createHeapObject({ properties, elements, node, strict }: {
+    createHeapObject({ properties, elements, node, strict, proto }: {
         properties?: Record<string, JSValue>,
         elements?: JSValue[],
         node?: ESTree.Function,
         strict?: boolean,
+        proto?: HeapRef,
     }): HeapObject {
         let object: HeapObject
         const commonProperties = properties || {}
@@ -313,6 +379,7 @@ class Simulator {
         } else {
             object = { type: HEAP_OBJECT_TYPE.OBJECT, properties: commonProperties }
         }
+        if (proto !== undefined) object.proto = proto
 
         this.heap[++this.lastRef] = object
         this.stepMemoryChange = { type: "create_heap_object", ref: this.lastRef, value: object }
@@ -320,31 +387,116 @@ class Simulator {
     }
 
     // A function written at this point of the code. It remembers the scope it is written in.
-    createFunction(node: ESTree.Function, strict = false): JSValueReference {
-        this.createHeapObject({ node, strict: strict || this.hasUseStrict(node.body.type === 'BlockStatement' ? node.body.body : []) })
+    createFunction(node: ESTree.Function, strict = false, homeObject?: HeapRef): JSValueReference {
+        const fn = this.createHeapObject({ node, strict: strict || this.hasUseStrict(node.body.type === 'BlockStatement' ? node.body.body : []) }) as FunctionObject
+        if (homeObject !== undefined) fn.homeObject = homeObject
         return { type: 'reference', ref: this.lastRef }
     }
 
+    // The object that the instances of a function share, made the first time it is needed, as
+    // with new or Dog.prototype. Like a class's prototype, it is not drawn as the program's own.
+    createFunctionPrototype(fnRef: JSValueReference): JSValueReference {
+        const fn = this.heap[fnRef.ref] as FunctionObject
+        const name = fn.node && 'id' in fn.node && fn.node.id ? fn.node.id.name : 'function'
+        const prototype = this.createObject({ constructor: fnRef })
+        this.heap[prototype.ref].builtin = `${name}.prototype`
+        fn.properties.prototype = prototype
+        return prototype
+    }
+
+    // A class: a function object whose code is its constructor (if it has one). Its methods go on
+    // its prototype object, and static ones on the class itself.
+    createClass(classNode: ESTree.Class, parent: JSValueReference | null): JSValueReference {
+        const parentPrototype = parent ? this.readProperty(parent, 'prototype') : null
+        const prototype = this.createObject({}, parentPrototype?.type === 'reference' ? parentPrototype.ref : undefined)
+        this.heap[prototype.ref].builtin = `${classNode.id?.name ?? 'class'}.prototype`
+        const constructor = classNode.body.body.find((member): member is ESTree.MethodDefinition => member.type === 'MethodDefinition' && member.kind === 'constructor')
+        const classObject: FunctionObject = {
+            type: HEAP_OBJECT_TYPE.FUNCTION,
+            node: constructor?.value ?? null,
+            classNode,
+            scopeId: this.getCurrentScope().id,
+            strict: true,
+            homeObject: prototype.ref,
+            properties: { prototype },
+        }
+        if (parent) classObject.proto = parent.ref
+        this.heap[++this.lastRef] = classObject
+        this.stepMemoryChange = { type: "create_heap_object", ref: this.lastRef, value: classObject }
+        const classRef: JSValueReference = { type: 'reference', ref: this.lastRef }
+        Object.assign(this.heap[prototype.ref].properties, { constructor: classRef })
+        return classRef
+    }
+
+    createArray(elements: JSValue[]): JSValueReference {
+        this.createHeapObject({ elements })
+        return { type: 'reference', ref: this.lastRef }
+    }
+
+    createObject(properties: Record<string, JSValue>, proto?: HeapRef): JSValueReference {
+        this.createHeapObject({ properties, proto })
+        return { type: 'reference', ref: this.lastRef }
+    }
+
+    // An error like JavaScript makes: new TypeError("...") has its name and message.
+    createError(errorType: string, message: string): JSValueReference {
+        const proto = this.prototypes[`${errorType}.prototype`] ?? this.prototypes['Error.prototype']
+        return this.createObject({ name: primitive(errorType), message: primitive(message) }, proto)
+    }
+
     createErrorObject(errorType: string, message: string) {
-        this.createHeapObject({
-            properties: {
-                name: primitive(errorType),
-                message: primitive(message),
-                stack: primitive(`${errorType}: ${message}`),
-            }
-        })
-        this.pushMemval({ type: 'reference', ref: this.lastRef })
+        this.pushMemval(this.createError(errorType, message))
+    }
+
+    // Changes all items of an array at once, as sort() or splice() do.
+    replaceElements(ref: HeapRef, elements: JSValue[]) {
+        const array = this.heap[ref]
+        if (array.type !== HEAP_OBJECT_TYPE.ARRAY) return
+        array.elements = elements
+        this.stepMemoryChange = { type: "write_property", ref, property: 'length', value: primitive(elements.length) }
+    }
+
+    // How JavaScript names a value that is not a function, in "... is not a function".
+    describeValue(value: JSValue): string {
+        if (value.type === 'reference') return 'object'
+        if (value.value === undefined) return 'undefined'
+        if (value.value === null) return 'object null'
+        if (typeof value.value === 'string') return `string "${value.value}"`
+        return `${typeof value.value} ${String(value.value)}`
+    }
+
+    // The value as JavaScript's own data, for JSON.stringify. Functions are left out, as JSON does.
+    toRaw(value: JSValue, seen: HeapRef[] = []): unknown {
+        if (value.type === 'primitive') return value.value
+        if (seen.includes(value.ref)) throw new Error('Converting circular structure to JSON')
+        const object = this.heap[value.ref]
+        if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return undefined
+        const inner = [...seen, value.ref]
+        if (object.type === HEAP_OBJECT_TYPE.ARRAY) return object.elements.map(item => this.toRaw(item, inner))
+        return Object.fromEntries(Object.entries(object.properties).map(([key, item]) => [key, this.toRaw(item, inner)]))
+    }
+
+    // JavaScript's own data as values: arrays and objects are made in the heap.
+    fromRaw(raw: unknown): JSValue {
+        if (Array.isArray(raw)) return this.createArray(raw.map(item => this.fromRaw(item)))
+        if (raw !== null && typeof raw === 'object') {
+            const properties: Record<string, JSValue> = {}
+            for (const [key, item] of Object.entries(raw)) properties[key] = this.fromRaw(item)
+            return this.createObject(properties)
+        }
+        return primitive(raw as PrimitiveValue)
     }
 
     // How the console shows a value that nobody caught, like `TypeError: x is not a function`.
     describeThrown(value: JSValue): string {
-        if (value.type === 'reference') {
-            const object = this.heap[value.ref]
-            const name = object.properties.name
-            const message = object.properties.message
-            if (name?.type === 'primitive' && message?.type === 'primitive') return `${name.value}: ${message.value}`
+        if (value.type === 'reference' && this.isError(value)) {
+            return `${this.toString(this.readProperty(value, 'name'))}: ${this.toString(this.readProperty(value, 'message'))}`
         }
         return this.toString(value)
+    }
+
+    isError(value: JSValue): boolean {
+        return this.isInstanceOf(value, this.prototypes['Error.prototype'])
     }
 
     /* Console */
@@ -393,7 +545,23 @@ class Simulator {
 
     // Remembers where the name read in this step was found, for the views.
     noteLookup(name: string, scopeIndex: number) {
-        this.stepLookup = { name, scopeIndex }
+        this.stepExtra.lookup = { name, scopeIndex }
+    }
+
+    // Remembers which built-in function the call in the next step ran.
+    noteNativeCall(name: string) {
+        this.stepExtra.nativeCall = name
+    }
+
+    // The function (not an arrow function) whose code runs here, and its scope.
+    getCurrentFunction(): FunctionObject | undefined {
+        let scope: Scope | undefined = this.getCurrentScope()
+        while (scope) {
+            const ref = this.scopeFunctions[scope.id]
+            if (ref !== undefined) return this.heap[ref] as FunctionObject
+            scope = scope.parentId === null ? undefined : this.scopesById[scope.parentId]
+        }
+        return undefined
     }
 
     // The value of `this` here: arrow functions and blocks use the one around them.
@@ -412,21 +580,68 @@ class Simulator {
         return Number.isInteger(index) && index >= 0 && String(index) === key
     }
 
-    // Reads a property of any value. A property that is not there is undefined.
-    readProperty(value: JSValue, key: string): JSValue {
+    // The object a value takes missing properties from, or null at the end of the chain.
+    getPrototypeRef(value: JSValue): HeapRef | null {
         if (value.type === 'primitive') {
-            if (typeof value.value === 'string') {
-                if (key === 'length') return primitive(value.value.length)
-                if (this.isArrayIndex(key)) return Number(key) < value.value.length ? primitive(value.value[Number(key)]) : JS_VALUE_UNDEFINED
-            }
-            return JS_VALUE_UNDEFINED
+            const type = typeof value.value
+            if (type === 'string') return this.prototypes['String.prototype']
+            if (type === 'number') return this.prototypes['Number.prototype']
+            if (type === 'boolean') return this.prototypes['Boolean.prototype']
+            return null
+        }
+        const object = this.heap[value.ref]
+        if (object.proto !== undefined) return object.proto
+        if (object.type === HEAP_OBJECT_TYPE.ARRAY) return this.prototypes['Array.prototype']
+        if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return this.prototypes['Function.prototype']
+        return this.prototypes['Object.prototype']
+    }
+
+    // Whether `value` has its own property `key` (not one it takes from its prototype).
+    hasOwnKey(value: JSValue, key: string): boolean {
+        if (value.type === 'primitive') {
+            return typeof value.value === 'string' && (key === 'length' || (this.isArrayIndex(key) && Number(key) < value.value.length))
         }
         const heapObj = this.heap[value.ref]
-        if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY) {
-            if (key === 'length') return primitive(heapObj.elements.length)
-            if (this.isArrayIndex(key)) return heapObj.elements[Number(key)] ?? JS_VALUE_UNDEFINED
+        if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && (key === 'length' || (this.isArrayIndex(key) && Number(key) < heapObj.elements.length))) return true
+        return hasOwn(heapObj.properties, key)
+    }
+
+    // Reads a property of any value: its own, or else one from its prototypes, like list.push.
+    // A property that is not there is undefined.
+    readProperty(value: JSValue, key: string): JSValue {
+        if (value.type === 'primitive' && typeof value.value === 'string') {
+            if (key === 'length') return primitive(value.value.length)
+            if (this.isArrayIndex(key) && Number(key) < value.value.length) return primitive(value.value[Number(key)])
         }
-        return hasOwn(heapObj.properties, key) ? heapObj.properties[key] : JS_VALUE_UNDEFINED
+        if (value.type === 'reference') {
+            const heapObj = this.heap[value.ref]
+            if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY) {
+                if (key === 'length') return primitive(heapObj.elements.length)
+                if (this.isArrayIndex(key)) return heapObj.elements[Number(key)] ?? JS_VALUE_UNDEFINED
+            }
+            if (hasOwn(heapObj.properties, key)) return heapObj.properties[key]
+            if (key === 'prototype' && heapObj.type === HEAP_OBJECT_TYPE.FUNCTION && !heapObj.native && this.isConstructor(value)) {
+                return this.createFunctionPrototype(value)
+            }
+        }
+        let proto = this.getPrototypeRef(value)
+        while (proto !== null) {
+            const object: HeapObject = this.heap[proto]
+            if (hasOwn(object.properties, key)) return object.properties[key]
+            proto = this.getPrototypeRef({ type: 'reference', ref: proto })
+        }
+        return JS_VALUE_UNDEFINED
+    }
+
+    // Whether `prototype` is on the chain of prototypes of `value`, as instanceof checks.
+    isInstanceOf(value: JSValue, prototype: HeapRef): boolean {
+        if (value.type !== 'reference') return false
+        let proto = this.getPrototypeRef(value)
+        while (proto !== null) {
+            if (proto === prototype) return true
+            proto = this.getPrototypeRef({ type: 'reference', ref: proto })
+        }
+        return false
     }
 
     writeProperty(ref: number, property: string, value: JSValue) {
@@ -463,6 +678,13 @@ class Simulator {
         const heapObj = this.heap[value.ref]
         const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.map((_, index) => String(index)) : []
         return [...indexes, ...Object.keys(heapObj.properties)]
+    }
+
+    // The class a running constructor or method belongs to, and the object `super` starts from.
+    getSuperTarget(): { fn: FunctionObject, homeObject: HeapRef } | undefined {
+        const fn = this.getCurrentFunction()
+        if (!fn || fn.homeObject === undefined) return undefined
+        return { fn, homeObject: fn.homeObject }
     }
 
     isCallable(value: JSValue): value is JSValueReference {
@@ -522,28 +744,53 @@ class Simulator {
         })
     }
 
+    // Calls any function, the program's own or a built-in one, and gives back its answer.
+    // `calledBy` names the built-in that makes the call, like 'map', for the views.
+    callValue(callNode: ESTree.Node, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue = JS_VALUE_UNDEFINED, calledBy?: string): JSValue {
+        const fn = this.getHeapObject(fnRef.ref) as FunctionObject
+        if (fn.native) return this.callNative(callNode, fnRef, args, thisValue, false)
+        if (fn.classNode) this.throwClassCall(callNode, fn)
+        this.callFunction(callNode, fnRef, args, thisValue, calledBy)
+        return this.popMemval()
+    }
+
+    callNative(callNode: ESTree.Node, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue, isNew: boolean): JSValue {
+        const fn = this.getHeapObject(fnRef.ref) as FunctionObject
+        return NATIVES[fn.native as string].call(this, { args, thisValue, node: callNode, isNew })
+    }
+
+    throwClassCall(callNode: ESTree.Node, fn: FunctionObject): never {
+        return this.throwError(callNode, 'TypeError', `Class constructor ${fn.classNode?.id?.name ?? ''} cannot be invoked without 'new'`)
+    }
+
     // Calls a function the program wrote. Its arguments go on memval for the views to see, the new
     // scope takes them as its parameters, and the answer is left on top of memval.
     // Says 'return' when the answer came from a return statement.
-    callFunction(callNode: ESTree.BaseNode, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue = JS_VALUE_UNDEFINED): BubbleUp | undefined {
+    // `beforeBody` runs once the parameters are set, before the code of the function: a class
+    // constructor sets up the fields of the new object there.
+    callFunction(callNode: ESTree.BaseNode, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue = JS_VALUE_UNDEFINED, calledBy?: string, beforeBody?: () => void): BubbleUp | undefined {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
+        const node = fn.node
+        if (!node) throw new Error('Only functions with code can be called this way.')
         args.forEach(arg => this.pushMemval(arg))
         this.pushMemval(primitive(args.length))
         this.pushMemval(fnRef)
+        if (calledBy) this.stepExtra.calledBy = calledBy
         this.addStep(callNode, EXEC_STEP_TYPE.FUNCTION_CALL)
         this.popMemval()
 
-        const node = fn.node
         const body = node.body
         const options: TraverseASTOptions = { strict: fn.strict }
         const isArrow = node.type === 'ArrowFunctionExpression'
         try {
             this.runInScope(body, SCOPE_KIND.FUNCTION, fn.scopeId, () => {
+                if (!isArrow) this.scopeFunctions[this.getCurrentScope().id] = fnRef.ref
                 this.bindParameters(node, fnRef, options)
                 if (body.type === 'BlockStatement') {
                     hoistDeclarations.call(this, body.body, { isFunctionScope: true, strict: fn.strict })
                 }
             }, () => {
+                beforeBody?.()
                 if (body.type === 'BlockStatement') {
                     this.runStatements(body.body, options)
                 } else {
@@ -558,6 +805,83 @@ class Simulator {
             if (bubbleUp === BUBBLE_UP_TYPE.RETURN) return bubbleUp
             throw bubbleUp
         }
+    }
+
+    // Whether `new` works on this value: classes, functions written with `function`, and some built-ins.
+    isConstructor(value: JSValue): value is JSValueReference {
+        if (!this.isCallable(value)) return false
+        const fn = this.heap[value.ref] as FunctionObject
+        if (fn.native) return CONSTRUCTORS.includes(fn.native)
+        if (fn.classNode) return true
+        return fn.node?.type !== 'ArrowFunctionExpression' && fn.homeObject === undefined
+    }
+
+    // new F(args): makes a new object that takes its methods from F.prototype, lets F set it up,
+    // and gives it back.
+    construct(callNode: ESTree.Node, fnRef: JSValueReference, args: JSValue[]): JSValue {
+        const fn = this.getHeapObject(fnRef.ref) as FunctionObject
+        if (fn.native) return this.callNative(callNode, fnRef, args, JS_VALUE_UNDEFINED, true)
+        const prototype = this.readProperty(fnRef, 'prototype')
+        const instance = this.createObject({}, prototype.type === 'reference' ? prototype.ref : undefined)
+        return this.initializeInstance(callNode, fnRef, instance, args)
+    }
+
+    // Lets a class (and the classes it extends) or a function set up a new object.
+    initializeInstance(callNode: ESTree.Node, fnRef: JSValueReference, instance: JSValueReference, args: JSValue[]): JSValue {
+        const fn = this.getHeapObject(fnRef.ref) as FunctionObject
+        if (fn.native) {
+            // class MyError extends Error: the built-in part gives the object its message.
+            const made = this.callNative(callNode, fnRef, args, instance, true)
+            if (made.type === 'reference') {
+                for (const key of this.getKeys(made)) {
+                    if (key !== 'name') this.writeProperty(instance.ref, key, this.readProperty(made, key))
+                }
+            }
+            return instance
+        }
+        const parent = fn.classNode?.superClass && typeof fn.proto === 'number' ? { type: 'reference', ref: fn.proto } as const : null
+        if (fn.node) {
+            const bubbleUp = this.callFunction(callNode, fnRef, args, instance, undefined, parent ? undefined : () => this.initializeFields(fn, instance))
+            const answer = this.popMemval()
+            return bubbleUp === BUBBLE_UP_TYPE.RETURN && answer.type === 'reference' ? answer : instance
+        }
+        // A class without a constructor: the class it extends sets the object up first.
+        if (parent) this.initializeInstance(callNode, parent, instance, args)
+        this.runFieldInitializers(fn, instance)
+        return instance
+    }
+
+    // The fields of a class, like `count = 0`, set on a new object. Runs where `this` is the object.
+    initializeFields(fn: FunctionObject, instance: JSValueReference) {
+        for (const member of fn.classNode?.body.body ?? []) {
+            if (member.type !== 'PropertyDefinition' || member.static) continue
+            const key = this.getMemberKey(member)
+            this.addExecutingStep(member)
+            let value: JSValue = JS_VALUE_UNDEFINED
+            if (member.value) {
+                this.traverseExec(member.value, { strict: true })
+                value = this.popMemval()
+            }
+            this.writeProperty(instance.ref, key, value)
+            this.addExecutedStep(member)
+        }
+    }
+
+    // Sets up the fields of a class without a constructor, in a scope of their own where `this`
+    // is the new object.
+    runFieldInitializers(fn: FunctionObject, instance: JSValueReference) {
+        const classNode = fn.classNode
+        if (!classNode || !classNode.body.body.some(member => member.type === 'PropertyDefinition' && !member.static)) return
+        this.runInScope(classNode.body, SCOPE_KIND.BLOCK, fn.scopeId, () => { }, () => this.initializeFields(fn, instance), instance)
+    }
+
+    // The name of a method or field, like `greet` in greet() { … }.
+    getMemberKey(member: ESTree.MethodDefinition | ESTree.PropertyDefinition): string {
+        if (member.computed || member.key.type === 'PrivateIdentifier') {
+            throw new Error(`This code uses ${member.computed ? 'a computed class member name' : '#private names'}, which the simulator can't run yet.`)
+        }
+        if (member.key.type === 'Identifier') return member.key.name
+        return String((member.key as ESTree.Literal).value)
     }
 
     // Takes the arguments off memval and gives each parameter its value.
