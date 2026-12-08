@@ -39,9 +39,6 @@ export const LOOKS: Record<Look, string> = {
     none: '',
 }
 
-// Each statement of the program sits on one card. Statements inside it have no card of their own.
-export const CARD = 'rounded-xl border border-slate-200 bg-white p-3 shadow-xs sm:p-4'
-
 // Tailwind classes for the text of each kind of token. Numbers, text, true/false and functions
 // use the colors of their value tokens on the stage.
 export const INK = {
