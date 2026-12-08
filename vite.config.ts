@@ -10,6 +10,8 @@ export default defineConfig({
   define: {
     __dirname: '""',
   },
+  // CF_PAGES_BRANCH and CF_PAGES_COMMIT_SHA come from Cloudflare Pages builds
+  envPrefix: ['VITE_', 'CF_PAGES_'],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
