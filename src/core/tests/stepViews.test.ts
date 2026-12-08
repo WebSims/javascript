@@ -175,3 +175,54 @@ describe('step views with objects', () => {
         expect(last.line).toBe('total = 3')
     })
 })
+
+describe('step views of loops, jumps and errors', () => {
+    const sentencesOf = (code: string) => viewsOf(code).map(view => view.sentence)
+
+    it('says what each loop does', () => {
+        expect(sentencesOf('let n = 0\nwhile (n < 2) { n++ }')).toContain('Next: a while loop. It repeats while n < 2.')
+        expect(sentencesOf('let n = 0\ndo { n++ } while (n < 2)')).toContain('Next: a do-while loop. It runs once, then repeats while n < 2.')
+        expect(sentencesOf('for (const x of [1, 2]) {}')).toContain('Next: go through each item of [1, 2], one at a time.')
+        expect(sentencesOf('for (const k in { a: 1 }) {}')).toContain('Next: go through each property name of { a: 1 }, one at a time.')
+        expect(sentencesOf('for (let i = 0; i < 1; i++) {}')).toContain('The loop is finished. Go to the next line.')
+    })
+
+    it('shows the loop head as the line while its test is worked out again', () => {
+        const code = 'let n = 0\nwhile (n < 2) {\n  n = n + 1\n}'
+        const views = viewsOf(code)
+        const tests = views.filter(view => view.sentence.startsWith('Is 1 less than 2'))
+        expect(tests).toHaveLength(1)
+        expect(tests[0].layers[0].line).toBe('while (true)')
+    })
+
+    it('gives each item of a for...of to the loop variable', () => {
+        expect(sentencesOf('for (const x of [7, 8]) {}').filter(sentence => sentence.startsWith('x now holds'))).toEqual(['x now holds 7.', 'x now holds 8.'])
+    })
+
+    it('says what break and continue do', () => {
+        const sentences = sentencesOf('for (let i = 0; i < 3; i++) { if (i === 0) continue; break }')
+        expect(sentences).toContain('Next: skip the rest of this round of the loop.')
+        expect(sentences).toContain('Skip to the next round of the loop.')
+        expect(sentences).toContain('Next: jump out of the loop (or switch).')
+        expect(sentences).toContain('Jump out now.')
+    })
+
+    it('says which error happened, and when nothing catches it', () => {
+        const sentences = sentencesOf('let user\nlet name = user.name')
+        expect(sentences).toContain("TypeError: Cannot read properties of undefined (reading 'name') The code stops here.")
+        expect(sentences[sentences.length - 1]).toBe("The program stopped: nothing caught the error TypeError: Cannot read properties of undefined (reading 'name').")
+        expect(viewsOf('throw "x"').map(view => view.sentence)).toContain('The error is thrown. The code stops here and looks for a catch.')
+    })
+
+    it('reads a name from where the function was written, not from its caller', () => {
+        const code = 'let x = 1\nfunction show() {\n  return x\n}\nfunction caller() {\n  let x = 2\n  return show()\n}\nlet r = caller()'
+        const read = viewsOf(code).find(view => view.sentence === "x is 1, found in the main program's memory.")
+        expect(read).toBeDefined()
+        expect(read?.flights[0]).toMatchObject({ kind: 'read', text: '1', from: { layerId: 0, place: 'memory', name: 'x' } })
+    })
+
+    it('names a method call after the method', () => {
+        const sentences = sentencesOf('const counter = { add(n) { return n + 1 } }\nlet r = counter.add(1)')
+        expect(sentences).toContain('Call add(1). The main program pauses here and waits for the answer.')
+    })
+})

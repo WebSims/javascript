@@ -142,7 +142,38 @@ const COMPARISON_WORDS: Record<string, string> = {
     '!=': 'not equal to',
 }
 
-const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement']
+const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement']
+
+// Statements whose line is only their head, like `while (n > 0)`: the code inside runs as lines of its own.
+const HEADED = ['IfStatement', 'WhileStatement', 'DoWhileStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement', 'SwitchStatement']
+
+const LOOPS = ['WhileStatement', 'DoWhileStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement']
+
+// The parts of a statement's head, like the test of a while loop, each with the statement it belongs to.
+// When the computer works on one of them again, that statement is the line it is on.
+const findHeads = (program: ESTree.Node) => {
+    const heads = new Map<ESTree.Node, ESTree.Node>()
+    const visit = (node: unknown) => {
+        if (!node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(visit)
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        const parts: (ESTree.Node | null | undefined)[] = []
+        if (item.type === 'WhileStatement' || item.type === 'DoWhileStatement') parts.push(item.test)
+        if (item.type === 'ForStatement') parts.push(item.test, item.update)
+        if (item.type === 'ForOfStatement' || item.type === 'ForInStatement') parts.push(item.right)
+        if (item.type === 'SwitchStatement') parts.push(item.discriminant)
+        parts.forEach(part => { if (part) heads.set(part, item) })
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+        }
+    }
+    visit(program)
+    return heads
+}
 
 const isTdz = (value: JSValue) => value.type === 'primitive' && value.value === 'not_initialized'
 
@@ -216,10 +247,19 @@ const topOfMemval = (step: ExecStep) => {
 const lineStart = (code: string, position: number) => code.lastIndexOf('\n', position - 1) + 1
 
 const getRootRange = (code: string, root: RangedNode): [number, number] => {
-    if (root.type === 'IfStatement') {
-        const test = root.test as RangedNode
-        const closeParen = code.indexOf(')', test.range[1])
-        return [root.range[0], closeParen === -1 ? test.range[1] : closeParen + 1]
+    if (HEADED.includes(root.type)) {
+        const statement = root as ESTree.Node
+        let last: ESTree.Node | null | undefined = null
+        if (statement.type === 'IfStatement' || statement.type === 'WhileStatement' || statement.type === 'DoWhileStatement') last = statement.test
+        if (statement.type === 'ForStatement') last = statement.update ?? statement.test ?? statement.init
+        if (statement.type === 'ForOfStatement' || statement.type === 'ForInStatement') last = statement.right
+        if (statement.type === 'SwitchStatement') last = statement.discriminant
+        const end = last ? (last as RangedNode).range[1] : root.range[0]
+        const closeParen = code.indexOf(')', end)
+        const stop = closeParen === -1 ? end : closeParen + 1
+        // do { … } while (test): the head is at the end.
+        if (statement.type === 'DoWhileStatement') return [code.lastIndexOf('while', end), stop]
+        return [root.range[0], stop]
     }
     const [start, end] = root.range
     const newline = code.indexOf('\n', start)
@@ -320,6 +360,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
     let nextFrameId = 0
     let pendingCall: PendingCall | null = null
     let previousLayers: Layer[] = []
+    const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
 
     const src = (node: ESTree.Node) => squash(code.slice((node as RangedNode).range[0], (node as RangedNode).range[1]))
     const top = () => frames[frames.length - 1]
@@ -343,7 +384,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
         const isFunctionBody = frame.headerRange !== null && ['push_scope', 'hoisting'].includes(step.type) && node.range[0] > frame.headerRange[1] && node.range[0] <= frame.headerRange[1] + 2
         let nodeFocus = node.range && isInside(node.range, frame.codeRange) && node.type !== 'Program' ? node.range : null
         if (isFunctionBody) nodeFocus = frame.headerRange
-        if (nodeFocus && node.type === 'IfStatement') nodeFocus = getRootRange(code, node)
+        if (nodeFocus && HEADED.includes(node.type)) nodeFocus = getRootRange(code, node)
         if (focusOverride) nodeFocus = focusOverride
         const subs = outermostSubs(frame.subs.values(), frame.codeRange)
         return {
@@ -487,9 +528,12 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 const fnObject = fnRef?.type === 'reference' ? heap[fnRef.ref] : undefined
                 const fnNode = fnObject?.type === 'function' ? fnObject.node as ESTree.Function & RangedNode : undefined
                 const callNode = node as unknown as ESTree.CallExpression
-                const name = callNode.callee.type === 'Identifier'
-                    ? callNode.callee.name
-                    : fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : 'function'
+                const callee = callNode.callee
+                const name = callee.type === 'Identifier'
+                    ? callee.name
+                    : callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier'
+                        ? callee.property.name
+                        : fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : 'function'
                 const title = `${name}(${args.join(', ')})`
 
                 pendingCall = {
@@ -544,7 +588,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
 
             case 'executing': {
                 const statement = node as ESTree.Statement
-                if (LINE_ROOTS.includes(statement.type)) {
+                if (LINE_ROOTS.includes(statement.type) || HEADED.includes(statement.type)) {
                     frame.root = node
                     frame.subs.clear()
                 }
@@ -559,7 +603,23 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 } else if (statement.type === 'ExpressionStatement') {
                     sentence = `Next: run ${src(statement.expression)}.`
                 } else if (statement.type === 'ForStatement') {
-                    sentence = 'Next: a for loop.'
+                    sentence = statement.test ? `Next: a for loop. It repeats while ${src(statement.test)}.` : 'Next: a for loop.'
+                } else if (statement.type === 'WhileStatement') {
+                    sentence = `Next: a while loop. It repeats while ${src(statement.test)}.`
+                } else if (statement.type === 'DoWhileStatement') {
+                    sentence = `Next: a do-while loop. It runs once, then repeats while ${src(statement.test)}.`
+                } else if (statement.type === 'ForOfStatement') {
+                    sentence = `Next: go through each item of ${src(statement.right)}, one at a time.`
+                } else if (statement.type === 'ForInStatement') {
+                    sentence = `Next: go through each property name of ${src(statement.right)}, one at a time.`
+                } else if (statement.type === 'SwitchStatement') {
+                    sentence = `Next: find the case that matches ${src(statement.discriminant)}.`
+                } else if (statement.type === 'BreakStatement') {
+                    sentence = statement.label ? `Next: jump out of ${statement.label.name}.` : 'Next: jump out of the loop (or switch).'
+                } else if (statement.type === 'ContinueStatement') {
+                    sentence = 'Next: skip the rest of this round of the loop.'
+                } else if (statement.type === 'ThrowStatement') {
+                    sentence = `Next: throw ${src(statement.argument)} as an error.`
                 } else if (statement.type === 'TryStatement') {
                     sentence = 'Next: try the code inside try.'
                 } else {
@@ -570,6 +630,12 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
 
             case 'evaluating': {
                 const expression = node as ESTree.Expression
+                // Back to the head of a loop: its test is the line the computer is on now.
+                const head = heads.get(step.node as ESTree.Node)
+                if (head && frame.root !== head) {
+                    frame.root = head as RangedNode
+                    frame.subs.clear()
+                }
                 if (expression.type === 'Identifier') {
                     sentence = `Look up ${expression.name} in memory.`
                 } else if (expression.type === 'Literal') {
@@ -598,7 +664,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 if (expression.type === 'Identifier') {
                     const scopes = step.memorySnapshot.scopes
                     const groups = groupScopesByLayer(scopes)
-                    const scopeIndex = findScopeIndexOf(scopes, expression.name)
+                    const scopeIndex = step.lookup ? step.lookup.scopeIndex : findScopeIndexOf(scopes, expression.name)
                     const layerIndex = groups.findIndex(group => group.some(item => item.scopeIndex === scopeIndex))
                     const owner = frames[layerIndex]
                     const where = owner && owner !== frame ? `, found in ${nameOf(owner)}'s memory` : ''
@@ -676,7 +742,23 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                         })
                     }
                 } else if (step.bubbleUp === 'throw') {
-                    sentence = 'Something went wrong here, so this part of the code stops.'
+                    const change = step.memoryChange
+                    const error = change.type === 'create_heap_object' ? change.value.properties : null
+                    if (statement.type === 'ThrowStatement') {
+                        sentence = 'The error is thrown. The code stops here and looks for a catch.'
+                    } else if (error?.name?.type === 'primitive' && error.message?.type === 'primitive') {
+                        sentence = `${error.name.value}: ${error.message.value} The code stops here.`
+                    } else {
+                        sentence = 'Something went wrong here, so this part of the code stops.'
+                    }
+                } else if (step.bubbleUp === 'break') {
+                    sentence = 'Jump out now.'
+                } else if (step.bubbleUp === 'continue') {
+                    sentence = 'Skip to the next round of the loop.'
+                } else if (LOOPS.includes(statement.type)) {
+                    sentence = 'The loop is finished. Go to the next line.'
+                } else if (statement.type === 'SwitchStatement') {
+                    sentence = 'The switch is finished. Go to the next line.'
                 } else if (statement.type === 'IfStatement') {
                     sentence = 'The if is finished. Go to the next line.'
                 } else {
@@ -686,6 +768,13 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
             }
 
             case 'script_executed': {
+                if (step.bubbleUp === 'throw') {
+                    const entry = step.consoleSnapshot[step.consoleSnapshot.length - 1]
+                    const text = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value).replace(/^Uncaught /, '') : 'an error'
+                    sentence = `The program stopped: nothing caught the error ${text}.`
+                    frames.forEach(item => { item.status = 'done' })
+                    break
+                }
                 const globals = groupScopesByLayer(step.memorySnapshot.scopes)[0] || []
                 const results = globals
                     .flatMap(({ scope }) => Object.entries(scope.variables))
@@ -700,7 +789,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
         const scopes = step.memorySnapshot.scopes
         const groups = groupScopesByLayer(scopes)
         const readScope = step.type === 'evaluated' && node.type === 'Identifier'
-            ? findScopeIndexOf(scopes, (node as unknown as ESTree.Identifier).name)
+            ? step.lookup?.scopeIndex ?? findScopeIndexOf(scopes, (node as unknown as ESTree.Identifier).name)
             : -1
 
         const layers = frames.map((item, depth) =>
