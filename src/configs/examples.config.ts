@@ -76,7 +76,7 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         title: 'Module Pattern',
         description: 'JavaScript module pattern with closures and private variables',
         category: 'functions',
-        active: false
+        active: true
     }
 ]
 
