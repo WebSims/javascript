@@ -277,3 +277,8 @@
 .animate-fade-in {
   animation: fade-in 0.5s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
+
+/* Code shows exactly what was typed: JetBrains Mono would otherwise draw <= as ≤ and => as ⇒ */
+.font-code {
+  font-variant-ligatures: none;
+}
