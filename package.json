@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc && vite build",
+    "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run"
@@ -27,16 +27,12 @@
     "@radix-ui/react-tabs": "^1.1.9",
     "@radix-ui/react-tooltip": "^1.2.0",
     "@types/estree": "^1.0.7",
-    "@xyflow/react": "^12.5.5",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
-    "d3": "^7.9.0",
-    "elkjs": "^0.10.0",
     "hermes-parser": "^0.28.1",
     "lodash": "^4.17.21",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",
-    "react-archer": "^4.4.0",
     "react-dom": "^18.3.1",
     "react-hotkeys-hook": "^5.1.0",
     "react-resizable-panels": "^2.1.7",
@@ -47,7 +43,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.13.0",
-    "@types/d3": "^7.4.3",
     "@types/lodash": "^4.17.16",
     "@types/node": "^22.9.1",
     "@types/react": "^18.3.12",
