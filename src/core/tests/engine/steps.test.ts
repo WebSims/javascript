@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest'
+import { ExecStep } from '@/types/simulator'
+import { MAX_STEPS } from '@/core/simulator'
+import { runEngine } from '@/core/tests/run'
+
+// The step data the views are built from: the order of steps, memory at each step, and what
+// each step says about where things came from.
+
+const PROGRAMS = {
+    fibonacci: 'function fib(n) {\n  if (n <= 1) return n\n  return fib(n - 1) + fib(n - 2)\n}\nlet result = fib(4)',
+    loops: 'let r = []\nfor (let i = 0; i < 3; i++) { if (i === 1) continue; r = [...r, i] }\nlet n = 0\nwhile (true) { n++; if (n > 2) break }\nfor (const x of [1, 2]) { switch (x) { case 1: break; default: n += x } }',
+    errors: 'function f() { throw "x" }\nlet got\ntry { let a = 1 + f() } catch (e) { got = e } finally { got = got + "!" }\nfunction g() { try { return 1 } finally { got = 2 } }\ng()',
+    closures: 'function make() { let n = 0; return () => ++n }\nconst next = make()\nnext()\nnext()',
+    objects: 'const user = { name: "Ana", tags: ["a"] }\nuser.tags[1] = "b"\nconst { name } = user\ndelete user.name',
+}
+
+const typesOf = (steps: ExecStep[]) => steps.map(step => step.type)
+
+describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
+    const steps = runEngine(code)
+
+    it('are numbered one after another', () => {
+        expect(steps.map(step => step.index)).toEqual(steps.map((__, index) => index))
+    })
+
+    it('start and end with the whole program', () => {
+        expect(steps[0].type).toBe('script_execution')
+        expect(steps[steps.length - 1].type).toBe('script_executed')
+    })
+
+    it('leave nothing half done at the end: one scope open, nothing on memval', () => {
+        const last = steps[steps.length - 1].memorySnapshot
+        expect(last.scopes).toHaveLength(1)
+        expect(last.memval).toEqual([])
+    })
+
+    it('close every scope they open, in reverse order', () => {
+        const open: number[] = []
+        for (const step of steps) {
+            if (step.memoryChange.type === 'push_scope') open.push(step.memorySnapshot.scopes.length - 1)
+            if (step.memoryChange.type === 'pop_scope') expect(step.memoryChange.scopeIndex).toBe(open.pop())
+        }
+        expect(open).toEqual([0])
+    })
+
+    it('follow each opened scope with the step that sets up its names', () => {
+        steps.forEach((step, index) => {
+            if (step.type === 'push_scope') expect(steps[index + 1].type).toBe('hoisting')
+        })
+    })
+
+    it('finish every statement and expression they start', () => {
+        const pairs: Record<string, string> = { executing: 'executed', evaluating: 'evaluated' }
+        const open: ExecStep[] = []
+        for (const step of steps) {
+            if (pairs[step.type]) open.push(step)
+            if (step.type !== 'executed' && step.type !== 'evaluated') continue
+            const at = open.map(item => item.node).lastIndexOf(step.node)
+            expect(at).toBeGreaterThanOrEqual(0)
+            // An error stops a part with an 'executed' step, even an expression.
+            if (step.bubbleUp !== 'throw') expect(step.type).toBe(pairs[open[at].type])
+            // Parts that a return, break, continue or error jumped out of end here too.
+            open.length = at
+        }
+        expect(open).toEqual([])
+    })
+
+    it('keep each step\'s memory as it was then', () => {
+        const before = JSON.stringify(steps.map(step => step.memorySnapshot.scopes.map(scope => scope.variables)))
+        runEngine(code)
+        expect(JSON.stringify(steps.map(step => step.memorySnapshot.scopes.map(scope => scope.variables)))).toBe(before)
+        // a later change does not reach back into an earlier snapshot
+        const firstScopes = steps[2].memorySnapshot.scopes
+        expect(firstScopes).not.toBe(steps[steps.length - 1].memorySnapshot.scopes)
+    })
+})
+
+describe('a function call', () => {
+    const steps = runEngine('function add(a, b) { return a + b }\nlet r = add(2, 3)')
+    const call = steps.findIndex(step => step.type === 'function_call')
+
+    it('puts the arguments, their count and the function on memval for the views', () => {
+        const memval = steps[call].memorySnapshot.memval
+        expect(memval.slice(-4)).toEqual([
+            { type: 'primitive', value: 2 },
+            { type: 'primitive', value: 3 },
+            { type: 'primitive', value: 2 },
+            { type: 'reference', ref: 0 },
+        ])
+    })
+
+    it('opens the function\'s scope, then gives each parameter its value', () => {
+        expect(typesOf(steps.slice(call, call + 3))).toEqual(['function_call', 'push_scope', 'hoisting'])
+        const hoisting = steps[call + 2]
+        expect(hoisting.memoryChange).toMatchObject({
+            type: 'declaration',
+            declarations: [
+                { variableName: 'a', declarationType: 'param', initialValue: { type: 'primitive', value: 2 } },
+                { variableName: 'b', declarationType: 'param', initialValue: { type: 'primitive', value: 3 } },
+            ],
+        })
+    })
+
+    it('gives the answer back with a return, then closes the scope', () => {
+        const returned = steps.findIndex(step => step.type === 'executed' && step.bubbleUp === 'return')
+        expect(typesOf(steps.slice(returned, returned + 3))).toEqual(['executed', 'pop_scope', 'evaluated'])
+        expect(steps[returned + 2].bubbleUp).toBe('return')
+        expect(steps[returned + 2].memorySnapshot.memval.slice(-1)).toEqual([{ type: 'primitive', value: 5 }])
+    })
+})
+
+describe('where a name is found', () => {
+    it('says which running scope holds the name read', () => {
+        const steps = runEngine('let x = 1\nfunction f() { let y = 2; return x + y }\nf()')
+        const reads = steps.filter(step => step.type === 'evaluated' && step.lookup)
+        expect(reads.map(step => [step.lookup?.name, step.lookup?.scopeIndex])).toEqual([
+            ['f', 0],
+            ['x', 0],
+            ['y', 1],
+        ])
+    })
+
+    it('says -1 for a name kept alive by a closure after its scope ended', () => {
+        const steps = runEngine('function make() { let n = 5; return () => n }\nconst get = make()\nget()')
+        const read = steps.filter(step => step.lookup?.name === 'n')
+        expect(read.map(step => step.lookup?.scopeIndex)).toEqual([-1])
+    })
+
+    it('writes to the variable a closure sees, not to a caller\'s variable of the same name', () => {
+        const steps = runEngine('let n = 0\nconst bump = () => { n = n + 1 }\nfunction caller() { let n = 100; bump() }\ncaller()')
+        const last = steps[steps.length - 1].memorySnapshot.scopes[0].variables
+        expect(last.n.value).toEqual({ type: 'primitive', value: 1 })
+    })
+})
+
+describe('errors in the steps', () => {
+    it('ends with a throw and shows the error in the console when nothing catches it', () => {
+        const steps = runEngine('let a = 1\nnull.x')
+        const last = steps[steps.length - 1]
+        expect(last.bubbleUp).toBe('throw')
+        expect(last.consoleSnapshot).toEqual([
+            { type: 'error', values: [{ type: 'primitive', value: "Uncaught TypeError: Cannot read properties of null (reading 'x')" }] },
+        ])
+    })
+
+    it('shows nothing in the console for a caught error', () => {
+        const steps = runEngine('try { missing } catch (e) {}')
+        expect(steps[steps.length - 1].consoleSnapshot).toEqual([])
+    })
+
+    it('gives catch the thrown value once, as its parameter', () => {
+        const steps = runEngine('try { throw "x" } catch (e) { }')
+        const hoisting = steps.find(step => step.type === 'hoisting' && step.memoryChange.type === 'declaration' && step.memoryChange.declarations.length)
+        expect(hoisting?.memoryChange).toMatchObject({ declarations: [{ variableName: 'e', initialValue: { type: 'primitive', value: 'x' } }] })
+    })
+
+    it('stops a loop that never ends', () => {
+        expect(() => runEngine('while (true) {}')).toThrow(`more than ${MAX_STEPS} steps`)
+    })
+
+    it('names a part of JavaScript it cannot run yet', () => {
+        expect(() => runEngine('async function f() {}\nlet p = (async () => 1)()')).toThrow("can't run yet")
+        expect(() => runEngine('let r = /ab+c/')).toThrow('regular expression')
+    })
+})
+
+describe('loops in the steps', () => {
+    it('opens one scope for a for loop, and one for each round of its body', () => {
+        const steps = runEngine('for (let i = 0; i < 3; i++) { i }')
+        const kinds = steps.filter(step => step.memoryChange.type === 'push_scope').map(step => step.memoryChange.type === 'push_scope' ? step.memoryChange.kind : '')
+        expect(kinds).toEqual(['program', 'loop', 'block', 'block', 'block'])
+    })
+
+    it('marks break and continue on their steps', () => {
+        const steps = runEngine('for (let i = 0; i < 3; i++) { if (i === 0) continue; break }')
+        expect(steps.filter(step => step.bubbleUp === 'continue' || step.bubbleUp === 'break').map(step => [step.type, step.node.type, step.bubbleUp])).toEqual([
+            ['executed', 'ContinueStatement', 'continue'],
+            ['pop_scope', 'BlockStatement', 'continue'],
+            ['executed', 'BreakStatement', 'break'],
+            ['pop_scope', 'BlockStatement', 'break'],
+        ])
+    })
+})

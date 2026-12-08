@@ -1,26 +1,88 @@
 import vm from 'node:vm'
 import * as ESTree from 'estree'
+import { expect } from 'vitest'
 import { astOf } from '@/utils/ast'
 import Simulator from '@/core/simulator'
-import { ExecStep, JSValue } from '@/types/simulator'
+import { ExecStep, Heap, JSValue } from '@/types/simulator'
 
 export const runEngine = (code: string): ExecStep[] => {
     const ast = astOf(code) as ESTree.Program
     return new Simulator(ast).run()
 }
 
-const toPlain = (value: JSValue) => value.type === 'primitive' ? value.value : `ref:${value.ref}`
+// A value as plain data, so the engine's values and real JavaScript values can be compared:
+// arrays and objects are copied, functions become '[Function]', a loop back becomes '[Circular]'.
+type Plain = unknown
 
-// Final values of the top-level variables, after the engine runs the code.
-export const engineGlobals = (code: string, names: string[]) => {
-    const steps = runEngine(code)
-    const globalScope = steps[steps.length - 1].memorySnapshot.scopes[0]
-    return names.map(name => {
-        const variable = globalScope.variables[name]
-        return variable ? toPlain(variable.value) : 'missing'
-    })
+const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain => {
+    if (value.type === 'primitive') return value.value
+    if (seen.includes(value.ref)) return '[Circular]'
+    const object = heap[value.ref]
+    if (object.type === 'function') return '[Function]'
+    const inner = [...seen, value.ref]
+    if (object.type === 'array') return object.elements.map(element => engineToPlain(element, heap, inner))
+    return Object.fromEntries(Object.entries(object.properties).map(([key, item]) => [key, engineToPlain(item, heap, inner)]))
 }
 
+const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {
+    if (typeof value === 'function') return '[Function]'
+    if (typeof value !== 'object' || value === null) return value
+    if (seen.includes(value)) return '[Circular]'
+    const inner = [...seen, value]
+    if (Array.isArray(value)) return [...value].map(item => nodeToPlain(item, inner))
+    return Object.fromEntries(Object.keys(value).map(key => [key, nodeToPlain((value as Record<string, unknown>)[key], inner)]))
+}
+
+// How an error that nobody caught is reported: `TypeError: x is not a function`, or the thrown value.
+const describeNodeError = (error: unknown) => {
+    if (typeof error === 'object' && error !== null && 'name' in error && 'message' in error) {
+        return `${(error as Error).name}: ${(error as Error).message}`
+    }
+    return String(error)
+}
+
+export type Outcome = {
+    // the final values of the asked top-level variables, when the program ran to its end
+    values?: Plain[]
+    // the error that stopped the program
+    error?: string
+}
+
+// What the engine ends with.
+export const engineOutcome = (code: string, names: string[] = []): Outcome => {
+    const steps = runEngine(code)
+    const last = steps[steps.length - 1]
+    if (last.bubbleUp === 'throw') {
+        const entry = last.consoleSnapshot[last.consoleSnapshot.length - 1]
+        const text = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value) : ''
+        return { error: text.replace(/^Uncaught /, '') }
+    }
+    const { scopes, heap } = last.memorySnapshot
+    return {
+        values: names.map(name => {
+            const variable = scopes[0].variables[name]
+            return variable ? engineToPlain(variable.value, heap) : 'missing'
+        }),
+    }
+}
+
+// What real JavaScript (Node) ends with.
+export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
+    try {
+        const values = vm.runInNewContext(`${code}\n;[${names.join(', ')}]`, {}, { timeout: 2000 }) as unknown[]
+        return { values: [...values].map(value => nodeToPlain(value)) }
+    } catch (error) {
+        return { error: describeNodeError(error) }
+    }
+}
+
+// Runs the code in the engine and in Node, and expects the same variables, or the same error.
+export const expectSameAsNode = (code: string, names: string[] = []) => {
+    expect(engineOutcome(code, names)).toEqual(nodeOutcome(code, names))
+}
+
+// Final values of the top-level variables, after the engine runs the code.
+export const engineGlobals = (code: string, names: string[]) => engineOutcome(code, names).values
+
 // Final values of the same variables, after real JavaScript (Node) runs the code.
-export const nodeGlobals = (code: string, names: string[]) =>
-    vm.runInNewContext(`${code}\n;[${names.join(', ')}]`) as unknown[]
+export const nodeGlobals = (code: string, names: string[]) => nodeOutcome(code, names).values
