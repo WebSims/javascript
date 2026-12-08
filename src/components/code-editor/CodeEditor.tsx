@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from '@radix-ui/react-tabs'
 import { cn } from '@/lib/utils'
 import { useNavigate, useParams } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
+import './monacoLoader'
 
 const MODEL_PATH = "file:///main-editor-content.js"
 
