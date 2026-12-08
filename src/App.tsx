@@ -1,7 +1,11 @@
+import { Suspense, lazy } from 'react'
 import { Routes, Route } from 'react-router'
 import SimulatorContainer from './containers/simulator/SimulatorContainer'
 import { SimulatorProvider } from './contexts/SimulatorContext'
 import { useModeToggle } from './hooks/useModeToggle'
+
+// A page that shows every part of the code on its own, together, and across its steps.
+const PartsPage = lazy(() => import('./containers/parts/PartsPage'))
 
 const SimulatorWrapper = () => {
   const { currentMode } = useModeToggle()
@@ -21,6 +25,10 @@ const routes = [
   {
     path: "/examples/:exampleId",
     element: <SimulatorWrapper />
+  },
+  {
+    path: "/parts",
+    element: <Suspense fallback={null}><PartsPage /></Suspense>
   },
   // Add more routes here as needed, with or without providers
 ]
