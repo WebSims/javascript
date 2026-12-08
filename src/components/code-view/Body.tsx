@@ -18,10 +18,10 @@ const Body: React.FC<BodyProps> = ({ range, statements, isCard = false }) => {
     const rows = toBodyRows(code, range, statements)
 
     return (
-        <span className={cn('flex flex-col items-start', isCard ? 'gap-2' : 'gap-1')}>
+        <span className={cn('flex flex-col items-start', isCard ? 'gap-3' : 'gap-2')}>
             {rows.map((row, index) => {
                 if (row.kind === 'blank') return <span key={`blank-${index}`} aria-hidden='true' className='h-1.5' />
-                if (row.kind === 'comment') return <span key={`comment-${index}`} className={cn(INK.comment, isCard && 'px-3')}>{row.text}</span>
+                if (row.kind === 'comment') return <span key={`comment-${index}`} className={cn(INK.comment, isCard && 'px-4')}>{row.text}</span>
                 return (
                     <span key={keyOf(row.node.range)} className={cn('flex max-w-full items-start gap-3', isCard && CARD)}>
                         <Node node={row.node} />
