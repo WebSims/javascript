@@ -41,9 +41,10 @@ type WaitingLineProps = {
     marks: Range[]
 }
 
-// The line a waiting call stopped on. The call it waits for is marked.
+// The line a waiting call stopped on. The call it waits for is marked. A line that is too long
+// for the tab fades out at its end.
 const WaitingLine: React.FC<WaitingLineProps> = ({ layer, code, marks }) => (
-    <span className='flex min-w-12 shrink items-center overflow-hidden whitespace-pre font-code text-[15px] font-medium leading-8'>
+    <span className='flex min-w-12 shrink items-center overflow-hidden whitespace-pre pr-3 font-code text-[15px] font-medium leading-8 [mask-image:linear-gradient(to_right,black_calc(100%-0.75rem),transparent)]'>
         <CodeRow pieces={toSummary(code, layer, marks)} mark='bg-amber-300 font-bold text-amber-950'>
             {piece => {
                 const key = keyOf(piece.range)

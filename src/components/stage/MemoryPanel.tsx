@@ -166,14 +166,18 @@ type MemoryChipsProps = {
 }
 
 // The memory of a waiting call, small enough for the tab on the call it waits for: each
-// variable stays in view while that call runs.
+// variable stays in view while that call runs. Where the tab is too short for all of them, the
+// first ones fade out.
 export const MemoryChips: React.FC<MemoryChipsProps> = ({ layer, textColor }) => {
     // Only variables that hold a value: there is little room, and these are what the call may use.
     const cells = layer.memory.filter(cell => cell.type !== 'function' && cell.type !== 'empty')
     const hidden = Math.max(0, cells.length - MAX_CHIPS)
 
     return (
-        <span className='ml-auto flex min-w-0 items-center justify-end gap-3 overflow-hidden' style={{ color: textColor }}>
+        <span
+            className='ml-auto flex min-w-0 items-center justify-end gap-3 overflow-hidden pl-3 [mask-image:linear-gradient(to_left,black_calc(100%-0.75rem),transparent)]'
+            style={{ color: textColor }}
+        >
             {hidden > 0 && <span className='text-xs opacity-80'>+{hidden}</span>}
             {cells.slice(hidden).map((cell, position) => {
                 const value = toShown(cell)
