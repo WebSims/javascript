@@ -87,8 +87,9 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                 className={cn('absolute left-1.5 right-1.5 rounded-lg transition-colors', isReturning ? 'bg-emerald-100' : isWaiting ? 'bg-amber-50' : 'bg-yellow-100')}
                 style={band}
             />
-            {hasLinesAbove && <span aria-hidden='true' className='absolute left-3 top-0 text-xs leading-3 text-slate-300'>…</span>}
-            {hasLinesBelow && <span aria-hidden='true' className='absolute bottom-0.5 left-3 text-xs leading-3 text-slate-300'>…</span>}
+            {/* More lines above or below: three dots in the column of the line numbers. */}
+            {hasLinesAbove && <span aria-hidden='true' className='absolute left-0 top-0 pr-3 text-right text-xs leading-3 text-slate-300' style={{ width: CODE.gutter }}>…</span>}
+            {hasLinesBelow && <span aria-hidden='true' className='absolute bottom-0.5 left-0 pr-3 text-right text-xs leading-3 text-slate-300' style={{ width: CODE.gutter }}>…</span>}
 
             <div className='relative' style={{ paddingTop: CODE.padY }}>
                 {lines.map(line => (
