@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.1.0 (2026-12-09)
+
+Big programs like fib(20) now open and play: the limit is 1,000,000 steps, the step slider is one drawn strip, and two new buttons skip a call or finish the call that runs (#14). This is the last of four parts.
+
+### New
+
+- run and play programs of up to a million steps (168b272)
+
 ## 2.0.4 (2026-12-09)
 
 The canvas now draws only the calls the camera can see, so a step no longer slows down as a run makes more calls, and calls that are many levels deep show in the right place (#13). This is the third of four parts that let big programs like fib(20) run.
