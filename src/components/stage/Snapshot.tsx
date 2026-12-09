@@ -30,7 +30,7 @@ const Snapshot: React.FC<SnapshotProps> = ({ index, width, height }) => {
     return (
         <div aria-hidden='true' className='relative overflow-hidden bg-slate-100' style={{ width, height }}>
             <div
-                className='absolute left-0 top-0 origin-top-left bg-[radial-gradient(circle,_#cbd5e1_1px,_transparent_1.5px)] [background-size:28px_28px]'
+                className='absolute left-0 top-0 origin-top-left bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]'
                 style={{ ...screen, transform: `scale(${shrink})` }}
             >
                 <div

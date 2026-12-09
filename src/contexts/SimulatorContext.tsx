@@ -33,8 +33,8 @@ type SimulatorContextType = {
     resetSimulation: () => void
     resetScrollPosition: () => void
     totalSteps: number
-    codeAreaRef: React.RefObject<HTMLDivElement>
-    cheatSheetRef: React.RefObject<HTMLDivElement>
+    codeAreaRef: React.RefObject<HTMLDivElement | null>
+    cheatSheetRef: React.RefObject<HTMLDivElement | null>
     speed: number
     setSpeed: (speed: number) => void
     highlightedId: string | null
