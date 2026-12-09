@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.0.3 (2026-12-09)
+
+A program opens about three times faster: the picture of a step is now built when the step is shown, not for every step up front (#11). This is the second of four parts that let big programs like fib(20) run.
+
+### Fixes
+
+- build the view of a step only when it is shown (b7afd6b)
+
 ## 2.0.2 (2026-12-09)
 
 The engine now keeps only what changed in each step, so it runs long programs about 14 times faster with about 20 times less memory (#9). This is the first of four parts that let big programs like fib(20) run.
