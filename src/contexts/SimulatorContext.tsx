@@ -5,7 +5,7 @@ import * as ts from "typescript"
 import { ExecStep } from "@/types/simulator"
 import * as ESTree from 'estree'
 import Simulator from "@/core/simulator"
-import { buildStepViews, StepView } from "@/core/stepViews"
+import { createStepViews, NO_STEP_VIEWS, StepViews } from "@/core/stepViews"
 
 // Represents a single scope's memory (e.g., global, function scope)
 // Values can be primitives or references to other objects/arrays/functions
@@ -22,7 +22,7 @@ type SimulatorContextType = {
     astError: string | null
     simulatorError: string | null
     steps: ExecStep[]
-    stepViews: StepView[]
+    stepViews: StepViews
     stepsCode: string
     currentStep: ExecStep | null
     isPlaying: boolean
@@ -128,15 +128,20 @@ export const SimulatorProvider = ({
         return previousStepsRef.current
     }, [mode, astOfCode])
 
-    // Beginner view of each step: layers, memory and one sentence (built from the code the steps came from)
-    const stepViews = useMemo(() => {
-        if (steps.length === 0) return []
-        try {
-            return buildStepViews(steps, stepsCodeRef.current)
-        } catch (error) {
-            console.error('Step view error:', error)
-            return []
+    // Beginner view of each step: layers, memory and one sentence (from the code the steps came from).
+    // The view of a step is built when it is shown, so a step that can't be drawn shows nothing.
+    const stepViews = useMemo((): StepViews => {
+        if (steps.length === 0) return NO_STEP_VIEWS
+        const guard = <Args extends unknown[], Result>(build: (...args: Args) => Result) => (...args: Args) => {
+            try {
+                return build(...args)
+            } catch (error) {
+                console.error('Step view error:', error)
+                return undefined
+            }
         }
+        const views = guard(createStepViews)(steps, stepsCodeRef.current)
+        return views ? { ...views, at: guard(views.at), lastOf: guard(views.lastOf) } : NO_STEP_VIEWS
     }, [steps])
 
     // Memoize totalSteps based on steps

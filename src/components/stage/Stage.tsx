@@ -6,7 +6,7 @@ import '@fontsource/jetbrains-mono/latin-700.css'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
-import { StepView } from '@/core/stepViews'
+import { StepViews } from '@/core/stepViews'
 import { Camera, Point, clamp, moveCamera, toCameraTransform, zoomCamera } from '@/components/stage/geometry'
 import { getCameraAt, getOverview, useCanvas } from '@/components/stage/canvas'
 import { Film, TIMING, createFilm, isMotionReduced } from '@/components/stage/motion'
@@ -49,7 +49,7 @@ const getNow = () => {
 }
 
 // What is on the canvas: a step, or, with a film, the change from the step before to that step.
-type Shown = { views: StepView[], step: number, film: Film | null }
+type Shown = { views: StepViews, step: number, film: Film | null }
 
 // Where the canvas is in the run, like the playhead of a video.
 type Playhead = {
@@ -97,8 +97,8 @@ const Stage: React.FC = () => {
     const [shown, setShown] = useState<Shown>({ views: stepViews, step: index, film: null })
     // Another program: its canvas starts on the step the player is on.
     if (shown.views !== stepViews) setShown({ views: stepViews, step: index, film: null })
-    const view = currentStep ? stepViews[shown.step] : undefined
-    const before = shown.film ? stepViews[shown.step - 1] ?? null : null
+    const view = currentStep ? stepViews.at(shown.step) : undefined
+    const before = shown.film ? stepViews.at(shown.step - 1) ?? null : null
 
     const overview = useMemo(() => getOverview(canvas, stageSize, margins), [canvas, stageSize, margins])
     const limits = useMemo(() => ({ min: overview.zoom * 0.4, max: 3 / canvas.smallest }), [overview, canvas])
@@ -186,10 +186,11 @@ const Stage: React.FC = () => {
     // What a change of step sounds like. Undone, it plays backward, like its film.
     const playSound = (step: number, direction: 1 | -1, length: number, rate: number) => {
         const { stepViews: views, isSoundOn: isOn } = live.current
-        if (!isOn || !views[step]) return
+        const view = isOn ? views.at(step) : undefined
+        if (!view) return
         soundRef.current ??= createSoundPlayer()
-        const flight = length > 0 && views[step].flights.length > 0 ? TIMING.flight : 0
-        const cues = getCues(views[step], views[step - 1], { flight, isLastStep: step === views.length - 1 })
+        const flight = length > 0 && view.flights.length > 0 ? TIMING.flight : 0
+        const cues = getCues(view, views.at(step - 1), { flight, isLastStep: step === views.length - 1 })
         soundRef.current.play(cues, { rate, isReversed: direction === -1, total: length })
     }
 
@@ -423,7 +424,7 @@ const Stage: React.FC = () => {
                         film={shown.film}
                         code={canvas.code}
                         metrics={canvas.metrics}
-                        tree={canvas.tree}
+                        views={canvas.views}
                         places={canvas.places}
                         sizes={canvas.sizes}
                         shelf={canvas.shelfPlace}

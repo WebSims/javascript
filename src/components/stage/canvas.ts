@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
-import { StepView, ValueType, collectTypes } from '@/core/stepViews'
-import { RunTree, buildRunTree } from '@/core/runTree'
+import { StepViews, ValueType } from '@/core/stepViews'
+import { RunTree } from '@/core/runTree'
 import {
     CallPlace,
     Camera,
@@ -28,7 +28,7 @@ const MAX_CARD_SCALE = 1.3
 // The whole run, laid out on the canvas once. Nothing on the canvas moves while the program
 // runs: only the camera does.
 export type Canvas = {
-    views: StepView[]
+    views: StepViews
     code: string
     metrics: Metrics
     maxScopeIndex: number
@@ -45,17 +45,25 @@ export type Canvas = {
     types: Set<ValueType>
 }
 
-export const layoutCanvas = (views: StepView[], code: string, maxScopeIndex: number, isNarrow: boolean): Canvas => {
+export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean): Canvas => {
     const metrics = getMetrics(code, isNarrow)
-    const tree = buildRunTree(views)
+    const { tree, maxScopeIndex } = views
     const sizes = new Map<number, Size>()
-    tree.calls.forEach(call => sizes.set(call.id, {
-        width: metrics.cardWidth,
-        height: getCardHeight(countLines(code, call.codeRange), call.cellCount, metrics),
-    }))
+    // Many calls run the same code: its lines are counted once.
+    const lineCounts = new Map<string, number>()
+    tree.calls.forEach(call => {
+        const key = `${call.codeRange[0]}:${call.codeRange[1]}`
+        let lineCount = lineCounts.get(key)
+        if (lineCount === undefined) lineCounts.set(key, lineCount = countLines(code, call.codeRange))
+        sizes.set(call.id, { width: metrics.cardWidth, height: getCardHeight(lineCount, call.cellCount, metrics) })
+    })
     const rootSize = tree.rootId !== null ? sizes.get(tree.rootId) : undefined
-    const shelves = views.map(item => getShelfSize(item.objects))
-    const shelfSize = { width: Math.max(0, ...shelves.map(shelf => shelf.width)), height: Math.max(0, ...shelves.map(shelf => shelf.height)) }
+    const shelfSize = { width: 0, height: 0 }
+    for (const load of views.shelfLoads) {
+        const size = getShelfSize(load.objects, load.rows)
+        shelfSize.width = Math.max(shelfSize.width, size.width)
+        shelfSize.height = Math.max(shelfSize.height, size.height)
+    }
     const hasShelf = shelfSize.height > 0
 
     const places: Map<number, CallPlace> = tree.rootId === null ? new Map() : layoutCalls(
@@ -80,6 +88,8 @@ export const layoutCanvas = (views: StepView[], code: string, maxScopeIndex: num
             : { x: root.card.x + rootSize.width + SHELF.gap, y: root.card.y, scale: 1 }
     const shelfRect: Rect | null = hasShelf ? { x: shelfPlace.x, y: shelfPlace.y, ...shelfSize } : null
     const rects = [...(root ? [root.box] : []), ...(shelfRect ? [shelfRect] : [])]
+    let smallest = 1
+    places.forEach(place => { smallest = Math.min(smallest, place.card.scale) })
 
     return {
         views,
@@ -92,16 +102,15 @@ export const layoutCanvas = (views: StepView[], code: string, maxScopeIndex: num
         shelfPlace,
         shelfRect,
         bounds: rects.length > 0 ? uniteRects(rects) : { x: 0, y: 0, width: 1, height: 1 },
-        smallest: Math.min(1, ...[...places.values()].map(place => place.card.scale)),
-        types: collectTypes(views),
+        smallest,
+        types: views.types,
     }
 }
 
 // The canvas of the program in the simulator.
 export const useCanvas = (isNarrow: boolean): Canvas => {
-    const { steps, stepViews, stepsCode } = useSimulatorStore()
-    const maxScopeIndex = useMemo(() => Math.max(0, ...steps.map(step => step.scopeIndex)), [steps])
-    return useMemo(() => layoutCanvas(stepViews, stepsCode, maxScopeIndex, isNarrow), [stepViews, stepsCode, maxScopeIndex, isNarrow])
+    const { stepViews, stepsCode } = useSimulatorStore()
+    return useMemo(() => layoutCanvas(stepViews, stepsCode, isNarrow), [stepViews, stepsCode, isNarrow])
 }
 
 // The camera that shows the whole run.
@@ -110,7 +119,7 @@ export const getOverview = (canvas: Canvas, stage: Size, margins: Margins) => fi
 // The camera that follows the run, at one step: it shows the call that is running then.
 export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins): Camera => {
     const { tree, views, metrics, shelfRect, shelfPlace } = canvas
-    const view = views[index]
+    const view = views.at(index)
     const activeId = view?.layers[view.layers.length - 1]?.id ?? tree.rootId
     const call = activeId !== null ? tree.calls.get(activeId) : undefined
     const place = call && canvas.places.get(call.id)?.card
@@ -128,7 +137,7 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
 
     // On a narrow screen they stand under it. The ones this step made or changed come into view,
     // and so does as much of the others as there is room for.
-    const before = new Set((views[index - 1]?.objects ?? []).map(object => object.ref))
+    const before = new Set((views.at(index - 1)?.objects ?? []).map(object => object.ref))
     const touched = layoutShelf(view.objects)
         .filter((_, position) => !before.has(view.objects[position].ref) || view.objects[position].entries.some(entry => entry.changed))
         .map(rect => ({ ...rect, x: rect.x + shelfPlace.x, y: rect.y + shelfPlace.y }))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStepViews, collectTypes } from '@/core/stepViews'
+import { buildStepViews, createStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
 
 const FIBONACCI = `function fib(n) {
@@ -144,13 +144,14 @@ describe('step views with objects', () => {
     })
 
     it('says what type every value is', () => {
-        const views = viewsOf('const user = { name: "Ana", age: 30, isNew: true, pet: null }\nconst scores = [7, 9]\nlet later\nfunction greet() {}')
+        const code = 'const user = { name: "Ana", age: 30, isNew: true, pet: null }\nconst scores = [7, 9]\nlet later\nfunction greet() {}'
+        const views = viewsOf(code)
         const last = views[views.length - 1]
         expect(last.objects[0].entries.map(entry => entry.type)).toEqual(['string', 'number', 'boolean', 'null'])
         expect(last.layers[0].memory.map(cell => `${cell.name}:${cell.type}`)).toEqual(
             expect.arrayContaining(['user:object', 'scores:array', 'later:undefined', 'greet:function']),
         )
-        expect([...collectTypes(views)].sort()).toEqual(['array', 'boolean', 'function', 'null', 'number', 'object', 'string', 'undefined'])
+        expect([...createStepViews(runEngine(code), code).types].sort()).toEqual(['array', 'boolean', 'function', 'null', 'number', 'object', 'string', 'undefined'])
     })
 
     it('gives a value that points to an object the ref of that object', () => {

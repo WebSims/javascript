@@ -398,11 +398,14 @@ export const layoutShelf = (objects: HeapItem[]): Rect[] => {
     })
 }
 
-// The room the objects need, with the wires at their right.
-export const getShelfSize = (objects: HeapItem[]): Size => {
-    const last = layoutShelf(objects).pop()
-    return last ? { width: SHELF.width + SHELF.arcs, height: last.y + last.height } : { width: 0, height: 0 }
-}
+// The room the objects need, with the wires at their right: from how many objects there are and
+// how many rows they have together. An object with nothing in it still has one row.
+export const getShelfSize = (objects: number, rows: number): Size => objects <= 0
+    ? { width: 0, height: 0 }
+    : {
+        width: SHELF.width + SHELF.arcs,
+        height: SHELF.head + objects * (SHELF.title + SHELF.pad) + rows * SHELF.row + (objects - 1) * SHELF.between,
+    }
 
 export type Wire = { path: string, end: Point }
 

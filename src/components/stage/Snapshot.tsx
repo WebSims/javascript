@@ -21,7 +21,7 @@ const MARGINS = { x: 20, top: 20, bottom: 20 }
 const Snapshot: React.FC<SnapshotProps> = ({ index, width, height }) => {
     // Small as it is, it shows the canvas as a wide screen does.
     const canvas = useCanvas(false)
-    const view = canvas.views[index]
+    const view = canvas.views.at(index)
     if (!view) return null
     const shrink = width / SCREEN_WIDTH
     const screen = { width: SCREEN_WIDTH, height: height / shrink }
@@ -43,7 +43,7 @@ const Snapshot: React.FC<SnapshotProps> = ({ index, width, height }) => {
                         film={null}
                         code={canvas.code}
                         metrics={canvas.metrics}
-                        tree={canvas.tree}
+                        views={canvas.views}
                         places={canvas.places}
                         sizes={canvas.sizes}
                         shelf={canvas.shelfPlace}

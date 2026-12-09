@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Anchor, StepView } from '@/core/stepViews'
-import { RunTree, getCallsAt } from '@/core/runTree'
+import { Anchor, StepView, StepViews } from '@/core/stepViews'
+import { getCallsAt } from '@/core/runTree'
 import { CallPlace, Metrics, Place, Point, Rect, Size, routeAnswer, routeThrow, routeWire } from '@/components/stage/geometry'
 import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotionContext, TIMING } from '@/components/stage/motion'
@@ -20,7 +20,8 @@ type SceneProps = {
     film: Film | null
     code: string
     metrics: Metrics
-    tree: RunTree
+    // the views of the run that `view` is a step of
+    views: StepViews
     // where every call of the run stands on the canvas, and how big its card is
     places: Map<number, CallPlace>
     sizes: Map<number, Size>
@@ -40,13 +41,14 @@ type Measured = {
 
 // Everything that stands on the canvas: one card for every call so far, the lines between them,
 // the objects with their wires, and the values that fly.
-const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, tree, places, sizes, shelf, maxScopeIndex }) => {
+const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, places, sizes, shelf, maxScopeIndex }) => {
+    const { tree } = views
     const sceneRef = useRef<HTMLDivElement>(null)
     const [measured, setMeasured] = useState<Measured | null>(null)
     // Nothing moves without both the film and the step it starts from.
     const start = film ? before : null
 
-    const layers = useMemo(() => getCallsAt(tree, view), [tree, view])
+    const layers = useMemo(() => getCallsAt(views, view), [views, view])
 
     const cards = useMemo(() => {
         const anchors = view.flights.flatMap(flight => [flight.from, flight.to])

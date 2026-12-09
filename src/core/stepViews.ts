@@ -1,10 +1,14 @@
 import * as ESTree from 'estree'
-import { ExecStep, Heap, JSValue, Scope } from '@/types/simulator'
+import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/types/simulator'
+import type { Call, RunTree } from '@/core/runTree'
 
-// Turns the engine's steps into what the 3D stage shows at each step:
+// Turns the engine's steps into what the stage shows at each step:
 // one layer per running part of the code (the main program, then one per function call),
 // each with its code rewritten in place as parts get values, and its own memory.
 // Every engine step gets one plain sentence.
+//
+// A run can have very many steps, so the views are not all built up front. The steps are read
+// once, which is cheap, and the view of a step is built when it is asked for (createStepViews).
 
 // What a value is, in JavaScript's own words. The stage draws every value by its type.
 export type ValueType = 'number' | 'string' | 'boolean' | 'undefined' | 'null' | 'function' | 'object' | 'array'
@@ -89,21 +93,6 @@ export type StepView = {
 }
 
 type RangedNode = ESTree.Node & { range: [number, number] }
-
-// Every type of value the program shows at some step, for the key on the stage.
-export const collectTypes = (views: StepView[]) => {
-    const types = new Set<ValueType>()
-    for (const view of views) {
-        view.flights.forEach(flight => types.add(flight.type))
-        view.objects.forEach(object => object.entries.forEach(entry => types.add(entry.type)))
-        for (const layer of view.layers) {
-            layer.subs.forEach(sub => types.add(sub.type))
-            layer.memory.forEach(cell => { if (cell.type !== 'empty') types.add(cell.type) })
-            if (layer.result) types.add(layer.result.type)
-        }
-    }
-    return types
-}
 
 type FrameState = {
     id: number
@@ -374,25 +363,111 @@ const describeBinary = (operator: string, left: string, right: string, value: st
     return `${left} ${operator} ${right} is ${value}.`
 }
 
-export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
-    const views: StepView[] = []
-    const frames: FrameState[] = []
-    let nextFrameId = 0
-    let pendingCall: PendingCall | null = null
-    let previousLayers: Layer[] = []
+// The key of a list of views is no more than this many steps before any step.
+const KEYFRAME_GAP = 256
+// A key costs more when many calls wait on each other, so then the keys stand further apart.
+const KEYFRAME_GAP_PER_LAYER = 16
+// How many views, and how many finished calls, are kept ready after they were asked for.
+const KEPT_VIEWS = 128
+const KEPT_CALLS = 4096
+
+// What the reader knows after a step, and needs to read the next one.
+type Reading = {
+    frames: FrameState[]
+    nextFrameId: number
+    pendingCall: PendingCall | null
+    // how many lines the program has printed
+    printed: number
+}
+
+const copyReading = (reading: Reading): Reading => ({
+    ...reading,
+    frames: reading.frames.map(frame => ({ ...frame, subs: new Map(frame.subs) })),
+})
+
+// What one step does: in words, and as values that move.
+type StepNote = {
+    sentence: string
+    flights: Flight[]
+    leaving: Layer | null
+    focusOverride: [number, number] | null
+}
+
+// How many objects stand beside the main program at some step, and how many rows they have together.
+export type ShelfLoad = {
+    objects: number
+    rows: number
+}
+
+// The views of a run. The steps are read once when it is made. That gives what belongs to the
+// whole run, like the tree of calls. The view of a single step is built when it is asked for.
+export type StepViews = {
+    // how many steps the run has
+    length: number
+    // the view of a step, or undefined when there is no such step
+    at: (index: number) => StepView | undefined
+    // every call of the run, under the call that made it
+    tree: RunTree
+    // a call as it looked at its last step
+    lastOf: (id: number) => Layer | undefined
+    // every type of value the program shows at some step, for the key on the stage
+    types: Set<ValueType>
+    // the deepest the engine's scopes are nested at any step
+    maxScopeIndex: number
+    // the objects at their fullest. Objects never go away, so there is one entry for each number
+    // of objects the run ever had, with the most rows they had then.
+    shelfLoads: ShelfLoad[]
+}
+
+// Keeps the last `size` things it was given, by number.
+const createKeeper = <T>(size: number) => {
+    const kept = new Map<number, T>()
+    return {
+        get: (key: number) => {
+            const value = kept.get(key)
+            if (value === undefined) return undefined
+            // asked for again: it stays the longest
+            kept.delete(key)
+            kept.set(key, value)
+            return value
+        },
+        set: (key: number, value: T) => {
+            kept.set(key, value)
+            if (kept.size > size) kept.delete(kept.keys().next().value as number)
+        },
+    }
+}
+
+const getReadScope = (step: ExecStep) => step.type === 'evaluated' && step.node.type === 'Identifier'
+    ? step.lookup?.scopeIndex ?? findScopeIndexOf(step.memorySnapshot.scopes, (step.node as ESTree.Identifier).name)
+    : -1
+
+// How many rows an object takes beside the main program, or 0 when it is not drawn there.
+const countRows = (object: HeapObject) => {
+    if (object.type === 'function' || object.builtin) return 0
+    return Math.max(1, object.type === 'array' ? object.elements.length : Object.keys(object.properties).length)
+}
+
+export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
+    const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
     // Each printed line, written as it was when printed: a later change to the object does not change it.
     const printed: string[] = []
-    const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
+    const types = new Set<ValueType>()
+    // Set while the steps are read for the first time: the types of the values that show.
+    let seen: Set<ValueType> | null = null
 
     const src = (node: ESTree.Node) => squash(code.slice((node as RangedNode).range[0], (node as RangedNode).range[1]))
-    const top = () => frames[frames.length - 1]
     const nameOf = (frame: FrameState | undefined, atStart = false) => {
         if (!frame) return ''
         if (frame.id === 0) return atStart ? 'The main program' : 'the main program'
         return frame.title
     }
+    const setSub = (frame: FrameState, range: [number, number], shown: Shown) => {
+        frame.subs.set(rangeKey(range), { range, ...shown })
+        seen?.add(shown.type)
+    }
 
-    const toLayer = (frame: FrameState, depth: number, step: ExecStep, groups: ReturnType<typeof groupScopesByLayer>, readScope: number, focusOverride: [number, number] | null): Layer => {
+    const toLayer = (frame: FrameState, depth: number, isTop: boolean, step: ExecStep, groups: ReturnType<typeof groupScopesByLayer>, readScope: number, focusOverride: [number, number] | null): Layer => {
         const { heap } = step.memorySnapshot
         const changed = getChangedCells(step)
         const memory: MemoryCell[] = []
@@ -402,7 +477,6 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
             }
         }
         const node = step.node as RangedNode
-        const isTop = depth === frames.length - 1
         const isFunctionBody = frame.headerRange !== null && ['push_scope', 'hoisting'].includes(step.type) && node.range[0] > frame.headerRange[1] && node.range[0] <= frame.headerRange[1] + 2
         let nodeFocus = node.range && isInside(node.range, frame.codeRange) && node.type !== 'Program' ? node.range : null
         if (isFunctionBody) nodeFocus = frame.headerRange
@@ -427,7 +501,11 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
         }
     }
 
-    for (const step of steps) {
+    // Reads one step: moves `reading` on by it, and says what the step does. `before` is the
+    // step before it. The card of a call that closes is only built when `wantsLeaving`.
+    const read = (reading: Reading, step: ExecStep, before: ExecStep | undefined, wantsLeaving: boolean): StepNote => {
+        const frames = reading.frames
+        const top = () => frames[frames.length - 1]
         const node = step.node as RangedNode
         const heap = step.memorySnapshot.heap
         const value = topOfMemval(step)
@@ -441,7 +519,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
         switch (step.type) {
             case 'script_execution': {
                 frames.push({
-                    id: nextFrameId++,
+                    id: reading.nextFrameId++,
                     title: 'Main program',
                     codeRange: [0, code.trimEnd().length],
                     headerRange: null,
@@ -460,15 +538,15 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 if (change.type !== 'push_scope') break
                 if (change.kind === 'program') {
                     sentence = 'The main program gets the first card, with its own memory.'
-                } else if (change.kind === 'function' && pendingCall) {
-                    const call: PendingCall = pendingCall
-                    pendingCall = null
+                } else if (change.kind === 'function' && reading.pendingCall) {
+                    const call: PendingCall = reading.pendingCall
+                    reading.pendingCall = null
                     const caller = frame
                     caller.status = 'waiting'
                     caller.waitingAt = call.callRange
                     caller.waitingFor = call.title
                     frames.push({
-                        id: nextFrameId++,
+                        id: reading.nextFrameId++,
                         title: call.title,
                         codeRange: call.codeRange,
                         headerRange: call.headerRange,
@@ -583,7 +661,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 }
                 const title = `${name}(${args.join(', ')})`
 
-                pendingCall = {
+                reading.pendingCall = {
                     title,
                     params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
                     args,
@@ -605,13 +683,15 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 if (change.kind === 'function') {
                     const finished = frames[frames.length - 1]
                     const caller = frames[frames.length - 2]
-                    const lastSeen = previousLayers.find(layer => layer.id === finished.id)
-                    leaving = lastSeen ? { ...lastSeen, status: 'returning', focus: null } : null
+                    // The card that closes, as the step before left it.
+                    if (wantsLeaving && before) {
+                        leaving = { ...toLayer(finished, frames.length - 1, true, before, groupScopesByLayer(before.memorySnapshot.scopes), getReadScope(before), null), status: 'returning', focus: null }
+                    }
                     frames.pop()
                     focusOverride = caller.waitingAt
                     if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy) {
                         // The answer takes the place of the call right away.
-                        caller.subs.set(rangeKey(caller.waitingAt), { range: caller.waitingAt, ...show(value, heap) })
+                        setSub(caller, caller.waitingAt, show(value, heap))
                         if (finished.resultRange) {
                             flights.push({
                                 kind: 'answer',
@@ -722,7 +802,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 // console.log(…) stays too: what it prints goes to the screen, not into the code.
                 const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint
                 if (!staysAsCode && ((!isFunction && !builtIn) || expression.type === 'CallExpression' || expression.type === 'NewExpression')) {
-                    frame.subs.set(rangeKey(node.range), { range: node.range, ...show(value, heap) })
+                    setSub(frame, node.range, show(value, heap))
                 }
 
                 if (isPrint) {
@@ -795,6 +875,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                     frame.status = 'returning'
                     frame.result = valueText
                     frame.resultShown = show(value, heap)
+                    seen?.add(frame.resultShown.type)
                     frame.resultRange = statement.argument ? (statement.argument as RangedNode).range : undefined
                     sentence = frame.id === 0 ? `Give back ${valueText}.` : `${frame.title} is done. It gives back ${valueText}.`
                     if (frame.resultRange && frame.id !== 0) {
@@ -868,28 +949,213 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
             }
         }
 
-        for (const entry of step.consoleAdded ?? []) printed.push(formatPrint(entry.values, heap))
-
-        const scopes = step.memorySnapshot.scopes
-        const groups = groupScopesByLayer(scopes)
-        const readScope = step.type === 'evaluated' && node.type === 'Identifier'
-            ? step.lookup?.scopeIndex ?? findScopeIndexOf(scopes, (node as unknown as ESTree.Identifier).name)
-            : -1
-
-        const layers = frames.map((item, depth) =>
-            toLayer(item, depth, step, groups, readScope, depth === frames.length - 1 ? focusOverride : null)
-        )
-        previousLayers = layers
-        views.push({
-            index: step.index,
-            sentence,
-            layers,
-            leaving,
-            flights,
-            objects: collectObjects(step),
-            output: [...printed],
-        })
+        reading.printed += step.consoleAdded?.length ?? 0
+        return { sentence, flights, leaving, focusOverride }
     }
 
-    return views
+    // The view of a step, from the reading right after that step.
+    let output: string[] = []
+    const toView = (reading: Reading, step: ExecStep, note: StepNote): StepView => {
+        const groups = groupScopesByLayer(step.memorySnapshot.scopes)
+        const readScope = getReadScope(step)
+        const last = reading.frames.length - 1
+        // Steps between two prints show the very same lines.
+        if (output.length !== reading.printed) output = printed.slice(0, reading.printed)
+        return {
+            index: step.index,
+            sentence: note.sentence,
+            layers: reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null)),
+            leaving: note.leaving,
+            flights: note.flights,
+            objects: collectObjects(step),
+            output,
+        }
+    }
+
+    /* The first reading: what belongs to the whole run */
+
+    const calls = new Map<number, Call>()
+    const tree: RunTree = { rootId: null, calls }
+    const shelfLoads: ShelfLoad[] = []
+    const keys: { index: number, reading: Reading }[] = []
+    let maxScopeIndex = 0
+
+    // The variables a scope holds, counted once: a snapshot shares a scope until it changes.
+    const cellCounts = new WeakMap<Scope, number>()
+    const countCells = (scope: Scope, heap: Heap) => {
+        let count = cellCounts.get(scope)
+        if (count === undefined) {
+            const variables = Object.values(scope.variables)
+            count = variables.length
+            cellCounts.set(scope, count)
+            for (const variable of variables) if (!isTdz(variable.value)) types.add(getValueType(variable.value, heap))
+        }
+        return count
+    }
+    // The same for the rows of an object.
+    const rowCounts = new WeakMap<HeapObject, number>()
+    const countObjectRows = (object: HeapObject, heap: Heap) => {
+        let rows = rowCounts.get(object)
+        if (rows === undefined) {
+            rows = countRows(object)
+            rowCounts.set(object, rows)
+            if (rows > 0) {
+                const values = object.type === 'array' ? object.elements : Object.values(object.properties)
+                for (const value of values) types.add(getValueType(value, heap))
+            }
+        }
+        return rows
+    }
+
+    const reading: Reading = { frames: [], nextFrameId: 0, pendingCall: null, printed: 0 }
+    seen = types
+    for (const step of steps) {
+        const before = steps[step.index - 1]
+        const lastKey = keys[keys.length - 1]
+        if (!lastKey || step.index - lastKey.index >= Math.max(KEYFRAME_GAP, reading.frames.length * KEYFRAME_GAP_PER_LAYER)) {
+            keys.push({ index: step.index, reading: copyReading(reading) })
+        }
+
+        const depthBefore = reading.frames.length
+        const closing = reading.frames[depthBefore - 1]
+        const note = read(reading, step, before, false)
+        const { frames } = reading
+        const { scopes, heap } = step.memorySnapshot
+        note.flights.forEach(flight => types.add(flight.type))
+        for (const entry of step.consoleAdded ?? []) printed.push(formatPrint(entry.values, heap))
+        if (step.scopeIndex > maxScopeIndex) maxScopeIndex = step.scopeIndex
+
+        // A call opened or closed.
+        if (frames.length > depthBefore) {
+            const frame = frames[frames.length - 1]
+            const parent = frames[frames.length - 2]
+            const depth = frames.length - 1
+            calls.set(frame.id, {
+                id: frame.id,
+                parentId: parent?.id ?? null,
+                site: parent?.waitingAt ?? null,
+                title: frame.title,
+                depth,
+                scopeIndex: groupScopesByLayer(scopes)[depth]?.[0]?.scopeIndex ?? depth,
+                codeRange: frame.codeRange,
+                firstStep: step.index,
+                lastStep: step.index,
+                cellCount: 0,
+                children: [],
+            })
+            if (parent) calls.get(parent.id)?.children.push(frame.id)
+            else if (tree.rootId === null) tree.rootId = frame.id
+        } else if (frames.length < depthBefore) {
+            const call = calls.get(closing.id)
+            if (call) call.lastStep = step.index - 1
+        }
+
+        // The most variables each call ever holds. Block scopes belong to the call around them.
+        if (!before || scopes !== before.memorySnapshot.scopes || frames.length !== depthBefore) {
+            let depth = -1
+            let count = 0
+            const keep = () => {
+                const call = depth >= 0 && frames[depth] ? calls.get(frames[depth].id) : undefined
+                if (call && count > call.cellCount) call.cellCount = count
+            }
+            for (const scope of scopes) {
+                if (scope.type !== 'block' || depth < 0) {
+                    keep()
+                    depth++
+                    count = 0
+                }
+                count += countCells(scope, heap)
+            }
+            keep()
+        }
+
+        // The objects at their fullest.
+        if (!before || heap !== before.memorySnapshot.heap) {
+            let objects = 0
+            let rows = 0
+            for (const ref of Object.keys(heap)) {
+                const objectRows = countObjectRows(heap[Number(ref)], heap)
+                if (objectRows === 0) continue
+                objects++
+                rows += objectRows
+            }
+            const last = shelfLoads[shelfLoads.length - 1]
+            if (last && last.objects === objects) last.rows = Math.max(last.rows, rows)
+            else if (objects > 0) shelfLoads.push({ objects, rows })
+        }
+    }
+    seen = null
+    // What is still open at the end ran until the last step.
+    for (const frame of reading.frames) {
+        const call = calls.get(frame.id)
+        if (call) call.lastStep = steps.length - 1
+    }
+
+    /* The view of one step */
+
+    const views = createKeeper<StepView>(KEPT_VIEWS)
+    const lasts = createKeeper<Layer>(KEPT_CALLS)
+    // Where the last view left off: the reading before the step `index`. The view of the next
+    // step is one step away from it.
+    let cursor: { index: number, reading: Reading } | null = null
+
+    const findKey = (index: number) => {
+        let low = 0
+        let high = keys.length - 1
+        while (low < high) {
+            const middle = Math.ceil((low + high) / 2)
+            if (keys[middle].index <= index) low = middle
+            else high = middle - 1
+        }
+        return keys[low]
+    }
+
+    // The reading before the step `index`: from the nearest key before it, read on to there.
+    const readUpTo = (index: number, from: { index: number, reading: Reading }) => {
+        for (let position = from.index; position < index; position++) read(from.reading, steps[position], steps[position - 1], false)
+        return from.reading
+    }
+
+    const at = (index: number): StepView | undefined => {
+        if (!Number.isInteger(index) || index < 0 || index >= steps.length) return undefined
+        const kept = views.get(index)
+        if (kept) return kept
+        const key = findKey(index)
+        const start = cursor && cursor.index <= index && cursor.index >= key.index ? cursor : { index: key.index, reading: copyReading(key.reading) }
+        const state = readUpTo(index, start)
+        const note = read(state, steps[index], steps[index - 1], true)
+        const view = toView(state, steps[index], note)
+        cursor = { index: index + 1, reading: state }
+        views.set(index, view)
+        return view
+    }
+
+    const lastOf = (id: number): Layer | undefined => {
+        const call = calls.get(id)
+        if (!call) return undefined
+        const kept = lasts.get(id)
+        if (kept) return kept
+        const step = steps[call.lastStep]
+        const key = findKey(call.lastStep)
+        const state = readUpTo(call.lastStep, { index: key.index, reading: copyReading(key.reading) })
+        const note = read(state, step, steps[call.lastStep - 1], false)
+        const depth = state.frames.findIndex(frame => frame.id === id)
+        if (depth < 0) return undefined
+        const isTop = depth === state.frames.length - 1
+        const layer = toLayer(state.frames[depth], depth, isTop, step, groupScopesByLayer(step.memorySnapshot.scopes), getReadScope(step), isTop ? note.focusOverride : null)
+        lasts.set(id, layer)
+        return layer
+    }
+
+    return { length: steps.length, at, tree, lastOf, types, maxScopeIndex, shelfLoads }
+}
+
+// A run with no steps.
+export const NO_STEP_VIEWS = createStepViews([], '')
+
+// The view of every step, all at once. For short programs: a long one takes its views one at a
+// time from createStepViews.
+export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
+    const views = createStepViews(steps, code)
+    return steps.map((_, index) => views.at(index) as StepView)
 }
