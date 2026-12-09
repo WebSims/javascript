@@ -14,6 +14,10 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.0.1 (2026-12-09)
+
+Every version that lands on `main` is now tagged and published as a GitHub release automatically, including 1.0.0 to 2.0.0.
+
 ## 2.0.0 (2026-12-09)
 
 The run view is rebuilt as an endless canvas: each function call opens inside its caller, values fly between them and every step plays forward or backward with sound (#1). Code mode draws each part of the code as its own box (#2, #3). The engine now matches real JavaScript, checked against Node: names are looked up where the code is written, loops and errors work, and built-ins like console.log, Math and array methods, this, new and classes are supported (#6, #8). All packages are on their latest versions, with Tailwind CSS 4 (#5, #7).
