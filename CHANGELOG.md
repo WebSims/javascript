@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.1.2 (2026-12-09)
+
+The main program stands in the middle of the screen from the first step. Its memory opens beside the code when the first variable comes, and objects come into view with the first of them.
+
+### Fixes
+
+- **stage:** center the main program until its memory opens (3ec87f9)
+
 ## 2.1.1 (2026-12-09)
 
 In the run view, the highlight, the line behind it and a value now fit inside one another at every code size, and a value that replaces a name grows into its place without covering the code beside it (#12).
