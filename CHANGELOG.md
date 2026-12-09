@@ -14,6 +14,17 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.0.4 (2026-12-09)
+
+In the run view, the highlight, the line behind it and a value now fit inside one another at every code size, and a value that replaces a name grows into its place without covering the code beside it (#12).
+
+### Fixes
+
+- **stage:** fit the marks and value tiles to the code line (6b2a487)
+- **stage:** land a flying value on the place its tile takes (88ae3bf)
+- **stage:** fade a long tab out instead of cutting it (3d2a65f)
+- **stage:** line the dots for more lines up with the line numbers (c7aad18)
+
 ## 2.0.1 (2026-12-09)
 
 Every version that lands on `main` is now tagged and published as a GitHub release automatically, including 1.0.0 to 2.0.0.
