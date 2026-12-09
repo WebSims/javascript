@@ -21,6 +21,8 @@ export const EASING = {
     move: 'cubic-bezier(0.22, 1, 0.36, 1)',
     flight: 'cubic-bezier(0.45, 0, 0.25, 1)',
     pop: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+    // the way the camera flies: what moves together with the camera moves like this
+    camera: 'cubic-bezier(0.65, 0, 0.35, 1)',
 }
 
 // A value waits this share of its flight before it leaves.

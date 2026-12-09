@@ -12,6 +12,7 @@ type MemoryPanelProps = {
     previous: Layer | null
     isNarrow: boolean
     style: React.CSSProperties
+    ref?: React.Ref<HTMLDivElement>
 }
 
 type CellProps = {
@@ -124,12 +125,13 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
 }
 
 // The memory of one call: a panel on the call's card.
-const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, style }) => {
+const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, style, ref }) => {
     const hidden = Math.max(0, layer.memory.length - MEMORY.maxRows)
     const cells = layer.memory.slice(hidden)
 
     return (
         <div
+            ref={ref}
             className={cn(
                 'absolute overflow-hidden rounded-xl border bg-white px-2.5 pb-2.5 transition-shadow duration-500',
                 layer.status === 'waiting' ? 'border-slate-200 shadow-sm' : 'border-slate-300 shadow-xl',

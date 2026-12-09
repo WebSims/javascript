@@ -1,8 +1,8 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Layer, Shown } from '@/core/stepViews'
-import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCodeHeight, shorten, toSummary } from '@/components/stage/geometry'
-import { TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
+import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCardWidth, getCodeHeight, getMemoryRoom, isMemoryOpen, shorten, toSummary } from '@/components/stage/geometry'
+import { EASING, TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
 import CodeRow from '@/components/stage/CodeRow'
 import CodeSheet from '@/components/stage/CodeSheet'
@@ -148,10 +148,26 @@ FarCard.displayName = 'FarCard'
 // A card with the call's name on top, its code, and its own memory.
 // A card whose call has finished looks the same at every later step, so it is drawn once.
 const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was }) => {
+    const cardRef = useRef<HTMLDivElement>(null)
     const tabRef = useRef<HTMLDivElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
+    const memoryRef = useRef<HTMLDivElement>(null)
+
+    const memoryRoom = getMemoryRoom(metrics.isNarrow)
+    const hasMemory = isMemoryOpen(layer)
+    const hadMemory = previous ? isMemoryOpen(previous) : hasMemory
+    // Memory that is shut is under the code, where none of it shows.
+    const shut = { transform: `translateX(${-memoryRoom}px)`, clipPath: `inset(-40px -40px -40px ${MEMORY.width}px)` }
 
     useFilmParts(film => {
+        // Memory opens: the card grows to the right and memory slides out from under the code.
+        // The camera moves over as much, so the two stay in the middle of the screen together.
+        if (memoryRoom > 0 && hadMemory !== hasMemory) {
+            const timing = { duration: TIMING.camera, easing: EASING.camera }
+            const open = { transform: 'translateX(0px)', clipPath: `inset(-40px -40px -40px ${-MEMORY.gap}px)` }
+            film.add(cardRef.current, [hadMemory, hasMemory].map(has => ({ width: `${getCardWidth(metrics, has)}px` })), timing)
+            film.add(memoryRef.current, [hadMemory ? open : shut, hasMemory ? open : shut], timing)
+        }
         if (!was) return
         // The caller's line comes up onto the tab when the caller starts to wait for this call.
         if (caller && !was.hadCaller) {
@@ -179,14 +195,22 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
 
     const memoryStyle: React.CSSProperties = metrics.isNarrow
         ? { left: CARD.pad, right: CARD.pad, top: CARD.header + CARD.pad + codeHeight + MEMORY.gap, height: MEMORY.narrowHeight }
-        : { right: CARD.pad, top: CARD.header + CARD.pad, width: MEMORY.width, maxHeight: Math.max(bodyHeight, MEMORY.head) }
+        : {
+            // Placed from the left: it keeps its place while the card grows.
+            left: metrics.cardWidth - CARD.pad - MEMORY.width,
+            top: CARD.header + CARD.pad,
+            width: MEMORY.width,
+            maxHeight: Math.max(bodyHeight, MEMORY.head),
+            ...(hasMemory ? null : shut),
+        }
 
     return (
         <div
+            ref={cardRef}
             data-layer={layer.id}
             className='absolute left-0 top-0 origin-top-left'
             style={{
-                width: metrics.cardWidth,
+                width: getCardWidth(metrics, hasMemory),
                 transform: `translate(${place.x}px, ${place.y}px) scale(${place.scale})`,
                 '--scale': place.scale,
             } as React.CSSProperties}
@@ -228,13 +252,16 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                             <Status layer={layer} isOver={isOver} />
                         </span>
                     </header>
-                    <div className='flex' style={{ padding: CARD.pad, gap: MEMORY.gap, height: height - CARD.header }}>
+                    {/* As wide as the card with memory: the code keeps its width while the card grows. */}
+                    <div className='flex' style={{ width: metrics.cardWidth, padding: CARD.pad, gap: MEMORY.gap, height: height - CARD.header }}>
                         <CodeSheet layer={layer} previous={previous} code={code} metrics={metrics} marks={marks} />
                         {!metrics.isNarrow && <div className='shrink-0' style={{ width: MEMORY.width }} />}
                     </div>
                 </section>
 
-                <MemoryPanel layer={layer} previous={previous} isNarrow={metrics.isNarrow} style={memoryStyle} />
+                {(metrics.isNarrow || hasMemory || hadMemory) && (
+                    <MemoryPanel ref={memoryRef} layer={layer} previous={previous} isNarrow={metrics.isNarrow} style={memoryStyle} />
+                )}
             </div>
 
             {/* Seen from far away, the far look comes over the card. */}
