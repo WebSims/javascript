@@ -31,19 +31,24 @@ type CodeViewProps = {
 // Layout effects only run in a browser; tests draw the view on the server.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-// Where a part's box is, inside the view. Parts with no box of their own, like a { } block,
-// give way to the part around them.
+// The ring around a hovered or picked part keeps this much room from its code.
+const RING_ROOM = 6
+
+// Where a part's ring goes, inside the view. Parts with no box of their own, like a { } block,
+// give way to the part around them. Parts with less room inside than RING_ROOM get a ring
+// outside their edges, so it never sits on the code.
 const measureBox = (element: HTMLElement | null, frame: HTMLElement): Box | null => {
     let current = element
     while (current && frame.contains(current)) {
         const rect = current.getBoundingClientRect()
         if (current.dataset.range && rect.width > 0 && rect.height > 0) {
             const origin = frame.getBoundingClientRect()
+            const outset = Math.max(0, RING_ROOM - parseFloat(getComputedStyle(current).paddingTop || '0'))
             return {
-                left: rect.left - origin.left,
-                top: rect.top - origin.top,
-                width: rect.width,
-                height: rect.height,
+                left: rect.left - origin.left - outset,
+                top: rect.top - origin.top - outset,
+                width: rect.width + outset * 2,
+                height: rect.height + outset * 2,
                 label: current.dataset.label ?? '',
             }
         }
@@ -118,11 +123,11 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
                 <Node node={{ ...(node as RangedNode), range }} />
             </CodeContext.Provider>
             {pickedBox && (
-                <span aria-hidden='true' className='pointer-events-none absolute rounded-md bg-amber-300/15 ring-2 ring-amber-400' style={pickedBox} />
+                <span aria-hidden='true' className='pointer-events-none absolute rounded-lg bg-amber-300/15 ring-2 ring-amber-400' style={pickedBox} />
             )}
             {hover && (
                 <>
-                    <span aria-hidden='true' className='pointer-events-none absolute rounded-md ring-2 ring-sky-500' style={hover} />
+                    <span aria-hidden='true' className='pointer-events-none absolute rounded-lg ring-2 ring-sky-500' style={hover} />
                     <span
                         aria-hidden='true'
                         className='pointer-events-none absolute z-10 -translate-y-full whitespace-nowrap rounded-md bg-sky-600 px-1.5 py-px font-sans text-[11px] font-medium leading-4 text-white shadow-xs'
