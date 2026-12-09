@@ -1,7 +1,8 @@
-import { Layer, StepView } from '@/core/stepViews'
+import { Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 
 // The whole run as a tree of calls: the main program, and under every call the calls it made.
 // The canvas shows all of it, so a call stays in view after it has finished.
+// The tree is made while the steps are read (createStepViews).
 
 export type Call = {
     // the id of the call's layer
@@ -16,10 +17,10 @@ export type Call = {
     // the first and the last step at which the call is running or waiting
     firstStep: number
     lastStep: number
-    // the call as it looked at its last step
-    last: Layer
     // the most variables it ever holds
     cellCount: number
+    // the answer it gave back, once it has given one
+    result?: Shown
     // the calls it made, in the order it made them
     children: number[]
 }
@@ -29,54 +30,59 @@ export type RunTree = {
     calls: Map<number, Call>
 }
 
-export const buildRunTree = (views: StepView[]): RunTree => {
-    const calls = new Map<number, Call>()
-    let rootId: number | null = null
+// A call that has finished, as the canvas keeps showing it: nothing in it is in focus any more.
+// It looks the same at every later step, so the look of a layer is made once.
+const finishedLooks = new WeakMap<Layer, Layer>()
 
-    for (const view of views) {
-        view.layers.forEach((layer, position) => {
-            const known = calls.get(layer.id)
-            if (known) {
-                known.lastStep = view.index
-                known.last = layer
-                known.cellCount = Math.max(known.cellCount, layer.memory.length)
-                return
-            }
-            const parent = position > 0 ? view.layers[position - 1] : null
-            calls.set(layer.id, {
-                id: layer.id,
-                parentId: parent?.id ?? null,
-                site: parent?.focus ?? null,
-                title: layer.title,
-                depth: layer.depth,
-                scopeIndex: layer.scopeIndex,
-                codeRange: layer.codeRange,
-                firstStep: view.index,
-                lastStep: view.index,
-                last: layer,
-                cellCount: layer.memory.length,
-                children: [],
-            })
-            if (parent) calls.get(parent.id)?.children.push(layer.id)
-            else if (rootId === null) rootId = layer.id
-        })
+const toFinished = (layer: Layer): Layer => {
+    let look = finishedLooks.get(layer)
+    if (!look) {
+        look = {
+            ...layer,
+            status: 'done',
+            focus: null,
+            memory: layer.memory.map(cell => ({ ...cell, changed: false, read: false })),
+        }
+        finishedLooks.set(layer, look)
     }
-    return { rootId, calls }
+    return look
 }
 
-// A call that has finished, as the canvas keeps showing it: nothing in it is in focus any more.
-const toFinished = (layer: Layer): Layer => ({
-    ...layer,
-    status: 'done',
-    focus: null,
-    memory: layer.memory.map(cell => ({ ...cell, changed: false, read: false })),
-})
+// A call as the canvas shows it at a step: as it is now while it is on the stack, as it gives
+// its answer back while it closes, and as it ended once it has finished. undefined for a call
+// that has not been made yet.
+export const getCallAt = (views: StepViews, view: StepView, id: number): Layer | undefined => {
+    const call = views.tree.calls.get(id)
+    if (!call || call.firstStep > view.index) return undefined
+    if (view.leaving?.id === id) return view.leaving
+    // A call on the stack is as deep on it as it is in the tree.
+    const live = view.layers[call.depth]
+    if (live?.id === id) return live
+    const last = views.lastOf(id)
+    return last && toFinished(last)
+}
 
-// Every call the program has made up to this step, oldest first: the ones still on the stack as
-// they are now, the one that is just closing, and the finished ones as they ended.
-export const getCallsAt = (tree: RunTree, view: StepView): Layer[] => {
-    const live = new Map(view.layers.map(layer => [layer.id, layer]))
-    return [...tree.calls.values()]
-        .filter(call => call.firstStep <= view.index)
-        .map(call => live.get(call.id) ?? (view.leaving?.id === call.id ? view.leaving : toFinished(call.last)))
+// The call that runs at a step: the top of the stack.
+const getRunningCall = (views: StepViews, index: number): Call | undefined => {
+    const layers = views.at(index)?.layers
+    const top = layers?.[layers.length - 1]
+    return top && views.tree.calls.get(top.id)
+}
+
+// The step after `index` for a viewer who skips calls: a call that the next step makes plays as
+// one step, up to the step at which it gives its answer back. Without a call, it is the next step.
+export const getStepOver = (views: StepViews, index: number): number => {
+    const last = views.length - 1
+    const running = getRunningCall(views, index)
+    const next = getRunningCall(views, index + 1)
+    if (!running || !next || next.depth <= running.depth) return Math.min(index + 1, last)
+    return Math.min(next.lastStep + 1, last)
+}
+
+// The step at which the call that runs at `index` gives its answer back to its caller. The main
+// program has no caller: it runs to its last step.
+export const getStepOut = (views: StepViews, index: number): number => {
+    const last = views.length - 1
+    const running = getRunningCall(views, index)
+    return running ? Math.min(running.lastStep + 1, last) : Math.min(index + 1, last)
 }

@@ -1,8 +1,9 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
-import { Layer } from '@/core/stepViews'
+import { Layer, Shown } from '@/core/stepViews'
 import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCodeHeight, shorten, toSummary } from '@/components/stage/geometry'
 import { TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
+import { FAR_LOOK } from '@/components/stage/sight'
 import CodeRow from '@/components/stage/CodeRow'
 import CodeSheet from '@/components/stage/CodeSheet'
 import MemoryPanel, { MemoryChips } from '@/components/stage/MemoryPanel'
@@ -96,9 +97,57 @@ const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) 
 // sets `--zoom`, the card sets `--scale`.
 const ON_SCREEN = 'var(--zoom, 1) * var(--scale, 1)'
 
+type FarLookProps = {
+    title: string
+    isMain: boolean
+    // the answer the call gave back, if it has given one
+    result?: Shown
+    color: LayerColor
+    // only the colour: the card is too small on the screen for a name
+    isBare?: boolean
+    style?: React.CSSProperties
+}
+
+// A card seen from far away. It is too small to read, so it shows only its name and its answer.
+const FarLook: React.FC<FarLookProps> = ({ title, isMain, result, color, isBare, style }) => (
+    <div
+        aria-hidden='true'
+        className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-6 rounded-2xl'
+        style={{ backgroundColor: color.backgroundColor, color: color.textColor, ...style }}
+    >
+        {!isBare && <span className={cn('max-w-full truncate px-6 text-6xl font-bold', !isMain && 'font-code')}>{shorten(title, 16)}</span>}
+        {!isBare && result && (
+            <Token value={result} className='text-6xl leading-[1.4]'>
+                <TokenText value={result} text={fitValue(result, 10)} />
+            </Token>
+        )}
+    </div>
+)
+
+type FarCardProps = Omit<FarLookProps, 'style'> & {
+    id: number
+    place: Place
+    width: number
+    height: number
+}
+
+// A call that is too small on the screen to read: the far look alone stands in for its card.
+// The canvas draws it in place of the card, so a run with very many calls stays light.
+export const FarCard = React.memo<FarCardProps>(({ id, place, width, height, ...look }) => (
+    <div
+        data-far={id}
+        className='absolute left-0 top-0 origin-top-left'
+        style={{ width, height, transform: `translate(${place.x}px, ${place.y}px) scale(${place.scale})` }}
+    >
+        <FarLook {...look} />
+    </div>
+))
+FarCard.displayName = 'FarCard'
+
 // One call on the canvas: the main program, or one call of a function.
 // A card with the call's name on top, its code, and its own memory.
-const LayerCard: React.FC<LayerCardProps> = ({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was }) => {
+// A card whose call has finished looks the same at every later step, so it is drawn once.
+const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was }) => {
     const tabRef = useRef<HTMLDivElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
 
@@ -188,28 +237,20 @@ const LayerCard: React.FC<LayerCardProps> = ({ layer, previous, code, metrics, c
                 <MemoryPanel layer={layer} previous={previous} isNarrow={metrics.isNarrow} style={memoryStyle} />
             </div>
 
-            {/* Seen from far away, a card is too small to read: it then shows only its name and its answer. */}
-            <div
-                aria-hidden='true'
-                className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-6 rounded-2xl'
-                style={{
-                    backgroundColor: color.backgroundColor,
-                    color: color.textColor,
-                    opacity: `calc((0.34 - ${ON_SCREEN}) * 40)`,
-                }}
-            >
-                <span className={cn('max-w-full truncate px-6 text-6xl font-bold', layer.depth > 0 && 'font-code')}>{shorten(layer.title, 16)}</span>
-                {layer.result && (layer.status === 'returning' || isOver) && (
-                    <Token value={layer.result} className='text-6xl leading-[1.4]'>
-                        <TokenText value={layer.result} text={fitValue(layer.result, 10)} />
-                    </Token>
-                )}
-            </div>
+            {/* Seen from far away, the far look comes over the card. */}
+            <FarLook
+                title={layer.title}
+                isMain={layer.depth === 0}
+                result={layer.status === 'returning' || isOver ? layer.result : undefined}
+                color={color}
+                style={{ opacity: `calc((${FAR_LOOK.from} - ${ON_SCREEN}) * ${FAR_LOOK.rise})` }}
+            />
 
             {/* Covers the card while it grows out of the call that made it. */}
             <div data-morph='' aria-hidden='true' className='pointer-events-none absolute inset-0 rounded-2xl bg-amber-300 opacity-0' />
         </div>
     )
-}
+})
+LayerCard.displayName = 'LayerCard'
 
 export default LayerCard

@@ -6,9 +6,10 @@ import '@fontsource/jetbrains-mono/latin-700.css'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
-import { StepView } from '@/core/stepViews'
-import { Camera, Point, clamp, moveCamera, toCameraTransform, zoomCamera } from '@/components/stage/geometry'
-import { getCameraAt, getOverview, useCanvas } from '@/components/stage/canvas'
+import { StepViews } from '@/core/stepViews'
+import { Camera, MAIN_ORIGIN, ORIGIN, Origin, Point, clamp, getOriginAt, isNearOrigin, moveCamera, seeCameraFrom, toCameraTransform, zoomCamera } from '@/components/stage/geometry'
+import { getCameraAt, getOverview, seeCanvasFrom, useCanvas } from '@/components/stage/canvas'
+import { Sight, getFlightPath, getSight, uniteSights } from '@/components/stage/sight'
 import { Film, TIMING, createFilm, isMotionReduced } from '@/components/stage/motion'
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
 import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
@@ -31,8 +32,6 @@ const MARGINS = {
 // How much one notch of the mouse wheel zooms. A pinch on a trackpad sends smaller numbers.
 const WHEEL_ZOOM = 0.0016
 const PINCH_ZOOM = 0.01
-// A flight of the camera is handed to the browser as this many positions along its path.
-const FLIGHT_SAMPLES = 24
 // A frame that took longer than this, in milliseconds, counts as this long: the film does not
 // leap when the page was busy.
 const MAX_FRAME = 64
@@ -48,8 +47,19 @@ const getNow = () => {
     return typeof time === 'number' ? time : performance.now()
 }
 
+// The canvas shows the newest lines the program printed, at most this many.
+const PRINTED_LINES = 30
+// How many more calls than the camera sees may stay drawn before the rest is taken away.
+const SPARE_CALLS = 48
+
 // What is on the canvas: a step, or, with a film, the change from the step before to that step.
-type Shown = { views: StepView[], step: number, film: Film | null }
+// `sight` is what the camera sees of it: only that is drawn. `origin` is where it is drawn from.
+type Shown = { views: StepViews, step: number, film: Film | null, sight: Sight, origin: Origin }
+
+// The camera on its way: where it left, where it goes, and when, on the clock of the films.
+type Flight = { from: Camera, to: Camera, start: number, duration: number, frame: number }
+
+const NO_SIGHT: Sight = new Map()
 
 // Where the canvas is in the run, like the playhead of a video.
 type Playhead = {
@@ -77,12 +87,12 @@ const getSpread = (points: Point[]) => points.length > 1 ? Math.hypot(points[0].
 // The canvas follows the player like the picture of a video follows its playhead: every change of
 // step is a film that plays forward or backward, at the speed the player moves.
 const Stage: React.FC = () => {
-    const { stepViews, currentStep, simulatorError, astError, isPlaying, speed } = useSimulatorStore()
+    const { stepViews, currentStep, simulatorError, astError, isRunning, isPlaying, speed } = useSimulatorStore()
     const [sizeRef, stageSize] = useElementSize<HTMLDivElement>()
     const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null)
     const worldRef = useRef<HTMLDivElement>(null)
     const cameraRef = useRef<Camera>({ x: 0, y: 0, zoom: 1 })
-    const flightRef = useRef<{ animation: Animation, from: Camera, to: Camera } | null>(null)
+    const flightRef = useRef<Flight | null>(null)
     const pointersRef = useRef(new Map<number, Point>())
     const gestureRef = useRef<{ camera: Camera, middle: Point, spread: number } | null>(null)
     const hasCameraRef = useRef(false)
@@ -94,11 +104,12 @@ const Stage: React.FC = () => {
     const margins = isNarrow ? MARGINS.narrow : MARGINS.wide
     const canvas = useCanvas(isNarrow)
 
-    const [shown, setShown] = useState<Shown>({ views: stepViews, step: index, film: null })
+    const [shown, setShown] = useState<Shown>({ views: stepViews, step: index, film: null, sight: NO_SIGHT, origin: MAIN_ORIGIN })
     // Another program: its canvas starts on the step the player is on.
-    if (shown.views !== stepViews) setShown({ views: stepViews, step: index, film: null })
-    const view = currentStep ? stepViews[shown.step] : undefined
-    const before = shown.film ? stepViews[shown.step - 1] ?? null : null
+    if (shown.views !== stepViews) setShown({ views: stepViews, step: index, film: null, sight: NO_SIGHT, origin: MAIN_ORIGIN })
+    const seen = useMemo(() => seeCanvasFrom(canvas, shown.origin), [canvas, shown.origin])
+    const view = currentStep ? stepViews.at(shown.step) : undefined
+    const before = shown.film ? stepViews.at(shown.step - 1) ?? null : null
 
     const overview = useMemo(() => getOverview(canvas, stageSize, margins), [canvas, stageSize, margins])
     const limits = useMemo(() => ({ min: overview.zoom * 0.4, max: 3 / canvas.smallest }), [overview, canvas])
@@ -117,47 +128,65 @@ const Stage: React.FC = () => {
     const stageSizeRef = useRef(stageSize)
     stageSizeRef.current = stageSize
 
-    const showCamera = useCallback((camera: Camera) => {
+    // The newest of everything the frames of a film need, which run outside React's own order.
+    // `origin` is where the camera is shown from. The camera sets it too, when it gets too far from it.
+    const live = useRef({ stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn, origin: shown.origin })
+    live.current = { stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn, origin: shown.origin }
+
+    // Draws what the camera sees from these places. What was drawn before stays, so nothing goes
+    // away in the middle of a step, until it is much more than what is seen now.
+    const look = useCallback((cameras: Camera[]) => {
+        const { canvas: laidOut, stageSize: size } = live.current
+        setShown(now => {
+            const seen = getSight(laidOut, cameras, size, now.step)
+            const sight = now.sight.size > 2 * seen.size + SPARE_CALLS ? seen : uniteSights(now.sight, seen)
+            return sight === now.sight ? now : { ...now, sight }
+        })
+    }, [])
+
+    // Puts the camera somewhere. When that is too far from the origin, the scene is first drawn
+    // again from an origin where the camera is. `isInEffect`: React is laying the page out, and
+    // draws the scene again by itself before the page is painted.
+    const showCamera = useCallback((camera: Camera, isInEffect = false) => {
         cameraRef.current = camera
+        if (!isNearOrigin(camera, live.current.origin)) {
+            const origin = getOriginAt(camera)
+            live.current = { ...live.current, origin }
+            if (isInEffect) setShown(now => ({ ...now, origin }))
+            else flushSync(() => setShown(now => ({ ...now, origin })))
+        }
         const world = worldRef.current
         if (!world) return
-        world.style.transform = toCameraTransform(camera, stageSizeRef.current)
+        const view = seeCameraFrom(camera, live.current.origin)
+        world.style.transform = toCameraTransform(view, stageSizeRef.current)
         // Cards read this to know how small they are on the screen.
-        world.style.setProperty('--zoom', String(camera.zoom))
+        world.style.setProperty('--zoom', String(view.zoom))
     }, [])
 
     // Stops the camera where it is right now, in the middle of a flight.
     const stopCamera = useCallback(() => {
-        const flight = flightRef.current
-        if (!flight) return
-        const progress = flight.animation.effect?.getComputedTiming().progress
-        flight.animation.cancel()
+        if (flightRef.current) cancelAnimationFrame(flightRef.current.frame)
         flightRef.current = null
-        showCamera(moveCamera(flight.from, flight.to, ease(typeof progress === 'number' ? progress : 1)))
-    }, [showCamera])
+    }, [])
 
-    // `delay` holds the camera where it is for a while first.
+    // Flies the camera there, a little further on every frame. `delay` holds it where it is for
+    // a while first.
     const flyTo = useCallback((to: Camera, duration: number, delay = 0) => {
         stopCamera()
         const from = cameraRef.current
-        const world = worldRef.current
         const isThere = Math.abs(from.x - to.x) < 0.01 && Math.abs(from.y - to.y) < 0.01 && Math.abs(from.zoom / to.zoom - 1) < 0.0001
-        showCamera(to)
-        if (!world || duration <= 0 || isThere || isMotionReduced()) return
-        const frames = Array.from({ length: FLIGHT_SAMPLES + 1 }, (_, position) => ({
-            transform: toCameraTransform(moveCamera(from, to, ease(position / FLIGHT_SAMPLES)), stageSizeRef.current),
-            offset: position / FLIGHT_SAMPLES,
-        }))
-        const animation = world.animate(frames, { duration, delay, easing: 'linear', fill: 'backwards' })
-        flightRef.current = { animation, from, to }
-        animation.finished
-            .then(() => { if (flightRef.current?.animation === animation) flightRef.current = null })
-            .catch(() => undefined)
-    }, [showCamera, stopCamera])
-
-    // The newest of everything the frames of a film need, which run outside React's own order.
-    const live = useRef({ stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn })
-    live.current = { stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn }
+        look(getFlightPath(from, to))
+        if (duration <= 0 || isThere || isMotionReduced()) return showCamera(to)
+        const flight: Flight = { from, to, start: getNow() + delay, duration, frame: 0 }
+        const fly = () => {
+            const amount = clamp((getNow() - flight.start) / flight.duration, 0, 1)
+            showCamera(moveCamera(from, to, ease(amount)))
+            if (amount >= 1) flightRef.current = null
+            else flight.frame = requestAnimationFrame(fly)
+        }
+        flightRef.current = flight
+        flight.frame = requestAnimationFrame(fly)
+    }, [showCamera, stopCamera, look])
 
     const headRef = useRef<Playhead>({ step: index, isMoving: false, time: 0, direction: 1, ahead: 0, rate: 1, at: null })
     const targetRef = useRef(index)
@@ -176,20 +205,36 @@ const Stage: React.FC = () => {
         if (follows && size.width > 0) flyTo(getCameraAt(laidOut, step, size, room), duration, delay)
     }, [flyTo])
 
-    const show = (step: number, film: Film | null) => {
+    // `aimStep` is the step the camera goes to with this change, if it goes anywhere: what it
+    // sees on the way there is drawn together with the step.
+    const show = (step: number, film: Film | null, aimStep: number | null = null) => {
         filmRef.current?.clear()
         filmRef.current = film
+        const { stepViews: views, canvas: laidOut, stageSize: size, margins: room, isFollowing: follows } = live.current
+        const originBefore = live.current.origin
+        let sight: Sight | null = null
+        if (aimStep !== null && size.width > 0) {
+            const from = cameraRef.current
+            const to = follows ? getCameraAt(laidOut, aimStep, size, room) : from
+            sight = getSight(laidOut, getFlightPath(from, to), size, step)
+            // The origin moves now if the camera's way would take it far: not in the middle of the film.
+            const isEasy = [from, to].every(camera => isNearOrigin(camera, originBefore, ORIGIN.easyZoom, ORIGIN.easyReach))
+            if (!isEasy) live.current = { ...live.current, origin: getOriginAt(to) }
+        }
+        const { origin } = live.current
         // The page is laid out and the film is filled before this returns.
-        flushSync(() => setShown({ views: live.current.stepViews, step, film }))
+        flushSync(() => setShown(now => ({ views, step, film, sight: sight ?? now.sight, origin })))
+        if (origin !== originBefore) showCamera(cameraRef.current)
     }
 
     // What a change of step sounds like. Undone, it plays backward, like its film.
     const playSound = (step: number, direction: 1 | -1, length: number, rate: number) => {
         const { stepViews: views, isSoundOn: isOn } = live.current
-        if (!isOn || !views[step]) return
+        const view = isOn ? views.at(step) : undefined
+        if (!view) return
         soundRef.current ??= createSoundPlayer()
-        const flight = length > 0 && views[step].flights.length > 0 ? TIMING.flight : 0
-        const cues = getCues(views[step], views[step - 1], { flight, isLastStep: step === views.length - 1 })
+        const flight = length > 0 && view.flights.length > 0 ? TIMING.flight : 0
+        const cues = getCues(view, views.at(step - 1), { flight, isLastStep: step === views.length - 1 })
         soundRef.current.play(cues, { rate, isReversed: direction === -1, total: length })
     }
 
@@ -215,14 +260,14 @@ const Stage: React.FC = () => {
                     // Nothing moves: the canvas shows the step at once. One step still has its sound.
                     const direction = target > head.step ? 1 : -1
                     if (Math.abs(target - head.step) === 1 && !paceRef.current.isQuiet) playSound(direction === 1 ? target : head.step, direction, 0, 1)
-                    show(target, null)
+                    show(target, null, target)
                     aim(target, 0)
                     Object.assign(head, { step: target, at: null })
                     return
                 }
                 const change = getNextChange(head.step, target)
                 const film = createFilm(change.direction === -1)
-                show(change.step, film)
+                show(change.step, film, change.direction === 1 ? change.step : change.step - 1)
                 Object.assign(head, { step: change.step, isMoving: true, direction: change.direction, time: change.direction === 1 ? 0 : film.getLength() })
                 hasStarted = true
             }
@@ -292,6 +337,7 @@ const Stage: React.FC = () => {
 
     useEffect(() => () => {
         if (loopRef.current) cancelAnimationFrame(loopRef.current)
+        if (flightRef.current) cancelAnimationFrame(flightRef.current.frame)
         filmRef.current?.clear()
         soundRef.current?.stop()
     }, [])
@@ -302,11 +348,13 @@ const Stage: React.FC = () => {
         const target = getCameraAt(canvas, aimRef.current, stageSize, margins)
         if (!hasCameraRef.current) {
             hasCameraRef.current = true
-            showCamera(isFollowing ? target : overview)
+            showCamera(isFollowing ? target : overview, true)
+            look([cameraRef.current])
             return
         }
         stopCamera()
-        showCamera(isFollowing ? target : cameraRef.current)
+        showCamera(isFollowing ? target : cameraRef.current, true)
+        look([cameraRef.current])
     }, [stageSize.width, stageSize.height, canvas]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // The wheel zooms around the pointer. React listens passively, so this is a listener of its own.
@@ -320,10 +368,11 @@ const Stage: React.FC = () => {
             const camera = cameraRef.current
             const zoom = clamp(camera.zoom * Math.exp(-event.deltaY * (event.ctrlKey ? PINCH_ZOOM : WHEEL_ZOOM)), limits.min, limits.max)
             showCamera(zoomCamera(camera, point, zoom))
+            look([cameraRef.current])
         }
         stageNode.addEventListener('wheel', handleWheel, { passive: false })
         return () => stageNode.removeEventListener('wheel', handleWheel)
-    }, [stageNode, limits, showCamera, stopCamera])
+    }, [stageNode, limits, showCamera, stopCamera, look])
 
     const handleStageRef = useCallback((node: HTMLDivElement | null) => {
         setStageNode(node)
@@ -343,7 +392,8 @@ const Stage: React.FC = () => {
     }
 
     if (!view) {
-        return <div className='flex h-full items-center justify-center text-slate-400'>Preparing the steps…</div>
+        // While the program runs, the run view says so (RunMode).
+        return <div className='flex h-full items-center justify-center text-slate-400'>{!isRunning && 'Preparing the steps…'}</div>
     }
 
     // One finger or the mouse drags the canvas. Two fingers also zoom it.
@@ -372,10 +422,14 @@ const Stage: React.FC = () => {
             x: gesture.camera.x - (middle.x - gesture.middle.x) / gesture.camera.zoom,
             y: gesture.camera.y - (middle.y - gesture.middle.y) / gesture.camera.zoom,
         }
-        if (gesture.spread === 0) return showCamera(moved)
-        const box = event.currentTarget.getBoundingClientRect()
-        const point = { x: middle.x - box.left - box.width / 2, y: middle.y - box.top - box.height / 2 }
-        showCamera(zoomCamera(moved, point, clamp(gesture.camera.zoom * (getSpread(points) / gesture.spread), limits.min, limits.max)))
+        if (gesture.spread === 0) {
+            showCamera(moved)
+        } else {
+            const box = event.currentTarget.getBoundingClientRect()
+            const point = { x: middle.x - box.left - box.width / 2, y: middle.y - box.top - box.height / 2 }
+            showCamera(zoomCamera(moved, point, clamp(gesture.camera.zoom * (getSpread(points) / gesture.spread), limits.min, limits.max)))
+        }
+        look([cameraRef.current])
     }
 
     const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -423,10 +477,11 @@ const Stage: React.FC = () => {
                         film={shown.film}
                         code={canvas.code}
                         metrics={canvas.metrics}
-                        tree={canvas.tree}
-                        places={canvas.places}
+                        views={canvas.views}
+                        sight={shown.sight}
+                        places={seen.places}
                         sizes={canvas.sizes}
-                        shelf={canvas.shelfPlace}
+                        shelf={seen.shelf}
                         maxScopeIndex={canvas.maxScopeIndex}
                     />
                 </div>
@@ -471,7 +526,10 @@ const Stage: React.FC = () => {
             {view.output.length > 0 && (
                 <div data-no-drag='' className='absolute bottom-3 left-3 max-w-sm cursor-default rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm'>
                     <h3 className='mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400'>Printed</h3>
-                    <pre className='whitespace-pre-wrap font-mono text-sm text-slate-800'>{view.output.join('\n')}</pre>
+                    {view.output.length > PRINTED_LINES && (
+                        <p className='text-xs text-slate-400'>{view.output.length - PRINTED_LINES} lines before these</p>
+                    )}
+                    <pre className='whitespace-pre-wrap font-mono text-sm text-slate-800'>{view.output.slice(-PRINTED_LINES).join('\n')}</pre>
                 </div>
             )}
         </div>

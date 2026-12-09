@@ -541,7 +541,7 @@ execHandlers["UnaryExpression"] = function (astNode, options) {
             // Only a variable made without let, const or var can be deleted.
             const found = this.lookupVariable(argument.name)
             const canDelete = !found || found.variable.declarationType === DECLARATION_TYPE.GLOBAL
-            if (found && canDelete) delete found.scope.variables[argument.name]
+            if (found && canDelete) this.deleteVariable(found.scope, argument.name)
             this.pushMemval(primitive(canDelete))
         } else {
             this.traverseExec(argument, options)
@@ -736,7 +736,7 @@ execHandlers["ObjectExpression"] = function (astNode, options) {
         if (property.type !== 'Property' || !property.method) continue
         const method = properties[property.key.type === 'Identifier' && !property.computed ? property.key.name : '']
         const fn = method?.type === 'reference' ? this.getHeapObject(method.ref) as FunctionObject : undefined
-        if (fn?.type === 'function' && fn.node === property.value) fn.homeObject = objectRef
+        if (method?.type === 'reference' && fn?.type === 'function' && fn.node === property.value) this.setHomeObject(method.ref, objectRef)
     }
     this.pushMemval({ type: "reference", ref: objectRef })
     this.addEvaluatedStep(astNode)

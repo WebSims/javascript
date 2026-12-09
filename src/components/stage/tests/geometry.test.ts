@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStepViews, HeapItem, StepView } from '@/core/stepViews'
-import { buildRunTree } from '@/core/runTree'
+import { buildStepViews, createStepViews, HeapItem, StepView } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
 import {
     CODE,
@@ -16,6 +15,7 @@ import {
     getMetrics,
     getObjectHeight,
     getShelfSize,
+    layoutShelf,
     layoutCalls,
     moveCamera,
     pageLines,
@@ -154,7 +154,7 @@ describe('the tab of a waiting call', () => {
 })
 
 describe('the calls on the canvas', () => {
-    const tree = buildRunTree(views)
+    const { tree } = createStepViews(runEngine(FIBONACCI), FIBONACCI)
     const rootId = tree.rootId as number
     const size = { width: metrics.cardWidth, height: 400 }
     const places = layoutCalls(rootId, id => tree.calls.get(id)?.children ?? [], () => size)
@@ -273,7 +273,7 @@ describe('the objects on the canvas', () => {
 
     it('gives the objects one column, with room for the wires at their right', () => {
         const objects = [toObject(1, 2), toObject(2, 3)]
-        const size = getShelfSize(objects)
+        const size = getShelfSize(2, 5)
         expect(size.width).toBe(SHELF.width + SHELF.arcs)
         expect(size.height).toBe(SHELF.head + getObjectHeight(objects[0]) + SHELF.between + getObjectHeight(objects[1]))
     })
@@ -284,7 +284,14 @@ describe('the objects on the canvas', () => {
     })
 
     it('needs no room when there are no objects', () => {
-        expect(getShelfSize([])).toEqual({ width: 0, height: 0 })
+        expect(getShelfSize(0, 0)).toEqual({ width: 0, height: 0 })
+    })
+
+    it('has room for every object where the shelf puts it', () => {
+        const objects = [toObject(1, 2), toObject(2, 0), toObject(3, 5)]
+        const last = layoutShelf(objects)[2]
+        // an object with nothing in it still has one row
+        expect(getShelfSize(3, 2 + 1 + 5).height).toBe(last.y + last.height)
     })
 })
 

@@ -29,6 +29,7 @@ import {
     JSValueReference,
     FunctionObject,
     ConsoleEntry,
+    Heap,
 } from "../types/simulator"
 import { execHandlers } from './execution'
 import { hoistDeclarations } from './hoisting'
@@ -36,7 +37,18 @@ import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
-export const MAX_STEPS = 20000
+// A run this long also takes a few hundred megabytes: every step stays, to step back to.
+export const MAX_STEPS = 1000000
+
+// How much of memory the steps may keep, counted in values. A step keeps a copy of what
+// changed in it, whole: a list of 5,000 items that gets one more item keeps 5,000 values again.
+// So the cost grows with the size of the data times the number of changes, not with the steps.
+export const MEMORY_BUDGET = 20000000
+
+export type Limits = {
+    maxSteps: number
+    memoryBudget: number
+}
 
 // Thrown inside an expression like a?.b when a is null or undefined: the rest of it is skipped.
 export const SHORT_CIRCUIT = 'short_circuit'
@@ -46,12 +58,18 @@ export const isBubbleUp = (value: unknown): value is BubbleUp => BUBBLE_UPS.incl
 
 const hasOwn = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key)
 
+const countKeys = (record: object) => Object.keys(record).length
+
+// Values are never changed in place, so copying the containers that hold them is enough.
 const copyScope = (scope: Scope): Scope => ({ ...scope, variables: { ...scope.variables } })
 
-// Built-in objects (at negative refs) are shared by all snapshots: the code rarely changes them.
-const copyHeapObject = (object: HeapObject): HeapObject => object.builtin && object.type !== HEAP_OBJECT_TYPE.OBJECT ? object : object.type === HEAP_OBJECT_TYPE.ARRAY
+const copyHeapObject = (object: HeapObject): HeapObject => object.type === HEAP_OBJECT_TYPE.ARRAY
     ? { ...object, properties: { ...object.properties }, elements: [...object.elements] }
     : { ...object, properties: { ...object.properties } }
+
+// Most steps change nothing in memory and move nothing on memval. They all share these.
+const NO_MEMORY_CHANGE: MemoryChange = Object.freeze({ type: 'none' })
+const NO_MEMVAL_CHANGES = Object.freeze([]) as unknown as MemvalChange[]
 
 export const primitive = (value: PrimitiveValue): JSValuePrimitive => ({ type: 'primitive', value })
 
@@ -74,13 +92,26 @@ export const describeNode = (node: ESTree.Node): string => {
 
 class Simulator {
     private ast: ESTree.Program
+    private limits: Limits
     private steps: ExecStep[]
     // the scopes that are running now, the main program first: what the views show
-    private scopes: Scope[]
+    protected scopes: Scope[]
     // every scope by id, also the ones that have ended: a function keeps the scope it was written in
     private scopesById: Record<number, Scope>
-    private heap: Record<number, HeapObject>
-    private memval: Memval[]
+    protected heap: Record<number, HeapObject>
+    protected memval: Memval[]
+    // memory as the last step saw it, and what has changed since: see createMemorySnapshot
+    private snapshot: ExecStep["memorySnapshot"] | null
+    private scopeCopies: WeakMap<Scope, Scope>
+    private scopesChanged: boolean
+    private changedRefs: Set<HeapRef>
+    private memvalChanged: boolean
+    // how many objects the last snapshot's heap holds itself, and how many values all the
+    // snapshots keep together: see MEMORY_BUDGET
+    private snapshotObjects: number
+    private keptValues: number
+    // the built-ins as they are before the program runs: every snapshot's heap starts from them
+    private builtinHeap: Heap
     private lastScopeIndex: number
     private lastScopeId: number
     private lastRef: number
@@ -88,7 +119,7 @@ class Simulator {
     private stepMemoryChange: MemoryChange
     private stepMemvalChanges: MemvalChange[]
     // what the next step also tells the views
-    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy'>
+    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'consoleAdded'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
     private globals: Record<string, JSValue>
@@ -98,38 +129,45 @@ class Simulator {
     private scopeFunctions: Record<number, HeapRef>
     private declarations: Declaration[]
     private execHandlers: NodeHandlerMap
-    private consoleOutput: ConsoleEntry[]
     // the value of the last throw, until a catch takes it
     thrownValue: JSValue
     // the label of the last break or continue, or null when it has none
     jumpLabel: string | null
 
     /* Constructor */
-    constructor(ast: ESTree.Program) {
+    constructor(ast: ESTree.Program, limits: Partial<Limits> = {}) {
         if (!ast) {
             throw new Error("Invalid AST provided to Simulator constructor.")
         }
 
         this.ast = ast
+        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, ...limits }
         this.steps = []
         this.scopes = []
         this.scopesById = {}
         this.heap = {}
         this.memval = []
+        this.snapshot = null
+        this.scopeCopies = new WeakMap()
+        this.scopesChanged = false
+        this.changedRefs = new Set()
+        this.memvalChanged = false
+        this.snapshotObjects = 0
+        this.keptValues = 0
+        this.builtinHeap = {}
         this.lastScopeIndex = -1
         this.lastScopeId = -1
         this.lastRef = -1
         this.stepCounter = 0
-        this.stepMemoryChange = { type: 'none' }
-        this.stepMemvalChanges = []
-        this.stepExtra = {}
+        this.stepMemoryChange = NO_MEMORY_CHANGE
+        this.stepMemvalChanges = NO_MEMVAL_CHANGES
+        this.stepExtra = null
         this.lastBuiltinRef = 0
         this.globals = {}
         this.prototypes = {}
         this.scopeFunctions = {}
         this.declarations = []
         this.execHandlers = execHandlers
-        this.consoleOutput = []
         this.thrownValue = JS_VALUE_UNDEFINED
         this.jumpLabel = null
         this.installBuiltins()
@@ -178,6 +216,7 @@ class Simulator {
             }
             this.globals[name] = fn
         }
+        for (const ref in this.heap) this.builtinHeap[ref] = copyHeapObject(this.heap[ref])
     }
 
     // A name JavaScript knows without the code declaring it.
@@ -209,40 +248,105 @@ class Simulator {
     }
 
     /* Memory */
+    // Memory as it is after a step. Most steps change little or nothing, so a snapshot shares
+    // every part that is the same as in the step before: all of it, the list of scopes, a scope,
+    // the heap, an object, memval. Only what changed since then is copied. Whatever changes a
+    // scope, an object or memval says so (touchScope, touchObject), or the snapshots go stale:
+    // the tests check every snapshot against memory itself (tests/run.ts).
     createMemorySnapshot(): ExecStep["memorySnapshot"] {
-        // Values are never changed in place, so copying the containers that hold them is enough.
-        const heap: Record<number, HeapObject> = {}
-        for (const ref in this.heap) heap[ref] = copyHeapObject(this.heap[ref])
-        return { scopes: this.scopes.map(copyScope), heap, memval: [...this.memval] }
+        const last = this.snapshot
+        const heapChanged = this.changedRefs.size > 0
+        if (last && !this.scopesChanged && !heapChanged && !this.memvalChanged) return last
+        this.snapshot = {
+            scopes: last && !this.scopesChanged ? last.scopes : this.scopes.map(scope => this.getScopeCopy(scope)),
+            heap: last && !heapChanged ? last.heap : this.copyChangedObjects(last?.heap),
+            memval: last && !this.memvalChanged ? last.memval : [...this.memval],
+        }
+        if (this.snapshot.scopes !== last?.scopes) this.keptValues += this.scopes.length
+        if (this.snapshot.memval !== last?.memval) this.keptValues += this.memval.length
+        this.scopesChanged = false
+        this.changedRefs.clear()
+        this.memvalChanged = false
+        return this.snapshot
+    }
+
+    // The copy of a scope that the snapshots share for as long as the scope stays the same.
+    private getScopeCopy(scope: Scope): Scope {
+        let copy = this.scopeCopies.get(scope)
+        if (!copy) {
+            copy = copyScope(scope)
+            this.scopeCopies.set(scope, copy)
+            this.keptValues += countKeys(copy.variables)
+        }
+        return copy
+    }
+
+    // A heap for a snapshot: the objects of the heap before it, with fresh copies of the ones that
+    // changed. It holds the program's own objects, and the built-ins the program changed. The
+    // other built-ins are behind it (its prototype), so heap[ref] finds them without a copy.
+    private copyChangedObjects(last?: Heap): Heap {
+        // A spread copies a big record much faster than Object.assign does onto Object.create.
+        const heap: Heap = Object.setPrototypeOf({ ...last }, this.builtinHeap)
+        for (const ref of this.changedRefs) {
+            if (!hasOwn(heap, String(ref))) this.snapshotObjects++
+            const copy = copyHeapObject(this.heap[ref])
+            heap[ref] = copy
+            this.keptValues += countKeys(copy.properties) + (copy.type === HEAP_OBJECT_TYPE.ARRAY ? copy.elements.length : 0)
+        }
+        this.keptValues += this.snapshotObjects
+        return heap
+    }
+
+    // Says that the names or values of a scope changed.
+    touchScope(scope: Scope) {
+        this.scopeCopies.delete(scope)
+        this.scopesChanged = true
+    }
+
+    // Says that an object was made or changed.
+    touchObject(ref: HeapRef) {
+        this.changedRefs.add(ref)
     }
 
     /* Step */
     addStep(astNode: ESTree.BaseNode, type: ExecStepType, bubbleUp?: BubbleUp) {
-        if (this.stepCounter >= MAX_STEPS) {
-            throw new Error(`This code takes more than ${MAX_STEPS} steps, so it was stopped. Is there a loop that never ends?`)
+        const { maxSteps, memoryBudget } = this.limits
+        if (this.stepCounter >= maxSteps) {
+            throw new Error(`This code takes more than ${maxSteps.toLocaleString('en-US')} steps, so it was stopped. Is there a loop that never ends? If not, try it with a smaller number.`)
+        }
+        const memorySnapshot = this.createMemorySnapshot()
+        if (this.keptValues > memoryBudget) {
+            throw new Error('This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.')
         }
         const step: ExecStep = {
             index: this.stepCounter++,
             node: astNode,
             type,
             scopeIndex: this.lastScopeIndex,
-            memorySnapshot: this.createMemorySnapshot(),
+            memorySnapshot,
             memoryChange: this.stepMemoryChange,
             memvalChanges: this.stepMemvalChanges,
-            consoleSnapshot: this.getConsoleSnapshot(),
             bubbleUp,
         }
-        Object.assign(step, this.stepExtra)
+        if (this.stepExtra) Object.assign(step, this.stepExtra)
         this.steps.push(step)
-        this.stepMemoryChange = { type: "none" }
-        this.stepMemvalChanges = []
-        this.stepExtra = {}
+        this.stepMemoryChange = NO_MEMORY_CHANGE
+        this.stepMemvalChanges = NO_MEMVAL_CHANGES
+        this.stepExtra = null
+    }
+
+    // Something the next step also tells the views.
+    private noteExtra(extra: NonNullable<Simulator["stepExtra"]>) {
+        this.stepExtra = { ...this.stepExtra, ...extra }
     }
 
     addPushScopeStep(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, thisValue?: JSValue) {
         const type: ScopeType = kind === SCOPE_KIND.PROGRAM ? "global" : kind === SCOPE_KIND.FUNCTION ? "function" : "block"
         const scope = this.newScope(type, parentId)
-        if (thisValue) scope.thisValue = thisValue
+        if (thisValue) {
+            scope.thisValue = thisValue
+            this.touchScope(scope)
+        }
         this.stepMemoryChange = { type: "push_scope", kind, scope }
         this.addStep(astNode, EXEC_STEP_TYPE.PUSH_SCOPE)
     }
@@ -289,6 +393,7 @@ class Simulator {
 
     addPopScopeStep(astNode: ESTree.BaseNode, kind: ScopeKind, bubbleUp?: BubbleUp) {
         this.scopes.splice(this.lastScopeIndex, 1)
+        this.scopesChanged = true
         this.stepMemoryChange = { type: "pop_scope", kind, scopeIndex: this.lastScopeIndex }
         this.addStep(astNode, EXEC_STEP_TYPE.POP_SCOPE, bubbleUp)
         this.lastScopeIndex--
@@ -324,6 +429,7 @@ class Simulator {
     newScope(type: ScopeType, parentId: number | null): Scope {
         const scope: Scope = { id: ++this.lastScopeId, parentId, type, variables: {} }
         this.scopes.push(scope)
+        this.scopesChanged = true
         this.scopesById[scope.id] = scope
         return scope
     }
@@ -350,6 +456,7 @@ class Simulator {
         const scope = this.getCurrentScope()
         const copy: Scope = { ...copyScope(scope), id: ++this.lastScopeId }
         this.scopes[this.lastScopeIndex] = copy
+        this.scopesChanged = true
         this.scopesById[copy.id] = copy
     }
 
@@ -382,6 +489,7 @@ class Simulator {
         if (proto !== undefined) object.proto = proto
 
         this.heap[++this.lastRef] = object
+        this.touchObject(this.lastRef)
         this.stepMemoryChange = { type: "create_heap_object", ref: this.lastRef, value: object }
         return object
     }
@@ -393,6 +501,12 @@ class Simulator {
         return { type: 'reference', ref: this.lastRef }
     }
 
+    // Says which object a method like `greet() { … }` belongs to: there `super` starts looking.
+    setHomeObject(fnRef: HeapRef, homeObject: HeapRef) {
+        (this.heap[fnRef] as FunctionObject).homeObject = homeObject
+        this.touchObject(fnRef)
+    }
+
     // The object that the instances of a function share, made the first time it is needed, as
     // with new or Dog.prototype. Like a class's prototype, it is not drawn as the program's own.
     createFunctionPrototype(fnRef: JSValueReference): JSValueReference {
@@ -401,6 +515,8 @@ class Simulator {
         const prototype = this.createObject({ constructor: fnRef })
         this.heap[prototype.ref].builtin = `${name}.prototype`
         fn.properties.prototype = prototype
+        this.touchObject(prototype.ref)
+        this.touchObject(fnRef.ref)
         return prototype
     }
 
@@ -422,9 +538,11 @@ class Simulator {
         }
         if (parent) classObject.proto = parent.ref
         this.heap[++this.lastRef] = classObject
+        this.touchObject(this.lastRef)
         this.stepMemoryChange = { type: "create_heap_object", ref: this.lastRef, value: classObject }
         const classRef: JSValueReference = { type: 'reference', ref: this.lastRef }
         Object.assign(this.heap[prototype.ref].properties, { constructor: classRef })
+        this.touchObject(prototype.ref)
         return classRef
     }
 
@@ -453,6 +571,7 @@ class Simulator {
         const array = this.heap[ref]
         if (array.type !== HEAP_OBJECT_TYPE.ARRAY) return
         array.elements = elements
+        this.touchObject(ref)
         this.stepMemoryChange = { type: "write_property", ref, property: 'length', value: primitive(elements.length) }
     }
 
@@ -502,17 +621,14 @@ class Simulator {
     /* Console */
     addConsoleOutput(type: ConsoleEntry['type'], values: JSValue[]) {
         const consoleEntry = { type, values }
-        this.consoleOutput.push(consoleEntry)
+        this.noteExtra({ consoleAdded: [...this.stepExtra?.consoleAdded ?? [], consoleEntry] })
         return consoleEntry
-    }
-
-    getConsoleSnapshot() {
-        return [...this.consoleOutput]
     }
 
     /* Declaration */
     newDeclaration(name: string, initialValue: JSValue, declarationType: DeclarationType, scopeIndex: number) {
         this.scopes[scopeIndex].variables[name] = { declarationType, value: initialValue }
+        this.touchScope(this.scopes[scopeIndex])
         this.declarations.push({ declarationType, variableName: name, initialValue, scopeIndex })
     }
 
@@ -523,11 +639,19 @@ class Simulator {
         if (lookupResult) {
             const { scope, scopeIndex, variable } = lookupResult
             scope.variables[name] = { declarationType: variable.declarationType, value }
+            this.touchScope(scope)
             this.stepMemoryChange = { type: "write_variable", scopeIndex, variableName: name, value }
         } else {
             this.scopes[0].variables[name] = { declarationType: DECLARATION_TYPE.GLOBAL, value }
+            this.touchScope(this.scopes[0])
             this.stepMemoryChange = { type: "write_variable", scopeIndex: 0, variableName: name, value }
         }
+    }
+
+    // Takes a name out of a scope, as `delete` does with a variable made without let, const or var.
+    deleteVariable(scope: Scope, name: string) {
+        delete scope.variables[name]
+        this.touchScope(scope)
     }
 
     // Finds a name the way JavaScript does: in the scope the code runs in, then in the scope around
@@ -545,12 +669,12 @@ class Simulator {
 
     // Remembers where the name read in this step was found, for the views.
     noteLookup(name: string, scopeIndex: number) {
-        this.stepExtra.lookup = { name, scopeIndex }
+        this.noteExtra({ lookup: { name, scopeIndex } })
     }
 
     // Remembers which built-in function the call in the next step ran.
     noteNativeCall(name: string) {
-        this.stepExtra.nativeCall = name
+        this.noteExtra({ nativeCall: name })
     }
 
     // The function (not an arrow function) whose code runs here, and its scope.
@@ -657,6 +781,7 @@ class Simulator {
         } else {
             heapObj.properties[property] = value
         }
+        this.touchObject(ref)
         this.stepMemoryChange = { type: "write_property", ref, property, value }
     }
 
@@ -667,6 +792,7 @@ class Simulator {
         } else {
             delete heapObj.properties[property]
         }
+        this.touchObject(ref)
         this.stepMemoryChange = { type: "delete_property", ref, property }
     }
 
@@ -694,15 +820,21 @@ class Simulator {
     /* Memval */
     pushMemval(value: Memval) {
         this.memval.push(value)
-        this.stepMemvalChanges.push({ type: "push", value })
+        this.noteMemvalChange({ type: "push", value })
     }
 
     popMemval(): Memval {
         const value = this.memval.pop()
         if (value) {
-            this.stepMemvalChanges.push({ type: "pop", value })
+            this.noteMemvalChange({ type: "pop", value })
         }
         return value as Memval
+    }
+
+    private noteMemvalChange(change: MemvalChange) {
+        if (this.stepMemvalChanges === NO_MEMVAL_CHANGES) this.stepMemvalChanges = []
+        this.stepMemvalChanges.push(change)
+        this.memvalChanged = true
     }
 
     readMemval(shift?: number): Memval {
@@ -775,7 +907,7 @@ class Simulator {
         args.forEach(arg => this.pushMemval(arg))
         this.pushMemval(primitive(args.length))
         this.pushMemval(fnRef)
-        if (calledBy) this.stepExtra.calledBy = calledBy
+        if (calledBy) this.noteExtra({ calledBy })
         this.addStep(callNode, EXEC_STEP_TYPE.FUNCTION_CALL)
         this.popMemval()
 

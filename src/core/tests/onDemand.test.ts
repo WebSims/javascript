@@ -1,0 +1,157 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { Layer, StepView, ValueType, createStepViews } from '@/core/stepViews'
+import { Call } from '@/core/runTree'
+import { runEngine } from '@/core/tests/run'
+
+// The views of a run are built one at a time, when they are asked for, and what belongs to the
+// whole run is gathered while the steps are read. Here both are checked against the plain way:
+// build the view of every step in order, then look through all of them.
+
+const EXAMPLES_DIR = path.resolve(__dirname, '../../examples')
+
+// Examples that use parts of JavaScript the engine cannot run yet.
+const NOT_YET = ['class']
+
+const examples: [string, string][] = fs.readdirSync(EXAMPLES_DIR)
+    .filter(name => !NOT_YET.includes(name))
+    .flatMap(name => fs.readdirSync(path.join(EXAMPLES_DIR, name))
+        .filter(file => file.endsWith('.js'))
+        .map((file): [string, string] => [name, fs.readFileSync(path.join(EXAMPLES_DIR, name, file), 'utf8')]))
+
+const programs: [string, string][] = [
+    ...examples,
+    ['deep calls', 'function fib(n) {\n  if (n <= 1) {\n    return n\n  }\n  return fib(n - 1) + fib(n - 2)\n}\n\nlet result = fib(9)\n'],
+    ['objects that grow and shrink', 'const list = []\nfor (let i = 0; i < 6; i++) {\n  list.push({ id: i, tags: [i, i + 1] })\n}\nlist.pop()\ndelete list[0].tags\nconst user = { name: "Ana", pet: null }\nuser.age = 30\nconsole.log(list.length, user)\n'],
+    ['callbacks and prints', 'const scores = [3, 8, 5]\nconst doubled = scores.map(function (score) {\n  console.log(score)\n  return score * 2\n})\nconst total = doubled.reduce((sum, score) => sum + score, 0)\nconsole.log(total)\n'],
+    ['an error through calls', 'function check(value) {\n  if (value > 2) {\n    throw new Error("too big")\n  }\n  return value\n}\nfunction run(value) {\n  let checked = check(value)\n  return checked + 1\n}\nlet answer\ntry {\n  run(1)\n  run(5)\n} catch (error) {\n  answer = error.message\n} finally {\n  answer = answer + "!"\n}\n'],
+    ['an error nobody catches', 'function fail() {\n  let local = 1\n  undefinedName()\n}\nlet before = true\nfail()\nlet after = true\n'],
+    ['closures and blocks', 'function makeCounter() {\n  let count = 0\n  return function () {\n    count = count + 1\n    return count\n  }\n}\nconst next = makeCounter()\nlet a = next()\n{\n  let inner = "x"\n  let b = next()\n}\nlet text = `a is ${a}`\nlet nothing\nlet yes = a > 0 && true\n'],
+    ['classes', 'class Animal {\n  constructor(name) {\n    this.name = name\n  }\n  speak() {\n    return this.name + " speaks"\n  }\n}\nclass Dog extends Animal {\n  speak() {\n    return super.speak() + " woof"\n  }\n}\nconst dog = new Dog("Rex")\nconst said = dog.speak()\n'],
+]
+
+// The tree of calls, made by looking through the view of every step.
+const treeOf = (views: StepView[]) => {
+    const calls = new Map<number, Call & { last: Layer }>()
+    let rootId: number | null = null
+    for (const view of views) {
+        view.layers.forEach((layer, position) => {
+            const known = calls.get(layer.id)
+            if (known) {
+                known.lastStep = view.index
+                known.last = layer
+                known.cellCount = Math.max(known.cellCount, layer.memory.length)
+                return
+            }
+            const parent = position > 0 ? view.layers[position - 1] : null
+            calls.set(layer.id, {
+                id: layer.id,
+                parentId: parent?.id ?? null,
+                site: parent?.focus ?? null,
+                title: layer.title,
+                depth: layer.depth,
+                scopeIndex: layer.scopeIndex,
+                codeRange: layer.codeRange,
+                firstStep: view.index,
+                lastStep: view.index,
+                last: layer,
+                cellCount: layer.memory.length,
+                children: [],
+            })
+            if (parent) calls.get(parent.id)?.children.push(layer.id)
+            else if (rootId === null) rootId = layer.id
+        })
+    }
+    return { rootId, calls }
+}
+
+// Every type of value that shows at some step.
+const typesOf = (views: StepView[]) => {
+    const types = new Set<ValueType>()
+    for (const view of views) {
+        view.flights.forEach(flight => types.add(flight.type))
+        view.objects.forEach(object => object.entries.forEach(entry => types.add(entry.type)))
+        for (const layer of view.layers) {
+            layer.subs.forEach(sub => types.add(sub.type))
+            layer.memory.forEach(cell => { if (cell.type !== 'empty') types.add(cell.type) })
+            if (layer.result) types.add(layer.result.type)
+        }
+    }
+    return types
+}
+
+// The steps in an order that jumps back and forth, the same on every run.
+const jumpThrough = (length: number) => {
+    const order = Array.from({ length }, (_, index) => index)
+    let seed = 7
+    for (let index = length - 1; index > 0; index--) {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        const other = seed % (index + 1)
+        const kept = order[index]
+        order[index] = order[other]
+        order[other] = kept
+    }
+    return order
+}
+
+describe.each(programs)('the views of a run, built when asked for: %s', (_, code) => {
+    const steps = runEngine(code)
+    const run = createStepViews(steps, code)
+    const inOrder = steps.map((_, index) => run.at(index) as StepView)
+
+    it('has a view for every step, and none past the ends', () => {
+        expect(run.length).toBe(steps.length)
+        expect(inOrder.every((view, index) => view?.index === index)).toBe(true)
+        expect(run.at(-1)).toBeUndefined()
+        expect(run.at(steps.length)).toBeUndefined()
+        expect(run.at(0.5)).toBeUndefined()
+    })
+
+    it('builds the same view of a step whatever was asked for before', () => {
+        const jumped = createStepViews(steps, code)
+        for (const index of jumpThrough(steps.length)) expect(jumped.at(index)).toEqual(inOrder[index])
+        const backward = createStepViews(steps, code)
+        for (let index = steps.length - 1; index >= 0; index--) expect(backward.at(index)).toEqual(inOrder[index])
+    })
+
+    it('gives the very same view when a step is asked for again', () => {
+        const last = steps.length - 1
+        expect(run.at(last)).toBe(run.at(last))
+    })
+
+    it('knows the tree of calls from reading the steps once', () => {
+        const fresh = createStepViews(steps, code)
+        const expected = treeOf(inOrder)
+        expect(fresh.tree.rootId).toBe(expected.rootId)
+        // `last` is not kept: it is built when asked for. Its answer is.
+        expect([...fresh.tree.calls.values()]).toEqual([...expected.calls.values()].map(call => ({ ...call, last: undefined, result: call.last.result })))
+        // a call as it ended, asked for before any view was
+        for (const call of expected.calls.values()) expect(fresh.lastOf(call.id)).toEqual(call.last)
+        expect(fresh.lastOf(-1)).toBeUndefined()
+    })
+
+    it('knows every type of value that shows, and how deep the scopes go', () => {
+        expect([...run.types].sort()).toEqual([...typesOf(inOrder)].sort())
+        expect(run.maxScopeIndex).toBe(Math.max(0, ...steps.map(step => step.scopeIndex)))
+    })
+
+    it('knows the objects at their fullest', () => {
+        const loads = new Map<number, number>()
+        for (const view of inOrder) {
+            const rows = view.objects.reduce((sum, object) => sum + Math.max(1, object.entries.length), 0)
+            if (view.objects.length > 0) loads.set(view.objects.length, Math.max(loads.get(view.objects.length) ?? 0, rows))
+        }
+        expect(run.shelfLoads).toEqual([...loads].map(([objects, rows]) => ({ objects, rows })))
+    })
+})
+
+describe('a run with no steps', () => {
+    it('has no views and no calls', () => {
+        const run = createStepViews([], '')
+        expect(run.length).toBe(0)
+        expect(run.at(0)).toBeUndefined()
+        expect(run.tree).toEqual({ rootId: null, calls: new Map() })
+        expect(run.shelfLoads).toEqual([])
+    })
+})

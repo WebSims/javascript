@@ -2,12 +2,104 @@ import vm from 'node:vm'
 import * as ESTree from 'estree'
 import { expect } from 'vitest'
 import { astOf } from '@/utils/ast'
-import Simulator from '@/core/simulator'
-import { ExecStep, Heap, JSValue } from '@/types/simulator'
+import Simulator, { Limits } from '@/core/simulator'
+import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/types/simulator'
 
-export const runEngine = (code: string): ExecStep[] => {
+type Memory = ExecStep['memorySnapshot']
+
+const fail = (what: string): never => {
+    throw new Error(`A memory snapshot is wrong: ${what}. Does the engine say so when it changes this (touchScope, touchObject)?`)
+}
+
+// Whether two lists or records hold the very same values under the same keys.
+const holdsSame = (a: object, b: object) => {
+    const keys = Object.keys(a)
+    return keys.length === Object.keys(b).length && keys.every(key => (a as Record<string, unknown>)[key] === (b as Record<string, unknown>)[key])
+}
+
+const isSameScope = (copy: Scope, scope: Scope) =>
+    holdsSame({ ...copy, variables: null }, { ...scope, variables: null }) && holdsSame(copy.variables, scope.variables)
+
+const isSameObject = (copy: HeapObject, object: HeapObject) =>
+    holdsSame({ ...copy, properties: null, elements: null }, { ...object, properties: null, elements: null })
+    && holdsSame(copy.properties, object.properties)
+    && (copy.type !== 'array' || object.type !== 'array' || holdsSame(copy.elements, object.elements))
+
+// How many objects a heap holds, the built-ins behind a snapshot's heap included.
+const countRefs = (heap: Heap) => {
+    let count = 0
+    for (const ref in heap) if (heap[ref]) count++
+    return count
+}
+
+// A snapshot has to say what memory holds right now, in copies of its own.
+const checkSnapshot = (snapshot: Memory, memory: Memory) => {
+    if (snapshot.scopes.length !== memory.scopes.length) fail('the number of scopes')
+    memory.scopes.forEach((scope, index) => {
+        const copy = snapshot.scopes[index]
+        if (copy === scope || copy.variables === scope.variables) fail(`scope ${index} is the engine's own, not a copy`)
+        if (!isSameScope(copy, scope)) fail(`scope ${index}`)
+    })
+    if (snapshot.memval === memory.memval) fail('memval is the engine\'s own, not a copy')
+    if (!holdsSame(snapshot.memval, memory.memval)) fail('memval')
+    for (const ref in memory.heap) {
+        const object = memory.heap[ref]
+        const copy = snapshot.heap[ref]
+        if (!copy) fail(`object ${ref} is missing`)
+        if (copy === object || copy.properties === object.properties) fail(`object ${ref} is the engine's own, not a copy`)
+        if (copy.type === 'array' && object.type === 'array' && copy.elements === object.elements) fail(`the items of object ${ref} are the engine's own, not a copy`)
+        if (!isSameObject(copy, object)) fail(`object ${ref}${object.builtin ? ` (${object.builtin})` : ''}`)
+    }
+    if (countRefs(snapshot.heap) !== countRefs(memory.heap)) fail('the number of objects')
+}
+
+// Makes a snapshot read-only, down to its values: a later write to any part of it fails right
+// where it happens. Parts shared with an earlier snapshot are frozen already.
+const freezeSnapshot = (snapshot: Memory) => {
+    if (Object.isFrozen(snapshot)) return
+    const freezeValues = (values: object) => {
+        if (Object.isFrozen(values)) return
+        Object.values(Object.freeze(values)).forEach(value => Object.freeze(value))
+    }
+    Object.freeze(snapshot)
+    if (!Object.isFrozen(snapshot.scopes)) {
+        for (const scope of Object.freeze(snapshot.scopes)) {
+            if (Object.isFrozen(scope)) continue
+            Object.freeze(scope)
+            freezeValues(scope.variables)
+            Object.values(scope.variables).forEach(variable => Object.freeze(variable.value))
+        }
+    }
+    freezeValues(snapshot.memval)
+    if (!Object.isFrozen(snapshot.heap)) {
+        Object.freeze(snapshot.heap)
+        for (const ref in snapshot.heap) {
+            const object = snapshot.heap[ref]
+            if (Object.isFrozen(object)) continue
+            Object.freeze(object)
+            freezeValues(object.properties)
+            if (object.type === 'array') freezeValues(object.elements)
+        }
+    }
+}
+
+// The engine, checking its memory snapshots as it goes. A snapshot shares what did not change
+// with the snapshot before it, which can go wrong in two ways: a change the engine did not
+// report leaves a snapshot stale, and a part still shared with the engine changes afterwards.
+// So every snapshot is compared with memory itself and then made read-only. Every program the
+// tests run goes through here.
+class CheckedSimulator extends Simulator {
+    createMemorySnapshot() {
+        const snapshot = super.createMemorySnapshot()
+        checkSnapshot(snapshot, { scopes: this.scopes, heap: this.heap, memval: this.memval })
+        freezeSnapshot(snapshot)
+        return snapshot
+    }
+}
+
+export const runEngine = (code: string, limits?: Partial<Limits>): ExecStep[] => {
     const ast = astOf(code) as ESTree.Program
-    return new Simulator(ast).run()
+    return new CheckedSimulator(ast, limits).run()
 }
 
 // A value as plain data, so the engine's values and real JavaScript values can be compared:
@@ -62,7 +154,7 @@ const engineLogs = (steps: ExecStep[], failed: boolean): Plain[][] => {
     const logs: Plain[][] = []
     for (const step of steps) {
         const { heap } = step.memorySnapshot
-        for (const entry of step.consoleSnapshot.slice(logs.length)) {
+        for (const entry of step.consoleAdded ?? []) {
             logs.push([entry.type, ...entry.values.map(value => engineToPlain(value, heap))])
         }
     }
@@ -77,7 +169,7 @@ export const engineOutcome = (code: string, names: string[] = []): Outcome => {
     const failed = last.bubbleUp === 'throw'
     const logs = engineLogs(steps, failed)
     if (failed) {
-        const entry = last.consoleSnapshot[last.consoleSnapshot.length - 1]
+        const entry = last.consoleAdded?.[last.consoleAdded.length - 1]
         const text = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value) : ''
         return { error: text.replace(/^Uncaught /, ''), logs }
     }

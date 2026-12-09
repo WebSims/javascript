@@ -14,16 +14,33 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.1.0 (2026-12-09)
+
+Big programs like fib(20) now open and play: the limit is 1,000,000 steps, the step slider is one drawn strip, and two new buttons skip a call or finish the call that runs (#14). This is the last of four parts.
+
+### New
+
+- run and play programs of up to a million steps (168b272)
+
 ## 2.0.4 (2026-12-09)
 
-In the run view, the highlight, the line behind it and a value now fit inside one another at every code size, and a value that replaces a name grows into its place without covering the code beside it (#12).
+The canvas now draws only the calls the camera can see, so a step no longer slows down as a run makes more calls, and calls that are many levels deep show in the right place (#13). This is the third of four parts that let big programs like fib(20) run.
 
 ### Fixes
 
-- **stage:** fit the marks and value tiles to the code line (6b2a487)
-- **stage:** land a flying value on the place its tile takes (88ae3bf)
-- **stage:** fade a long tab out instead of cutting it (3d2a65f)
-- **stage:** line the dots for more lines up with the line numbers (c7aad18)
+- **stage:** draw only the calls the camera can see (1e15865)
+
+## 2.0.3 (2026-12-09)
+
+A program opens about three times faster: the picture of a step is now built when the step is shown, not for every step up front (#11). This is the second of four parts that let big programs like fib(20) run.
+
+### Fixes
+
+- build the view of a step only when it is shown (b7afd6b)
+
+## 2.0.2 (2026-12-09)
+
+The engine now keeps only what changed in each step, so it runs long programs about 14 times faster with about 20 times less memory (#9). This is the first of four parts that let big programs like fib(20) run.
 
 ## 2.0.1 (2026-12-09)
 

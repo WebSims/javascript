@@ -367,6 +367,49 @@ export const moveCamera = (from: Camera, to: Camera, amount: number): Camera => 
 export const toCameraTransform = (camera: Camera, stage: Size) =>
     `translate(${stage.width / 2 - camera.x * camera.zoom}px, ${stage.height / 2 - camera.y * camera.zoom}px) scale(${camera.zoom})`
 
+// A call is drawn smaller than its caller, so a call deep in a run is thousands of times smaller
+// than the main program, and the camera zooms in that much to show it. A browser can't place
+// things millions of pixels away, so the canvas is not always drawn from its own corner at its
+// own size. It is drawn from an origin: a place near the camera, at a size near what the camera
+// shows. Places and the camera are worked out as the canvas has them, and seen from the origin
+// only to draw them.
+export type Origin = Place
+
+// The canvas as it is laid out: from its corner, at its own size.
+export const MAIN_ORIGIN: Origin = { x: 0, y: 0, scale: 1 }
+
+// An origin can stay while the camera is no further from it than `reach` pixels on the screen and
+// shows things no more than `zoom` times bigger or smaller. The `easy` numbers leave room for
+// one more step, so that an origin is not changed in the middle of one.
+export const ORIGIN = { zoom: 16, reach: 100000, easyZoom: 4, easyReach: 20000 }
+
+export const seePlaceFrom = (place: Place, origin: Origin): Place => origin === MAIN_ORIGIN ? place : {
+    x: (place.x - origin.x) / origin.scale,
+    y: (place.y - origin.y) / origin.scale,
+    scale: place.scale / origin.scale,
+}
+
+export const seeCameraFrom = (camera: Camera, origin: Origin): Camera => origin === MAIN_ORIGIN ? camera : {
+    x: (camera.x - origin.x) / origin.scale,
+    y: (camera.y - origin.y) / origin.scale,
+    zoom: camera.zoom * origin.scale,
+}
+
+export const isNearOrigin = (camera: Camera, origin: Origin, zoom = ORIGIN.zoom, reach = ORIGIN.reach) => {
+    const seen = seeCameraFrom(camera, origin)
+    return seen.zoom <= zoom && seen.zoom >= 1 / zoom && Math.abs(seen.x * seen.zoom) <= reach && Math.abs(seen.y * seen.zoom) <= reach
+}
+
+// The origin right where the camera is.
+export const getOriginAt = (camera: Camera): Origin => ({ x: camera.x, y: camera.y, scale: 1 / camera.zoom })
+
+// A browser places nothing further away than about 33 million pixels. What reaches past half
+// of that, seen from the origin, is far off the screen and is not drawn.
+const DRAW_REACH = 2 ** 24
+
+export const canDraw = (place: Place, size: Size) =>
+    [place.x, place.y, place.x + size.width * place.scale, place.y + size.height * place.scale].every(edge => Math.abs(edge) <= DRAW_REACH)
+
 // Zooms the camera while the canvas point under `point` stays where it is on the screen.
 // `point` is measured from the middle of the screen.
 export const zoomCamera = (camera: Camera, point: Point, zoom: number): Camera => ({
@@ -389,11 +432,14 @@ export const layoutShelf = (objects: HeapItem[]): Rect[] => {
     })
 }
 
-// The room the objects need, with the wires at their right.
-export const getShelfSize = (objects: HeapItem[]): Size => {
-    const last = layoutShelf(objects).pop()
-    return last ? { width: SHELF.width + SHELF.arcs, height: last.y + last.height } : { width: 0, height: 0 }
-}
+// The room the objects need, with the wires at their right: from how many objects there are and
+// how many rows they have together. An object with nothing in it still has one row.
+export const getShelfSize = (objects: number, rows: number): Size => objects <= 0
+    ? { width: 0, height: 0 }
+    : {
+        width: SHELF.width + SHELF.arcs,
+        height: SHELF.head + objects * (SHELF.title + SHELF.pad) + rows * SHELF.row + (objects - 1) * SHELF.between,
+    }
 
 export type Wire = { path: string, end: Point }
 
