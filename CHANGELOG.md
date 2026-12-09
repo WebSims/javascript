@@ -14,6 +14,10 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.0.2 (2026-12-09)
+
+The engine now keeps only what changed in each step, so it runs long programs about 14 times faster with about 20 times less memory (#9). This is the first of four parts that let big programs like fib(20) run.
+
 ## 2.0.1 (2026-12-09)
 
 Every version that lands on `main` is now tagged and published as a GitHub release automatically, including 1.0.0 to 2.0.0.
