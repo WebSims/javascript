@@ -138,14 +138,14 @@ describe('errors in the steps', () => {
         const steps = runEngine('let a = 1\nnull.x')
         const last = steps[steps.length - 1]
         expect(last.bubbleUp).toBe('throw')
-        expect(last.consoleSnapshot).toEqual([
+        expect(last.consoleAdded).toEqual([
             { type: 'error', values: [{ type: 'primitive', value: "Uncaught TypeError: Cannot read properties of null (reading 'x')" }] },
         ])
     })
 
     it('shows nothing in the console for a caught error', () => {
         const steps = runEngine('try { missing } catch (e) {}')
-        expect(steps[steps.length - 1].consoleSnapshot).toEqual([])
+        expect(steps.flatMap(step => step.consoleAdded ?? [])).toEqual([])
     })
 
     it('gives catch the thrown value once, as its parameter', () => {
@@ -178,6 +178,65 @@ describe('loops in the steps', () => {
             ['pop_scope', 'BlockStatement', 'continue'],
             ['executed', 'BreakStatement', 'break'],
             ['pop_scope', 'BlockStatement', 'break'],
+        ])
+    })
+})
+
+describe('the memory a step keeps', () => {
+    it('shares all of it with the step before when nothing changed', () => {
+        const steps = runEngine('let a = 1\nlet b = a')
+        const lookUp = steps.findIndex(step => step.type === 'evaluating' && step.node.type === 'Identifier')
+        expect(steps[lookUp].memoryChange.type).toBe('none')
+        expect(steps[lookUp].memvalChanges).toEqual([])
+        expect(steps[lookUp].memorySnapshot).toBe(steps[lookUp - 1].memorySnapshot)
+    })
+
+    it('copies only the scope that changed', () => {
+        const steps = runEngine('let a = 1\nfunction f() { let b = 2; b = 3 }\nf()')
+        const write = steps.findIndex(step => step.memoryChange.type === 'write_variable' && step.memoryChange.variableName === 'b' && step.type === 'evaluated')
+        const [before, after] = [steps[write - 1].memorySnapshot, steps[write].memorySnapshot]
+        expect(after.scopes[0]).toBe(before.scopes[0])
+        expect(after.scopes[1]).not.toBe(before.scopes[1])
+        expect(before.scopes[1].variables.b.value).toEqual({ type: 'primitive', value: 2 })
+        expect(after.scopes[1].variables.b.value).toEqual({ type: 'primitive', value: 3 })
+        expect(after.heap).toBe(before.heap)
+    })
+
+    it('copies only the object that changed', () => {
+        const steps = runEngine('const a = [1]\nconst b = { n: 1 }\na.push(2)')
+        const push = steps.findIndex(step => step.nativeCall === 'Array.prototype.push')
+        const [before, after] = [steps[push - 1].memorySnapshot.heap, steps[push].memorySnapshot.heap]
+        expect(before[0]).toMatchObject({ elements: [{ value: 1 }] })
+        expect(after[0]).toMatchObject({ elements: [{ value: 1 }, { value: 2 }] })
+        expect(after[1]).toBe(before[1])
+    })
+
+    it('lists the program\'s own objects, and finds the built-ins too', () => {
+        const steps = runEngine('const list = [1]\nconst user = {}')
+        const { heap } = steps[steps.length - 1].memorySnapshot
+        expect(Object.keys(heap)).toEqual(['0', '1'])
+        expect(heap[-1].builtin).toBeTruthy()
+        let builtins = 0
+        for (const ref in heap) if (heap[ref].builtin) builtins++
+        expect(builtins).toBeGreaterThan(100)
+    })
+
+    it('shows a change to a built-in from that step on, not before', () => {
+        const steps = runEngine('const before = 1\nMath.answer = 42\nconst after = Math.answer')
+        const write = steps.findIndex(step => step.memoryChange.type === 'write_property')
+        const ref = steps[write].memoryChange.type === 'write_property' ? steps[write].memoryChange.ref : 0
+        expect(ref).toBeLessThan(0)
+        expect(steps[write - 1].memorySnapshot.heap[ref].properties.answer).toBeUndefined()
+        expect(steps[write].memorySnapshot.heap[ref].properties.answer).toEqual({ type: 'primitive', value: 42 })
+        expect(steps[steps.length - 1].memorySnapshot.heap[ref].properties.answer).toEqual({ type: 'primitive', value: 42 })
+    })
+
+    it('says what a step printed on that step only', () => {
+        const steps = runEngine('console.log("a")\nlet x = 1\nconsole.log("b", x)')
+        const prints = steps.filter(step => step.consoleAdded)
+        expect(prints.map(step => step.nativeCall)).toEqual(['console.log', 'console.log'])
+        expect(prints[1].consoleAdded).toEqual([
+            { type: 'log', values: [{ type: 'primitive', value: 'b' }, { type: 'primitive', value: 1 }] },
         ])
     })
 })

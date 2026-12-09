@@ -28,13 +28,19 @@ function toRaw(this: Simulator, value: JSValue): PrimitiveValue {
     return value.type === 'primitive' ? value.value : this.toString(value)
 }
 
-// The array a method like push() is called on.
+// The array a method like push() is called on, with its ref. It reads the array as it is at
+// that moment, and leaves the array itself alone: memory holds only what the program put there.
 function thisArray(this: Simulator, call: NativeCall, method: string): ArrayObject & { ref: HeapRef } {
     const object = call.thisValue.type === 'reference' ? this.getHeapObject(call.thisValue.ref) : null
     if (!object || object.type !== HEAP_OBJECT_TYPE.ARRAY) {
         return this.throwError(call.node, 'TypeError', `${method} can only be used on an array`)
     }
-    return Object.assign(object, { ref: (call.thisValue as JSValueReference).ref })
+    return {
+        ref: (call.thisValue as JSValueReference).ref,
+        type: object.type,
+        get properties() { return object.properties },
+        get elements() { return object.elements },
+    }
 }
 
 // The function given to a method like map(): it must be a function.

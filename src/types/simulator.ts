@@ -207,16 +207,19 @@ export type ExecStep = {
     node: ESTree.BaseNode // The primary AST node associated with this step
     type: ExecStepType
     scopeIndex: number // Index into memorySnapshot.scopes for the *active* scope
-    memorySnapshot: { // Snapshot of the entire memory state *after* this step's change
+    // Snapshot of the entire memory state *after* this step's change. Steps share the parts of
+    // it that did not change between them, so never change a snapshot: read it only.
+    memorySnapshot: {
         scopes: Scope[] // The call stack (array of Scope objects)
-        heap: Heap // The heap storing shared objects/arrays/functions
+        // The heap storing shared objects/arrays/functions. Its own keys are the program's
+        // objects; heap[ref] also finds the built-ins (at negative refs).
+        heap: Heap
         memval: Memval[] // TODO: MemValNew
     }
     memoryChange: MemoryChange // Description of the memory effect of this step
     memvalChanges: MemvalChange[] // The memvals that were added or removed in this step
-    // TODO: instead of output and error, refactor to: 
-    consoleAdded?: ConsoleEntry
-    consoleSnapshot: ConsoleEntry[]
+    // What this step printed with console.log and the like. Left out when it printed nothing.
+    consoleAdded?: ConsoleEntry[]
     bubbleUp?: BubbleUp
     // where the name read in this step was found: index into memorySnapshot.scopes, or -1 when
     // it lives in a scope that has ended (kept alive by a function written inside it)

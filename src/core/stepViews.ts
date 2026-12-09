@@ -726,7 +726,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
                 }
 
                 if (isPrint) {
-                    const entry = step.consoleSnapshot[step.consoleSnapshot.length - 1]
+                    const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
                     const line = entry ? formatPrint(entry.values, heap) : ''
                     sentence = line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.'
                 } else if (step.nativeCall) {
@@ -851,7 +851,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
 
             case 'script_executed': {
                 if (step.bubbleUp === 'throw') {
-                    const entry = step.consoleSnapshot[step.consoleSnapshot.length - 1]
+                    const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
                     const text = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value).replace(/^Uncaught /, '') : 'an error'
                     sentence = `The program stopped: nothing caught the error ${text}.`
                     frames.forEach(item => { item.status = 'done' })
@@ -868,7 +868,7 @@ export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
             }
         }
 
-        for (const entry of step.consoleSnapshot.slice(printed.length)) printed.push(formatPrint(entry.values, heap))
+        for (const entry of step.consoleAdded ?? []) printed.push(formatPrint(entry.values, heap))
 
         const scopes = step.memorySnapshot.scopes
         const groups = groupScopesByLayer(scopes)
