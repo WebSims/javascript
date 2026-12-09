@@ -14,6 +14,75 @@ git push --follow-tags
 
 <!-- versions -->
 
+## 2.0.0 (2026-12-09)
+
+The run view is rebuilt as an endless canvas: each function call opens inside its caller, values fly between them and every step plays forward or backward with sound (#1). Code mode draws each part of the code as its own box (#2, #3). The engine now matches real JavaScript, checked against Node: names are looked up where the code is written, loops and errors work, and built-ins like console.log, Math and array methods, this, new and classes are supported (#6, #8). All packages are on their latest versions, with Tailwind CSS 4 (#5, #7).
+
+### New
+
+- **ShareButton:** implement share button component with clipboard fallback (9fe7283)
+- **EmailReminder:** add ShareButton to email reminder footer (95081d0)
+- **MemoryModelVisualizer:** implement single step change handling (faf2388)
+- **MemoryModelVisualizer:** enhance memval handling with sequential animations and connection drawing (4cc9bf6)
+- **MemoryModelVisualizer:** improve memval section rendering and animation handling (f60d532)
+- **MemoryModelVisualizer:** add JSX visualize (c0013da)
+- **MemoryModelVisualizer:** integrate animation handling and visualization data transformation (0056757)
+- **MemoryModelVisualizer:** integrate react-archer for enhanced visualization connections (8f1c5af)
+- **MemoryModelVisualizer:** add showConnection property for memval items (0555a1c)
+- **JsxVisualizer:** dynamic positioning for memory model containers (ca8e41f)
+- **Docker:** add Docker configuration (1a2d008)
+- **JsxVisualizer:** implement memory dimensions hook for dynamic layout calculations (1fd9a93)
+- **JsxVisualizer:** scaling for memory visualization (5a7ce5a)
+- **CodeArea:** add ReadVar component and useNodeData hook for variable evaluation state (473df64)
+- **Popover:** add Shadcn popover component (09c7152)
+- **CallExpression, FunctionDeclaration:** integrate execution UI context and render depth for enhanced function call visualization (c09461b)
+- **Scope Management:** introduce ActiveScope and ScopeOverlay contexts for enhanced call stack and variable value visualization (a9d7d65)
+- **walkthrough:** turn engine steps into plain-english beginner steps (64a727a)
+- **run-mode:** add simple view with code, call cards and step bar (07ed05e)
+- **examples:** rewrite fibonacci as beginner code with fib(4) (71bd97a)
+- **step-views:** describe every engine step as layers, memory and a sentence (36b7b46)
+- **stage:** show each call and its memory as stacked 3d layers (f6e0d09)
+- **step-views:** say which value moves in each step (57961f7)
+- **stage:** rebuild the execution view as a three.js scene (3546fdc)
+- **step-views:** show where answers and assigned values come from (43cf48b)
+- **stage:** rebuild the run view with css 3d and full animation (c364aa0)
+- **step-views:** fly a function from its code into memory (f28eb36)
+- **stage:** draw every value by its type and keep the stack centered (d83fff0)
+- **stage:** show the whole run on an endless canvas (6059057)
+- **stage:** send values through pipes as packets (e1ca48d)
+- **stage:** throw values in arcs, animate both ways and add sound (e8910bd)
+- **stage:** play each step as a film that runs forward, backward or fast (52d59f3)
+- **player:** show a snapshot of the step when hovering the slider (cf53932)
+- **code-view:** draw each part of the code with its own component (e2a889c)
+- **parts:** add a page with every part, the whole program and a cut of the steps (a4d3e10)
+- **code-view:** show each part as its own box (0641f75)
+- **step-views:** describe loops, jumps and errors in plain words (97390fd)
+- **examples:** turn on the module pattern example (71109ab)
+- **ui:** use shadcn toggle group, toggle, kbd and spinner (780f5b8)
+- **engine:** add built-ins, this, new and classes (0a6ff5d)
+- **step-views:** describe built-in calls, callbacks and classes (7e72186)
+- **header:** show the branch and commit on preview builds (95bc6bc)
+
+### Fixes
+
+- **StepSlider:** fix tooltip flash (f38932b)
+- **StepSlider:** prevent tooltip from closing when pointer is inside slider (aa9c894)
+- **engine:** run the else branch only when the if test is false (7827ea2)
+- **engine:** keep object properties in the order they are written (b4b36a6)
+- **player:** show a real sentence for each step and step with arrow keys (4b0ee6a)
+- **step-views:** leave plain values like 2 as code instead of value chips (ab46e2e)
+- **code-mode:** show the code as written and stop crashing while typing (fb621e3)
+- **editor:** use the code font and quiet colors (be46e1b)
+- **editor:** tighten line spacing (daac8a9)
+- **code-view:** drop nested borders, use soft fills (832a5e7)
+- **code-view:** keep nested parts off their parent's edges (088ffbc)
+- **code-view:** give every part the same room on all sides (2cfc602)
+- **editor:** load the installed monaco version from the cdn (5924c2e)
+- **engine:** look names up where code is written and add missing statements (e3ac32c)
+- **code-view:** add more space around cards, boxes and the hover ring (c3b8256)
+- **code-view:** drop the cards around top-level statements (b85b9fd)
+- **code-view:** shrink the space between statements (90f2414)
+
 ## 1.0.2 (2025-08-16)
 
 ### New
