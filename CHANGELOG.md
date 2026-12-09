@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.0.4 (2026-12-09)
+
+The canvas now draws only the calls the camera can see, so a step no longer slows down as a run makes more calls, and calls that are many levels deep show in the right place (#13). This is the third of four parts that let big programs like fib(20) run.
+
+### Fixes
+
+- **stage:** draw only the calls the camera can see (1e15865)
+
 ## 2.0.3 (2026-12-09)
 
 A program opens about three times faster: the picture of a step is now built when the step is shown, not for every step up front (#11). This is the second of four parts that let big programs like fib(20) run.
