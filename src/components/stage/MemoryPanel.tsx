@@ -83,9 +83,10 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
         if (!isNew && !before) return
         const hasNewValue = cell.type !== 'empty' && (!before || !isSameValue(before, cell))
         if (hasNewValue || old) {
+            // A value that flew here is as big as a tile in the code when it lands: it grows from that size.
             parts.add(
                 valueRef.current,
-                [{ opacity: 0, transform: 'scale(0.5)' }, { opacity: 1, transform: 'scale(1)' }],
+                [{ opacity: 0, transform: `scale(${landing > 0 ? 0.75 : 0.5})` }, { opacity: 1, transform: 'scale(1)' }],
                 { at: landing, duration: TIMING.pop, easing: 'ease-out' },
             )
         }

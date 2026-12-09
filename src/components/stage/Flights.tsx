@@ -1,9 +1,11 @@
 import React, { useRef } from 'react'
+import { cn } from '@/lib/utils'
 import { Flight } from '@/core/stepViews'
 import { Point, fitValue } from '@/components/stage/geometry'
-import { TRAIL_COLORS } from '@/components/stage/colors'
+import { TRAIL_COLORS, TYPE_LOOKS } from '@/components/stage/colors'
 import { EASING, LEAD, TIMING, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import Token, { TokenText } from '@/components/stage/Token'
+import { TILE } from '@/components/stage/ValueTile'
 
 // The middle of something on the canvas, with its size there and how big its card is drawn.
 export type Spot = Point & { width: number, height: number, scale: number }
@@ -79,9 +81,11 @@ export const Packet: React.FC<PacketProps> = ({ route, fontSize }) => {
                         <Token
                             value={flight}
                             isNow={position === 0}
-                            className={position === 0
-                                ? 'absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 leading-[1.6] shadow-[0_10px_24px_-6px_rgb(15_23_42/0.45)]'
-                                : 'absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 leading-[1.6] blur-[1.5px]'}
+                            className={cn(
+                                'absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2',
+                                TILE,
+                                position === 0 ? 'shadow-[0_10px_24px_-6px_rgb(15_23_42/0.45)]' : 'blur-[1.5px]',
+                            )}
                             style={{ fontSize }}
                         >
                             <TokenText value={flight} text={text} />
@@ -95,12 +99,13 @@ export const Packet: React.FC<PacketProps> = ({ route, fontSize }) => {
 
 const PULSE_PAD = 5
 
-const toPulseStyle = (spot: Spot, color: string): React.CSSProperties => ({
+// A ring has the shape of the value it answers: round ends around a pill.
+const toPulseStyle = (spot: Spot, color: string, isRound: boolean): React.CSSProperties => ({
     left: spot.x - spot.width / 2 - PULSE_PAD * spot.scale,
     top: spot.y - spot.height / 2 - PULSE_PAD * spot.scale,
     width: spot.width + 2 * PULSE_PAD * spot.scale,
     height: spot.height + 2 * PULSE_PAD * spot.scale,
-    borderRadius: 10 * spot.scale,
+    borderRadius: isRound ? spot.height / 2 + PULSE_PAD * spot.scale : 10 * spot.scale,
     borderWidth: 2.5 * spot.scale,
     borderColor: color,
 })
@@ -112,6 +117,7 @@ export const Pulses: React.FC<{ route: Route }> = ({ route }) => {
     const catchRef = useRef<HTMLDivElement>(null)
     const { land } = useStageMotion()
     const color = TRAIL_COLORS[route.flight.kind]
+    const isRound = TYPE_LOOKS[route.flight.type].shape === 'pill'
 
     useFilmParts(film => {
         film.add(
@@ -128,8 +134,8 @@ export const Pulses: React.FC<{ route: Route }> = ({ route }) => {
 
     return (
         <div aria-hidden='true' className='pointer-events-none absolute left-0 top-0'>
-            <div ref={sendRef} className='absolute border-solid opacity-0' style={toPulseStyle(route.from, color)} />
-            <div ref={catchRef} className='absolute border-solid opacity-0' style={toPulseStyle(route.to, color)} />
+            <div ref={sendRef} className='absolute border-solid opacity-0' style={toPulseStyle(route.from, color, isRound)} />
+            <div ref={catchRef} className='absolute border-solid opacity-0' style={toPulseStyle(route.to, color, isRound)} />
         </div>
     )
 }

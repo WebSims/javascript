@@ -139,10 +139,17 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, tree, 
             }
         }
 
+        // Where a value lands is read at the last moment of the film: by then the code has made
+        // room for it, so it lands on the very place its tile takes.
+        const flights = start ? view.flights : []
+        film?.seek(film.getLength())
+        const landings = flights.map(flight => find(flight.to))
+        film?.seek(0)
+
         const routes: Route[] = []
-        for (const flight of start ? view.flights : []) {
+        for (const [position, flight] of flights.entries()) {
             const from = find(flight.from)
-            const to = find(flight.to)
+            const to = landings[position]
             if (!from || !to) continue
             const first = toSpot(from.box, from.place)
             const last = toSpot(to.box, to.place)
