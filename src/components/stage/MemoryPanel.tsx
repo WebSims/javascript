@@ -131,7 +131,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, st
         <div
             className={cn(
                 'absolute overflow-hidden rounded-xl border bg-white px-2.5 pb-2.5 transition-shadow duration-500',
-                layer.status === 'waiting' ? 'border-slate-200 shadow' : 'border-slate-300 shadow-xl',
+                layer.status === 'waiting' ? 'border-slate-200 shadow-sm' : 'border-slate-300 shadow-xl',
             )}
             style={style}
         >
@@ -181,7 +181,7 @@ export const MemoryChips: React.FC<MemoryChipsProps> = ({ layer, textColor }) =>
                         <span className='font-code text-sm font-medium opacity-90'>{shorten(cell.name, MAX_NAME_LENGTH)}</span>
                         {value && (
                             <span>
-                                <Token value={value} isNow={cell.read} className={cn('block leading-6 shadow-sm', value.text.length > 5 || value.ref !== undefined ? 'text-sm' : 'text-base')}>
+                                <Token value={value} isNow={cell.read} className={cn('block leading-6 shadow-xs', value.text.length > 5 || value.ref !== undefined ? 'text-sm' : 'text-base')}>
                                     <TokenText value={value} text={fitValue(value, 8)} />
                                 </Token>
                             </span>

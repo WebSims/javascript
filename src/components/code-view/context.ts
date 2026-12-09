@@ -33,14 +33,14 @@ const FILL = `${GAPS} inline-block rounded-md p-1 leading-4`
 
 export const LOOKS: Record<Look, string> = {
     statement: 'inline-block align-top rounded-md',
-    expression: `${FILL} bg-slate-500/[0.08]`,
-    call: `${FILL} bg-teal-500/[0.12]`,
+    expression: `${FILL} bg-slate-500/8`,
+    call: `${FILL} bg-teal-500/12`,
     leaf: 'inline-block rounded',
     none: '',
 }
 
 // Each statement of the program sits on one card. Statements inside it have no card of their own.
-export const CARD = 'rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm'
+export const CARD = 'rounded-lg border border-slate-200 bg-white p-2.5 shadow-xs'
 
 // Tailwind classes for the text of each kind of token. Numbers, text, true/false and functions
 // use the colors of their value tokens on the stage.

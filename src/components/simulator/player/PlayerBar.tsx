@@ -3,6 +3,7 @@ import { useHotkeys } from 'react-hotkeys-hook'
 import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon } from 'lucide-react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { Kbd } from '@/components/ui/kbd'
 import StepSlider from './StepSlider'
 
 const PlayerBar = () => {
@@ -73,7 +74,7 @@ const PlayerBar = () => {
                             </button>
                         </TooltipTrigger>
                         <TooltipContent>
-                            <p>{isDisabled ? "Fix syntax error to enable" : "Step backward"}</p>
+                            {isDisabled ? <p>Fix syntax error to enable</p> : <p className='flex items-center gap-2'>Step backward <Kbd>←</Kbd></p>}
                         </TooltipContent>
                     </Tooltip>
                 </TooltipProvider>
@@ -93,7 +94,7 @@ const PlayerBar = () => {
                             </button>
                         </TooltipTrigger>
                         <TooltipContent>
-                            <p>{isDisabled ? "Fix syntax error to enable" : "Step forward"}</p>
+                            {isDisabled ? <p>Fix syntax error to enable</p> : <p className='flex items-center gap-2'>Step forward <Kbd>→</Kbd></p>}
                         </TooltipContent>
                     </Tooltip>
                 </TooltipProvider>

@@ -55,7 +55,7 @@ const ValueTile: React.FC<ValueTileProps> = ({ value, isNow = false, before = nu
 
     return (
         <span ref={frameRef} {...anchor} className='relative inline-block align-middle'>
-            <Token ref={tileRef} value={value} isNow={isNow} className={cn('block', isSmall ? 'leading-[1.25rem]' : 'leading-[1.45]')}>
+            <Token ref={tileRef} value={value} isNow={isNow} className={cn('block', isSmall ? 'leading-5' : 'leading-[1.45]')}>
                 <span ref={textRef} className='relative inline-flex'>
                     <TokenText value={value} />
                 </span>

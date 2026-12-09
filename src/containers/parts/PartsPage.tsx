@@ -112,7 +112,7 @@ const PartsPage: React.FC = () => {
 
     return (
         <div className='min-h-screen bg-slate-50 text-slate-800'>
-            <header className='sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur lg:px-6'>
+            <header className='sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur-sm lg:px-6'>
                 <Link to={`/examples/${exampleId}`} className='text-sm text-slate-500 hover:text-slate-900'>← Simulator</Link>
                 <h1 className='text-lg font-semibold'>Parts of the code</h1>
                 <label className='ml-auto flex items-center gap-2 text-sm text-slate-500'>

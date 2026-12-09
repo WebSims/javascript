@@ -3,10 +3,11 @@ import { BeforeMount, Editor, OnMount } from '@monaco-editor/react'
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import type { editor as MonacoEditor, IDisposable, Uri as MonacoUri } from 'monaco-editor'
 import type * as MonacoType from 'monaco-editor'
-import { Tabs, TabsList, TabsTrigger } from '@radix-ui/react-tabs'
+import { Tabs, TabsList, TabsTrigger } from 'radix-ui/tabs'
 import { cn } from '@/lib/utils'
 import { useNavigate, useParams } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
+import './monacoLoader'
 
 const MODEL_PATH = "file:///main-editor-content.js"
 
@@ -253,7 +254,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                     ))}
                 </TabsList>
             </Tabs>
-            <div className="flex-grow">
+            <div className="grow">
                 <Editor
                     path={MODEL_PATH}
                     language="javascript"

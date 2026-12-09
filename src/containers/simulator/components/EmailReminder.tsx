@@ -143,7 +143,7 @@ const EmailReminder: React.FC<EmailReminderProps> = ({ isOpen, onClose }) => {
             >
                 <button
                     onClick={handleExplicitClose}
-                    className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none z-10"
+                    className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none z-10"
                     tabIndex={0}
                     aria-label="Close drawer"
                 >
@@ -177,7 +177,7 @@ const EmailReminder: React.FC<EmailReminderProps> = ({ isOpen, onClose }) => {
                             <ShareButton
                                 variant="default"
                                 size="icon"
-                                className="flex-shrink-0"
+                                className="shrink-0"
                                 title="Visual JavaScript Simulator"
                             />
                         </div>
@@ -191,7 +191,7 @@ const EmailReminder: React.FC<EmailReminderProps> = ({ isOpen, onClose }) => {
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 onKeyDown={handleKeyDown}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                 tabIndex={0}
                                 aria-label="Email address input"
                                 disabled={isLoading}
