@@ -7,6 +7,8 @@ import {
     Camera,
     Margins,
     Metrics,
+    Origin,
+    MAIN_ORIGIN,
     Place,
     Rect,
     SHELF,
@@ -19,6 +21,7 @@ import {
     getShelfSize,
     layoutCalls,
     layoutShelf,
+    seePlaceFrom,
     uniteRects,
 } from '@/components/stage/geometry'
 
@@ -105,6 +108,36 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
         smallest,
         types: views.types,
     }
+}
+
+// Where calls stand, looked up one by one.
+export type Places = { get: (id: number) => CallPlace | undefined }
+
+// The objects are drawn while they are no bigger than this, seen from the origin, and no
+// further away than this many pixels. A browser can't draw what is bigger or further.
+const SHELF_LIMITS = { scale: 64, reach: 1e6 }
+
+// The canvas as it is drawn from an origin. A place is worked out when it is asked for: only
+// the calls the camera sees are.
+export const seeCanvasFrom = (canvas: Canvas, origin: Origin): { places: Places, shelf: Place | null } => {
+    if (origin === MAIN_ORIGIN) return { places: canvas.places, shelf: canvas.shelfPlace }
+    const known = new Map<number, CallPlace>()
+    const get = (id: number) => {
+        const seen = known.get(id)
+        if (seen) return seen
+        const place = canvas.places.get(id)
+        if (!place) return undefined
+        const corner = seePlaceFrom({ x: place.box.x, y: place.box.y, scale: 1 }, origin)
+        const moved = {
+            card: seePlaceFrom(place.card, origin),
+            box: { x: corner.x, y: corner.y, width: place.box.width * corner.scale, height: place.box.height * corner.scale },
+        }
+        known.set(id, moved)
+        return moved
+    }
+    const shelf = seePlaceFrom(canvas.shelfPlace, origin)
+    const isShelfNear = shelf.scale <= SHELF_LIMITS.scale && Math.abs(shelf.x) <= SHELF_LIMITS.reach && Math.abs(shelf.y) <= SHELF_LIMITS.reach
+    return { places: { get }, shelf: isShelfNear ? shelf : null }
 }
 
 // The canvas of the program in the simulator.

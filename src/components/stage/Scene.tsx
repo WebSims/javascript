@@ -1,11 +1,13 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Anchor, StepView, StepViews } from '@/core/stepViews'
-import { getCallsAt } from '@/core/runTree'
-import { CallPlace, Metrics, Place, Point, Rect, Size, routeAnswer, routeThrow, routeWire } from '@/components/stage/geometry'
+import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
+import { getCallAt } from '@/core/runTree'
+import { Metrics, Place, Point, Range, Rect, Size, canDraw, routeAnswer, routeThrow, routeWire } from '@/components/stage/geometry'
+import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
-import { EASING, Film, StageMotionContext, TIMING } from '@/components/stage/motion'
+import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
 import { getLayerColor, getObjectBadge } from '@/components/stage/colors'
-import LayerCard from '@/components/stage/LayerCard'
+import { Sight } from '@/components/stage/sight'
+import LayerCard, { FarCard } from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
 import { Packet, Pulses, Route, Spot } from '@/components/stage/Flights'
 import { CallLine, CallLines, ObjectWire, ObjectWires } from '@/components/stage/Links'
@@ -22,11 +24,13 @@ type SceneProps = {
     metrics: Metrics
     // the views of the run that `view` is a step of
     views: StepViews
+    // The calls the camera can see, and how big. Only they are drawn, and the calls the step is about.
+    sight: Sight
     // where every call of the run stands on the canvas, and how big its card is
-    places: Map<number, CallPlace>
+    places: Places
     sizes: Map<number, Size>
-    // where the objects stand
-    shelf: Place
+    // where the objects stand, or null when they are too far away to draw
+    shelf: Place | null
     maxScopeIndex: number
 }
 
@@ -34,56 +38,137 @@ type SceneProps = {
 type Measured = {
     film: Film | null
     routes: Route[]
-    // For every call, where it is written in its caller's code: the middle of the call, across.
-    sites: Map<number, number>
     wires: ObjectWire[]
+    // For every call that is drawn, where it is written in its caller's code: the middle of the
+    // call, across, in the caller's own pixels. It is read from the caller's card, and kept for
+    // as long as the call is drawn, because that card is not always drawn.
+    sites: Map<number, number>
+    // the run and the sizes the sites were read for
+    views: StepViews
+    metrics: Metrics
 }
 
-// Everything that stands on the canvas: one card for every call so far, the lines between them,
-// the objects with their wires, and the values that fly.
-const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, places, sizes, shelf, maxScopeIndex }) => {
+const NO_SITES = new Map<number, number>()
+
+type LayerColor = ReturnType<typeof getLayerColor>
+
+// A call on the canvas: with its whole card, or as it looks from far away.
+type DrawnCall = {
+    id: number
+    place: Place
+    height: number
+    color: LayerColor
+    far: { title: string, isMain: boolean, result?: Shown, isBare: boolean } | null
+    card: {
+        layer: Layer
+        previous: Layer | null
+        marks: Range[]
+        caller: { layer: Layer, marks: Range[], color: LayerColor } | null
+        isOver: boolean
+        was: { hadCaller: boolean, isOver: boolean } | null
+        // whether the call is on the stack in this step, or was at its start
+        isActive: boolean
+    } | null
+}
+
+// For a card that has no part in the step: nothing on it moves.
+const STILL: StageMotion = { film: null, land: 0, targets: [] }
+const NO_MARKS: Range[] = []
+
+// The caller's line stands on a card's tab for as long as the caller waits for that call.
+const isAwaited = (id: number, parentId: number, at: StepView) => {
+    const parent = at.layers.find(layer => layer.id === parentId)
+    return !!parent && parent.status === 'waiting' && at.layers[parent.depth + 1]?.id === id
+}
+
+// Everything that stands on the canvas: the calls made so far that the camera can see, the lines
+// between them, the objects with their wires, and the values that fly.
+const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, maxScopeIndex }) => {
     const { tree } = views
     const sceneRef = useRef<HTMLDivElement>(null)
     const [measured, setMeasured] = useState<Measured | null>(null)
     // Nothing moves without both the film and the step it starts from.
     const start = film ? before : null
+    // the film whose call already has its opening
+    const openedRef = useRef<Film | null>(null)
 
-    const layers = useMemo(() => getCallsAt(views, view), [views, view])
+    const sites = measured && measured.views === views && measured.metrics === metrics ? measured.sites : NO_SITES
 
-    const cards = useMemo(() => {
+    // One colour for every depth of scopes, made once: a card that gets the same colour again is not drawn again.
+    const colors = useMemo(() => {
+        const known = Array.from({ length: maxScopeIndex + 1 }, (_, scopeIndex) => getLayerColor(scopeIndex, maxScopeIndex))
+        return (scopeIndex: number) => known[scopeIndex] ?? getLayerColor(scopeIndex, maxScopeIndex)
+    }, [maxScopeIndex])
+
+    // The calls that are drawn at this step, oldest first, and how. `active` are the calls that
+    // are on the stack in this step or were at its start: only on their cards something can change.
+    const { shown, active } = useMemo(() => {
+        const details = new Map(sight)
+        const active = new Set<number>()
+        for (const moment of start ? [view, start] : [view]) {
+            moment.layers.forEach(layer => active.add(layer.id))
+            // The call that runs and its caller always have their cards: values fly between them.
+            moment.layers.slice(-2).forEach(layer => details.set(layer.id, 'card'))
+        }
+        for (const flight of view.flights) {
+            details.set(flight.from.layerId, 'card')
+            details.set(flight.to.layerId, 'card')
+        }
+        // So has a call that closes.
+        if (view.leaving) details.set(view.leaving.id, 'card')
+        const shown = [...details]
+            .sort((a, b) => a[0] - b[0])
+            .flatMap(([id, detail]) => {
+                const call = tree.calls.get(id)
+                const place = places.get(id)?.card
+                const size = sizes.get(id)
+                return call && call.firstStep <= view.index && place && size && canDraw(place, size) ? [{ call, detail, place, size }] : []
+            })
+        return { shown, active }
+    }, [sight, view, start, tree, places, sizes])
+
+    const drawn = useMemo(() => {
         const anchors = view.flights.flatMap(flight => [flight.from, flight.to])
-        const byId = new Map(layers.map(layer => [layer.id, layer]))
-        const live = new Set(view.layers.map(layer => layer.id))
-        const liveBefore = new Set((start?.layers ?? []).map(layer => layer.id))
-        // The caller's line stands on a card's tab for as long as the caller waits for that call.
-        const isAwaited = (id: number, parentId: number, at: StepView) => {
-            const parent = at.layers.find(layer => layer.id === parentId)
-            return !!parent && parent.status === 'waiting' && at.layers[parent.depth + 1]?.id === id
+        const marksOf = (id: number) => {
+            const marks = anchors.flatMap(anchor => anchor.layerId === id && 'range' in anchor ? [anchor.range] : [])
+            return marks.length > 0 ? marks : NO_MARKS
         }
 
-        return layers.flatMap(layer => {
-            const call = tree.calls.get(layer.id)
-            if (!call) return []
-            const marksOf = (id: number) => anchors.flatMap(anchor => anchor.layerId === id && 'range' in anchor ? [anchor.range] : [])
-            const parent = call.parentId !== null ? byId.get(call.parentId) : undefined
-            const hasCaller = !!parent && call.parentId !== null && isAwaited(layer.id, call.parentId, view)
+        return shown.flatMap(({ call, detail, place, size }): DrawnCall[] => {
+            const { id, parentId } = call
+            const live = view.layers[call.depth]?.id === id ? view.layers[call.depth] : null
+            const { height } = size
+            const color = colors(call.scopeIndex)
+            if (detail !== 'card') {
+                // A call that is over shows the answer it gave back.
+                const result = live ? (live.status === 'returning' ? live.result : undefined) : call.result
+                return [{ id, far: { title: call.title, isMain: call.depth === 0, result, isBare: detail === 'dot' }, card: null, place, height, color }]
+            }
+            const layer = getCallAt(views, view, id)
+            if (!layer) return []
+            const caller = parentId !== null && isAwaited(id, parentId, view) ? view.layers[call.depth - 1] : null
+            const isOver = !live
+            const hadCaller = !!start && parentId !== null && isAwaited(id, parentId, start)
+            const wasOver = !!start && call.firstStep <= start.index && start.layers[call.depth]?.id !== id
             return [{
-                layer,
-                previous: start?.layers.find(item => item.id === layer.id) ?? null,
-                marks: marksOf(layer.id),
-                caller: parent && hasCaller
-                    ? { layer: parent, marks: marksOf(parent.id), color: getLayerColor(parent.scopeIndex, maxScopeIndex) }
-                    : null,
-                isOver: !live.has(layer.id),
-                was: start
-                    ? {
-                        hadCaller: call.parentId !== null && isAwaited(layer.id, call.parentId, start),
-                        isOver: call.firstStep <= start.index && !liveBefore.has(layer.id),
-                    }
-                    : null,
+                id,
+                far: null,
+                card: {
+                    layer,
+                    previous: start?.layers.find(item => item.id === id) ?? null,
+                    marks: marksOf(id),
+                    caller: caller ? { layer: caller, marks: marksOf(caller.id), color: colors(caller.scopeIndex) } : null,
+                    isOver,
+                    // only given when the card changes in this step: its tab comes up, or it steps back
+                    was: start && ((caller && !hadCaller) || (isOver && !wasOver)) ? { hadCaller, isOver: wasOver } : null,
+                    isActive: active.has(id),
+                },
+                place,
+                height,
+                color,
             }]
         })
-    }, [layers, view, start, tree, maxScopeIndex])
+    }, [shown, active, view, start, views, colors])
 
     // Reads positions from the cards once they are laid out, and adds the scene's own movements
     // to the film: a new call's card opening, and the values that fly.
@@ -95,7 +180,9 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const moment = film?.getTime() ?? 0
         film?.seek(0)
 
-        const cardOf = (id: number) => scene.querySelector<HTMLElement>(`[data-layer="${id}"]`)
+        const cardsById = new Map<number, HTMLElement>()
+        scene.querySelectorAll<HTMLElement>('[data-layer]').forEach(card => cardsById.set(Number(card.dataset.layer), card))
+        const cardOf = (id: number) => cardsById.get(id) ?? null
         const placeOf = (card: HTMLElement) => places.get(Number(card.dataset.layer))?.card
         const toSpot = (box: Box, place: Place): Spot => ({
             x: place.x + (box.x + box.width / 2) * place.scale,
@@ -119,24 +206,21 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             return card && place && box ? { card, place, box } : null
         }
 
-        const sites = new Map<number, number>()
+        const read = new Map<number, number>()
         const ends = new Map<number, { top: Point, bottom: Point }>()
-        for (const { id } of layers) {
-            const call = tree.calls.get(id)
-            const callerCard = call && call.parentId !== null ? cardOf(call.parentId) : null
-            const callerPlace = callerCard && placeOf(callerCard)
-            if (!call || call.parentId === null || !call.site || !callerCard || !callerPlace) continue
-            const written = getCodeBox(callerCard, call.site)
-            const place = places.get(id)?.card
-            const size = sizes.get(id)
-            const callerSize = sizes.get(call.parentId)
-            if (!written) continue
-            const x = callerPlace.x + (written.x + written.width / 2) * callerPlace.scale
-            sites.set(id, x)
-            if (place && size && callerSize) {
+        for (const { call, place, size } of shown) {
+            const { id, parentId } = call
+            if (parentId === null || !call.site) continue
+            const callerCard = cardOf(parentId)
+            const callerPlace = places.get(parentId)?.card
+            const written = callerCard && getCodeBox(callerCard, call.site)
+            if (written) read.set(id, written.x + written.width / 2)
+            const site = read.get(id)
+            const callerSize = sizes.get(parentId)
+            if (site !== undefined && active.has(id) && callerPlace && callerSize) {
                 ends.set(id, {
                     top: { x: place.x + (size.width / 2) * place.scale, y: place.y },
-                    bottom: { x, y: callerPlace.y + callerSize.height * callerPlace.scale },
+                    bottom: { x: callerPlace.x + site * callerPlace.scale, y: callerPlace.y + callerSize.height * callerPlace.scale },
                 })
             }
         }
@@ -167,7 +251,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
 
         const wires: ObjectWire[] = []
         const zone = scene.querySelector<HTMLElement>('[data-zone]')
-        if (zone) {
+        if (zone && shelf) {
             const targets = [...zone.querySelectorAll<HTMLElement>('[data-object]')]
             scene.querySelectorAll<HTMLElement>('[data-memory] [data-link], [data-object] [data-link]').forEach((token, position) => {
                 // A value that only stands in for what a slot held before has no wire.
@@ -191,7 +275,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         }
 
         // A function call opens: its card grows out of the call in the caller's code, down to its own place.
-        if (film && start) {
+        if (film && start && openedRef.current !== film) {
+            openedRef.current = film
             const known = new Set(start.layers.map(layer => layer.id))
             view.layers.filter(layer => layer.depth > 0 && !known.has(layer.id)).forEach(layer => {
                 const caller = view.layers[layer.depth - 1]
@@ -219,8 +304,16 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         }
 
         film?.seek(moment)
-        setMeasured({ film, routes, sites, wires })
-    }, [view, start, film, layers, tree, places, sizes, shelf])
+        setMeasured(last => {
+            const known = last && last.views === views && last.metrics === metrics ? last.sites : NO_SITES
+            const sites = new Map<number, number>()
+            for (const { call } of shown) {
+                const site = read.get(call.id) ?? known.get(call.id)
+                if (site !== undefined) sites.set(call.id, site)
+            }
+            return { film, routes, wires, sites, views, metrics }
+        })
+    }, [view, start, film, shown, active, drawn, tree, places, sizes, shelf, views, metrics])
 
     const motion = useMemo(() => ({
         film: start ? film : null,
@@ -228,23 +321,21 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         targets: start ? view.flights.map(flight => flight.to) : [],
     }), [film, start, view])
 
-    const lines: CallLine[] = cards.flatMap(({ layer, isOver }) => {
-        const call = tree.calls.get(layer.id)
-        const place = places.get(layer.id)?.card
-        const size = sizes.get(layer.id)
-        const callerPlace = call && call.parentId !== null ? places.get(call.parentId)?.card : undefined
-        const callerSize = call && call.parentId !== null ? sizes.get(call.parentId) : undefined
-        if (!place || !size || !callerPlace || !callerSize) return []
+    const lines: CallLine[] = shown.flatMap(({ call, place, size }) => {
+        const callerPlace = call.parentId !== null ? places.get(call.parentId)?.card : undefined
+        const callerSize = call.parentId !== null ? sizes.get(call.parentId) : undefined
+        if (!callerPlace || !callerSize || !canDraw(callerPlace, callerSize)) return []
         return [{
-            id: layer.id,
+            id: call.id,
             from: {
-                x: measured?.sites.get(layer.id) ?? callerPlace.x + (callerSize.width / 2) * callerPlace.scale,
+                // under the call as it is written, or under the middle of the caller's card until that is known
+                x: callerPlace.x + (sites.get(call.id) ?? callerSize.width / 2) * callerPlace.scale,
                 y: callerPlace.y + callerSize.height * callerPlace.scale,
             },
             to: { x: place.x + (size.width / 2) * place.scale, y: place.y },
-            color: getLayerColor(layer.scopeIndex, maxScopeIndex).backgroundColor,
+            color: colors(call.scopeIndex).backgroundColor,
             width: 5 * place.scale,
-            isOver,
+            isOver: view.layers[call.depth]?.id !== call.id,
         }]
     })
 
@@ -255,25 +346,24 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             <div ref={sceneRef} className='absolute left-0 top-0'>
                 <CallLines calls={lines} />
 
-                {cards.map(({ layer, previous, marks, caller, isOver, was }) => (
-                    <LayerCard
-                        key={layer.id}
-                        layer={layer}
-                        previous={previous}
-                        code={code}
-                        metrics={metrics}
-                        color={getLayerColor(layer.scopeIndex, maxScopeIndex)}
-                        place={places.get(layer.id)?.card ?? { x: 0, y: 0, scale: 1 }}
-                        height={sizes.get(layer.id)?.height ?? 0}
-                        marks={marks}
-                        caller={caller}
-                        isOver={isOver}
-                        was={was}
-                    />
-                ))}
+                {drawn.map(({ id, far, card, place, height, color }) => {
+                    if (far) return <FarCard key={id} id={id} {...far} color={color} place={place} width={metrics.cardWidth} height={height} />
+                    if (!card) return null
+                    const { isActive, ...parts } = card
+                    return (
+                        // Nothing moves on a card that has no part in the step, so it is not drawn again.
+                        <StageMotionContext.Provider key={id} value={isActive ? motion : STILL}>
+                            <LayerCard {...parts} code={code} metrics={metrics} color={color} place={place} height={height} />
+                        </StageMotionContext.Provider>
+                    )
+                })}
 
-                {view.objects.length > 0 && (
-                    <ObjectsShelf objects={view.objects} previous={start?.objects ?? null} style={{ transform: `translate(${shelf.x}px, ${shelf.y}px)` }} />
+                {view.objects.length > 0 && shelf && (
+                    <ObjectsShelf
+                        objects={view.objects}
+                        previous={start?.objects ?? null}
+                        style={{ transform: `translate(${shelf.x}px, ${shelf.y}px) scale(${shelf.scale})` }}
+                    />
                 )}
                 <ObjectWires wires={measured?.wires ?? []} />
 

@@ -1,4 +1,4 @@
-import { Layer, StepView, StepViews } from '@/core/stepViews'
+import { Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 
 // The whole run as a tree of calls: the main program, and under every call the calls it made.
 // The canvas shows all of it, so a call stays in view after it has finished.
@@ -19,6 +19,8 @@ export type Call = {
     lastStep: number
     // the most variables it ever holds
     cellCount: number
+    // the answer it gave back, once it has given one
+    result?: Shown
     // the calls it made, in the order it made them
     children: number[]
 }
@@ -46,18 +48,16 @@ const toFinished = (layer: Layer): Layer => {
     return look
 }
 
-// Every call the program has made up to this step, oldest first: the ones still on the stack as
-// they are now, the one that is just closing, and the finished ones as they ended.
-export const getCallsAt = (views: StepViews, view: StepView): Layer[] => {
-    const live = new Map(view.layers.map(layer => [layer.id, layer]))
-    const layers: Layer[] = []
-    for (const call of views.tree.calls.values()) {
-        // Calls are kept in the order they were made.
-        if (call.firstStep > view.index) break
-        const shown = live.get(call.id) ?? (view.leaving?.id === call.id ? view.leaving : null)
-        const last = shown ? null : views.lastOf(call.id)
-        const layer = shown ?? (last && toFinished(last))
-        if (layer) layers.push(layer)
-    }
-    return layers
+// A call as the canvas shows it at a step: as it is now while it is on the stack, as it gives
+// its answer back while it closes, and as it ended once it has finished. undefined for a call
+// that has not been made yet.
+export const getCallAt = (views: StepViews, view: StepView, id: number): Layer | undefined => {
+    const call = views.tree.calls.get(id)
+    if (!call || call.firstStep > view.index) return undefined
+    if (view.leaving?.id === id) return view.leaving
+    // A call on the stack is as deep on it as it is in the tree.
+    const live = view.layers[call.depth]
+    if (live?.id === id) return live
+    const last = views.lastOf(id)
+    return last && toFinished(last)
 }

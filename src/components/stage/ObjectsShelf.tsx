@@ -103,7 +103,7 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
 // Objects and arrays stand on the canvas in one column, apart from the calls, because every call
 // can reach them. A variable does not hold one: it holds a link, drawn with the object's badge.
 const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style }) => (
-    <section aria-label='Objects' data-zone='' className='absolute left-0 top-0' style={{ ...style, width: SHELF.width }}>
+    <section aria-label='Objects' data-zone='' className='absolute left-0 top-0 origin-top-left' style={{ ...style, width: SHELF.width }}>
         <h3 className='flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
             <Shapes aria-hidden='true' className='h-4 w-4 text-indigo-500' />
             Objects

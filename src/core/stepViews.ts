@@ -1047,7 +1047,10 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             else if (tree.rootId === null) tree.rootId = frame.id
         } else if (frames.length < depthBefore) {
             const call = calls.get(closing.id)
-            if (call) call.lastStep = step.index - 1
+            if (call) {
+                call.lastStep = step.index - 1
+                call.result = closing.resultShown
+            }
         }
 
         // The most variables each call ever holds. Block scopes belong to the call around them.
@@ -1088,7 +1091,9 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     // What is still open at the end ran until the last step.
     for (const frame of reading.frames) {
         const call = calls.get(frame.id)
-        if (call) call.lastStep = steps.length - 1
+        if (!call) continue
+        call.lastStep = steps.length - 1
+        call.result = frame.resultShown
     }
 
     /* The view of one step */

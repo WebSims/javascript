@@ -124,7 +124,8 @@ describe.each(programs)('the views of a run, built when asked for: %s', (_, code
         const fresh = createStepViews(steps, code)
         const expected = treeOf(inOrder)
         expect(fresh.tree.rootId).toBe(expected.rootId)
-        expect([...fresh.tree.calls.values()]).toEqual([...expected.calls.values()].map(call => ({ ...call, last: undefined })))
+        // `last` is not kept: it is built when asked for. Its answer is.
+        expect([...fresh.tree.calls.values()]).toEqual([...expected.calls.values()].map(call => ({ ...call, last: undefined, result: call.last.result })))
         // a call as it ended, asked for before any view was
         for (const call of expected.calls.values()) expect(fresh.lastOf(call.id)).toEqual(call.last)
         expect(fresh.lastOf(-1)).toBeUndefined()

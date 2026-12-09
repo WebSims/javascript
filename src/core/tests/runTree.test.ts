@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { StepView, createStepViews } from '@/core/stepViews'
-import { getCallsAt } from '@/core/runTree'
+import { getCallAt } from '@/core/runTree'
 import { runEngine } from '@/core/tests/run'
 
 const FIBONACCI = `function fib(n) {
@@ -19,6 +19,8 @@ const views = steps.map((_, index) => run.at(index) as StepView)
 const { tree } = run
 const titlesOf = (ids: number[]) => ids.map(id => tree.calls.get(id)?.title)
 const callOf = (title: string) => [...tree.calls.values()].find(call => call.title === title)
+// every call made up to a step, oldest first
+const callsAt = (view: StepView) => [...tree.calls.keys()].flatMap(id => getCallAt(run, view, id) ?? [])
 
 describe('the tree of calls of a run', () => {
     it('holds the main program and every call that was made', () => {
@@ -48,30 +50,31 @@ describe('the tree of calls of a run', () => {
         expect(fib1 && views[fib1.lastStep + 1].sentence).toBe('The fib(1) card is finished. Its answer, 1, goes back to fib(2).')
         expect(fib1 && run.lastOf(fib1.id)?.result).toMatchObject({ text: '1', type: 'number' })
         expect(fib1?.cellCount).toBe(1)
+        expect(fib1?.result).toMatchObject({ text: '1', type: 'number' })
     })
 })
 
 describe('the calls on the canvas at one step', () => {
     it('shows only the calls made so far', () => {
         const view = views.find(item => item.sentence === 'fib(2) gets its own memory: n = 2.')
-        expect(view && getCallsAt(run, view).map(layer => layer.title)).toEqual(['Main program', 'fib(4)', 'fib(3)', 'fib(2)'])
+        expect(view && callsAt(view).map(layer => layer.title)).toEqual(['Main program', 'fib(4)', 'fib(3)', 'fib(2)'])
     })
 
     it('keeps a finished call, as it ended and with nothing in focus', () => {
         const view = views.find(item => item.sentence === 'Back in fib(2): fib(1) is replaced by its answer, 1.')
-        const fib1 = view && getCallsAt(run, view).find(layer => layer.title === 'fib(1)')
+        const fib1 = view && callsAt(view).find(layer => layer.title === 'fib(1)')
         expect(fib1).toMatchObject({ status: 'done', focus: null, result: { text: '1' } })
         expect(fib1?.memory.every(cell => !cell.changed && !cell.read)).toBe(true)
     })
 
     it('shows a call that is just closing as it gives its answer back', () => {
         const view = views.find(item => item.sentence === 'The fib(1) card is finished. Its answer, 1, goes back to fib(2).')
-        const fib1 = view && getCallsAt(run, view).find(layer => layer.title === 'fib(1)')
+        const fib1 = view && callsAt(view).find(layer => layer.title === 'fib(1)')
         expect(fib1?.status).toBe('returning')
     })
 
     it('shows the whole run at the last step', () => {
-        const calls = getCallsAt(run, views[views.length - 1])
+        const calls = callsAt(views[views.length - 1])
         expect(calls).toHaveLength(10)
         expect(calls.filter(layer => layer.status === 'done')).toHaveLength(10)
     })
