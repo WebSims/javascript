@@ -37,7 +37,8 @@ const parse = (code: string): Program => {
 
 const runProgram = (ast: ESTree.Program, code: string) => {
     try {
-        const steps = new Simulator(ast).run()
+        // This page builds the view of every step at once, so it takes short runs only.
+        const steps = new Simulator(ast, { maxSteps: 20000 }).run()
         return { steps, views: buildStepViews(steps, code) }
     } catch {
         return null

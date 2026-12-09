@@ -1,5 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState, useCallback } from 'react'
-import { EXEC_STEP_TYPE } from '@/types/simulator'
+import React, { Suspense, lazy, useState, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { useResponsive } from '@/hooks/useResponsive'
@@ -8,8 +7,8 @@ import { Slider } from '@/components/ui/slider'
 import useElementSize from '@/hooks/useElementSize'
 import { useSpringFollower } from '@/hooks/useSpringFollower'
 import { TOOLTIP_WIDTH } from '@/configs/steps.config'
-import { getStepColorByDepth } from '@/helpers/steps'
 import { getStepTag, getStepClassName, getStepTooltip } from '@/helpers/steps'
+import StepStrip from './StepStrip'
 
 // The picture of the hovered step comes with the canvas, which is loaded on its own.
 const Snapshot = lazy(() => import('@/components/stage/Snapshot'))
@@ -22,6 +21,7 @@ const StepSlider: React.FC = () => {
         currentStep,
         changeStep,
         astError,
+        isRunning,
     } = useSimulatorStore()
 
     const { isMobile } = useResponsive()
@@ -36,19 +36,6 @@ const StepSlider: React.FC = () => {
         stepsContainerRef(el)
         setContainerElement(el)
     }, [stepsContainerRef])
-
-    const getMaxDepth = useMemo(() => {
-        return Math.max(...steps.map(step => step.scopeIndex))
-    }, [steps])
-
-    const isInFunctionScope = useCallback((stepIndex: number) => {
-        const step = steps[stepIndex]
-        if (!step) return false
-
-        // Check if current scope is a function scope
-        const currentScope = step.memorySnapshot.scopes[step.scopeIndex]
-        return currentScope?.type === 'function'
-    }, [steps])
 
     // Helper to get hovered step and half - improved precision for large step counts
     const getHoveredStepAndHalf = useCallback((clientX: number) => {
@@ -253,11 +240,12 @@ const StepSlider: React.FC = () => {
         }
     }, [isDragging, isMobile, getHoveredStepAndHalf, changeStep])
 
-    // Show error state when there's an AST error or no current step
-    if (astError || !currentStep) {
+    // Show error state when there's an AST error or no current step. While a program runs, the
+    // steps are still the ones of the run before.
+    if (astError || !currentStep || isRunning) {
         return (
             <div className="lg:flex lg:flex-col h-8 lg:h-24 w-full">
-                <div className="relative h-full lg:pt-6 lg:ml-32">
+                <div className="relative h-full lg:pt-6 lg:ml-54">
                     <div className="absolute left-0 right-0 top-3 lg:top-1/2 -translate-y-1/2 flex items-center justify-center h-2.5 lg:h-2">
                         <div className="w-full h-full bg-gray-200 rounded-full flex items-center justify-center"></div>
                     </div>
@@ -267,7 +255,7 @@ const StepSlider: React.FC = () => {
                 {!isMobile && (
                     <div className="px-0.5 pb-2 text-sm flex items-center gap-1">
                         <span className="flex-1 text-gray-500">
-                            {astError ? "Fix the syntax error to run simulation" : "No execution steps available"}
+                            {astError ? "Fix the syntax error to run simulation" : isRunning ? "" : "No execution steps available"}
                         </span>
                     </div>
                 )}
@@ -278,7 +266,7 @@ const StepSlider: React.FC = () => {
     return (
         <div className="lg:flex lg:flex-col h-8 lg:h-24 w-full">
             {/* Extended hover area for desktop only */}
-            <div className="relative h-full lg:pt-6 lg:ml-32">
+            <div className="relative h-full lg:pt-6 lg:ml-54">
                 {!isMobile && (
                     <div
                         className="absolute z-20 left-0 right-0 inset-0 h-full"
@@ -316,29 +304,7 @@ const StepSlider: React.FC = () => {
                         pointerEvents: 'none',
                     }}
                 >
-                    {steps.map((step, index) => {
-                        if (index === steps.length - 1) return
-
-                        // For POP_SCOPE steps, use the next step's values
-                        const shouldUseNextStep = step.type === EXEC_STEP_TYPE.POP_SCOPE && index < steps.length - 1
-                        const targetIndex = shouldUseNextStep ? index + 1 : index
-                        const targetScopeIndex = shouldUseNextStep ? steps[index + 1].scopeIndex : step.scopeIndex
-
-                        // Get depth-based colors using the shared configuration
-                        const stepColor = getStepColorByDepth(
-                            targetScopeIndex,
-                            getMaxDepth,
-                            isInFunctionScope(targetIndex)
-                        )
-
-                        return (
-                            <div
-                                key={step.index}
-                                className='flex-1 h-full'
-                                style={{ backgroundColor: stepColor.backgroundColor }}
-                            />
-                        )
-                    })}
+                    <StepStrip steps={steps} width={containerSize.width} />
                 </div>
 
                 {/* Mobile Tooltip */}

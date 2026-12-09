@@ -6,6 +6,7 @@ import { ExecStep } from "@/types/simulator"
 import * as ESTree from 'estree'
 import Simulator from "@/core/simulator"
 import { createStepViews, NO_STEP_VIEWS, StepViews } from "@/core/stepViews"
+import { getStepOut, getStepOver } from "@/core/runTree"
 
 // Represents a single scope's memory (e.g., global, function scope)
 // Values can be primitives or references to other objects/arrays/functions
@@ -21,6 +22,8 @@ type SimulatorContextType = {
     astOfCode: ESTree.Program | ts.SourceFile | null
     astError: string | null
     simulatorError: string | null
+    // true from the moment a program is about to run until its steps are there
+    isRunning: boolean
     steps: ExecStep[]
     stepViews: StepViews
     stepsCode: string
@@ -29,6 +32,10 @@ type SimulatorContextType = {
     togglePlaying: (state?: boolean) => void
     stepForward: () => void
     stepBackward: () => void
+    // the next step, with a call that it makes played as one step
+    stepOver: () => void
+    // on to where the call that runs now gives its answer back
+    stepOut: () => void
     changeStep: (index: number) => void
     resetSimulation: () => void
     resetScrollPosition: () => void
@@ -45,6 +52,31 @@ type SimulatorContextType = {
 
 const SimulatorContext = createContext<SimulatorContextType | undefined>(undefined)
 
+// The steps of a program and the code they came from.
+type Run = {
+    steps: ExecStep[]
+    code: string
+}
+
+const NO_RUN: Run = { steps: [], code: '' }
+
+// Calls back once the page has been painted, so that what is on it now is seen during slow work.
+// A page in the background is not painted: there the callback comes after a short wait.
+const afterPaint = (callback: () => void) => {
+    let timer = setTimeout(() => {
+        cancelAnimationFrame(frame)
+        callback()
+    }, 300)
+    const frame = requestAnimationFrame(() => {
+        clearTimeout(timer)
+        timer = setTimeout(callback, 0)
+    })
+    return () => {
+        cancelAnimationFrame(frame)
+        clearTimeout(timer)
+    }
+}
+
 export const SimulatorProvider = ({
     children,
     mode
@@ -57,6 +89,9 @@ export const SimulatorProvider = ({
     const [activeFile, setActiveFile] = useState("main.js")
     const [astError, setAstError] = useState<string | null>(null)
     const [simulatorError, setSimulatorError] = useState<string | null>(null)
+    const [run, setRun] = useState<Run>(NO_RUN)
+    // the program that is about to run
+    const [pending, setPending] = useState<ESTree.Program | null>(null)
     const [currentStep, setCurrentExecStep] = useState<ExecStep | null>(null)
     const [isPlaying, setIsPlaying] = useState(false)
     const [speed, setSpeed] = useState(2)
@@ -66,9 +101,8 @@ export const SimulatorProvider = ({
         autoZoom: false, // Enable auto zoom by default
     })
 
-    const astChangedRef = useRef(false)
-    const previousStepsRef = useRef<ExecStep[]>([])
-    const stepsCodeRef = useRef('')
+    // the program the steps were made from
+    const ranRef = useRef<ESTree.Program | null>(null)
 
     // Use the cheat sheet highlighter hook
     const { codeAreaRef, cheatSheetRef } = useCheatSheetHighlighter({
@@ -83,7 +117,6 @@ export const SimulatorProvider = ({
             const ast = astOf(currentFileContent)
             if (ast) {
                 setAstError(null)
-                astChangedRef.current = true
                 return ast
             }
             return null
@@ -104,33 +137,41 @@ export const SimulatorProvider = ({
         }
     }
 
-    // Memoize steps based on astOfCode and mode - only generate when AST changes and in RUN mode
-    const steps = useMemo(() => {
-        if (mode === 'RUN' && astOfCode && astChangedRef.current) {
+    // The steps are made when the AST changes, and only in RUN mode. A long program keeps the
+    // page busy while it runs (a million steps take about a second), so the page first shows
+    // that it is running, and the run starts once that is painted.
+    useEffect(() => {
+        const isDue = mode === 'RUN' && astOfCode && astOfCode !== ranRef.current
+        setPending(isDue ? astOfCode as ESTree.Program : null)
+    }, [mode, astOfCode])
+
+    useEffect(() => {
+        if (!pending) return
+        return afterPaint(() => {
             try {
-                const simulator = new Simulator(astOfCode as ESTree.Program)
-                const newSteps = simulator.run()
-                stepsCodeRef.current = files[activeFile] || ''
-                console.log('Generated steps:', newSteps.length, 'First step:', newSteps[0], 'Steps:', newSteps)
+                const newSteps = new Simulator(pending).run()
+                setRun({ steps: newSteps, code: files[activeFile] || '' })
                 setCurrentExecStep(newSteps[0])
                 setSimulatorError(null)
-                astChangedRef.current = false
-                previousStepsRef.current = newSteps
+                ranRef.current = pending
                 resetScrollPosition()
-                return newSteps
             } catch (error) {
                 console.error('Simulator error:', error)
                 setSimulatorError(error instanceof Error ? error.message : 'Unknown error')
-                return []
+                setRun(NO_RUN)
+                setCurrentExecStep(null)
             }
-        }
-        // Return previous steps if AST hasn't changed or we're in CODE mode
-        return previousStepsRef.current
-    }, [mode, astOfCode])
+            // Another program may be waiting by now.
+            setPending(now => now === pending ? null : now)
+        })
+    }, [pending])
+
+    const { steps } = run
 
     // Beginner view of each step: layers, memory and one sentence (from the code the steps came from).
     // The view of a step is built when it is shown, so a step that can't be drawn shows nothing.
     const stepViews = useMemo((): StepViews => {
+        const { steps, code } = run
         if (steps.length === 0) return NO_STEP_VIEWS
         const guard = <Args extends unknown[], Result>(build: (...args: Args) => Result) => (...args: Args) => {
             try {
@@ -140,9 +181,9 @@ export const SimulatorProvider = ({
                 return undefined
             }
         }
-        const views = guard(createStepViews)(steps, stepsCodeRef.current)
+        const views = guard(createStepViews)(steps, code)
         return views ? { ...views, at: guard(views.at), lastOf: guard(views.lastOf) } : NO_STEP_VIEWS
-    }, [steps])
+    }, [run])
 
     // Memoize totalSteps based on steps
     const totalSteps = useMemo(() => steps.length, [steps])
@@ -191,6 +232,13 @@ export const SimulatorProvider = ({
         }
     }
 
+    const stepOver = () => {
+        if (currentStep) changeStep(getStepOver(stepViews, currentStep.index))
+    }
+
+    const stepOut = () => {
+        if (currentStep) changeStep(getStepOut(stepViews, currentStep.index))
+    }
 
     const resetSimulation = () => {
         changeStep(0)
@@ -241,14 +289,17 @@ export const SimulatorProvider = ({
                 astOfCode,
                 astError,
                 simulatorError,
+                isRunning: pending !== null,
                 steps,
                 stepViews,
-                stepsCode: stepsCodeRef.current,
+                stepsCode: run.code,
                 currentStep,
                 isPlaying,
                 togglePlaying,
                 stepForward,
                 stepBackward,
+                stepOver,
+                stepOut,
                 changeStep,
                 resetSimulation,
                 resetScrollPosition,

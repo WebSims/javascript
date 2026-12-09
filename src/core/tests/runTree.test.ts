@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { StepView, createStepViews } from '@/core/stepViews'
-import { getCallAt } from '@/core/runTree'
+import { getCallAt, getStepOut, getStepOver } from '@/core/runTree'
 import { runEngine } from '@/core/tests/run'
 
 const FIBONACCI = `function fib(n) {
@@ -77,5 +77,58 @@ describe('the calls on the canvas at one step', () => {
         const calls = callsAt(views[views.length - 1])
         expect(calls).toHaveLength(10)
         expect(calls.filter(layer => layer.status === 'done')).toHaveLength(10)
+    })
+})
+
+describe('skipping calls in the player', () => {
+    const last = steps.length - 1
+    const depthAt = (index: number) => views[index].layers.length
+
+    it('plays a call that the next step makes as one step', () => {
+        const fib3 = callOf('fib(3)')
+        const over = getStepOver(run, (fib3?.firstStep ?? 0) - 1)
+        expect(views[over - 1].sentence).toBe('fib(3) is done. It gives back 2.')
+        expect(views[over].sentence).toBe('The fib(3) card is finished. Its answer, 2, goes back to fib(4).')
+    })
+
+    it('is the next step when the next step makes no call', () => {
+        steps.forEach((_, index) => {
+            if (index < last && depthAt(index + 1) <= depthAt(index)) expect(getStepOver(run, index)).toBe(index + 1)
+        })
+    })
+
+    it('always moves on and never ends inside a deeper call', () => {
+        steps.slice(0, last).forEach((_, index) => {
+            const over = getStepOver(run, index)
+            expect(over).toBeGreaterThan(index)
+            expect(depthAt(over)).toBeLessThanOrEqual(depthAt(index))
+        })
+    })
+
+    it('finishes the call that runs, from any of its steps', () => {
+        for (const call of tree.calls.values()) {
+            if (call.id === tree.rootId) continue
+            const answer = call.lastStep + 1
+            expect(views[answer].leaving?.id).toBe(call.id)
+            for (let index = call.firstStep; index <= call.lastStep; index++) {
+                if (depthAt(index) === call.depth + 1) expect(getStepOut(run, index)).toBe(answer)
+            }
+        }
+    })
+
+    it('runs the main program to its last step', () => {
+        expect(getStepOut(run, 0)).toBe(last)
+        expect(getStepOut(run, last - 1)).toBe(last)
+        expect(getStepOut(run, last)).toBe(last)
+        expect(getStepOver(run, last)).toBe(last)
+    })
+
+    it('finishes a call that an error ends', () => {
+        const code = 'function a() {\n  throw new Error("x")\n}\nfunction b() {\n  a()\n}\nb()\n'
+        const failed = createStepViews(runEngine(code), code)
+        const a = [...failed.tree.calls.values()].find(call => call.title === 'a()')
+        const b = [...failed.tree.calls.values()].find(call => call.title === 'b()')
+        expect(failed.at(getStepOut(failed, a?.firstStep ?? 0))?.sentence).toBe('The a() card is finished.')
+        expect(getStepOver(failed, (b?.firstStep ?? 0) - 1)).toBe((b?.lastStep ?? 0) + 1)
     })
 })

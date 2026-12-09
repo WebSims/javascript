@@ -2,7 +2,7 @@ import vm from 'node:vm'
 import * as ESTree from 'estree'
 import { expect } from 'vitest'
 import { astOf } from '@/utils/ast'
-import Simulator from '@/core/simulator'
+import Simulator, { Limits } from '@/core/simulator'
 import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/types/simulator'
 
 type Memory = ExecStep['memorySnapshot']
@@ -97,9 +97,9 @@ class CheckedSimulator extends Simulator {
     }
 }
 
-export const runEngine = (code: string): ExecStep[] => {
+export const runEngine = (code: string, limits?: Partial<Limits>): ExecStep[] => {
     const ast = astOf(code) as ESTree.Program
-    return new CheckedSimulator(ast).run()
+    return new CheckedSimulator(ast, limits).run()
 }
 
 // A value as plain data, so the engine's values and real JavaScript values can be compared:

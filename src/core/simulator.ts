@@ -37,7 +37,18 @@ import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
-export const MAX_STEPS = 20000
+// A run this long also takes a few hundred megabytes: every step stays, to step back to.
+export const MAX_STEPS = 1000000
+
+// How much of memory the steps may keep, counted in values. A step keeps a copy of what
+// changed in it, whole: a list of 5,000 items that gets one more item keeps 5,000 values again.
+// So the cost grows with the size of the data times the number of changes, not with the steps.
+export const MEMORY_BUDGET = 20000000
+
+export type Limits = {
+    maxSteps: number
+    memoryBudget: number
+}
 
 // Thrown inside an expression like a?.b when a is null or undefined: the rest of it is skipped.
 export const SHORT_CIRCUIT = 'short_circuit'
@@ -46,6 +57,8 @@ const BUBBLE_UPS: unknown[] = Object.values(BUBBLE_UP_TYPE)
 export const isBubbleUp = (value: unknown): value is BubbleUp => BUBBLE_UPS.includes(value)
 
 const hasOwn = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key)
+
+const countKeys = (record: object) => Object.keys(record).length
 
 // Values are never changed in place, so copying the containers that hold them is enough.
 const copyScope = (scope: Scope): Scope => ({ ...scope, variables: { ...scope.variables } })
@@ -79,6 +92,7 @@ export const describeNode = (node: ESTree.Node): string => {
 
 class Simulator {
     private ast: ESTree.Program
+    private limits: Limits
     private steps: ExecStep[]
     // the scopes that are running now, the main program first: what the views show
     protected scopes: Scope[]
@@ -92,6 +106,10 @@ class Simulator {
     private scopesChanged: boolean
     private changedRefs: Set<HeapRef>
     private memvalChanged: boolean
+    // how many objects the last snapshot's heap holds itself, and how many values all the
+    // snapshots keep together: see MEMORY_BUDGET
+    private snapshotObjects: number
+    private keptValues: number
     // the built-ins as they are before the program runs: every snapshot's heap starts from them
     private builtinHeap: Heap
     private lastScopeIndex: number
@@ -117,12 +135,13 @@ class Simulator {
     jumpLabel: string | null
 
     /* Constructor */
-    constructor(ast: ESTree.Program) {
+    constructor(ast: ESTree.Program, limits: Partial<Limits> = {}) {
         if (!ast) {
             throw new Error("Invalid AST provided to Simulator constructor.")
         }
 
         this.ast = ast
+        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, ...limits }
         this.steps = []
         this.scopes = []
         this.scopesById = {}
@@ -133,6 +152,8 @@ class Simulator {
         this.scopesChanged = false
         this.changedRefs = new Set()
         this.memvalChanged = false
+        this.snapshotObjects = 0
+        this.keptValues = 0
         this.builtinHeap = {}
         this.lastScopeIndex = -1
         this.lastScopeId = -1
@@ -241,6 +262,8 @@ class Simulator {
             heap: last && !heapChanged ? last.heap : this.copyChangedObjects(last?.heap),
             memval: last && !this.memvalChanged ? last.memval : [...this.memval],
         }
+        if (this.snapshot.scopes !== last?.scopes) this.keptValues += this.scopes.length
+        if (this.snapshot.memval !== last?.memval) this.keptValues += this.memval.length
         this.scopesChanged = false
         this.changedRefs.clear()
         this.memvalChanged = false
@@ -253,6 +276,7 @@ class Simulator {
         if (!copy) {
             copy = copyScope(scope)
             this.scopeCopies.set(scope, copy)
+            this.keptValues += countKeys(copy.variables)
         }
         return copy
     }
@@ -261,8 +285,15 @@ class Simulator {
     // changed. It holds the program's own objects, and the built-ins the program changed. The
     // other built-ins are behind it (its prototype), so heap[ref] finds them without a copy.
     private copyChangedObjects(last?: Heap): Heap {
-        const heap: Heap = Object.assign(Object.create(this.builtinHeap), last)
-        for (const ref of this.changedRefs) heap[ref] = copyHeapObject(this.heap[ref])
+        // A spread copies a big record much faster than Object.assign does onto Object.create.
+        const heap: Heap = Object.setPrototypeOf({ ...last }, this.builtinHeap)
+        for (const ref of this.changedRefs) {
+            if (!hasOwn(heap, String(ref))) this.snapshotObjects++
+            const copy = copyHeapObject(this.heap[ref])
+            heap[ref] = copy
+            this.keptValues += countKeys(copy.properties) + (copy.type === HEAP_OBJECT_TYPE.ARRAY ? copy.elements.length : 0)
+        }
+        this.keptValues += this.snapshotObjects
         return heap
     }
 
@@ -279,15 +310,20 @@ class Simulator {
 
     /* Step */
     addStep(astNode: ESTree.BaseNode, type: ExecStepType, bubbleUp?: BubbleUp) {
-        if (this.stepCounter >= MAX_STEPS) {
-            throw new Error(`This code takes more than ${MAX_STEPS} steps, so it was stopped. Is there a loop that never ends?`)
+        const { maxSteps, memoryBudget } = this.limits
+        if (this.stepCounter >= maxSteps) {
+            throw new Error(`This code takes more than ${maxSteps.toLocaleString('en-US')} steps, so it was stopped. Is there a loop that never ends? If not, try it with a smaller number.`)
+        }
+        const memorySnapshot = this.createMemorySnapshot()
+        if (this.keptValues > memoryBudget) {
+            throw new Error('This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.')
         }
         const step: ExecStep = {
             index: this.stepCounter++,
             node: astNode,
             type,
             scopeIndex: this.lastScopeIndex,
-            memorySnapshot: this.createMemorySnapshot(),
+            memorySnapshot,
             memoryChange: this.stepMemoryChange,
             memvalChanges: this.stepMemvalChanges,
             bubbleUp,

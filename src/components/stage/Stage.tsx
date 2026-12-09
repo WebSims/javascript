@@ -87,7 +87,7 @@ const getSpread = (points: Point[]) => points.length > 1 ? Math.hypot(points[0].
 // The canvas follows the player like the picture of a video follows its playhead: every change of
 // step is a film that plays forward or backward, at the speed the player moves.
 const Stage: React.FC = () => {
-    const { stepViews, currentStep, simulatorError, astError, isPlaying, speed } = useSimulatorStore()
+    const { stepViews, currentStep, simulatorError, astError, isRunning, isPlaying, speed } = useSimulatorStore()
     const [sizeRef, stageSize] = useElementSize<HTMLDivElement>()
     const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null)
     const worldRef = useRef<HTMLDivElement>(null)
@@ -392,7 +392,8 @@ const Stage: React.FC = () => {
     }
 
     if (!view) {
-        return <div className='flex h-full items-center justify-center text-slate-400'>Preparing the steps…</div>
+        // While the program runs, the run view says so (RunMode).
+        return <div className='flex h-full items-center justify-center text-slate-400'>{!isRunning && 'Preparing the steps…'}</div>
     }
 
     // One finger or the mouse drags the canvas. Two fingers also zoom it.

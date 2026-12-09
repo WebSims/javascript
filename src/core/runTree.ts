@@ -61,3 +61,28 @@ export const getCallAt = (views: StepViews, view: StepView, id: number): Layer |
     const last = views.lastOf(id)
     return last && toFinished(last)
 }
+
+// The call that runs at a step: the top of the stack.
+const getRunningCall = (views: StepViews, index: number): Call | undefined => {
+    const layers = views.at(index)?.layers
+    const top = layers?.[layers.length - 1]
+    return top && views.tree.calls.get(top.id)
+}
+
+// The step after `index` for a viewer who skips calls: a call that the next step makes plays as
+// one step, up to the step at which it gives its answer back. Without a call, it is the next step.
+export const getStepOver = (views: StepViews, index: number): number => {
+    const last = views.length - 1
+    const running = getRunningCall(views, index)
+    const next = getRunningCall(views, index + 1)
+    if (!running || !next || next.depth <= running.depth) return Math.min(index + 1, last)
+    return Math.min(next.lastStep + 1, last)
+}
+
+// The step at which the call that runs at `index` gives its answer back to its caller. The main
+// program has no caller: it runs to its last step.
+export const getStepOut = (views: StepViews, index: number): number => {
+    const last = views.length - 1
+    const running = getRunningCall(views, index)
+    return running ? Math.min(running.lastStep + 1, last) : Math.min(index + 1, last)
+}

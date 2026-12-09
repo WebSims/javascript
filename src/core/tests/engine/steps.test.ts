@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ExecStep } from '@/types/simulator'
-import { MAX_STEPS } from '@/core/simulator'
+import { MAX_STEPS, MEMORY_BUDGET } from '@/core/simulator'
 import { runEngine } from '@/core/tests/run'
 
 // The step data the views are built from: the order of steps, memory at each step, and what
@@ -155,7 +155,29 @@ describe('errors in the steps', () => {
     })
 
     it('stops a loop that never ends', () => {
-        expect(() => runEngine('while (true) {}')).toThrow(`more than ${MAX_STEPS} steps`)
+        expect(MAX_STEPS).toBe(1000000)
+        expect(() => runEngine('while (true) {}', { maxSteps: 20000 })).toThrow('more than 20,000 steps')
+        expect(runEngine('let i = 0\nwhile (i < 3) { i++ }', { maxSteps: 200 }).length).toBeLessThan(200)
+    })
+
+    it('stops at the limit inside try, catch and finally too', () => {
+        const code = 'let rounds = 0\ntry {\n  while (true) { rounds++ }\n} catch (e) {\n  rounds = -1\n} finally {\n  rounds = -2\n}'
+        expect(() => runEngine(code, { maxSteps: 500 })).toThrow('more than 500 steps')
+    })
+
+    it('stops a run whose steps keep more of memory than there is room for', () => {
+        // Every push keeps the whole list again, so 300 pushes keep about 45,000 values.
+        const code = 'let list = []\nfor (let i = 0; i < 300; i++) {\n  list.push(i)\n}'
+        expect(() => runEngine(code, { memoryBudget: 20000 })).toThrow('more than the simulator can keep')
+        expect(() => runEngine(`try {\n${code}\n} catch (e) {\n} finally {\n}`, { memoryBudget: 20000 })).toThrow('more than the simulator can keep')
+        expect(MEMORY_BUDGET).toBeGreaterThan(45000)
+        expect(runEngine(code).length).toBeGreaterThan(300)
+    })
+
+    it('counts what a step keeps, not the steps', () => {
+        // A long loop that changes one number keeps little.
+        const code = 'let total = 0\nfor (let i = 0; i < 2000; i++) {\n  total = total + i\n}'
+        expect(runEngine(code, { memoryBudget: 60000 }).length).toBeGreaterThan(2000)
     })
 
     it('names a part of JavaScript it cannot run yet', () => {
