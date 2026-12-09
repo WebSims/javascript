@@ -1,28 +1,47 @@
-# Publishes a GitHub release when a version tag (v1.2.0) is pushed,
+# When a new version lands on main, tags it and publishes a GitHub release
 # with that version's section of CHANGELOG.md as its notes.
+# Also publishes any older version in CHANGELOG.md that has no release yet.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency: release
 
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
-      - name: Publish the release
+      - name: Publish missing releases, oldest first
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
-          awk -v heading="## ${TAG#v} " '
-            index($0, heading) == 1 { found = 1; next }
-            /^## / { found = 0 }
-            found
-          ' CHANGELOG.md > notes.md
-          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
+          for VERSION in $(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+) .*/\1/p' CHANGELOG.md | sort -V); do
+            TAG="v$VERSION"
+            if gh release view "$TAG" > /dev/null 2>&1; then
+              continue
+            fi
+            # The tag's commit, or else the first commit that set this version in package.json
+            COMMIT=$(git rev-parse --quiet --verify "refs/tags/$TAG^{commit}" \
+              || git log --reverse --format=%H -S"\"version\": \"$VERSION\"" -- package.json | awk 'NR == 1')
+            if [ -z "$COMMIT" ]; then
+              echo "No commit sets version $VERSION, skipping"
+              continue
+            fi
+            awk -v heading="## $VERSION " '
+              index($0, heading) == 1 { found = 1; next }
+              /^## / { found = 0 }
+              found
+            ' CHANGELOG.md > notes.md
+            gh release create "$TAG" --target "$COMMIT" --title "$TAG" --notes-file notes.md
+            echo "Released $TAG at $COMMIT"
+          done
