@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 import { getCallAt } from '@/core/runTree'
-import { Metrics, Place, Point, Range, Rect, Size, canDraw, routeAnswer, routeThrow, routeWire } from '@/components/stage/geometry'
+import { Metrics, Place, Point, Range, Rect, Size, canDraw, getCardWidth, isMemoryOpen, routeAnswer, routeThrow, routeWire } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
@@ -58,7 +58,7 @@ type DrawnCall = {
     place: Place
     height: number
     color: LayerColor
-    far: { title: string, isMain: boolean, result?: Shown, isBare: boolean } | null
+    far: { title: string, isMain: boolean, result?: Shown, isBare: boolean, width: number } | null
     card: {
         layer: Layer
         previous: Layer | null
@@ -142,7 +142,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             if (detail !== 'card') {
                 // A call that is over shows the answer it gave back.
                 const result = live ? (live.status === 'returning' ? live.result : undefined) : call.result
-                return [{ id, far: { title: call.title, isMain: call.depth === 0, result, isBare: detail === 'dot' }, card: null, place, height, color }]
+                const width = live ? getCardWidth(metrics, isMemoryOpen(live)) : size.width
+                return [{ id, far: { title: call.title, isMain: call.depth === 0, result, isBare: detail === 'dot', width }, card: null, place, height, color }]
             }
             const layer = getCallAt(views, view, id)
             if (!layer) return []
@@ -168,7 +169,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 color,
             }]
         })
-    }, [shown, active, view, start, views, colors])
+    }, [shown, active, view, start, views, colors, metrics])
 
     // Reads positions from the cards once they are laid out, and adds the scene's own movements
     // to the film: a new call's card opening, and the values that fly.
@@ -354,7 +355,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 <CallLines calls={lines} />
 
                 {drawn.map(({ id, far, card, place, height, color }) => {
-                    if (far) return <FarCard key={id} id={id} {...far} color={color} place={place} width={metrics.cardWidth} height={height} />
+                    if (far) return <FarCard key={id} id={id} {...far} color={color} place={place} height={height} />
                     if (!card) return null
                     const { isActive, ...parts } = card
                     return (

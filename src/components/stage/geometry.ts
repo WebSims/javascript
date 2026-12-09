@@ -127,10 +127,13 @@ export const fitValue = (value: Shown, max: number) =>
 const isWithin = (start: number, end: number, focus: Range | null) =>
     !!focus && start >= focus[0] && end <= focus[1]
 
+// The room memory takes beside the code. On a narrow screen memory stands under the code.
+export const getMemoryRoom = (isNarrow: boolean) => isNarrow ? 0 : MEMORY.gap + MEMORY.width
+
 // The code font is as big as the longest line allows, and the card is as wide as the code needs.
 export const getMetrics = (code: string, isNarrow: boolean): Metrics => {
     const longest = Math.max(16, ...code.split('\n').map(line => line.length)) + 3
-    const beside = 2 * CARD.pad + (isNarrow ? 0 : MEMORY.gap + MEMORY.width)
+    const beside = 2 * CARD.pad + getMemoryRoom(isNarrow)
     const minWidth = isNarrow ? CARD.narrowMin : CARD.wideMin
     const maxWidth = isNarrow ? CARD.narrowMax : CARD.wideMax
     const room = maxWidth - beside - CODE.gutter - CODE.padRight
@@ -145,6 +148,15 @@ export const getMetrics = (code: string, isNarrow: boolean): Metrics => {
         isNarrow,
     }
 }
+
+// The main program opens its memory when it gets its first variable: until then its card is
+// only its code. A call has its memory open from the start, because what it is given arrives
+// one step after it opens.
+export const isMemoryOpen = (layer: Layer) => layer.depth > 0 || layer.memory.length > 0
+
+// How wide a card is drawn: `metrics.cardWidth` with memory, and only as wide as its code without.
+export const getCardWidth = (metrics: Metrics, hasMemory: boolean) =>
+    metrics.cardWidth - (hasMemory ? 0 : getMemoryRoom(metrics.isNarrow))
 
 // Splits the code into plain parts, parts that already have a value, and the part in focus.
 // `marks` are extra ranges that must become parts of their own, so a value can fly to or from them.

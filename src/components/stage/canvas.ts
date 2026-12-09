@@ -16,9 +16,11 @@ import {
     countLines,
     fitCamera,
     getCardHeight,
+    getCardWidth,
     getFocusRect,
     getMetrics,
     getShelfSize,
+    isMemoryOpen,
     layoutCalls,
     layoutShelf,
     seePlaceFrom,
@@ -58,7 +60,9 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
         const key = `${call.codeRange[0]}:${call.codeRange[1]}`
         let lineCount = lineCounts.get(key)
         if (lineCount === undefined) lineCounts.set(key, lineCount = countLines(code, call.codeRange))
-        sizes.set(call.id, { width: metrics.cardWidth, height: getCardHeight(lineCount, call.cellCount, metrics) })
+        // A main program that never holds a variable has no room for memory.
+        const width = getCardWidth(metrics, call.depth > 0 || call.cellCount > 0)
+        sizes.set(call.id, { width, height: getCardHeight(lineCount, call.cellCount, metrics) })
     })
     const rootSize = tree.rootId !== null ? sizes.get(tree.rootId) : undefined
     const shelfSize = { width: 0, height: 0 }
@@ -153,7 +157,8 @@ export const getOverview = (canvas: Canvas, stage: Size, margins: Margins) => fi
 export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins): Camera => {
     const { tree, views, metrics, shelfRect, shelfPlace } = canvas
     const view = views.at(index)
-    const activeId = view?.layers[view.layers.length - 1]?.id ?? tree.rootId
+    const layer = view?.layers[view.layers.length - 1]
+    const activeId = layer?.id ?? tree.rootId
     const call = activeId !== null ? tree.calls.get(activeId) : undefined
     const place = call && canvas.places.get(call.id)?.card
     const size = call && canvas.sizes.get(call.id)
@@ -161,17 +166,28 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
 
     // The calls it made come into view under it once the first of them has been made.
     const hasCalls = call.children.some(id => (tree.calls.get(id)?.firstStep ?? Infinity) <= index)
-    const own = getFocusRect(place, size, call.parentId !== null, hasCalls)
+    const focus = getFocusRect(place, size, call.parentId !== null, hasCalls)
+    // A card whose memory is not open yet stands at the left of its room. The camera keeps the
+    // card in the middle, as big as it is with memory: opening memory moves the view, and does
+    // not zoom it.
+    const spare = layer ? size.width - getCardWidth(metrics, isMemoryOpen(layer)) : 0
+    const own = { ...focus, x: focus.x - (spare / 2) * place.scale }
     const maxZoom = MAX_CARD_SCALE / place.scale
-    if (call.parentId !== null || !shelfRect) return fitCamera(own, stage, margins, maxZoom)
+    // The objects come into view with the first of them: until then the main program is alone.
+    if (call.parentId !== null || !shelfRect || view.objects.length === 0) return fitCamera(own, stage, margins, maxZoom)
 
-    // The objects stand beside the main program and belong in its view.
-    if (!metrics.isNarrow) return fitCamera(uniteRects([own, shelfRect]), stage, margins, maxZoom)
+    // The objects stand beside the main program and belong in its view: the ones there are now,
+    // so the view is no smaller than they need.
+    const objects = layoutShelf(view.objects)
+    if (!metrics.isNarrow) {
+        const last = objects[objects.length - 1]
+        return fitCamera(uniteRects([own, { ...shelfRect, height: last.y + last.height }]), stage, margins, maxZoom)
+    }
 
     // On a narrow screen they stand under it. The ones this step made or changed come into view,
     // and so does as much of the others as there is room for.
     const before = new Set((views.at(index - 1)?.objects ?? []).map(object => object.ref))
-    const touched = layoutShelf(view.objects)
+    const touched = objects
         .filter((_, position) => !before.has(view.objects[position].ref) || view.objects[position].entries.some(entry => entry.changed))
         .map(rect => ({ ...rect, x: rect.x + shelfPlace.x, y: rect.y + shelfPlace.y }))
     const rect = uniteRects([own, ...touched])
