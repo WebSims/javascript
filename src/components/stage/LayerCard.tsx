@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
 import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCodeHeight, shorten, toSummary } from '@/components/stage/geometry'
 import { TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
+import CodeRow from '@/components/stage/CodeRow'
 import CodeSheet from '@/components/stage/CodeSheet'
 import MemoryPanel, { MemoryChips } from '@/components/stage/MemoryPanel'
 import Token, { TokenText } from '@/components/stage/Token'
@@ -42,31 +43,14 @@ type WaitingLineProps = {
 
 // The line a waiting call stopped on. The call it waits for is marked.
 const WaitingLine: React.FC<WaitingLineProps> = ({ layer, code, marks }) => (
-    <span className='min-w-12 shrink truncate font-code text-[15px] font-medium leading-8'>
-        {toSummary(code, layer, marks).map((piece, index, pieces) => {
-            const key = keyOf(piece.range)
-            if (piece.value) {
-                return (
-                    <span key={`value-${key}`} className={cn(piece.inFocus && 'bg-amber-300 py-1.5')}>
-                        <ValueTile value={piece.value} isSmall anchor={{ 'data-summary': key }} />
-                    </span>
-                )
-            }
-            if (!piece.inFocus) return <span key={key} data-summary={key} className='opacity-90'>{piece.text}</span>
-            return (
-                <span
-                    key={key}
-                    data-summary={key}
-                    className={cn(
-                        'bg-amber-300 py-1.5 font-bold text-amber-950',
-                        !pieces[index - 1]?.inFocus && 'rounded-l-md pl-1.5',
-                        !pieces[index + 1]?.inFocus && 'rounded-r-md pr-1.5',
-                    )}
-                >
-                    {piece.text}
-                </span>
-            )
-        })}
+    <span className='flex min-w-12 shrink items-center overflow-hidden whitespace-pre font-code text-[15px] font-medium leading-8'>
+        <CodeRow pieces={toSummary(code, layer, marks)} mark='bg-amber-300 font-bold text-amber-950'>
+            {piece => {
+                const key = keyOf(piece.range)
+                if (piece.value) return <ValueTile key={`value-${key}`} value={piece.value} anchor={{ 'data-summary': key }} />
+                return <span key={key} data-summary={key} className={cn(!piece.inFocus && 'opacity-90')}>{piece.text}</span>
+            }}
+        </CodeRow>
     </span>
 )
 

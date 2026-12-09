@@ -70,9 +70,6 @@ export const SHELF = {
     lanes: 5,
 }
 
-// A value tile is about this much wider than its text.
-export const TILE_PAD = 18
-
 export type Range = [number, number]
 
 export type Metrics = {
@@ -187,6 +184,8 @@ export const countLines = (code: string, range: Range) => code.slice(range[0], r
 const lineNumberAt = (code: string, position: number) => code.slice(0, position).split('\n').length
 
 // Puts the pieces on lines. A value that replaced several lines of code sits on the first of them.
+// Where the part in focus runs over several lines, the indent of each line is a piece of its own
+// that is not in focus, so the mark on every line starts at the code.
 export const toLines = (code: string, pieces: Piece[]): CodeLine[] => {
     if (pieces.length === 0) return []
     const lines: CodeLine[] = [{ number: lineNumberAt(code, pieces[0].range[0]), pieces: [] }]
@@ -202,7 +201,10 @@ export const toLines = (code: string, pieces: Piece[]): CodeLine[] => {
                 position++
                 lines.push({ number: lineNumberAt(code, position), pieces: [] })
             }
-            if (segment) lines[lines.length - 1].pieces.push({ ...piece, text: segment, range: [position, position + segment.length] })
+            const indent = index > 0 && piece.inFocus ? segment.length - segment.trimStart().length : 0
+            const line = lines[lines.length - 1]
+            if (indent > 0) line.pieces.push({ ...piece, text: segment.slice(0, indent), range: [position, position + indent], inFocus: false })
+            if (segment.length > indent) line.pieces.push({ ...piece, text: segment.slice(indent), range: [position + indent, position + segment.length] })
             position += segment.length
         })
     }
@@ -233,17 +235,6 @@ export const toSummary = (code: string, layer: Layer, marks: Range[] = []): Piec
             return { ...piece, text: index === 0 ? text.trimStart() : text }
         })
         .filter(piece => piece.text.length > 0)
-}
-
-// What a part of the code showed with the given values in place: its text, and how wide that was.
-export const describeRange = (code: string, range: Range, subs: Sub[], metrics: Metrics) => {
-    const pieces = toPieces(code, range, subs, null)
-    const text = pieces.map(piece => piece.text).join('').replace(/\s+/g, ' ').trim()
-    const width = pieces.reduce(
-        (sum, piece) => sum + piece.text.replace(/\s+/g, ' ').length * metrics.char + (piece.isValue ? TILE_PAD : 0),
-        0,
-    )
-    return { text, width }
 }
 
 export const getCodeHeight = (lineCount: number, metrics: Metrics) =>

@@ -1,30 +1,32 @@
 import React, { useRef } from 'react'
-import { cn } from '@/lib/utils'
 import { Shown } from '@/core/stepViews'
 import { EASING, TIMING, useFilmParts } from '@/components/stage/motion'
 import Token, { TokenText } from '@/components/stage/Token'
 
-// What stood in the code before this value: its text, and how wide it was.
-export type Before = { text: string, width: number }
+// How tall a tile is with its border, in the code's own font size. It fits inside the mark on
+// the part in focus (see CodeRow). A value in the air has the same size, so it lands as it is.
+// The text keeps the line height of the row and stands in the middle, on the same line as the
+// code beside it.
+export const TILE = 'flex h-[1.34em] items-center justify-center'
+
+// The code never gets narrower than this while it makes room for a value.
+const MIN_WIDTH = 8
 
 type ValueTileProps = {
     value: Shown
     // true for the value this step just worked out
     isNow?: boolean
-    // Given when the value is new in the step on screen: the tile then grows out of what it replaces.
-    before?: Before | null
-    // Given when the value arrives by flight: the code as it stood, which stays until the value lands.
+    // Given when the value is new in the step on screen: the code it replaces, as it stood one
+    // step ago. The tile then takes its place while that code goes.
     ghost?: React.ReactNode
-    // when the value takes its place, in milliseconds after the start of the film
+    // Given when the value arrives by flight: when it lands, in milliseconds after the start of the film.
     at?: number
-    isSmall?: boolean
     anchor?: Record<string, string>
 }
 
-// A part of the code that has a value: the value stands in the code as a small tile.
-// When it first appears, the code it replaces squeezes into it, so the line reads like an
-// equation being solved.
-const ValueTile: React.FC<ValueTileProps> = ({ value, isNow = false, before = null, ghost, at = 0, isSmall = false, anchor }) => {
+// A part of the code that has a value: the value stands in the code as a small tile, so the line
+// reads like an equation being solved. It stands in a row of code (see CodeRow).
+const ValueTile: React.FC<ValueTileProps> = ({ value, isNow = false, ghost, at = 0, anchor }) => {
     const frameRef = useRef<HTMLSpanElement>(null)
     const tileRef = useRef<HTMLSpanElement>(null)
     const ghostRef = useRef<HTMLSpanElement>(null)
@@ -32,41 +34,47 @@ const ValueTile: React.FC<ValueTileProps> = ({ value, isNow = false, before = nu
 
     useFilmParts(film => {
         const frame = frameRef.current
-        if (!frame || !before) return
+        const old = ghostRef.current
+        if (!frame || !old) return
         const width = frame.offsetWidth
+        const oldWidth = Math.max((old.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0, MIN_WIDTH)
+        // A value that arrives by flight: the code makes room while the value is on its way, so it
+        // lands in a place of its own size. A value worked out on the spot: the code squeezes into it.
+        const start = Math.max(0, at - TIMING.morph)
+        const duration = at > 0 ? at - start : TIMING.morph
+        film.add(frame, [{ width: `${oldWidth}px` }, { width: `${width}px` }], { at: start, duration, easing: EASING.move })
+        // The old code shrinks as fast as its place does, so it never hangs over the code beside it.
         film.add(
-            frame,
-            [{ width: `${Math.max(before.width, 8)}px` }, { width: `${width}px` }],
-            { at, duration: TIMING.morph, easing: EASING.move },
+            old,
+            [{ transform: 'scale(1)' }, { transform: `scale(${Math.min(width / oldWidth, 0.6)})` }],
+            { at: start, duration, easing: EASING.move },
         )
-        film.add(
-            ghostRef.current,
-            [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.6)' }],
-            { at, duration: TIMING.morph * 0.6, easing: 'ease-in' },
-        )
+        film.add(old, [{ opacity: 1 }, { opacity: 0 }], { at: start, duration: duration * 0.6, easing: 'ease-in' })
+
+        // The tile is there when the value lands. One that is worked out on the spot comes up
+        // while the old code goes, and its text pops.
+        if (at > 0) {
+            film.add(tileRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: at - 30, duration: 60 })
+            return
+        }
+        film.add(tileRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: duration * 0.25, duration: duration * 0.35 })
         film.add(
             textRef.current,
-            [{ opacity: 0, transform: 'scale(0.4)' }, { opacity: 0, transform: 'scale(0.4)', offset: 0.3 }, { opacity: 1, transform: 'scale(1)' }],
-            { at, duration: TIMING.morph, easing: EASING.pop },
+            [{ transform: 'scale(0.4)' }, { transform: 'scale(0.4)', offset: 0.3 }, { transform: 'scale(1)' }],
+            { duration, easing: EASING.pop },
         )
-        // The tile itself is not there before the value has landed.
-        if (ghost) film.add(tileRef.current, [{ opacity: 0 }, { opacity: 1 }], { at, duration: 90 })
     })
 
     return (
-        <span ref={frameRef} {...anchor} className='relative inline-block align-middle'>
-            <Token ref={tileRef} value={value} isNow={isNow} className={cn('block', isSmall ? 'leading-5' : 'leading-[1.45]')}>
+        <span ref={frameRef} {...anchor} className='relative inline-block shrink-0 px-[0.12em] align-middle'>
+            <Token ref={tileRef} value={value} isNow={isNow} className={TILE}>
                 <span ref={textRef} className='relative inline-flex'>
                     <TokenText value={value} />
                 </span>
             </Token>
-            {before && (
-                <span
-                    ref={ghostRef}
-                    aria-hidden='true'
-                    className='pointer-events-none absolute inset-0 flex items-center justify-center whitespace-pre font-medium text-slate-800 opacity-0'
-                >
-                    {ghost ?? before.text}
+            {ghost && (
+                <span ref={ghostRef} aria-hidden='true' className='pointer-events-none absolute inset-0 flex items-center justify-center opacity-0'>
+                    <span className='flex shrink-0 items-center whitespace-pre font-medium text-slate-800'>{ghost}</span>
                 </span>
             )}
         </span>

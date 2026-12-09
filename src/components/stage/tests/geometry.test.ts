@@ -9,7 +9,6 @@ import {
     SHELF,
     TREE,
     countLines,
-    describeRange,
     fitCamera,
     fitValue,
     getCardHeight,
@@ -125,11 +124,12 @@ describe('the code on a card', () => {
         expect(fitValue({ text: 'undefined', type: 'undefined' }, 8)).toBe('undefined')
     })
 
-    it('says what a part showed before, for the value that grows out of it', () => {
-        const code = 'return fib(n - 1) + 2'
-        const before = describeRange(code, [7, 17], [{ range: [11, 16], text: '3', type: 'number' }], metrics)
-        expect(before.text).toBe('fib(3)')
-        expect(before.width).toBeGreaterThan(5 * metrics.char)
+    it('keeps the indent of a line out of a focus that runs over several lines', () => {
+        const code = 'if (a) {\n    b\n\n    c\n}'
+        const lines = toLines(code, toPieces(code, [0, code.length], [], [7, code.length]))
+        expect(lines.map(line => line.pieces.filter(piece => piece.inFocus).map(piece => piece.text))).toEqual([['{'], ['b'], [], ['c'], ['}']])
+        expect(lines[1].pieces[0]).toMatchObject({ text: '    ', range: [9, 13], inFocus: false })
+        expect(lines.map(line => line.pieces.map(piece => piece.text).join(''))).toEqual(code.split('\n'))
     })
 
     it('shows long code one page at a time, on the page with the line in focus', () => {

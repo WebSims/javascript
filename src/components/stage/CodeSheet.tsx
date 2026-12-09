@@ -1,8 +1,9 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
-import { CODE, Metrics, Piece, Range, describeRange, getCodeHeight, countLines, pageLines, toLines, toPieces } from '@/components/stage/geometry'
+import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, pageLines, toLines, toPieces } from '@/components/stage/geometry'
 import { EASING, TIMING, getCodeLanding, useFilmParts, useStageMotion } from '@/components/stage/motion'
+import CodeRow from '@/components/stage/CodeRow'
 import ValueTile from '@/components/stage/ValueTile'
 
 type CodeSheetProps = {
@@ -21,38 +22,20 @@ const keyOf = (range: Range) => `${range[0]}:${range[1]}`
 const getBand = (code: string, layer: Layer, marks: Range[], metrics: Metrics) => {
     const { lines } = pageLines(toLines(code, toPieces(code, layer.codeRange, layer.subs, layer.focus, marks)))
     const focusLines = lines.flatMap((line, index) => line.pieces.some(piece => piece.inFocus) ? [index] : [])
+    // from the first line with code in focus to the last one, empty lines in between included
+    const count = focusLines.length > 0 ? focusLines[focusLines.length - 1] - focusLines[0] + 1 : 0
     return {
         top: CODE.padY + (focusLines[0] ?? 0) * metrics.line + 2,
-        height: Math.max(focusLines.length, 1) * metrics.line - 4,
-        opacity: focusLines.length > 0 && focusLines.length <= 2 ? 1 : 0,
+        height: Math.max(count, 1) * metrics.line - 4,
+        opacity: count > 0 && count <= 2 ? 1 : 0,
     }
 }
 
-type PlainProps = {
-    piece: Piece
-    isMarked: boolean
-    isWaiting: boolean
-    isFirst: boolean
-    isLast: boolean
-    // false for a copy of the code that only stands in for what was there: nothing flies to it
-    hasAnchor: boolean
+// The mark on the part in focus. A call that gives its answer back marks nothing.
+const getMark = (layer: Layer) => {
+    if (layer.status === 'returning') return null
+    return layer.status === 'waiting' ? 'bg-amber-200 text-amber-950' : 'bg-yellow-300'
 }
-
-// A stretch of code as written. The part in focus is marked.
-const Plain: React.FC<PlainProps> = ({ piece, isMarked, isWaiting, isFirst, isLast, hasAnchor }) => (
-    <span
-        {...(hasAnchor ? { 'data-code': keyOf(piece.range) } : {})}
-        {...(hasAnchor && isMarked ? { 'data-focus': '' } : {})}
-        className={cn(
-            isMarked && 'py-1',
-            isMarked && (isWaiting ? 'bg-amber-200 text-amber-950' : 'bg-yellow-300'),
-            isMarked && isFirst && '-ml-1 rounded-l-md pl-1',
-            isMarked && isLast && '-mr-1 rounded-r-md pr-1',
-        )}
-    >
-        {piece.text}
-    </span>
-)
 
 // The code of one layer. Parts that have a value are replaced by that value, in place,
 // so the line reads like an equation being solved.
@@ -80,29 +63,17 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
         )
     })
 
-    // A value that was not there one step ago grows out of the code it replaces.
-    const getBefore = (piece: Piece) => {
-        if (!previous || previous.subs.some(sub => keyOf(sub.range) === keyOf(piece.range))) return null
-        return describeRange(code, piece.range, previous.subs, metrics)
-    }
-
-    // The code a value replaces, as it stood one step ago. It stays in view until the value lands.
+    // The code a value replaces, as it stood one step ago. null for a value that was already there.
     const getGhost = (piece: Piece) => {
-        if (!previous) return null
-        const old = toPieces(code, piece.range, previous.subs, layer.focus, marks)
-        return old.map((item, index) => item.value
-            ? <ValueTile key={keyOf(item.range)} value={item.value} />
-            : (
-                <Plain
-                    key={keyOf(item.range)}
-                    piece={{ ...item, text: item.text.replace(/\s+/g, ' ') }}
-                    isMarked={item.inFocus && !isReturning}
-                    isWaiting={isWaiting}
-                    isFirst={!old[index - 1]?.inFocus}
-                    isLast={!old[index + 1]?.inFocus}
-                    hasAnchor={false}
-                />
-            ))
+        if (!previous || previous.subs.some(sub => keyOf(sub.range) === keyOf(piece.range))) return null
+        const old = toPieces(code, piece.range, previous.subs, previous.focus)
+        return (
+            <CodeRow pieces={old} mark={getMark(previous)}>
+                {item => item.value
+                    ? <ValueTile key={keyOf(item.range)} value={item.value} isNow={item.isFresh} />
+                    : <span key={keyOf(item.range)}>{item.text.replace(/\s+/g, ' ')}</span>}
+            </CodeRow>
+        )
     }
 
     return (
@@ -125,36 +96,30 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                         <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal text-slate-300' style={{ width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
                             {line.number}
                         </span>
-                        <span className='whitespace-pre'>
-                            {line.pieces.map((piece, index) => {
-                                const key = keyOf(piece.range)
-                                if (piece.value) {
-                                    const before = getBefore(piece)
-                                    const at = before ? getCodeLanding(motion, layer.id, piece.range) : 0
+                        <span className='flex items-center whitespace-pre'>
+                            <CodeRow pieces={line.pieces} mark={getMark(layer)}>
+                                {piece => {
+                                    const key = keyOf(piece.range)
+                                    if (!piece.value) {
+                                        return (
+                                            <span key={key} data-code={key} {...(piece.inFocus && !isReturning ? { 'data-focus': '' } : {})}>
+                                                {piece.text}
+                                            </span>
+                                        )
+                                    }
+                                    const ghost = getGhost(piece)
                                     return (
                                         <ValueTile
                                             key={`value-${key}`}
                                             value={piece.value}
                                             isNow={piece.isFresh}
-                                            before={before}
-                                            ghost={at > 0 ? getGhost(piece) : undefined}
-                                            at={at}
+                                            ghost={ghost}
+                                            at={ghost ? getCodeLanding(motion, layer.id, piece.range) : 0}
                                             anchor={{ 'data-code': key, ...(piece.inFocus ? { 'data-focus': '' } : {}) }}
                                         />
                                     )
-                                }
-                                return (
-                                    <Plain
-                                        key={key}
-                                        piece={piece}
-                                        isMarked={piece.inFocus && !isReturning}
-                                        isWaiting={isWaiting}
-                                        isFirst={!line.pieces[index - 1]?.inFocus}
-                                        isLast={!line.pieces[index + 1]?.inFocus}
-                                        hasAnchor
-                                    />
-                                )
-                            })}
+                                }}
+                            </CodeRow>
                         </span>
                     </div>
                 ))}
