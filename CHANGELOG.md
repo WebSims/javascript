@@ -2,17 +2,21 @@
 
 Every version of the app, newest first. The header shows the version that is running.
 
-To release a new version, on an up-to-date `main`:
+Every pull request ends with a new version. Before opening it, on a branch that is up to date with `main`:
 
 ```sh
-npm version minor   # new features: 1.1.0 -> 1.2.0
-npm version patch   # fixes only:   1.1.0 -> 1.1.1
-git push --follow-tags
+npm version patch   # fixes and chores: 2.0.0 -> 2.0.1
+npm version minor   # new features:     2.0.0 -> 2.1.0
+npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 ```
 
-`npm version` bumps `package.json`, adds a section below from the `feat` and `fix` commits since the last version, commits it and tags it (`v1.2.0`). Pushing the tag publishes a GitHub release with the same notes.
+`npm version` bumps `package.json`, adds a section below from the `feat` and `fix` commits since the last version and commits it. If `main` moves before the merge, rebase without that commit and run it again. When the new version lands on `main`, a GitHub Action tags it (`v2.0.1`) and publishes a GitHub release with the same notes.
 
 <!-- versions -->
+
+## 2.0.1 (2026-12-09)
+
+Every version that lands on `main` is now tagged and published as a GitHub release automatically, including 1.0.0 to 2.0.0.
 
 ## 2.0.0 (2026-12-09)
 
