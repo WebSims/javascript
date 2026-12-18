@@ -37,6 +37,12 @@ type SimulatorContextType = {
     // on to where the call that runs now gives its answer back
     stepOut: () => void
     changeStep: (index: number) => void
+    // The last step that can be shown for now, or null. A lesson holds the run there until its
+    // question is answered.
+    stepLimit: number | null
+    setStepLimit: (index: number | null) => void
+    // how many times a step past the limit was asked for
+    limitHits: number
     resetSimulation: () => void
     resetScrollPosition: () => void
     totalSteps: number
@@ -95,6 +101,8 @@ export const SimulatorProvider = ({
     const [currentStep, setCurrentExecStep] = useState<ExecStep | null>(null)
     const [isPlaying, setIsPlaying] = useState(false)
     const [speed, setSpeed] = useState(2)
+    const [stepLimit, setStepLimit] = useState<number | null>(null)
+    const [limitHits, setLimitHits] = useState(0)
     const [highlightedId, setHighlightedId] = useState<string | null>(null)
     const [settings, setSettings] = useState<Record<string, boolean>>({
         autoSave: true,
@@ -227,9 +235,15 @@ export const SimulatorProvider = ({
     }
 
     const changeStep = (index: number) => {
-        if (index >= 0 && index < totalSteps) {
-            setCurrentExecStep(steps[index])
+        if (index < 0 || index >= totalSteps) return
+        if (stepLimit !== null && index > stepLimit) {
+            // held at the limit: the player stops there
+            setLimitHits(hits => hits + 1)
+            setIsPlaying(false)
+            setCurrentExecStep(steps[stepLimit])
+            return
         }
+        setCurrentExecStep(steps[index])
     }
 
     const stepOver = () => {
@@ -301,6 +315,9 @@ export const SimulatorProvider = ({
                 stepOver,
                 stepOut,
                 changeStep,
+                stepLimit,
+                setStepLimit,
+                limitHits,
                 resetSimulation,
                 resetScrollPosition,
                 totalSteps,
