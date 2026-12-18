@@ -1,0 +1,34 @@
+import fs from 'fs'
+import path from 'path'
+import { describe, expect, it } from 'vitest'
+import { LESSONS } from '@/lessons/lessons'
+import { getLessonTexts } from '@/lessons/lines'
+import names from '@/voice/recorded.json'
+import { getRecordedName, isRecorded } from '@/voice/recorded'
+import { toSpoken } from '@/voice/speakable'
+
+const folder = path.resolve(import.meta.dirname, '../../../public/voice')
+const files = new Set(fs.readdirSync(folder).filter(file => file.endsWith('.mp3')).map(file => file.slice(0, -4)))
+
+// When one of these fails, a lesson says something that has no recorded voice yet, or a
+// recording is left over. `npm run voice` records what is new and removes what is not said.
+describe('the recorded voice of the lessons', () => {
+    it('gives a sentence the same file name every time', () => {
+        expect(getRecordedName('Look up n in memory.')).toBe(getRecordedName('Look up n in memory.'))
+        expect(getRecordedName('Look up n in memory.')).not.toBe(getRecordedName('Look up i in memory.'))
+        expect(getRecordedName('Look up n in memory.')).toMatch(/^[0-9a-z]{11}$/)
+    })
+
+    for (const lesson of LESSONS) {
+        it(`has every sentence of "${lesson.title}"`, () => {
+            const missing = getLessonTexts(lesson).flatMap(toSpoken).filter(sentence => !isRecorded(sentence) || !files.has(getRecordedName(sentence)))
+            expect(missing, 'run `npm run voice` to record these').toEqual([])
+        })
+    }
+
+    it('keeps no recording that no lesson says', () => {
+        const said = new Set(LESSONS.flatMap(getLessonTexts).flatMap(toSpoken).map(getRecordedName))
+        expect(names.filter(name => !said.has(name)), 'run `npm run voice` to remove these').toEqual([])
+        expect([...files].filter(name => !said.has(name)), 'run `npm run voice` to remove these').toEqual([])
+    })
+})

@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "version": "node scripts/changelog.mjs && git add CHANGELOG.md"
+    "version": "node scripts/changelog.mjs && git add CHANGELOG.md",
+    "voice": "node scripts/voice.mjs"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.1",

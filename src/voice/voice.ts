@@ -1,10 +1,14 @@
 import { toSpoken } from '@/voice/speakable'
-import { MODEL, WorkerReply, WorkerRequest } from '@/voice/protocol'
+import { MODEL, SPEED, VOICE, WorkerReply, WorkerRequest } from '@/voice/protocol'
+import { getRecordedUrl, isRecorded } from '@/voice/recorded'
 import { packSamples, readSound, unpackSamples, writeSound } from '@/voice/store'
 
 // The voice of the page: it reads the sentence of a step, or what the coach of a lesson says.
-// The voice is Kokoro, a small speech model that runs in the browser with WebAssembly. It is
-// downloaded once, when the viewer turns the voice on, and from then on works on the device.
+//
+// The sentences of the lessons are recorded ahead: those are small sound files, heard at once.
+// Every other sentence (the steps of the viewer's own code) is made on the device by Kokoro, a
+// small speech model that runs in the browser with WebAssembly. That model is a big download,
+// so it comes only when a sentence needs it and the viewer has said yes.
 //
 // Making a sentence takes about as long as saying it, so the voice is always a little ahead:
 // what will be said next is made while something else is heard, and what was made is kept.
@@ -22,6 +26,9 @@ export type VoiceState = {
     isMaking: boolean
     // the model was downloaded to this device before
     hasModel: boolean
+    // A sentence that is not recorded is due, and the model is not there: the viewer is asked
+    // whether to download it.
+    needsModel: boolean
 }
 
 // The coach of a lesson, or the sentences of the steps.
@@ -30,8 +37,6 @@ export type Speaker = 'coach' | 'steps'
 // 'ended': it was said to its end. 'cut': something else was said, or the voice is off.
 export type SayResult = 'ended' | 'cut'
 
-const VOICE = 'af_heart'
-const SPEED = 1
 // the silence between two sentences, in milliseconds
 const GAP = 140
 // how many sentences stay ready in memory
@@ -67,6 +72,7 @@ let state: VoiceState = {
     speaker: null,
     isMaking: false,
     hasModel: hasWindow && readFlag(HAS_MODEL),
+    needsModel: false,
 }
 
 const listeners = new Set<() => void>()
@@ -109,7 +115,7 @@ const fail = () => {
     for (const answer of asked.values()) answer(null)
     asked.clear()
     dropJobs()
-    set({ status: 'failed', progress: 0, isMaking: false })
+    set({ status: 'failed', progress: 0, isMaking: false, needsModel: true })
 }
 
 const handleReply = (event: MessageEvent<WorkerReply>) => {
@@ -120,7 +126,7 @@ const handleReply = (event: MessageEvent<WorkerReply>) => {
     }
     if (reply.type === 'ready') {
         saveFlag(HAS_MODEL, true)
-        set({ status: 'ready', progress: 1, hasModel: true })
+        set({ status: 'ready', progress: 1, hasModel: true, needsModel: false })
         pump()
         return
     }
@@ -186,14 +192,43 @@ const pump = () => {
     jobs.delete(text)
     isBusy = true
     make(text).then(sound => {
-        if (!sound) sounds.delete(text)
         job.resolve(sound)
         isBusy = false
         pump()
     })
 }
 
-// The sound of a sentence: from memory, from what the device kept, or made now.
+// The recorded sound of a sentence of the lessons.
+const fetchRecorded = async (text: string): Promise<AudioBuffer | null> => {
+    const synth = getContext()
+    if (!synth) return null
+    try {
+        const reply = await fetch(getRecordedUrl(text))
+        if (!reply.ok) return null
+        return await synth.decodeAudioData(await reply.arrayBuffer())
+    } catch {
+        return null
+    }
+}
+
+// the viewer said "not now" to the model at this visit
+let isDeclined = false
+
+// A sentence that the model has to make. Without the model there is no sound: the model is
+// loaded when the viewer had it before, or the viewer is asked.
+const makeLater = (text: string) => {
+    if (state.status !== 'ready') {
+        if (state.status === 'idle' && state.hasModel) load()
+        else if (state.status === 'idle' && !isDeclined) set({ needsModel: true })
+        return Promise.resolve(null)
+    }
+    return new Promise<AudioBuffer | null>(resolve => {
+        jobs.set(text, { text, resolve })
+        pump()
+    })
+}
+
+// The sound of a sentence: from memory, recorded, from what the device kept, or made now.
 const getSound = (text: string) => {
     const known = sounds.get(text)
     if (known) {
@@ -202,14 +237,17 @@ const getSound = (text: string) => {
         sounds.set(text, known)
         return known
     }
-    const sound = readSound(getKey(text)).then(stored => {
-        if (stored) return toSound(unpackSamples(stored.samples), stored.rate)
-        return new Promise<AudioBuffer | null>(resolve => {
-            jobs.set(text, { text, resolve })
-            pump()
-        })
-    })
+    const sound = (async () => {
+        const recorded = isRecorded(text) ? await fetchRecorded(text) : null
+        if (recorded) return recorded
+        const stored = await readSound(getKey(text))
+        return stored ? toSound(unpackSamples(stored.samples), stored.rate) : makeLater(text)
+    })()
     sounds.set(text, sound)
+    // A sentence without a sound is asked for again next time: the model may be there by then.
+    void sound.then(result => {
+        if (!result && sounds.get(text) === sound) sounds.delete(text)
+    })
     for (const old of sounds.keys()) {
         if (sounds.size <= KEPT) break
         if (!jobs.has(old) && !due.includes(old)) sounds.delete(old)
@@ -277,7 +315,7 @@ const hush = () => {
     end(utterance, 'cut')
 }
 
-const canSpeak = () => state.isOn && state.status === 'ready'
+const canSpeak = () => state.isOn
 
 // Says a text. What was being said before is cut off. The answer comes when the text has been
 // said to its end, or when it was cut off.
@@ -334,9 +372,9 @@ const prepare = (speaker: Speaker, texts: string[]) => {
 
 const turnOn = () => {
     saveFlag(SETTING, true)
+    isDeclined = false
     set({ isOn: true })
     getContext()
-    if (state.status !== 'ready') load()
 }
 
 const turnOff = () => {
@@ -344,12 +382,29 @@ const turnOff = () => {
     hush()
     soon.clear()
     dropJobs()
-    set({ isOn: false })
+    set({ isOn: false, needsModel: false })
 }
 
-// Loads the model when the viewer turned the voice on at an earlier visit.
-const resume = () => {
-    if (state.isOn && state.status === 'idle') load()
+// The viewer said yes to the model: it is downloaded, or loaded again after it failed.
+const loadModel = () => {
+    set({ needsModel: false })
+    if (state.status === 'failed') set({ status: 'idle' })
+    if (state.status === 'idle') load()
+}
+
+// A lesson is open: its coach has recorded lines to say, with or without the model.
+let isInLesson = false
+
+const setInLesson = (isIn: boolean) => {
+    isInLesson = isIn
+}
+
+// The viewer said "not now". In a lesson the voice goes on with what is recorded, and does not
+// ask again until it is turned on again. Anywhere else there is nothing it could say: it turns off.
+const declineModel = () => {
+    if (!isInLesson) return turnOff()
+    isDeclined = true
+    set({ needsModel: false })
 }
 
 export const voice = {
@@ -362,7 +417,9 @@ export const voice = {
     },
     turnOn,
     turnOff,
-    resume,
+    loadModel,
+    declineModel,
+    setInLesson,
     say,
     prepare,
     hush,

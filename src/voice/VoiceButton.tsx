@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { SpeechIcon, DownloadIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -21,13 +21,16 @@ const LOOKS = {
     bubble: 'size-7 min-w-7 rounded-full border border-slate-200 bg-white px-0 shadow-xs hover:bg-slate-50 data-[state=on]:bg-white data-[state=on]:hover:bg-slate-50',
 }
 
-// Turns the voice on and off. The first time, it says what turning it on means: a download.
-// While the model comes, the button fills up. While a sentence is being made, it breathes.
+// Turns the voice on and off. The lessons are recorded, so there the voice speaks at once. For
+// other code the voice has to be made on the device: when such a sentence is due, the button
+// on the canvas asks before it downloads the model. While the model comes, the button fills
+// up. While a sentence is being made, it breathes.
 const VoiceButton: React.FC<VoiceButtonProps> = ({ className, look = 'tile', onReplay }) => {
-    const { isOn, status, progress, isMaking, hasModel, isReady } = useVoice()
-    const [isAsking, setIsAsking] = useState(false)
+    const { isOn, status, progress, isMaking, needsModel } = useVoice()
     const isLoading = isOn && status === 'loading'
     const hasFailed = isOn && status === 'failed'
+    // one button asks: the one on the canvas
+    const isAsking = look === 'tile' && isOn && needsModel
     const percent = Math.round(progress * 100)
 
     const title = !isOn ? 'Voice is off'
@@ -37,27 +40,24 @@ const VoiceButton: React.FC<VoiceButtonProps> = ({ className, look = 'tile', onR
         : 'Voice is on'
 
     const handlePress = () => {
-        if (isReady && onReplay) return onReplay()
-        if (isOn && !hasFailed) return voice.turnOff()
-        // The model is on this device already: nothing to ask.
-        if (hasModel && !hasFailed) return voice.turnOn()
-        setIsAsking(true)
+        if (!isOn) return voice.turnOn()
+        if (onReplay) return onReplay()
+        voice.turnOff()
     }
 
-    const handleAccept = () => {
-        setIsAsking(false)
-        voice.turnOn()
+    const handleOpenChange = (isOpen: boolean) => {
+        if (!isOpen) voice.declineModel()
     }
 
     return (
-        <Popover open={isAsking} onOpenChange={setIsAsking}>
+        <Popover open={isAsking} onOpenChange={handleOpenChange}>
             <PopoverAnchor asChild>
                 <Toggle
                     aria-label='Voice'
                     pressed={isOn}
                     onPressedChange={handlePress}
                     title={title}
-                    data-voice={isLoading ? 'loading' : hasFailed ? 'failed' : isReady ? 'ready' : 'off'}
+                    data-voice={!isOn ? 'off' : isLoading ? 'loading' : hasFailed ? 'failed' : status === 'ready' ? 'ready' : 'on'}
                     className={cn(
                         'relative overflow-hidden',
                         isMaking && 'ring-2 ring-blue-200',
@@ -73,18 +73,18 @@ const VoiceButton: React.FC<VoiceButtonProps> = ({ className, look = 'tile', onR
                 </Toggle>
             </PopoverAnchor>
             <PopoverContent align='end' data-no-drag='' className='w-72 cursor-default rounded-xl p-4'>
-                <h3 className='text-sm font-semibold text-slate-900'>{hasFailed ? 'The voice could not be loaded' : 'Hear it explained'}</h3>
+                <h3 className='text-sm font-semibold text-slate-900'>{hasFailed ? 'The voice could not be loaded' : 'Hear this code explained'}</h3>
                 <p className='mt-1 text-sm leading-relaxed text-slate-600'>
                     {hasFailed
                         ? 'Check your connection and try again.'
-                        : <>A voice reads every step out loud. It runs on your device, so it needs a one-time download of about {MODEL.megabytes} MB.</>}
+                        : <>The lessons are recorded. For any other code, the voice is made on your device. That needs a one-time download of about {MODEL.megabytes} MB.</>}
                 </p>
                 <div className='mt-3 flex items-center gap-2'>
-                    <Button size='sm' onClick={handleAccept} className='bg-blue-700 text-white hover:bg-blue-800'>
+                    <Button size='sm' onClick={voice.loadModel} className='bg-blue-700 text-white hover:bg-blue-800'>
                         <DownloadIcon aria-hidden='true' />
-                        {hasFailed ? 'Try again' : 'Turn on the voice'}
+                        {hasFailed ? 'Try again' : 'Download the voice'}
                     </Button>
-                    <Button size='sm' variant='ghost' onClick={() => setIsAsking(false)}>Not now</Button>
+                    <Button size='sm' variant='ghost' onClick={voice.declineModel}>Not now</Button>
                 </div>
             </PopoverContent>
         </Popover>

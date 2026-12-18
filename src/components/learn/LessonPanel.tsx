@@ -18,6 +18,7 @@ import { throwConfetti } from '@/components/learn/confetti'
 import { useCoachVoice } from '@/containers/learn/useCoachVoice'
 import { LessonRun } from '@/containers/learn/useLessonRun'
 import { LESSONS, getLessonNumber } from '@/lessons/lessons'
+import { PRACTICE_LINE, TRY_LINE } from '@/lessons/lines'
 import { countStars } from '@/lessons/progress'
 import VoiceButton from '@/voice/VoiceButton'
 
@@ -59,9 +60,7 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
     const mood = getMood(run)
     // On a narrow screen the lines of the code need the room: the card grows while they are asked.
     const isLineOpen = isCompact && hasQuestion && isQuestionOpen && beat.question?.kind === 'line'
-    const said = phase === 'try'
-        ? 'Now you are the programmer. Finish the code and I will run it for you.'
-        : run.isPracticing && isQuestionOpen ? 'One more try at this one. Take your time.' : beat.say
+    const said = phase === 'try' ? TRY_LINE : run.isPracticing && isQuestionOpen ? PRACTICE_LINE : beat.say
     const coachVoice = useCoachVoice(run, said)
 
     // What the coach says slides in when it changes.
