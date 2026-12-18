@@ -131,3 +131,10 @@ export const getCodeLanding = ({ land, targets }: StageMotion, layerId: number, 
 
 export const isMotionReduced = () =>
     typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// The clock of the films. It is the page's own animation clock, so tools that slow the page's
+// animations down slow the films down with them.
+export const getNow = () => {
+    const time = typeof document !== 'undefined' ? document.timeline?.currentTime : null
+    return typeof time === 'number' ? time : performance.now()
+}
