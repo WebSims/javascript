@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Volume2, VolumeX } from 'lucide-react'
+import { Hourglass, Volume2, VolumeX } from 'lucide-react'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
+import { Limit } from '@/core/simulator'
 import { StepViews } from '@/core/stepViews'
 import { Camera, MAIN_ORIGIN, ORIGIN, Origin, Point, clamp, getOriginAt, isNearOrigin, moveCamera, seeCameraFrom, toCameraTransform, zoomCamera } from '@/components/stage/geometry'
 import { getCameraAt, getOverview, seeCanvasFrom, useCanvas } from '@/components/stage/canvas'
@@ -13,6 +14,7 @@ import { Sight, getFlightPath, getSight, uniteSights } from '@/components/stage/
 import { Film, TIMING, createFilm, isMotionReduced } from '@/components/stage/motion'
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
 import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
+import Printed from '@/components/stage/Printed'
 import Scene from '@/components/stage/Scene'
 import TypeKey from '@/components/stage/TypeKey'
 import VoiceButton from '@/voice/VoiceButton'
@@ -21,8 +23,14 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 const NARROW_BELOW = 640
 
+// What the canvas says in place of a run that was stopped at a limit.
+const LIMIT_HEADINGS: Record<Limit, string> = {
+    steps: 'This program ran for too long',
+    memory: 'This program needs too much memory',
+}
+
 // Follow and Overview keep their own look: a dark pill for the one that is on
-const CAMERA_BUTTON = 'h-auto rounded-md px-3 py-1 font-normal text-slate-600 hover:bg-slate-100 hover:text-slate-600 data-[spacing=0]:rounded-md data-[spacing=0]:first:rounded-md data-[spacing=0]:last:rounded-md data-[state=on]:bg-slate-900 data-[state=on]:text-white data-[state=on]:hover:bg-slate-900 data-[state=on]:hover:text-white'
+const CAMERA_BUTTON = 'h-auto rounded-md px-3 py-1 pointer-coarse:py-2 font-normal text-slate-600 hover:bg-slate-100 hover:text-slate-600 data-[spacing=0]:rounded-md data-[spacing=0]:first:rounded-md data-[spacing=0]:last:rounded-md data-[state=on]:bg-slate-900 data-[state=on]:text-white data-[state=on]:hover:bg-slate-900 data-[state=on]:hover:text-white'
 
 // Room kept free around what the camera shows: the key sits on top, and the buttons too, or at
 // the bottom on a narrow screen.
@@ -48,8 +56,6 @@ const getNow = () => {
     return typeof time === 'number' ? time : performance.now()
 }
 
-// The canvas shows the newest lines the program printed, at most this many.
-const PRINTED_LINES = 30
 // How many more calls than the camera sees may stay drawn before the rest is taken away.
 const SPARE_CALLS = 48
 
@@ -88,7 +94,7 @@ const getSpread = (points: Point[]) => points.length > 1 ? Math.hypot(points[0].
 // The canvas follows the player like the picture of a video follows its playhead: every change of
 // step is a film that plays forward or backward, at the speed the player moves.
 const Stage: React.FC = () => {
-    const { stepViews, currentStep, simulatorError, astError, isRunning, isPlaying, speed } = useSimulatorStore()
+    const { stepViews, currentStep, simulatorError, runLimit, astError, isRunning, isPlaying, speed } = useSimulatorStore()
     const [sizeRef, stageSize] = useElementSize<HTMLDivElement>()
     const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null)
     const worldRef = useRef<HTMLDivElement>(null)
@@ -382,11 +388,17 @@ const Stage: React.FC = () => {
 
     const errorMessage = astError || simulatorError
     if (errorMessage) {
+        // A run that went over a limit was stopped on purpose: that is no fault, and says so.
+        const limit = astError ? null : runLimit
+        const heading = astError ? 'This code has a syntax error' : limit ? LIMIT_HEADINGS[limit] : "This code can't run in the simulator yet"
         return (
-            <div className='flex h-full items-center justify-center p-6'>
-                <div role='alert' className='max-w-lg rounded-xl border border-red-200 bg-red-50 p-6 text-slate-800'>
-                    <h2 className='mb-2 text-lg font-semibold'>This code can't run in the simulator yet</h2>
-                    <p className='font-mono text-sm text-red-700'>{errorMessage}</p>
+            <div className='flex h-full items-center justify-center p-4 sm:p-6'>
+                <div role='alert' className={cn('max-w-lg rounded-xl border p-5 text-slate-800 sm:p-6', limit ? 'border-amber-200 bg-amber-50' : 'border-red-200 bg-red-50')}>
+                    <h2 className='mb-2 flex items-center gap-2 text-lg font-semibold'>
+                        {limit && <Hourglass aria-hidden='true' className='h-5 w-5 shrink-0 text-amber-600' />}
+                        {heading}
+                    </h2>
+                    <p className={cn('wrap-anywhere', limit ? 'text-slate-700' : 'font-mono text-sm text-red-700')}>{errorMessage}</p>
                 </div>
             </div>
         )
@@ -493,7 +505,9 @@ const Stage: React.FC = () => {
             </div>
 
             <div className='absolute bottom-3 right-3 flex items-center gap-3 sm:bottom-auto sm:top-3'>
-                <span className='hidden rounded-md bg-slate-100/85 px-2 py-1 text-xs text-slate-500 md:inline'>Drag to move · Scroll to zoom</span>
+                <span className='hidden rounded-md bg-slate-100/85 px-2 py-1 text-xs text-slate-500 md:inline'>
+                    Drag to move · <span className='pointer-coarse:hidden'>Scroll</span><span className='hidden pointer-coarse:inline'>Pinch</span> to zoom
+                </span>
                 <div className='flex items-center gap-1.5'>
                     <Toggle
                         aria-label='Sound'
@@ -501,7 +515,7 @@ const Stage: React.FC = () => {
                         onPressedChange={handleSoundClick}
                         title={isSoundOn ? 'Sound is on' : 'Sound is off'}
                         className={cn(
-                            'size-8 min-w-8 rounded-lg border border-slate-200 bg-white/90 px-0 shadow-xs hover:bg-slate-100 data-[state=on]:bg-white/90 data-[state=on]:hover:bg-slate-100',
+                            'size-8 min-w-8 rounded-lg border border-slate-200 bg-white/90 px-0 shadow-xs pointer-coarse:size-10 hover:bg-slate-100 data-[state=on]:bg-white/90 data-[state=on]:hover:bg-slate-100',
                             isSoundOn ? 'text-slate-800 hover:text-slate-800 data-[state=on]:text-slate-800' : 'text-slate-400 hover:text-slate-400',
                         )}
                     >
@@ -527,15 +541,7 @@ const Stage: React.FC = () => {
                 </ToggleGroup>
             </div>
 
-            {view.output.length > 0 && (
-                <div data-no-drag='' className='absolute bottom-3 left-3 max-w-sm cursor-default rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm'>
-                    <h3 className='mb-1 text-xs font-semibold uppercase tracking-wide text-slate-400'>Printed</h3>
-                    {view.output.length > PRINTED_LINES && (
-                        <p className='text-xs text-slate-400'>{view.output.length - PRINTED_LINES} lines before these</p>
-                    )}
-                    <pre className='whitespace-pre-wrap font-mono text-sm text-slate-800'>{view.output.slice(-PRINTED_LINES).join('\n')}</pre>
-                </div>
-            )}
+            <Printed lines={view.output} isNarrow={isNarrow} />
         </div>
     )
 }

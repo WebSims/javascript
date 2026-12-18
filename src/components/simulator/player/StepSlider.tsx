@@ -244,9 +244,9 @@ const StepSlider: React.FC = () => {
     // steps are still the ones of the run before.
     if (astError || !currentStep || isRunning) {
         return (
-            <div className="lg:flex lg:flex-col h-8 lg:h-24 w-full">
+            <div className="lg:flex lg:flex-col h-9 lg:h-24 w-full">
                 <div className="relative h-full lg:pt-6 lg:ml-54">
-                    <div className="absolute left-0 right-0 top-3 lg:top-1/2 -translate-y-1/2 flex items-center justify-center h-2.5 lg:h-2">
+                    <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 flex items-center justify-center h-2.5 lg:h-2">
                         <div className="w-full h-full bg-gray-200 rounded-full flex items-center justify-center"></div>
                     </div>
                 </div>
@@ -264,7 +264,7 @@ const StepSlider: React.FC = () => {
     }
 
     return (
-        <div className="lg:flex lg:flex-col h-8 lg:h-24 w-full">
+        <div className="lg:flex lg:flex-col h-9 lg:h-24 w-full">
             {/* Extended hover area for desktop only */}
             <div className="relative h-full lg:pt-6 lg:ml-54">
                 {!isMobile && (
@@ -297,7 +297,7 @@ const StepSlider: React.FC = () => {
                 <div
                     ref={setRefs}
                     className={cn(
-                        "absolute left-0 right-0 top-3 lg:top-1/2 -translate-y-1/2 px-2.5 flex overflow-hidden transition-all duration-200",
+                        "absolute left-0 right-0 top-1/2 -translate-y-1/2 px-2.5 flex overflow-hidden transition-all duration-200",
                         isTooltipOpen ? "h-3.5" : "h-2"
                     )}
                     style={{
@@ -306,26 +306,6 @@ const StepSlider: React.FC = () => {
                 >
                     <StepStrip steps={steps} width={containerSize.width} />
                 </div>
-
-                {/* Mobile Tooltip */}
-                {isMobile && currentStep && (() => {
-                    const stepTag = getStepTag(currentStep.type, currentStep)
-                    const stepType = stepViews.at(currentStep.index)?.sentence || getStepTooltip(currentStep.type)
-                    const stepClassName = getStepClassName(currentStep.type, currentStep)
-                    const stepNumber = `${currentStep.index + 1}/${steps.length}`
-
-                    return (
-                        <div className="absolute top-8 left-24 p-0.5 pl-3 pr-2.5 text-sm w-[calc(100%-96px)] flex items-center gap-1">
-                            {stepTag && stepTag.trim() && (
-                                <span className={cn("inline-flex items-center justify-center w-6 h-6 text-gray-800 text-xs font-bold rounded-full", stepClassName)}>
-                                    {stepTag}
-                                </span>
-                            )}
-                            <span className="flex-1 text-gray-700 line-clamp-2">{stepType}</span>
-                            <span className="text-xs opacity-75">{stepNumber}</span>
-                        </div>
-                    )
-                })()}
 
                 {/* Desktop Tooltip */}
                 {!isMobile && isTooltipOpen && (() => {
@@ -418,7 +398,7 @@ const StepSlider: React.FC = () => {
                     max={steps.length > 0 ? steps.length - 1 : 0}
                     step={1}
                     className={cn(
-                        'pointer-events-none w-full absolute left-0 right-0 top-3 lg:top-1/2 -translate-y-1/2 z-30 px-2.5',
+                        'pointer-events-none w-full absolute left-0 right-0 top-1/2 -translate-y-1/2 z-30 px-2.5',
                         isTooltipOpen ? '**:data-[orientation=horizontal]:h-3.5' : '**:data-[orientation=horizontal]:h-2',
                         '**:data-[orientation=horizontal]:transition-all **:data-[orientation=horizontal]:duration-200',
                         '**:data-[orientation=horizontal]:rounded-none',

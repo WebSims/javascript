@@ -1,11 +1,11 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 import { getCallAt } from '@/core/runTree'
-import { Metrics, Place, Point, Range, Rect, Size, canDraw, getCardWidth, isMemoryOpen, routeAnswer, routeThrow, routeWire } from '@/components/stage/geometry'
+import { Metrics, Place, Point, Range, Rect, Size, canDraw, countLines, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeThrow, routeWire } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
-import { getLayerColor, getObjectBadge } from '@/components/stage/colors'
+import { getKeptColor, getLayerColor, getObjectBadge } from '@/components/stage/colors'
 import { Sight } from '@/components/stage/sight'
 import LayerCard, { FarCard } from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
@@ -91,6 +91,14 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
     const start = film ? before : null
     // the film whose call already has its opening
     const openedRef = useRef<Film | null>(null)
+    // The kept memory under the pointer, by its number: its variables and the functions that
+    // can use them light up together, wherever they stand.
+    const [pointed, setPointed] = useState<number | null>(null)
+    const pointAt = (event: React.PointerEvent) => {
+        const item = (event.target as HTMLElement).closest<HTMLElement>('[data-kept], [data-keeps], [data-kept-panel]')
+        const number = item?.dataset.kept ?? item?.dataset.keeps ?? item?.dataset.keptPanel
+        setPointed(number === undefined ? null : Number(number))
+    }
 
     const sites = measured && measured.views === views && measured.metrics === metrics ? measured.sites : NO_SITES
 
@@ -116,6 +124,17 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         }
         // So has a call that closes.
         if (view.leaving) details.set(view.leaving.id, 'card')
+        for (const flight of view.flights) {
+            active.add(flight.from.layerId)
+            active.add(flight.to.layerId)
+        }
+        // So can the memory that a call left behind for a function, when it is used or changes.
+        for (const moment of start ? [view, start] : []) {
+            const other = moment === view ? start : view
+            moment.kept.forEach((kept, id) => {
+                if (other?.kept.get(id) !== kept) active.add(id)
+            })
+        }
         const shown = [...details]
             .sort((a, b) => a[0] - b[0])
             .flatMap(([id, detail]) => {
@@ -126,6 +145,16 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             })
         return { shown, active }
     }, [sight, view, start, tree, places, sizes])
+
+    // How tall the main program's card is drawn now: on a narrow screen it ends under its code
+    // until its memory opens. Every other card is as tall as its room.
+    const main = view.layers[0]
+    const mainRoom = main ? sizes.get(main.id)?.height : undefined
+    const mainHeight = main && mainRoom !== undefined && metrics.isNarrow && !isMemoryOpen(main)
+        ? getCardHeightAt(mainRoom, countLines(code, main.codeRange), metrics, false)
+        : mainRoom
+    const mainId = main?.id
+    const heightOf = useCallback((id: number, size: Size) => id === mainId && mainHeight !== undefined ? mainHeight : size.height, [mainId, mainHeight])
 
     const drawn = useMemo(() => {
         const anchors = view.flights.flatMap(flight => [flight.from, flight.to])
@@ -143,7 +172,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 // A call that is over shows the answer it gave back.
                 const result = live ? (live.status === 'returning' ? live.result : undefined) : call.result
                 const width = live ? getCardWidth(metrics, isMemoryOpen(live)) : size.width
-                return [{ id, far: { title: call.title, isMain: call.depth === 0, result, isBare: detail === 'dot', width }, card: null, place, height, color }]
+                return [{ id, far: { title: call.title, isMain: call.depth === 0, result, isBare: detail === 'dot', width }, card: null, place, height: heightOf(id, size), color }]
             }
             const layer = getCallAt(views, view, id)
             if (!layer) return []
@@ -156,7 +185,9 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 far: null,
                 card: {
                     layer,
-                    previous: start?.layers.find(item => item.id === id) ?? null,
+                    // A call that is over only has a look one step earlier when it has a part in this step.
+                    previous: start?.layers.find(item => item.id === id)
+                        ?? (start && isOver && active.has(id) && call.firstStep <= start.index ? getCallAt(views, start, id) ?? null : null),
                     marks: marksOf(id),
                     caller: caller ? { layer: caller, marks: marksOf(caller.id), color: colors(caller.scopeIndex) } : null,
                     isOver,
@@ -169,7 +200,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 color,
             }]
         })
-    }, [shown, active, view, start, views, colors, metrics])
+    }, [shown, active, view, start, views, colors, metrics, heightOf])
 
     // Reads positions from the cards once they are laid out, and adds the scene's own movements
     // to the film: a new call's card opening, and the values that fly.
@@ -221,7 +252,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             if (site !== undefined && active.has(id) && callerPlace && callerSize) {
                 ends.set(id, {
                     top: { x: place.x + (size.width / 2) * place.scale, y: place.y },
-                    bottom: { x: callerPlace.x + site * callerPlace.scale, y: callerPlace.y + callerSize.height * callerPlace.scale },
+                    bottom: { x: callerPlace.x + site * callerPlace.scale, y: callerPlace.y + heightOf(parentId, callerSize) * callerPlace.scale },
                 })
             }
         }
@@ -321,7 +352,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             }
             return { film, routes, wires, sites, views, metrics }
         })
-    }, [view, start, film, shown, active, drawn, tree, places, sizes, shelf, views, metrics])
+    }, [view, start, film, shown, active, drawn, tree, places, sizes, shelf, views, metrics, heightOf])
 
     const motion = useMemo(() => ({
         film: start ? film : null,
@@ -338,7 +369,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             from: {
                 // under the call as it is written, or under the middle of the caller's card until that is known
                 x: callerPlace.x + (sites.get(call.id) ?? callerSize.width / 2) * callerPlace.scale,
-                y: callerPlace.y + callerSize.height * callerPlace.scale,
+                y: callerPlace.y + heightOf(call.parentId as number, callerSize) * callerPlace.scale,
             },
             to: { x: place.x + (size.width / 2) * place.scale, y: place.y },
             color: colors(call.scopeIndex).backgroundColor,
@@ -351,7 +382,10 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
 
     return (
         <StageMotionContext.Provider value={motion}>
-            <div ref={sceneRef} className='absolute left-0 top-0'>
+            <div ref={sceneRef} className='absolute left-0 top-0' onPointerOver={pointAt} onPointerLeave={() => setPointed(null)}>
+                {pointed !== null && (
+                    <style>{`[data-kept="${pointed}"], [data-keeps="${pointed}"] { outline: 3px solid ${getKeptColor(pointed)}; outline-offset: 2px; }`}</style>
+                )}
                 <CallLines calls={lines} />
 
                 {drawn.map(({ id, far, card, place, height, color }) => {

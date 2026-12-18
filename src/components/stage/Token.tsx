@@ -1,8 +1,8 @@
 import React, { forwardRef } from 'react'
-import { Circle, Diamond, Heart, Hexagon, LucideIcon, Square, Star, Triangle } from 'lucide-react'
+import { Backpack, Circle, Diamond, Heart, Hexagon, LucideIcon, Square, Star, Triangle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Shown } from '@/core/stepViews'
-import { BadgeShape, TYPE_LOOKS, TokenShape, getObjectBadge } from '@/components/stage/colors'
+import { BadgeShape, TYPE_LOOKS, TokenShape, getKeptColor, getObjectBadge } from '@/components/stage/colors'
 
 const BADGE_ICONS: Record<BadgeShape, LucideIcon> = {
     circle: Circle,
@@ -26,6 +26,18 @@ export const ObjectBadge: React.FC<ObjectBadgeProps> = ({ objectRef, className }
     return <Icon aria-hidden='true' className={cn('h-[0.9em] w-[0.9em] shrink-0', className)} fill={color} stroke={color} strokeWidth={2.5} />
 }
 
+type KeptBadgeProps = {
+    // the number of the kept memory
+    kept: number
+    className?: string
+}
+
+// The backpack of one kept memory: on the variables that live on after their call has ended, and
+// on every function that can still use them.
+export const KeptBadge: React.FC<KeptBadgeProps> = ({ kept, className }) => (
+    <Backpack aria-hidden='true' className={cn('h-[0.95em] w-[0.95em] shrink-0', className)} color={getKeptColor(kept)} strokeWidth={2.5} />
+)
+
 const isObjectLink = (value: Shown) => (value.type === 'object' || value.type === 'array') && value.ref !== undefined
 
 const SHAPE_CLASSES: Record<TokenShape, string> = {
@@ -46,7 +58,7 @@ type TokenTextProps = {
 }
 
 // What stands inside a token: the value's text, with ƒ in front of a function and the badge in
-// front of an object or array.
+// front of an object or array. A function that keeps memory alive carries that memory's backpack.
 export const TokenText: React.FC<TokenTextProps> = ({ value, text = value.text }) => (
     <span className='relative inline-flex items-center gap-[0.35em]'>
         {value.type === 'function' && (
@@ -54,6 +66,7 @@ export const TokenText: React.FC<TokenTextProps> = ({ value, text = value.text }
         )}
         {isObjectLink(value) && <ObjectBadge objectRef={value.ref as number} />}
         {text}
+        {value.type === 'function' && value.keeps !== undefined && <KeptBadge kept={value.keeps} />}
     </span>
 )
 
@@ -75,6 +88,7 @@ const Token = forwardRef<HTMLSpanElement, TokenProps>(({ value, isNow = false, c
         <span
             ref={ref}
             {...(badge ? { 'data-link': value.ref } : {})}
+            {...(value.keeps !== undefined ? { 'data-keeps': value.keeps } : {})}
             {...rest}
             className={cn(
                 'relative inline-block overflow-hidden whitespace-nowrap border-2 text-center align-middle font-code font-bold',

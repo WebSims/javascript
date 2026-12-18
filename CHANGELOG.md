@@ -14,16 +14,7 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.3.0 (2026-12-18)
-
-A voice reads every step and every line of the lessons out loud. It is Kokoro, run in the browser with WebAssembly after a one-time download of about 90 MB.
-
-### New
-
-- **voice:** read every step out loud with kokoro tts in the browser (2021404)
-- **learn:** give the coach of the lessons a voice (6a3f429)
-
-## 2.2.0 (2026-12-18)
+## 2.5.0 (2026-12-18)
 
 A beginner path at `/learn`: 8 short lessons, from variables to a function that calls itself. A coach says what to watch, and the learner says what the code will do before the computer does it: pick an answer, fill the memory boxes or tap the next line, then check. Right answers give points and a streak, mistakes can be practiced, and at the end the learner finishes the code from pieces for a small task that the engine checks.
 
@@ -32,6 +23,53 @@ A beginner path at `/learn`: 8 short lessons, from variables to a function that 
 - **player:** hold the run at a step limit (5c327db)
 - **learn:** add a beginner path of 8 lessons on the run view (745e29f)
 - **learn:** add exercises with a check button, points, streaks and practice (706640c)
+
+## 2.4.0 (2026-12-18)
+
+A function remembers the variables around it after the call that made it has ended (a closure), and the run view now shows it. That memory stays bright on the finished card with a backpack, the function carries the same backpack, and values fly between the two when the function is called.
+
+### New
+
+- **engine:** keep the scopes a closure can still use in every step's memory (6659e86)
+- **stage:** show the memory a closure keeps alive after its call ends (8523554)
+- **examples:** add a closure counter example (7d5d994)
+
+## 2.3.0 (2026-12-18)
+
+In code mode, the editor, the code parts and the cheat sheet now follow each other. Point at a part, or put the caret in it, and its cheat sheet entry lights up; point at an entry and every part of that kind lights up in the code. The cheat sheet counts each entry in your code, dims the ones you have not used and shows a small example of each.
+
+### New
+
+- **code-mode:** link the editor, the code parts and the cheat sheet both ways (679f8bf)
+
+### Fixes
+
+- **editor:** keep every character when typing fast (e41b08e)
+- **code-mode:** name the line of a mistake in every error note (282bed1)
+
+## 2.2.1 (2026-12-18)
+
+The app loads about three times less code, the page has its own title, description and icon, and the examples are described in plain words.
+
+### Fixes
+
+- **build:** stop shipping the typescript compiler to the browser (046f947)
+- give the page its own title, description and icon (4631cb0)
+- **examples:** describe the examples in plain words (5714890)
+
+## 2.2.0 (2026-12-18)
+
+The run view fits a phone: the sentence has its own line, every player button is there and as big as a fingertip, and the main program shows no empty memory.
+
+### New
+
+- **player:** give the sentence its own line and show the skip buttons on phones (cc4604e)
+- **stage:** say that a run was stopped at a limit, with a heading that fits (6a6bc64)
+- **stage:** fold the printed lines to the newest one on phones (66c623e)
+
+### Fixes
+
+- **stage:** hide the main program's empty memory on narrow screens (d9e9ee9)
 
 ## 2.1.2 (2026-12-09)
 

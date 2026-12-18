@@ -17,7 +17,7 @@ type VoiceButtonProps = {
 }
 
 const LOOKS = {
-    tile: 'size-8 min-w-8 rounded-lg border border-slate-200 bg-white/90 px-0 shadow-xs hover:bg-slate-100 data-[state=on]:bg-white/90 data-[state=on]:hover:bg-slate-100',
+    tile: 'size-8 min-w-8 rounded-lg border border-slate-200 bg-white/90 px-0 shadow-xs pointer-coarse:size-10 hover:bg-slate-100 data-[state=on]:bg-white/90 data-[state=on]:hover:bg-slate-100',
     bubble: 'size-7 min-w-7 rounded-full border border-slate-200 bg-white px-0 shadow-xs hover:bg-slate-50 data-[state=on]:bg-white data-[state=on]:hover:bg-slate-50',
 }
 

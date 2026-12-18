@@ -51,6 +51,13 @@ export const getObjectBadge = (ref: number): { color: string, shape: BadgeShape 
     shape: BADGE_SHAPES[ref % BADGE_SHAPES.length],
 })
 
+const KEPT_COLORS = ['#0891b2', '#c026d3', '#ea580c', '#2563eb', '#65a30d']
+
+// Memory that lives on after its call or block has ended gets a color of its own, by its number
+// (MemoryCell.kept). The variables kept there and every function that can still use them carry a
+// backpack in that color, so the viewer can see which function remembers what.
+export const getKeptColor = (kept: number) => KEPT_COLORS[kept % KEPT_COLORS.length]
+
 // The path a value took: amber for what this step moves, green for an answer on its way back.
 export const TRAIL_COLORS: Record<FlightKind, string> = {
     read: '#d97706',

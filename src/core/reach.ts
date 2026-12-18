@@ -1,0 +1,64 @@
+import { Heap, JSValue, Scope } from '@/types/simulator'
+
+// A scope ends when its call or block is over. Its variables stay alive for as long as the
+// program can still reach a function that was written inside it: that function can read and
+// change them (a closure). This finds the ended scopes that are still alive.
+
+export type ReachableMemory = {
+    // the scopes that run now
+    scopes: Scope[]
+    // the scopes that have ended, by id
+    ended: Record<number, Scope>
+    heap: Heap
+    memval: JSValue[]
+}
+
+// The ids of the ended scopes that can still be reached: from the scopes that run, from the
+// values being worked on, and from `others`, through every object and function on the way.
+export const findKeptScopes = ({ scopes, ended, heap, memval }: ReachableMemory, others: JSValue[] = []): Set<number> => {
+    const kept = new Set<number>()
+    const seen = new Set<number>()
+    const refs: number[] = []
+
+    const visitRef = (ref: number) => {
+        if (seen.has(ref)) return
+        seen.add(ref)
+        refs.push(ref)
+    }
+    const visitValue = (value: JSValue | undefined) => {
+        if (value?.type === 'reference') visitRef(value.ref)
+    }
+    const visitVariables = (scope: Scope) => {
+        for (const name in scope.variables) visitValue(scope.variables[name].value)
+        visitValue(scope.thisValue)
+    }
+    // A scope reaches the scopes around it in the code. The ones that still run are looked at anyway.
+    const visitEnded = (id: number | null) => {
+        let scope = id === null ? undefined : ended[id]
+        while (scope && !kept.has(scope.id)) {
+            kept.add(scope.id)
+            visitVariables(scope)
+            scope = scope.parentId === null ? undefined : ended[scope.parentId]
+        }
+    }
+
+    for (const scope of scopes) {
+        visitVariables(scope)
+        visitEnded(scope.parentId)
+    }
+    memval.forEach(visitValue)
+    others.forEach(visitValue)
+
+    while (refs.length > 0) {
+        const object = heap[refs.pop() as number]
+        if (!object) continue
+        for (const key in object.properties) visitValue(object.properties[key])
+        if (typeof object.proto === 'number') visitRef(object.proto)
+        if (object.type === 'array') object.elements.forEach(visitValue)
+        if (object.type === 'function') {
+            visitEnded(object.scopeId)
+            if (object.homeObject !== undefined) visitRef(object.homeObject)
+        }
+    }
+    return kept
+}
