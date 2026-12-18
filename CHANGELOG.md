@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.6.1 (2026-12-18)
+
+The line of a call now starts at the call itself, as it is written in the code, with a bar under it, and ends in an arrow that points at the call's card. It draws itself while the card opens and follows the code when a value takes the call's place.
+
+### Fixes
+
+- **stage:** show where a call line starts and ends (817d10b)
+
 ## 2.6.0 (2026-12-18)
 
 A voice reads every step and every line of the lessons out loud. It is Kokoro, run in the browser with WebAssembly after a one-time download of about 90 MB.
