@@ -1,0 +1,224 @@
+import * as ESTree from 'estree'
+import { formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
+import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { findScopeIndexOf } from '@/core/stepViews/memory'
+import { describeBinary } from '@/core/stepViews/words'
+import { Reader, nameOf } from '@/core/stepViews/reading'
+
+// The steps inside a card: a statement runs, a part of it gets its value.
+
+// A statement is about to run: it becomes the line the card is on.
+export const readExecuting: Reader = (tools, moment) => {
+    const { code, src } = tools
+    const { node, frame, note } = moment
+    const statement = node as ESTree.Statement
+    if (LINE_ROOTS.includes(statement.type) || HEADED.includes(statement.type)) {
+        frame.root = node
+        frame.subs.clear()
+    }
+    if (statement.type === 'VariableDeclaration') {
+        const declarator = statement.declarations[0]
+        const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
+        note.sentence = declarator?.init ? `Next: put the value of ${src(declarator.init)} in ${name}.` : `Next: create ${name}.`
+    } else if (statement.type === 'IfStatement') {
+        note.sentence = `Next: check the if. Is ${src(statement.test)}?`
+    } else if (statement.type === 'ReturnStatement') {
+        note.sentence = statement.argument ? `Next: give back ${src(statement.argument)}.` : 'Next: stop and give back nothing.'
+    } else if (statement.type === 'ExpressionStatement') {
+        note.sentence = `Next: run ${src(statement.expression)}.`
+    } else if (statement.type === 'ForStatement') {
+        note.sentence = statement.test ? `Next: a for loop. It repeats while ${src(statement.test)}.` : 'Next: a for loop.'
+    } else if (statement.type === 'WhileStatement') {
+        note.sentence = `Next: a while loop. It repeats while ${src(statement.test)}.`
+    } else if (statement.type === 'DoWhileStatement') {
+        note.sentence = `Next: a do-while loop. It runs once, then repeats while ${src(statement.test)}.`
+    } else if (statement.type === 'ForOfStatement') {
+        note.sentence = `Next: go through each item of ${src(statement.right)}, one at a time.`
+    } else if (statement.type === 'ForInStatement') {
+        note.sentence = `Next: go through each property name of ${src(statement.right)}, one at a time.`
+    } else if (statement.type === 'SwitchStatement') {
+        note.sentence = `Next: find the case that matches ${src(statement.discriminant)}.`
+    } else if (statement.type === 'BreakStatement') {
+        note.sentence = statement.label ? `Next: jump out of ${statement.label.name}.` : 'Next: jump out of the loop (or switch).'
+    } else if (statement.type === 'ContinueStatement') {
+        note.sentence = 'Next: skip the rest of this round of the loop.'
+    } else if (statement.type === 'ThrowStatement') {
+        note.sentence = `Next: throw ${src(statement.argument)} as an error.`
+    } else if (statement.type === 'TryStatement') {
+        note.sentence = 'Next: try the code inside try.'
+    } else if (statement.type === 'ClassDeclaration') {
+        note.sentence = `Next: make the class ${statement.id?.name ?? ''}.`
+    } else if ((statement as ESTree.Node).type === 'PropertyDefinition') {
+        const field = statement as unknown as ESTree.PropertyDefinition
+        note.sentence = `Next: give the new object its field ${src(field.key)}.`
+    } else {
+        note.sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
+    }
+}
+
+// A part of the line is about to be worked out.
+export const readEvaluating: Reader = (tools, moment) => {
+    const { code, heads, src } = tools
+    const { step, node, frame, note } = moment
+    const expression = node as ESTree.Expression
+    // Back to the head of a loop: its test is the line the computer is on now.
+    const head = heads.get(step.node as ESTree.Node)
+    if (head && frame.root !== head) {
+        frame.root = head as RangedNode
+        frame.subs.clear()
+    }
+    if (expression.type === 'Identifier') {
+        note.sentence = `Look up ${expression.name} in memory.`
+    } else if (expression.type === 'Literal') {
+        note.sentence = `Read the value ${src(expression)}.`
+    } else if (expression.type === 'CallExpression') {
+        note.sentence = `Get ready to call ${src(expression.callee)}.`
+    } else {
+        note.sentence = `Work out ${renderWithSubs(code, node.range, frame.subs.values())}.`
+    }
+}
+
+// A part of the line has its value: the value takes its place in the code.
+export const readEvaluated: Reader = (tools, moment) => {
+    const { code, src, show, setSub, findOwner, keptPlace } = tools
+    const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
+    const expression = node as ESTree.Expression
+    // A call already shows its answer, put there when its layer closed.
+    if (expression.type === 'CallExpression') frame.subs.delete(rangeKey(node.range))
+    const before = renderWithSubs(code, node.range, frame.subs.values())
+    const isFunction = isFunctionValue(value, heap)
+    const builtIn = isBuiltin(value, heap)
+    const isPrint = step.nativeCall?.startsWith('console.')
+
+    // Plain values stay as written. An assignment stays too: only its right side turns into a value.
+    // console.log(…) stays too: what it prints goes to the screen, not into the code.
+    const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint
+    if (!staysAsCode && ((!isFunction && !builtIn) || expression.type === 'CallExpression' || expression.type === 'NewExpression')) {
+        setSub(frame, node.range, show(value, memory))
+    }
+
+    if (isPrint) {
+        const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
+        const line = entry ? formatPrint(entry.values, heap) : ''
+        note.sentence = line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.'
+    } else if (step.nativeCall) {
+        note.sentence = `${before} is ${valueText}.`
+    } else if (builtIn) {
+        const what = isFunction ? 'a function built into JavaScript' : 'built into JavaScript'
+        note.sentence = `${src(expression)} is ${what}.`
+    } else if (expression.type === 'ClassExpression') {
+        note.sentence = 'The class is ready.'
+    } else if (expression.type === 'Identifier') {
+        const scopes = step.memorySnapshot.scopes
+        const scopeIndex = step.lookup ? step.lookup.scopeIndex : findScopeIndexOf(scopes, expression.name)
+        const scopeId = step.lookup ? step.lookup.scopeId : scopes[scopeIndex]?.id
+        const ownerId = findOwner(frames, step, scopeIndex, scopeId)
+        const owner = frames.find(item => item.id === ownerId)
+        let where = owner && owner !== frame ? `, found in ${nameOf(owner)}'s memory` : ''
+        if (scopeIndex < 0 && ownerId !== undefined) where = `, found in ${keptPlace(ownerId, frames)}`
+        if (ownerId !== undefined && !isFunction) {
+            note.flights.push({
+                kind: 'read',
+                ...show(value, memory),
+                from: { layerId: ownerId, place: 'memory', name: expression.name, scope: scopeId },
+                to: { layerId: frame.id, place: 'code', range: node.range },
+            })
+        }
+        const kind = isClassValue(value, heap) ? 'class' : 'function'
+        note.sentence = isFunction
+            ? `${expression.name} is a ${kind}${where || ' in memory'}.`
+            : `${expression.name} is ${valueText}${where}.`
+    } else if (expression.type === 'Literal') {
+        note.sentence = `It is ${valueText}.`
+    } else if (expression.type === 'BinaryExpression') {
+        const left = renderWithSubs(code, (expression.left as RangedNode).range, frame.subs.values())
+        const right = renderWithSubs(code, (expression.right as RangedNode).range, frame.subs.values())
+        const root = frame.root
+        const isIfTest = root?.type === 'IfStatement' && rangeKey((root.test as RangedNode).range) === rangeKey(node.range)
+        note.sentence = describeBinary(expression.operator, left, right, valueText)
+        if (isIfTest) note.sentence += valueText === 'true' ? ' Run the code inside the if.' : ' Skip the code inside the if.'
+    } else if (expression.type === 'CallExpression') {
+        note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
+    } else if (expression.type === 'AssignmentExpression') {
+        note.sentence = `${src(expression.left)} now holds ${valueText}.`
+        const change = step.memoryChange
+        if (change.type === 'write_variable') {
+            const ownerId = findOwner(frames, step, change.scopeIndex, change.scopeId)
+            if (change.scopeIndex < 0 && ownerId !== undefined) note.sentence = `${src(expression.left)} now holds ${valueText}, in ${keptPlace(ownerId, frames)}.`
+            if (ownerId !== undefined && expression.operator === '=' && !isFunction) {
+                note.flights.push({
+                    kind: 'write',
+                    ...show(value, memory),
+                    from: { layerId: frame.id, place: 'code', range: (expression.right as RangedNode).range },
+                    to: { layerId: ownerId, place: 'memory', name: change.variableName, scope: change.scopeId },
+                })
+            }
+        }
+    } else if (isFunction) {
+        note.sentence = `${before} is a function.`
+    } else {
+        note.sentence = `${before} is ${valueText}.`
+    }
+}
+
+// A statement has run.
+export const readExecuted: Reader = (tools, moment) => {
+    const { show, noteType, findOwner } = tools
+    const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
+    const statement = node as ESTree.Statement
+    if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
+        frame.status = 'returning'
+        frame.result = valueText
+        frame.resultShown = show(value, memory)
+        noteType(frame.resultShown.type)
+        frame.resultRange = statement.argument ? (statement.argument as RangedNode).range : undefined
+        note.sentence = frame.id === 0 ? `Give back ${valueText}.` : `${frame.title} is done. It gives back ${valueText}.`
+        if (frame.resultRange && frame.id !== 0) {
+            note.flights.push({
+                kind: 'answer',
+                ...show(value, memory),
+                from: { layerId: frame.id, place: 'code', range: frame.resultRange },
+                to: { layerId: frame.id, place: 'result' },
+            })
+        }
+    } else if (statement.type === 'VariableDeclaration' && step.memoryChange.type === 'write_variable') {
+        const { variableName, value: written, scopeIndex, scopeId } = step.memoryChange
+        note.sentence = `${variableName} now holds ${formatValue(written, heap)}.`
+        const declarator = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)
+        const ownerId = findOwner(frames, step, scopeIndex, scopeId)
+        if (declarator?.init && ownerId !== undefined && !isFunctionValue(written, heap)) {
+            note.flights.push({
+                kind: 'write',
+                ...show(written, memory),
+                from: { layerId: frame.id, place: 'code', range: (declarator.init as RangedNode).range },
+                to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId },
+            })
+        }
+    } else if (statement.type === 'ClassDeclaration') {
+        note.sentence = `The class ${statement.id?.name ?? ''} is ready.`
+    } else if ((statement as ESTree.Node).type === 'PropertyDefinition' && step.memoryChange.type === 'write_property') {
+        note.sentence = `${String(step.memoryChange.property)} is set to ${formatValue(step.memoryChange.value, heap)}.`
+    } else if (step.bubbleUp === 'throw') {
+        const change = step.memoryChange
+        const error = change.type === 'create_heap_object' ? change.value.properties : null
+        if (statement.type === 'ThrowStatement') {
+            note.sentence = 'The error is thrown. The code stops here and looks for a catch.'
+        } else if (error?.name?.type === 'primitive' && error.message?.type === 'primitive') {
+            note.sentence = `${error.name.value}: ${error.message.value} The code stops here.`
+        } else {
+            note.sentence = 'Something went wrong here, so this part of the code stops.'
+        }
+    } else if (step.bubbleUp === 'break') {
+        note.sentence = 'Jump out now.'
+    } else if (step.bubbleUp === 'continue') {
+        note.sentence = 'Skip to the next round of the loop.'
+    } else if (LOOPS.includes(statement.type)) {
+        note.sentence = 'The loop is finished. Go to the next line.'
+    } else if (statement.type === 'SwitchStatement') {
+        note.sentence = 'The switch is finished. Go to the next line.'
+    } else if (statement.type === 'IfStatement') {
+        note.sentence = 'The if is finished. Go to the next line.'
+    } else {
+        note.sentence = 'This line is done.'
+    }
+}
