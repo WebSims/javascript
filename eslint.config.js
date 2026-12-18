@@ -21,11 +21,13 @@ export default defineConfig([
     },
     rules: {
       'react-refresh/only-export-components': 'warn',
-      // New in ESLint 10 and react-hooks 7: warn until the code follows them
-      'no-useless-assignment': 'warn',
-      'react-hooks/refs': 'warn',
-      'react-hooks/set-state-in-effect': 'warn',
-      'react-hooks/set-state-in-render': 'warn',
+    },
+  },
+  {
+    // shadcn components export their style variants beside the component
+    files: ['src/components/ui/**'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
     },
   },
 ])
