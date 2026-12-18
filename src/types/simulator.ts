@@ -121,7 +121,8 @@ export type MemoryChange =
     }
     | {
         type: "write_variable"
-        scopeIndex: number // Index in the memorySnapshot.scopes array
+        scopeIndex: number // Index in the memorySnapshot.scopes array, or -1 for a scope that has ended
+        scopeId: number // The id of the scope, also when it has ended
         variableName: string
         value: JSValue // The new JSValue being assigned
     }
@@ -211,6 +212,9 @@ export type ExecStep = {
     // it that did not change between them, so never change a snapshot: read it only.
     memorySnapshot: {
         scopes: Scope[] // The call stack (array of Scope objects)
+        // The scopes that have ended while a function written in them could still be reached,
+        // by id: that function can still read and change their variables (a closure).
+        ended: Record<number, Scope>
         // The heap storing shared objects/arrays/functions. Its own keys are the program's
         // objects; heap[ref] also finds the built-ins (at negative refs).
         heap: Heap
@@ -222,8 +226,9 @@ export type ExecStep = {
     consoleAdded?: ConsoleEntry[]
     bubbleUp?: BubbleUp
     // where the name read in this step was found: index into memorySnapshot.scopes, or -1 when
-    // it lives in a scope that has ended (kept alive by a function written inside it)
-    lookup?: { name: string, scopeIndex: number }
+    // it lives in a scope that has ended (kept alive by a function written inside it), and the
+    // id of that scope
+    lookup?: { name: string, scopeIndex: number, scopeId: number }
     // on the 'evaluated' step of a call to a built-in function: which one ran, like 'console.log'
     nativeCall?: string
     // on the 'function_call' step of a function that a built-in calls, like the one given to
