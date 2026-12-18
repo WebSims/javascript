@@ -14,13 +14,28 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.2.1 (2026-12-18)
+## 2.3.0 (2026-12-18)
 
-The line of a call now starts at the call itself, as it is written in the code, with a bar under it, and ends in an arrow that points at the call's card. It draws itself while the card opens and follows the code when a value takes the call's place.
+In code mode, the editor, the code parts and the cheat sheet now follow each other. Point at a part, or put the caret in it, and its cheat sheet entry lights up; point at an entry and every part of that kind lights up in the code. The cheat sheet counts each entry in your code, dims the ones you have not used and shows a small example of each.
+
+### New
+
+- **code-mode:** link the editor, the code parts and the cheat sheet both ways (679f8bf)
 
 ### Fixes
 
-- **stage:** show where a call line starts and ends (817d10b)
+- **editor:** keep every character when typing fast (e41b08e)
+- **code-mode:** name the line of a mistake in every error note (282bed1)
+
+## 2.2.1 (2026-12-18)
+
+The app loads about three times less code, the page has its own title, description and icon, and the examples are described in plain words.
+
+### Fixes
+
+- **build:** stop shipping the typescript compiler to the browser (046f947)
+- give the page its own title, description and icon (4631cb0)
+- **examples:** describe the examples in plain words (5714890)
 
 ## 2.2.0 (2026-12-18)
 

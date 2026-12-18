@@ -296,12 +296,26 @@
   }
 }
 
-.cheat-sheet-item {
-  @apply transition-colors duration-300;
+/* Code mode: the editor marks the code of the part, or of the cheat sheet entry, in focus.
+   One color per group of the cheat sheet, as in components/code-view/tones.ts */
+.code-link {
+  @apply rounded-xs;
 }
 
-.cheat-sheet-item .highlighted {
-  @apply bg-red-300!;
+.code-link-st {
+  @apply bg-indigo-400/25;
+}
+
+.code-link-exp {
+  @apply bg-teal-400/30;
+}
+
+.code-link-data {
+  @apply bg-sky-400/30;
+}
+
+.code-link-plain {
+  @apply bg-slate-400/25;
 }
 
 .executing {

@@ -1,6 +1,5 @@
 import { createContext, useState, useEffect, useRef, useMemo } from "react"
 import { astOf } from "@/utils/ast"
-import { useCheatSheetHighlighter } from "@/hooks/useCheatSheetHighlighter"
 import * as ts from "typescript"
 import { ExecStep } from "@/types/simulator"
 import * as ESTree from 'estree'
@@ -43,11 +42,8 @@ type SimulatorContextType = {
     resetScrollPosition: () => void
     totalSteps: number
     codeAreaRef: React.RefObject<HTMLDivElement | null>
-    cheatSheetRef: React.RefObject<HTMLDivElement | null>
     speed: number
     setSpeed: (speed: number) => void
-    highlightedId: string | null
-    changeHighlightedId: (id: string) => void
     settings: Record<string, boolean>
     toggleAutoZoom: () => void
 }
@@ -98,7 +94,6 @@ export const SimulatorProvider = ({
     const [currentStep, setCurrentExecStep] = useState<ExecStep | null>(null)
     const [isPlaying, setIsPlaying] = useState(false)
     const [speed, setSpeed] = useState(2)
-    const [highlightedId, setHighlightedId] = useState<string | null>(null)
     const [settings, setSettings] = useState<Record<string, boolean>>({
         autoSave: true,
         autoZoom: false, // Enable auto zoom by default
@@ -107,11 +102,8 @@ export const SimulatorProvider = ({
     // the program the steps were made from
     const ranRef = useRef<ESTree.Program | null>(null)
 
-    // Use the cheat sheet highlighter hook
-    const { codeAreaRef, cheatSheetRef } = useCheatSheetHighlighter({
-        onHighlight: setHighlightedId,
-        enabled: mode === 'CODE'
-    })
+    // the code as parts, on the right side of code mode
+    const codeAreaRef = useRef<HTMLDivElement>(null)
 
     // Memoize astOfCode based on the current file content
     const astOfCode = useMemo(() => {
@@ -132,7 +124,7 @@ export const SimulatorProvider = ({
     const resetScrollPosition = () => {
         // Reset scroll only for code area
         if (codeAreaRef?.current) {
-            const scrollableContainer = codeAreaRef.current.closest('div.w-full.h-full.overflow-auto')
+            const scrollableContainer = codeAreaRef.current.closest('.overflow-auto')
             if (scrollableContainer) {
                 scrollableContainer.scrollTop = 0
                 scrollableContainer.scrollLeft = 0
@@ -266,10 +258,6 @@ export const SimulatorProvider = ({
         }
     }, [isPlaying, speed, currentStep, totalSteps])
 
-    const changeHighlightedId = (id: string) => {
-        setHighlightedId(id)
-    }
-
     const changeCurrentFile = (filename: string) => {
         setActiveFile(filename)
     }
@@ -311,11 +299,8 @@ export const SimulatorProvider = ({
                 resetScrollPosition,
                 totalSteps,
                 codeAreaRef,
-                cheatSheetRef,
                 speed,
                 setSpeed,
-                highlightedId,
-                changeHighlightedId,
                 settings,
                 toggleAutoZoom,
             }}
