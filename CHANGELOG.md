@@ -14,6 +14,10 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.6.2 (2026-12-18)
+
+Nothing new on screen. The 1,400-line file that turns steps into what the screen shows is now a folder of smaller files.
+
 ## 2.6.1 (2026-12-18)
 
 Nothing new on screen. Inside, the engine has one way in for lessons, the voice and new pages, and the app's shared state is split into the files, the run and the player.
