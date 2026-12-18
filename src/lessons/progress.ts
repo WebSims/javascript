@@ -12,7 +12,7 @@ const NO_PROGRESS: LessonProgress = { done: false, sharp: false, turn: false }
 
 export const STARS_PER_LESSON = 3
 
-export const readProgress = (): Progress => {
+const readProgress = (): Progress => {
     try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
         return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
@@ -61,7 +61,7 @@ const NO_STATS: Stats = { xp: 0, streak: 0, lastDay: '' }
 // What the learner gets points for.
 export const XP = { answer: 10, lesson: 20, turn: 15 }
 
-export const readStats = (): Stats => {
+const readStats = (): Stats => {
     try {
         const saved = JSON.parse(localStorage.getItem(STATS_KEY) || '{}')
         return {

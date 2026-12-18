@@ -13,27 +13,11 @@ import { JSValue, HEAP_OBJECT_TYPE, PrimitiveValue, CoerceHandlerMap, JSValuePri
 
 export const coerceHandlers = {} as CoerceHandlerMap
 
-coerceHandlers['toBoolean'] = function (jsValue: JSValue, recordCoercion: boolean = true): boolean {
-    if (jsValue.type === "primitive" && typeof jsValue.value === "boolean")
-        return jsValue.value
+coerceHandlers['toBoolean'] = function (jsValue: JSValue): boolean {
+    // Objects are always truthy
+    if (jsValue.type !== "primitive") return true
 
-    let booleanResult: boolean
-    if (jsValue.type === "primitive") {
-        booleanResult = Boolean(jsValue.value)
-    } else {
-        booleanResult = true // Objects are always truthy
-    }
-
-    if (recordCoercion) {
-        // const coercion = {
-        //     type: COERCION_TYPE.TO_BOOLEAN,
-        //     from: value,
-        //     to: result,
-        //     operation: "to_boolean"
-        // }
-    }
-
-    return booleanResult
+    return Boolean(jsValue.value)
 }
 
 coerceHandlers['toString'] = function (jsValue: JSValue): string {
@@ -48,12 +32,6 @@ coerceHandlers['toString'] = function (jsValue: JSValue): string {
         stringResult = String(primitiveValue)
     }
 
-    // const coercion = {
-    //     type: COERCION_TYPE.TO_STRING,
-    //     from: jsValue,
-    //     to: stringResult,
-    //     operation: "to_string"
-    // }
     return stringResult
 }
 
@@ -69,12 +47,6 @@ coerceHandlers['toNumber'] = function (jsValue: JSValue): number {
         numberResult = Number(primitiveValue)
     }
 
-    // const coercion = {
-    //     type: COERCION_TYPE.TO_NUMBER,
-    //     from: jsValue,
-    //     to: numberResult,
-    //     operation: "to_number"
-    // }
     return numberResult
 }
 
@@ -206,7 +178,7 @@ coerceHandlers['logicalOperator'] = function (
 ): JSValue {
     switch (operator) {
         case "||": {
-            const leftBool = this.toBoolean(left, false)
+            const leftBool = this.toBoolean(left)
             if (leftBool) {
                 return left
             } else {
@@ -214,7 +186,7 @@ coerceHandlers['logicalOperator'] = function (
             }
         }
         case "&&": {
-            const leftBool = this.toBoolean(left, false)
+            const leftBool = this.toBoolean(left)
             if (leftBool) {
                 return getRightValue()
             } else {
@@ -295,7 +267,7 @@ coerceHandlers['unaryOperator'] = function (
             return { type: 'primitive', value: -operandNum }
         }
         case '!': {
-            const operandBool = this.toBoolean(operand, false)
+            const operandBool = this.toBoolean(operand)
             return { type: 'primitive', value: !operandBool }
         }
         case '~': {

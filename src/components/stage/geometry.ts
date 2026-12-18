@@ -7,7 +7,7 @@ import { HeapItem, Layer, Shown, Sub } from '@/core/stepViews'
 // it follows the call that is running, and the viewer can drag and zoom it freely.
 
 // JetBrains Mono: every character is 0.6 of the font size wide.
-export const CHAR_RATIO = 0.6
+const CHAR_RATIO = 0.6
 
 export const CODE = {
     maxFont: 18,
@@ -264,7 +264,7 @@ const getMemoryHeight = (cellCount: number) =>
 
 // The room under a card's header: the code with memory beside it, or under it on a narrow
 // screen. `hasMemory` is false for a card on a narrow screen that has no memory under its code.
-export const getBodyHeight = (lineCount: number, cellCount: number, metrics: Metrics, hasMemory = true) => {
+const getBodyHeight = (lineCount: number, cellCount: number, metrics: Metrics, hasMemory = true) => {
     const codeHeight = getCodeHeight(lineCount, metrics)
     if (metrics.isNarrow) return codeHeight + (hasMemory ? getMemoryDrop(true) : 0)
     return Math.max(codeHeight, getMemoryHeight(cellCount))

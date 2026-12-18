@@ -69,7 +69,7 @@ export const getUncaughtError = (lastStep: ExecStep | undefined): string | undef
 }
 
 // The line of the code a step is on, counted from 0.
-export const getStepLineNumber = (step: ExecStep, code: string) => {
+const getStepLineNumber = (step: ExecStep, code: string) => {
     const range = (step.node as { range?: [number, number] }).range
     return range ? code.slice(0, range[0]).split('\n').length - 1 : -1
 }

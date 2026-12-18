@@ -45,7 +45,7 @@ const findVariable = (card: HTMLElement, name: string, scope?: number) => {
     return (scope !== undefined && named.find(item => Number(item.dataset.scope) === scope)) || last(named)
 }
 
-export const findAnchor = (card: HTMLElement, anchor: Anchor): HTMLElement | null => {
+const findAnchor = (card: HTMLElement, anchor: Anchor): HTMLElement | null => {
     if (anchor.place === 'memory') return findVariable(card, anchor.name, anchor.scope)
     if (anchor.place === 'result') return card.querySelector<HTMLElement>('[data-result]')
     return findRanged(card, anchor.place, anchor.range) ?? (anchor.place === 'summary' ? card.querySelector<HTMLElement>('[data-title]') : null)

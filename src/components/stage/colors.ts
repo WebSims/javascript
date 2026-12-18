@@ -38,7 +38,7 @@ export const TYPE_LOOKS: Record<ValueType, TypeLook> = {
 // The order in which the key lists the types.
 export const TYPE_ORDER: ValueType[] = ['number', 'string', 'boolean', 'undefined', 'null', 'function', 'object', 'array']
 
-export const BADGE_SHAPES = ['circle', 'triangle', 'square', 'star', 'diamond', 'hexagon', 'heart'] as const
+const BADGE_SHAPES = ['circle', 'triangle', 'square', 'star', 'diamond', 'hexagon', 'heart'] as const
 export type BadgeShape = typeof BADGE_SHAPES[number]
 
 const BADGE_COLORS = ['#ea580c', '#2563eb', '#c026d3', '#65a30d', '#0891b2']

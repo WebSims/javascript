@@ -7,7 +7,7 @@ import { CallPlace, Camera, Rect, Size, TREE, moveCamera } from '@/components/st
 
 // How a call is drawn: its whole card; only its name and its answer, when the card is too small
 // to read; or only its colour, when the name is too small to read too.
-export type Detail = 'card' | 'far' | 'dot'
+type Detail = 'card' | 'far' | 'dot'
 
 // The calls that are drawn, and how.
 export type Sight = Map<number, Detail>
@@ -40,7 +40,7 @@ export const getViewRect = (camera: Camera, stage: Size, margin = SIGHT.margin):
     return { x: camera.x - width / 2, y: camera.y - height / 2, width, height }
 }
 
-export const getDetail = (onScreen: number): Detail => onScreen >= SIGHT.far ? 'card' : onScreen >= SIGHT.dot ? 'far' : 'dot'
+const getDetail = (onScreen: number): Detail => onScreen >= SIGHT.far ? 'card' : onScreen >= SIGHT.dot ? 'far' : 'dot'
 
 type Laid = {
     tree: RunTree

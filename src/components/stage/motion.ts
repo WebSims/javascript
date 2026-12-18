@@ -30,7 +30,7 @@ export const EASING = {
 // A value waits this share of its flight before it leaves.
 export const LEAD = 0.2
 
-export type FilmTiming = {
+type FilmTiming = {
     // when the movement starts, in milliseconds after the start of the film
     at?: number
     duration: number

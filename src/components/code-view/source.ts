@@ -57,7 +57,7 @@ export const toBodyRows = (code: string, range: Range, statements: RangedNode[])
     return rows
 }
 
-export const KEYWORDS = new Set([
+const KEYWORDS = new Set([
     'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete',
     'do', 'else', 'extends', 'finally', 'for', 'function', 'get', 'if', 'in', 'instanceof', 'let', 'new', 'of',
     'return', 'set', 'static', 'switch', 'throw', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield',

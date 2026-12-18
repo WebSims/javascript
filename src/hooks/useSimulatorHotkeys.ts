@@ -1,6 +1,6 @@
 import { useHotkeys } from 'react-hotkeys-hook'
 
-export type UseSimulatorHotkeysProps = {
+type UseSimulatorHotkeysProps = {
     files: Record<string, string>
     activeFile: string
     mode: string

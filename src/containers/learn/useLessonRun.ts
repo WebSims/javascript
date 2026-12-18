@@ -6,7 +6,7 @@ import { playSound } from '@/components/learn/sounds'
 import { Beat, Lesson, LessonProgress, Picked } from '@/lessons/types'
 
 // A lesson is watched first, part by part. Then the learner changes its code ("Your turn").
-export type LessonPhase = 'watch' | 'try'
+type LessonPhase = 'watch' | 'try'
 
 // What the learner answered to a question. `picked` is null when they asked to be shown.
 export type Answer = {
