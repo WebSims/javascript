@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.7.0 (2026-12-18)
+
+The lessons now speak from ready-made recordings: the coach's lines and the explanation of every step play at once, with no download. Other code still uses the voice made on your device, and asks before its one-time download.
+
+### New
+
+- **voice:** play recorded audio in the lessons, without the model download (ed9cad8)
+
 ## 2.6.3 (2026-12-18)
 
 The line of a call now starts at the call itself, as it is written in the code, with a bar under it, and ends in an arrow that points at the call's card. It draws itself while the card opens and follows the code when a value takes the call's place.
