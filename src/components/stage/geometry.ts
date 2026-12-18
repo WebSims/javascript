@@ -27,6 +27,8 @@ export const CARD = {
     wideMax: 940,
     narrowMin: 340,
     narrowMax: 560,
+    // A card whose call is over is drawn this much smaller, around its middle.
+    stepBack: 0.96,
 }
 
 export const MEMORY = {
@@ -50,6 +52,8 @@ export const TREE = {
     perRow: 4,
     // the tab on top of a card: the line of its caller that waits for it
     tab: 48,
+    // how far that tab stands out above the card
+    rise: 44,
 }
 
 export const SHELF = {
@@ -505,22 +509,35 @@ type Dot = [number, number]
 const fix = (value: number) => Math.round(value * 100) / 100
 
 // The line between a call, as it is written in its caller's code, and the card of that call:
-// from under the call, down to the top of the card.
-export const routeCall = (from: Point, to: Point) => {
-    const bend = (to.y - from.y) / 2
-    return `M ${fix(from.x)} ${fix(from.y)} C ${fix(from.x)} ${fix(from.y + bend)} ${fix(to.x)} ${fix(to.y - bend)} ${fix(to.x)} ${fix(to.y)}`
+// from under the call, down to the top of the card. It comes in straight for the last `drop`,
+// which is the room the tab on top of the card takes.
+export const routeCall = (from: Point, to: Point, drop = 0) => {
+    const top = to.y - drop
+    const bend = (top - from.y) / 2
+    const curve = `M ${fix(from.x)} ${fix(from.y)} C ${fix(from.x)} ${fix(from.y + bend)} ${fix(to.x)} ${fix(top - bend)} ${fix(to.x)} ${fix(top)}`
+    return drop > 0 ? `${curve} L ${fix(to.x)} ${fix(to.y)}` : curve
 }
 
 // The way an answer takes back to its caller: along the top of its own card, up the line of
-// the call (`top` and `bottom` are the ends of that line) and into the caller's code.
-export const routeAnswer = (start: Point, top: Point, bottom: Point, end: Point) => {
-    const bend = (top.y - bottom.y) / 2
+// the call (`top` and `bottom` are the ends of that line, `drop` as in routeCall) and into the
+// caller's code.
+export const routeAnswer = (start: Point, top: Point, bottom: Point, end: Point, drop = 0) => {
+    const turn = top.y - drop
+    const bend = (turn - bottom.y) / 2
     return [
         `M ${fix(start.x)} ${fix(start.y)}`,
         `Q ${fix(top.x)} ${fix(start.y)} ${fix(top.x)} ${fix(top.y)}`,
-        `C ${fix(top.x)} ${fix(top.y - bend)} ${fix(bottom.x)} ${fix(bottom.y + bend)} ${fix(bottom.x)} ${fix(bottom.y)}`,
+        ...(drop > 0 ? [`L ${fix(top.x)} ${fix(turn)}`] : []),
+        `C ${fix(top.x)} ${fix(turn - bend)} ${fix(bottom.x)} ${fix(bottom.y + bend)} ${fix(bottom.x)} ${fix(bottom.y)}`,
         `L ${fix(end.x)} ${fix(end.y)}`,
     ].join(' ')
+}
+
+// The head of the arrow a call's line ends in: it points down at `tip`. `size` is the width of the line.
+export const routeArrowHead = (tip: Point, size: number) => {
+    const half = size * 2
+    const top = tip.y - size * 3
+    return `M ${fix(tip.x)} ${fix(tip.y)} L ${fix(tip.x - half)} ${fix(top)} L ${fix(tip.x + half)} ${fix(top)} Z`
 }
 
 // A value is thrown from one place to another: it rises, crosses over, and drops in. `scale` is

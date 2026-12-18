@@ -183,7 +183,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                 bodyRef.current,
                 [
                     { transform: 'scale(1)', opacity: 1, filter: 'saturate(1)' },
-                    { transform: 'scale(0.96)', opacity: 0.8, filter: 'saturate(0.75)' },
+                    { transform: `scale(${CARD.stepBack})`, opacity: 0.8, filter: 'saturate(0.75)' },
                 ],
                 { duration: TIMING.move, easing: 'ease-out' },
             )
@@ -221,7 +221,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                     ref={tabRef}
                     data-tab-of={caller.layer.id}
                     className='absolute left-5 right-5 flex items-center gap-3 rounded-t-xl px-4 shadow-md'
-                    style={{ top: -TREE.tab + 4, height: TREE.tab - 4, backgroundColor: caller.color.backgroundColor, color: caller.color.textColor }}
+                    style={{ top: -TREE.rise, height: TREE.rise, backgroundColor: caller.color.backgroundColor, color: caller.color.textColor }}
                 >
                     <span className={cn('shrink-0 text-sm font-bold opacity-90', caller.layer.depth > 0 && 'font-code')}>
                         {shorten(caller.layer.title, MAX_TITLE_LENGTH)}
@@ -232,7 +232,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             )}
 
             {/* A call that is over steps back a little: it shrinks and fades, and stays on the canvas. */}
-            <div ref={bodyRef} className={cn('origin-center', isOver && '[transform:scale(0.96)] opacity-80 saturate-[0.75]')}>
+            <div ref={bodyRef} className={cn('origin-center', isOver && 'opacity-80 saturate-[0.75]')} style={isOver ? { transform: `scale(${CARD.stepBack})` } : undefined}>
                 <section
                     aria-label={`${layer.title}, ${isOver ? 'finished' : layer.status}`}
                     className={cn(

@@ -20,6 +20,7 @@ import {
     moveCamera,
     pageLines,
     routeAnswer,
+    routeArrowHead,
     routeCall,
     routeThrow,
     routeWire,
@@ -335,11 +336,31 @@ describe('the ways values travel', () => {
         expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 150 })).toBe('M 100 50 C 100 100 300 100 300 150')
     })
 
+    it('brings the line of a call in straight where the tab of the card stands', () => {
+        // the bend ends at the top of the tab, 30 above the card
+        expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 180 }, 30)).toBe('M 100 50 C 100 100 300 100 300 150 L 300 180')
+    })
+
+    it('ends the line of a call in an arrow head that points down at the card', () => {
+        const [tipX, tipY, leftX, leftY, rightX, rightY] = numbers(routeArrowHead({ x: 300, y: 150 }, 5))
+        expect([tipX, tipY]).toEqual([300, 150])
+        expect(leftY).toBe(rightY)
+        expect(leftY).toBeLessThan(tipY)
+        // as far to the left as to the right, and wider than the line
+        expect(tipX - leftX).toBe(rightX - tipX)
+        expect(rightX - leftX).toBeGreaterThan(5)
+    })
+
     it('sends an answer up the line of its call and into the code', () => {
         const path = routeAnswer({ x: 380, y: 170 }, { x: 300, y: 150 }, { x: 100, y: 50 }, { x: 100, y: 20 })
         // out along the top of its card, then exactly the line of the call, backward
         expect(path.startsWith('M 380 170 Q 300 170 300 150 C 300 100 100 100 100 50')).toBe(true)
         expect(numbers(path).slice(-2)).toEqual([100, 20])
+    })
+
+    it('sends an answer straight up past the tab before it takes the bend', () => {
+        const path = routeAnswer({ x: 380, y: 200 }, { x: 300, y: 180 }, { x: 100, y: 50 }, { x: 100, y: 20 }, 30)
+        expect(path.startsWith('M 380 200 Q 300 200 300 180 L 300 150 C 300 100 100 100 100 50')).toBe(true)
     })
 
     it('throws a value in an arc that rises above both ends', () => {
