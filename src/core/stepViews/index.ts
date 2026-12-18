@@ -1,12 +1,14 @@
 import * as ESTree from 'estree'
-import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/types/simulator'
+import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope } from '@/core/types'
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
-import type { Flight, KeptMemory, Layer, LayerStatus, MemoryCell, ShelfLoad, Shown, StepView, StepViews, Sub, ValueType } from '@/core/stepViews/types'
-import { Memory, formatPrint, formatShort, formatValue, getValueType, isBuiltin, isClassValue, isEmptyScope, isFunctionValue, isTdz, showValue } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, RangedNode, findHeads, getRootRange, isInside, lineStart, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
-import { collectObjects, countRows, findScopeIndexOf, getChangedCells, getReadScope, groupScopesByLayer, toCell, topOfMemval } from '@/core/stepViews/memory'
-import { describeBinary, listNames } from '@/core/stepViews/words'
+import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueType } from '@/core/stepViews/types'
+import { Memory, formatPrint, formatValue, getValueType, isEmptyScope, isTdz, showValue } from '@/core/stepViews/values'
+import { HEADED, RangedNode, findHeads, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { collectObjects, countRows, getChangedCells, getReadScope, groupScopesByLayer, toCell, topOfMemval } from '@/core/stepViews/memory'
+import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
+import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
+import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/core/stepViews/readLines'
 
 // Turns the engine's steps into what the stage shows at each step:
 // one layer per running part of the code (the main program, then one per function call),
@@ -19,35 +21,6 @@ import { describeBinary, listNames } from '@/core/stepViews/words'
 export type * from '@/core/stepViews/types'
 export { formatValue } from '@/core/stepViews/values'
 
-type FrameState = {
-    id: number
-    title: string
-    codeRange: [number, number]
-    headerRange: [number, number] | null
-    root: RangedNode | null
-    subs: Map<string, Sub>
-    status: LayerStatus
-    waitingAt: [number, number] | null
-    waitingFor?: string
-    result?: string
-    resultShown?: Shown
-    resultRange?: [number, number]
-    argRanges: [number, number][]
-    // The built-in that called this function, like 'map': its answer goes back there, not into the code.
-    calledBy?: string
-}
-
-type PendingCall = {
-    title: string
-    params: string[]
-    args: string[]
-    argRanges: [number, number][]
-    codeRange: [number, number]
-    headerRange: [number, number] | null
-    callRange: [number, number]
-    calledBy?: string
-}
-
 // The key of a list of views is no more than this many steps before any step.
 const KEYFRAME_GAP = 256
 // A key costs more when many calls wait on each other, so then the keys stand further apart.
@@ -55,28 +28,6 @@ const KEYFRAME_GAP_PER_LAYER = 16
 // How many views, and how many finished calls, are kept ready after they were asked for.
 const KEPT_VIEWS = 128
 const KEPT_CALLS = 4096
-
-// What the reader knows after a step, and needs to read the next one.
-type Reading = {
-    frames: FrameState[]
-    nextFrameId: number
-    pendingCall: PendingCall | null
-    // how many lines the program has printed
-    printed: number
-}
-
-const copyReading = (reading: Reading): Reading => ({
-    ...reading,
-    frames: reading.frames.map(frame => ({ ...frame, subs: new Map(frame.subs) })),
-})
-
-// What one step does: in words, and as values that move.
-type StepNote = {
-    sentence: string
-    flights: Flight[]
-    leaving: Layer | null
-    focusOverride: [number, number] | null
-}
 
 // Keeps the last `size` things it was given, by number.
 const createKeeper = <T>(size: number) => {
@@ -99,6 +50,20 @@ const createKeeper = <T>(size: number) => {
 
 const NO_KEPT = new Map<number, KeptMemory>()
 
+// Who reads each kind of step.
+const READERS: Record<ExecStepType, Reader> = {
+    script_execution: readScriptStart,
+    push_scope: readScopeOpening,
+    hoisting: readHoisting,
+    function_call: readCall,
+    pop_scope: readScopeClosing,
+    executing: readExecuting,
+    evaluating: readEvaluating,
+    evaluated: readEvaluated,
+    executed: readExecuted,
+    script_executed: readScriptEnd,
+}
+
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
     // Each printed line, written as it was when printed: a later change to the object does not change it.
@@ -114,15 +79,6 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const owners = new Map<number, number>()
     const numbers = new Map<number, number>()
 
-    // What is kept at a step, worked out once for all the steps that share the same memory.
-    type Kept = {
-        // the ended scopes a function can still reach
-        alive: Set<number>
-        // every ended scope, under the call it belonged to
-        byOwner: Map<number, Scope[]>
-        // for a call with a scope that is alive: the names under which the program holds the functions that use it
-        users: Map<number, string[]>
-    }
     const keptOf = new WeakMap<Memory, Kept | null>()
     const findKept = (memory: Memory): Kept | null => {
         const known = keptOf.get(memory)
@@ -180,11 +136,6 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     }
 
     const src = (node: ESTree.Node) => squash(code.slice((node as RangedNode).range[0], (node as RangedNode).range[1]))
-    const nameOf = (frame: FrameState | undefined, atStart = false) => {
-        if (!frame) return ''
-        if (frame.id === 0) return atStart ? 'The main program' : 'the main program'
-        return frame.title
-    }
     const show = (value: JSValue | undefined, memory: Memory) => showValue(value, memory, numbers)
     // The variables of one scope, as memory shows them at a step.
     const toCells = (scope: Scope, step: ExecStep, changed: Set<string>, readScope: number, kept?: number): MemoryCell[] => {
@@ -256,475 +207,31 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
     }
 
+    const tools: Tools = { code, heads, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, toLayer }
+
     // Reads one step: moves `reading` on by it, and says what the step does. `before` is the
     // step before it. The card of a call that closes is only built when `wantsLeaving`.
     const read = (reading: Reading, step: ExecStep, before: ExecStep | undefined, wantsLeaving: boolean): StepNote => {
         const frames = reading.frames
-        const top = () => frames[frames.length - 1]
-        const node = step.node as RangedNode
         const memory = step.memorySnapshot
-        const heap = memory.heap
         const value = topOfMemval(step)
-        const valueText = formatValue(value, heap)
-        let frame = top()
-        let sentence = ''
-        let leaving: Layer | null = null
-        let focusOverride: [number, number] | null = null
-        const flights: Flight[] = []
-
-        switch (step.type) {
-            case 'script_execution': {
-                frames.push({
-                    id: reading.nextFrameId++,
-                    title: 'Main program',
-                    codeRange: [0, code.trimEnd().length],
-                    headerRange: null,
-                    root: null,
-                    subs: new Map(),
-                    status: 'running',
-                    waitingAt: null,
-                    argRanges: [],
-                })
-                sentence = 'The computer is ready to run this code, one small step at a time.'
-                break
-            }
-
-            case 'push_scope': {
-                const change = step.memoryChange
-                if (change.type !== 'push_scope') break
-                if (change.kind === 'program') {
-                    sentence = 'The main program gets the first card, with its own memory.'
-                } else if (change.kind === 'function' && reading.pendingCall) {
-                    const call: PendingCall = reading.pendingCall
-                    reading.pendingCall = null
-                    const caller = frame
-                    caller.status = 'waiting'
-                    caller.waitingAt = call.callRange
-                    caller.waitingFor = call.title
-                    frames.push({
-                        id: reading.nextFrameId++,
-                        title: call.title,
-                        codeRange: call.codeRange,
-                        headerRange: call.headerRange,
-                        root: null,
-                        subs: new Map(),
-                        status: 'running',
-                        waitingAt: null,
-                        argRanges: call.argRanges,
-                        calledBy: call.calledBy,
-                    })
-                    frame = top()
-                    sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
-                } else if (change.kind === 'loop') {
-                    sentence = 'Start the loop.'
-                } else if (change.kind === 'catch') {
-                    sentence = 'Go into the catch block.'
-                } else if (node.type === 'ClassBody') {
-                    sentence = 'Set up the fields of the new object.'
-                } else {
-                    sentence = 'Go inside the { } block.'
-                }
-                break
-            }
-
-            case 'hoisting': {
-                if (step.memoryChange.type !== 'declaration') break
-                const declarations = step.memoryChange.declarations
-                const names = declarations.map(declaration => declaration.variableName)
-
-                if (node.type === 'Program') {
-                    const functions = declarations.filter(d => d.declarationType === 'function').map(d => d.variableName)
-                    const variables = declarations.filter(d => d.declarationType !== 'function').map(d => d.variableName)
-                    const parts = ['First, the computer reads all the code.']
-                    if (functions.length) parts.push(`It saves the function ${functions.join(', ')} in memory.`)
-                    if (variables.length) parts.push(`It makes room for ${variables.join(', ')}, empty for now.`)
-                    if (!functions.length && !variables.length) parts.push('There is nothing to set up yet.')
-                    sentence = parts.join(' ')
-                    // Each function goes from where it is written into memory, under its name.
-                    for (const statement of (node as unknown as ESTree.Program).body) {
-                        if (statement.type !== 'FunctionDeclaration' || !statement.id || !functions.includes(statement.id.name)) continue
-                        const start = (statement as RangedNode).range[0]
-                        flights.push({
-                            kind: 'write',
-                            text: 'function',
-                            type: 'function',
-                            from: { layerId: frame.id, place: 'code', range: [start, (statement.body as RangedNode).range[0] - 1] },
-                            to: { layerId: frame.id, place: 'memory', name: statement.id.name },
-                        })
-                    }
-                    break
-                }
-
-                const params = declarations.filter(d => d.declarationType === 'param')
-                if (params.length) {
-                    const inputs = params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}`).join(' and ')
-                    sentence = `${frame.title} gets its own memory: ${inputs}.`
-                    const caller = frames[frames.length - 2]
-                    params.forEach((param, position) => {
-                        const from = frame.argRanges[position] ?? caller?.waitingAt
-                        if (!caller || !from || isFunctionValue(param.initialValue, heap)) return
-                        flights.push({
-                            kind: 'argument',
-                            ...show(param.initialValue, memory),
-                            from: { layerId: caller.id, place: 'summary', range: from },
-                            to: { layerId: frame.id, place: 'memory', name: param.variableName, scope: memory.scopes[param.scopeIndex]?.id },
-                        })
-                    })
-                } else if (names.length) {
-                    sentence = `Make room for ${names.join(', ')} here.`
-                } else {
-                    sentence = 'Nothing new to remember here.'
-                }
-                break
-            }
-
-            case 'function_call': {
-                const memval = step.memorySnapshot.memval
-                const fnRef = memval[memval.length - 1]
-                const countValue = memval[memval.length - 2]
-                const count = countValue?.type === 'primitive' && typeof countValue.value === 'number' ? countValue.value : 0
-                const fnObject = fnRef?.type === 'reference' ? heap[fnRef.ref] : undefined
-                const fnNode = fnObject?.type === 'function' ? fnObject.node as ESTree.Function & RangedNode : undefined
-                const ownName = fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : undefined
-                const callNode = node as unknown as ESTree.CallExpression | ESTree.NewExpression
-                const callee = callNode.callee
-                const calledBy = step.calledBy
-                const argNodes = callNode.arguments as RangedNode[]
-                let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
-                let argRanges = argNodes.map(argument => argument.range)
-                let name = ownName ?? 'function'
-                if (calledBy) {
-                    // A built-in like map calls the function once per item. Show only the values it takes.
-                    const fnArgument = argNodes[calledBy === 'Array.from' ? 1 : 0] as ESTree.Node | undefined
-                    if (!ownName && fnArgument?.type === 'Identifier') name = fnArgument.name
-                    if (fnNode && !fnNode.params.some(param => param.type === 'RestElement')) args = args.slice(0, fnNode.params.length)
-                    argRanges = []
-                } else if (callNode.type === 'NewExpression') {
-                    name = `new ${callee.type === 'Identifier' ? callee.name : src(callee)}`
-                } else if (callee.type === 'Super') {
-                    name = 'super'
-                } else if (callee.type === 'Identifier') {
-                    name = callee.name
-                } else if (callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier') {
-                    const method = callee.property.name
-                    // greet.call(user, "hi") runs greet: the first value is `this`, not an input.
-                    if ((method === 'call' || method === 'apply') && fnObject?.type === 'function' && !fnObject.native) {
-                        name = src(callee.object)
-                        argRanges = method === 'call' ? argRanges.slice(1) : []
-                    } else {
-                        name = method
-                    }
-                }
-                const title = `${name}(${args.join(', ')})`
-
-                reading.pendingCall = {
-                    title,
-                    params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
-                    args,
-                    argRanges,
-                    codeRange: fnNode ? [calledBy ? fnNode.range[0] : lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
-                    headerRange: fnNode ? [fnNode.range[0], (fnNode.body as RangedNode).range[0] - 1] : null,
-                    callRange: node.range,
-                    calledBy,
-                }
-                sentence = calledBy
-                    ? `${calledBy} calls ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
-                    : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
-                break
-            }
-
-            case 'pop_scope': {
-                const change = step.memoryChange
-                if (change.type !== 'pop_scope') break
-                const closed = frame.title
-                if (change.kind === 'function') {
-                    const finished = frames[frames.length - 1]
-                    const caller = frames[frames.length - 2]
-                    // The card that closes, as the step before left it.
-                    if (wantsLeaving && before) {
-                        leaving = { ...toLayer(finished, frames.length - 1, true, before, groupScopesByLayer(before.memorySnapshot.scopes), getReadScope(before), null), status: 'returning', focus: null }
-                        // What a function can still use stays alive when the card closes.
-                        const kept = findKept(memory)
-                        if (kept && leaving.memory.some(cell => kept.alive.has(cell.scope))) {
-                            leaving.memory = leaving.memory.map(cell => kept.alive.has(cell.scope) ? { ...cell, kept: numbers.get(cell.scope) } : cell)
-                            leaving.keptFor = kept.users.get(finished.id) ?? []
-                        }
-                    }
-                    frames.pop()
-                    focusOverride = caller.waitingAt
-                    if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy) {
-                        // The answer takes the place of the call right away.
-                        setSub(caller, caller.waitingAt, show(value, memory))
-                        if (finished.resultRange) {
-                            flights.push({
-                                kind: 'answer',
-                                ...show(value, memory),
-                                from: { layerId: finished.id, place: 'code', range: finished.resultRange },
-                                to: { layerId: caller.id, place: 'code', range: caller.waitingAt },
-                            })
-                        }
-                    }
-                    caller.status = 'running'
-                    caller.waitingAt = null
-                    caller.waitingFor = undefined
-                    frame = caller
-                    if (finished.calledBy) {
-                        sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
-                    } else {
-                        sentence = step.bubbleUp === 'return'
-                            ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
-                            : `The ${finished.title} card is finished.`
-                    }
-                } else if (change.kind === 'loop') {
-                    sentence = 'The loop is finished.'
-                } else if (node.type === 'ClassBody') {
-                    sentence = 'The fields are set.'
-                } else {
-                    sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : 'Leave the { } block.'
-                }
-                // The scope that ends here stays alive when a function made in it can still be reached.
-                const ended = before?.memorySnapshot.scopes[change.scopeIndex]
-                const stays = ended ? memory.ended[ended.id] : undefined
-                if (stays && !isEmptyScope(stays)) {
-                    const names = Object.entries(stays.variables).filter(([, variable]) => !isFunctionValue(variable.value, heap)).map(([name]) => name)
-                    const what = names.length > 0 ? listNames(names) : 'what is in it'
-                    // Said in place of where the answer goes: the next step says that again.
-                    sentence = change.kind === 'function'
-                        ? `The ${closed} card is finished, but its memory stays alive: a function made here can still use ${what}.`
-                        : `${sentence} The memory of this part stays alive: a function made here can still use ${what}.`
-                }
-                break
-            }
-
-            case 'executing': {
-                const statement = node as ESTree.Statement
-                if (LINE_ROOTS.includes(statement.type) || HEADED.includes(statement.type)) {
-                    frame.root = node
-                    frame.subs.clear()
-                }
-                if (statement.type === 'VariableDeclaration') {
-                    const declarator = statement.declarations[0]
-                    const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
-                    sentence = declarator?.init ? `Next: put the value of ${src(declarator.init)} in ${name}.` : `Next: create ${name}.`
-                } else if (statement.type === 'IfStatement') {
-                    sentence = `Next: check the if. Is ${src(statement.test)}?`
-                } else if (statement.type === 'ReturnStatement') {
-                    sentence = statement.argument ? `Next: give back ${src(statement.argument)}.` : 'Next: stop and give back nothing.'
-                } else if (statement.type === 'ExpressionStatement') {
-                    sentence = `Next: run ${src(statement.expression)}.`
-                } else if (statement.type === 'ForStatement') {
-                    sentence = statement.test ? `Next: a for loop. It repeats while ${src(statement.test)}.` : 'Next: a for loop.'
-                } else if (statement.type === 'WhileStatement') {
-                    sentence = `Next: a while loop. It repeats while ${src(statement.test)}.`
-                } else if (statement.type === 'DoWhileStatement') {
-                    sentence = `Next: a do-while loop. It runs once, then repeats while ${src(statement.test)}.`
-                } else if (statement.type === 'ForOfStatement') {
-                    sentence = `Next: go through each item of ${src(statement.right)}, one at a time.`
-                } else if (statement.type === 'ForInStatement') {
-                    sentence = `Next: go through each property name of ${src(statement.right)}, one at a time.`
-                } else if (statement.type === 'SwitchStatement') {
-                    sentence = `Next: find the case that matches ${src(statement.discriminant)}.`
-                } else if (statement.type === 'BreakStatement') {
-                    sentence = statement.label ? `Next: jump out of ${statement.label.name}.` : 'Next: jump out of the loop (or switch).'
-                } else if (statement.type === 'ContinueStatement') {
-                    sentence = 'Next: skip the rest of this round of the loop.'
-                } else if (statement.type === 'ThrowStatement') {
-                    sentence = `Next: throw ${src(statement.argument)} as an error.`
-                } else if (statement.type === 'TryStatement') {
-                    sentence = 'Next: try the code inside try.'
-                } else if (statement.type === 'ClassDeclaration') {
-                    sentence = `Next: make the class ${statement.id?.name ?? ''}.`
-                } else if ((statement as ESTree.Node).type === 'PropertyDefinition') {
-                    const field = statement as unknown as ESTree.PropertyDefinition
-                    sentence = `Next: give the new object its field ${src(field.key)}.`
-                } else {
-                    sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
-                }
-                break
-            }
-
-            case 'evaluating': {
-                const expression = node as ESTree.Expression
-                // Back to the head of a loop: its test is the line the computer is on now.
-                const head = heads.get(step.node as ESTree.Node)
-                if (head && frame.root !== head) {
-                    frame.root = head as RangedNode
-                    frame.subs.clear()
-                }
-                if (expression.type === 'Identifier') {
-                    sentence = `Look up ${expression.name} in memory.`
-                } else if (expression.type === 'Literal') {
-                    sentence = `Read the value ${src(expression)}.`
-                } else if (expression.type === 'CallExpression') {
-                    sentence = `Get ready to call ${src(expression.callee)}.`
-                } else {
-                    sentence = `Work out ${renderWithSubs(code, node.range, frame.subs.values())}.`
-                }
-                break
-            }
-
-            case 'evaluated': {
-                const expression = node as ESTree.Expression
-                // A call already shows its answer, put there when its layer closed.
-                if (expression.type === 'CallExpression') frame.subs.delete(rangeKey(node.range))
-                const before = renderWithSubs(code, node.range, frame.subs.values())
-                const isFunction = isFunctionValue(value, heap)
-                const builtIn = isBuiltin(value, heap)
-                const isPrint = step.nativeCall?.startsWith('console.')
-
-                // Plain values stay as written. An assignment stays too: only its right side turns into a value.
-                // console.log(…) stays too: what it prints goes to the screen, not into the code.
-                const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint
-                if (!staysAsCode && ((!isFunction && !builtIn) || expression.type === 'CallExpression' || expression.type === 'NewExpression')) {
-                    setSub(frame, node.range, show(value, memory))
-                }
-
-                if (isPrint) {
-                    const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
-                    const line = entry ? formatPrint(entry.values, heap) : ''
-                    sentence = line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.'
-                } else if (step.nativeCall) {
-                    sentence = `${before} is ${valueText}.`
-                } else if (builtIn) {
-                    const what = isFunction ? 'a function built into JavaScript' : 'built into JavaScript'
-                    sentence = `${src(expression)} is ${what}.`
-                } else if (expression.type === 'ClassExpression') {
-                    sentence = 'The class is ready.'
-                } else if (expression.type === 'Identifier') {
-                    const scopes = step.memorySnapshot.scopes
-                    const scopeIndex = step.lookup ? step.lookup.scopeIndex : findScopeIndexOf(scopes, expression.name)
-                    const scopeId = step.lookup ? step.lookup.scopeId : scopes[scopeIndex]?.id
-                    const ownerId = findOwner(frames, step, scopeIndex, scopeId)
-                    const owner = frames.find(item => item.id === ownerId)
-                    let where = owner && owner !== frame ? `, found in ${nameOf(owner)}'s memory` : ''
-                    if (scopeIndex < 0 && ownerId !== undefined) where = `, found in ${keptPlace(ownerId, frames)}`
-                    if (ownerId !== undefined && !isFunction) {
-                        flights.push({
-                            kind: 'read',
-                            ...show(value, memory),
-                            from: { layerId: ownerId, place: 'memory', name: expression.name, scope: scopeId },
-                            to: { layerId: frame.id, place: 'code', range: node.range },
-                        })
-                    }
-                    const kind = isClassValue(value, heap) ? 'class' : 'function'
-                    sentence = isFunction
-                        ? `${expression.name} is a ${kind}${where || ' in memory'}.`
-                        : `${expression.name} is ${valueText}${where}.`
-                } else if (expression.type === 'Literal') {
-                    sentence = `It is ${valueText}.`
-                } else if (expression.type === 'BinaryExpression') {
-                    const left = renderWithSubs(code, (expression.left as RangedNode).range, frame.subs.values())
-                    const right = renderWithSubs(code, (expression.right as RangedNode).range, frame.subs.values())
-                    const root = frame.root
-                    const isIfTest = root?.type === 'IfStatement' && rangeKey((root.test as RangedNode).range) === rangeKey(node.range)
-                    sentence = describeBinary(expression.operator, left, right, valueText)
-                    if (isIfTest) sentence += valueText === 'true' ? ' Run the code inside the if.' : ' Skip the code inside the if.'
-                } else if (expression.type === 'CallExpression') {
-                    sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
-                } else if (expression.type === 'AssignmentExpression') {
-                    sentence = `${src(expression.left)} now holds ${valueText}.`
-                    const change = step.memoryChange
-                    if (change.type === 'write_variable') {
-                        const ownerId = findOwner(frames, step, change.scopeIndex, change.scopeId)
-                        if (change.scopeIndex < 0 && ownerId !== undefined) sentence = `${src(expression.left)} now holds ${valueText}, in ${keptPlace(ownerId, frames)}.`
-                        if (ownerId !== undefined && expression.operator === '=' && !isFunction) {
-                            flights.push({
-                                kind: 'write',
-                                ...show(value, memory),
-                                from: { layerId: frame.id, place: 'code', range: (expression.right as RangedNode).range },
-                                to: { layerId: ownerId, place: 'memory', name: change.variableName, scope: change.scopeId },
-                            })
-                        }
-                    }
-                } else if (isFunction) {
-                    sentence = `${before} is a function.`
-                } else {
-                    sentence = `${before} is ${valueText}.`
-                }
-                break
-            }
-
-            case 'executed': {
-                const statement = node as ESTree.Statement
-                if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
-                    frame.status = 'returning'
-                    frame.result = valueText
-                    frame.resultShown = show(value, memory)
-                    seen?.add(frame.resultShown.type)
-                    frame.resultRange = statement.argument ? (statement.argument as RangedNode).range : undefined
-                    sentence = frame.id === 0 ? `Give back ${valueText}.` : `${frame.title} is done. It gives back ${valueText}.`
-                    if (frame.resultRange && frame.id !== 0) {
-                        flights.push({
-                            kind: 'answer',
-                            ...show(value, memory),
-                            from: { layerId: frame.id, place: 'code', range: frame.resultRange },
-                            to: { layerId: frame.id, place: 'result' },
-                        })
-                    }
-                } else if (statement.type === 'VariableDeclaration' && step.memoryChange.type === 'write_variable') {
-                    const { variableName, value: written, scopeIndex, scopeId } = step.memoryChange
-                    sentence = `${variableName} now holds ${formatValue(written, heap)}.`
-                    const declarator = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)
-                    const ownerId = findOwner(frames, step, scopeIndex, scopeId)
-                    if (declarator?.init && ownerId !== undefined && !isFunctionValue(written, heap)) {
-                        flights.push({
-                            kind: 'write',
-                            ...show(written, memory),
-                            from: { layerId: frame.id, place: 'code', range: (declarator.init as RangedNode).range },
-                            to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId },
-                        })
-                    }
-                } else if (statement.type === 'ClassDeclaration') {
-                    sentence = `The class ${statement.id?.name ?? ''} is ready.`
-                } else if ((statement as ESTree.Node).type === 'PropertyDefinition' && step.memoryChange.type === 'write_property') {
-                    sentence = `${String(step.memoryChange.property)} is set to ${formatValue(step.memoryChange.value, heap)}.`
-                } else if (step.bubbleUp === 'throw') {
-                    const change = step.memoryChange
-                    const error = change.type === 'create_heap_object' ? change.value.properties : null
-                    if (statement.type === 'ThrowStatement') {
-                        sentence = 'The error is thrown. The code stops here and looks for a catch.'
-                    } else if (error?.name?.type === 'primitive' && error.message?.type === 'primitive') {
-                        sentence = `${error.name.value}: ${error.message.value} The code stops here.`
-                    } else {
-                        sentence = 'Something went wrong here, so this part of the code stops.'
-                    }
-                } else if (step.bubbleUp === 'break') {
-                    sentence = 'Jump out now.'
-                } else if (step.bubbleUp === 'continue') {
-                    sentence = 'Skip to the next round of the loop.'
-                } else if (LOOPS.includes(statement.type)) {
-                    sentence = 'The loop is finished. Go to the next line.'
-                } else if (statement.type === 'SwitchStatement') {
-                    sentence = 'The switch is finished. Go to the next line.'
-                } else if (statement.type === 'IfStatement') {
-                    sentence = 'The if is finished. Go to the next line.'
-                } else {
-                    sentence = 'This line is done.'
-                }
-                break
-            }
-
-            case 'script_executed': {
-                if (step.bubbleUp === 'throw') {
-                    const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
-                    const text = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value).replace(/^Uncaught /, '') : 'an error'
-                    sentence = `The program stopped: nothing caught the error ${text}.`
-                    frames.forEach(item => { item.status = 'done' })
-                    break
-                }
-                const globals = groupScopesByLayer(step.memorySnapshot.scopes)[0] || []
-                const results = globals
-                    .flatMap(({ scope }) => Object.entries(scope.variables))
-                    .filter(([, variable]) => !isFunctionValue(variable.value, heap))
-                    .map(([name, variable]) => `${name} is ${formatValue(variable.value, heap)}`)
-                sentence = `Done! ${results.length ? results.join(', ') + '.' : 'The program has finished.'}`
-                frames.forEach(item => { item.status = 'done' })
-                break
-            }
-        }
-
+        const note: StepNote = { sentence: '', flights: [], leaving: null, focusOverride: null }
+        READERS[step.type](tools, {
+            reading,
+            frames,
+            frame: frames[frames.length - 1],
+            step,
+            before,
+            node: step.node as RangedNode,
+            memory,
+            heap: memory.heap,
+            value,
+            valueText: formatValue(value, memory.heap),
+            wantsLeaving,
+            note,
+        })
         reading.printed += step.consoleAdded?.length ?? 0
-        return { sentence, flights, leaving, focusOverride }
+        return note
     }
 
     // The view of a step, from the reading right after that step.

@@ -1,12 +1,12 @@
 import * as ESTree from 'estree'
 import Simulator, { primitive } from '@/core/simulator'
-import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JS_VALUE_UNDEFINED, JSValue, JSValueReference, PrimitiveValue } from '@/types/simulator'
+import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JS_VALUE_UNDEFINED, JSValue, JSValueReference, PrimitiveValue } from '@/core/types'
 
 // What JavaScript provides before any code runs: console, Math, the methods of arrays and texts,
 // and a few global functions. Each built-in function is a function object in the heap whose
 // `native` names an entry of NATIVES below, the code that runs when it is called.
 
-export type NativeCall = {
+type NativeCall = {
     args: JSValue[]
     thisValue: JSValue
     // the call in the code, for the steps of functions it calls and for errors

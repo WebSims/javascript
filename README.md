@@ -80,18 +80,18 @@ const views = createStepViews(steps, code)
 
 | Folder | What is in it |
 | --- | --- |
-| `src/core` | The engine. `index.ts` is its way in. Inside: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`, and `stepViews/` and `runTree.ts`, which shape steps for the screen. |
+| `src/core` | The engine. `index.ts` is its way in, `types.ts` holds its types. Inside: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`, and `stepViews/` and `runTree.ts`, which shape steps for the screen. |
 | `src/components/stage` | Run mode: canvas, cards, memory, flights, camera, sound |
 | `src/components/code-view` | Code drawn as parts, one component per kind of part |
 | `src/components/code-editor` | The Monaco editor |
-| `src/components/simulator` | The player and the cheat sheet |
+| `src/components/simulator` | The player and the cheat sheet. `player/steps.ts` gives each kind of step its name and colour. |
 | `src/components/learn` | The lesson screen: coach, questions, feedback, "Your turn" |
 | `src/lessons` | The lessons themselves, their questions and the learner's progress |
 | `src/voice` | The voice: the model in a worker, and code turned into words |
 | `src/components/ui` | shadcn components |
 | `src/containers` | Pages |
 | `src/contexts` | `SimulatorContext`, made of three hooks in `simulator/`: the files, the run and the player. `CodeLinkContext` links the editor, the code parts and the cheat sheet. |
-| `src/examples` | The example programs. Their titles and descriptions are in `src/configs/examples.config.ts`. |
+| `src/examples` | The example programs. Their titles and descriptions are in `src/configs/examples.ts`. |
 
 Tests sit in a `tests` folder beside the code they test.
 
@@ -102,7 +102,7 @@ Add it to `LESSONS` in `src/lessons/lessons.ts`. The tests run every lesson in t
 ## Add an example
 
 1. Add `src/examples/<id>/main.js`.
-2. Add an entry with the same `id` to `src/configs/examples.config.ts`.
+2. Add an entry with the same `id` to `src/configs/examples.ts`.
 
 Write the description for someone who has never coded.
 

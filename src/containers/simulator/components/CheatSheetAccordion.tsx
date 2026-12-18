@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { ChevronDownIcon, ChevronUpIcon, BookOpenIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -20,10 +20,12 @@ const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, 
     const { isDesktop } = useResponsive()
     const { group, setGroup } = useCodeLink()
     const [isOpen, setIsOpen] = useState<boolean>(open)
-
-    useEffect(() => {
+    // When the parent opens or shuts it, it follows.
+    const [lastOpen, setLastOpen] = useState<boolean>(open)
+    if (lastOpen !== open) {
+        setLastOpen(open)
         setIsOpen(open)
-    }, [open])
+    }
 
     const handleOpenChange = (value: boolean) => {
         setIsOpen(value)

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useInsertionEffect, useRef } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { LessonRun } from '@/containers/learn/useLessonRun'
 import { REACHED_LINE, getAnswerLine } from '@/lessons/lines'
@@ -32,7 +32,9 @@ export const useCoachVoice = (run: LessonRun, said: string): CoachVoice => {
     const place = `${phase}:${beatIndex}:${isAtStart}:${isPracticing}`
 
     const live = useRef({ line })
-    live.current = { line }
+    useInsertionEffect(() => {
+        live.current = { line }
+    })
     const spokenRef = useRef<string | null>(null)
 
     useEffect(() => {

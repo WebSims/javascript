@@ -1,6 +1,6 @@
 // Words for the sentences of the steps.
 
-export const COMPARISON_WORDS: Record<string, string> = {
+const COMPARISON_WORDS: Record<string, string> = {
     '<': 'less than',
     '<=': 'less than or equal to',
     '>': 'greater than',

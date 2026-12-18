@@ -21,9 +21,8 @@ export const HEAP_OBJECT_TYPE = {
     ARRAY: "array",
     FUNCTION: "function",
 } as const
-export type HeapObjectType = 'object' | 'array' | 'function'
 
-export interface BaseObject {
+interface BaseObject {
     properties: Record<string, JSValue>
     // the object it takes missing properties from (its prototype). Left out: the usual one for its
     // type (Array.prototype for arrays, ...). null: none at all.
@@ -33,7 +32,7 @@ export interface BaseObject {
     builtin?: string
 }
 
-export interface Object extends BaseObject {
+interface Object extends BaseObject {
     type: typeof HEAP_OBJECT_TYPE.OBJECT
 }
 
@@ -250,13 +249,8 @@ export type NodeHandlerMap = {
     [K in ESTree.Node['type']]: NodeHandler<Extract<ESTree.Node, { type: K }>>
 }
 
-// Custom AST Node type that includes the category property
-export interface CustomNode extends ESTree.BaseNode {
-    category?: string
-}
-
 export type CoerceHandlerMap = {
-    'toBoolean': (this: Simulator, jsValue: JSValue, recordCoercion: boolean) => boolean,
+    'toBoolean': (this: Simulator, jsValue: JSValue) => boolean,
     'toString': (this: Simulator, jsValue: JSValue) => string,
     'toNumber': (this: Simulator, jsValue: JSValue) => number,
     'toInt32': (this: Simulator, jsValue: JSValue) => number,
@@ -267,21 +261,4 @@ export type CoerceHandlerMap = {
     'assignmentOperator': (this: Simulator, operator: ESTree.AssignmentOperator, left: JSValue, getRightValue: () => JSValue) => JSValue,
     'updateOperator': (this: Simulator, operator: ESTree.UpdateOperator, operand: JSValue, isPrefix: boolean) => { newValue: JSValue, returnValue: JSValue },
     'unaryOperator': (this: Simulator, operator: ESTree.UnaryOperator, operand: JSValue) => JSValue,
-}
-
-export const COERCION_TYPE = {
-    TO_BOOLEAN: 'to_boolean',
-    TO_NUMBER: 'to_number',
-    TO_STRING: 'to_string',
-    TO_PRIMITIVE: 'to_primitive',
-    TO_OBJECT: 'to_object',
-} as const
-export type CoercionType = 'to_boolean' | 'to_number' | 'to_string' | 'to_primitive' | 'to_object'
-
-export type CoercionInfo = {
-    type: CoercionType,
-    from: JSValue,
-    to: JSValue,
-    operation: string,
-    operator: ESTree.BinaryOperator | ESTree.AssignmentOperator | ESTree.UpdateOperator
 }

@@ -1,4 +1,4 @@
-import { ExecStep } from '@/types/simulator'
+import { ExecStep } from '@/core/types'
 import { Layer, Shown, StepView } from '@/core/stepViews'
 import { Range, RangedNode, isInside, isSameRange, keyOf } from '@/components/code-view/source'
 
@@ -47,7 +47,7 @@ export const getProgramState = (view: StepView): CodeState => {
 }
 
 // Keeps only what lies inside `range`.
-export const clipState = (state: CodeState, range: Range): CodeState => {
+const clipState = (state: CodeState, range: Range): CodeState => {
     const focus = state.focus && state.focus[1] > range[0] && state.focus[0] < range[1]
         ? [Math.max(state.focus[0], range[0]), Math.min(state.focus[1], range[1])] as Range
         : null

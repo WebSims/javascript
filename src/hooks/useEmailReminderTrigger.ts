@@ -113,10 +113,11 @@ const useEmailReminderTrigger = ({
     useEffect(() => {
         if (!isMobile || !hasUserInteracted) return
 
-        checkCodeEditorFocus()
+        const firstCheck = setTimeout(checkCodeEditorFocus, 0)
         focusCheckIntervalRef.current = setInterval(checkCodeEditorFocus, 500)
 
         return () => {
+            clearTimeout(firstCheck)
             if (focusCheckIntervalRef.current) {
                 clearInterval(focusCheckIntervalRef.current)
             }

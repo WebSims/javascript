@@ -6,11 +6,11 @@ import { Group, getGroup } from '@/components/code-view/tones'
 // Code mode shows the same program three times: as text in the editor, as parts beside it and
 // as entries in the cheat sheet. This links the three. A "spot" is what the learner points at:
 // one part of the code, or one cheat sheet entry and with it every part of that kind.
-export type Spot =
+type Spot =
     | (PartInfo & { from: 'code' | 'editor' })
     | { from: 'sheet', id: string }
 
-export type CodeLink = {
+type CodeLink = {
     // under the mouse right now
     hover: Spot | null
     // kept with a click, or by the caret of the editor

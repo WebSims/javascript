@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { EXEC_STEP_TYPE } from '@/types/simulator'
-import { getStripColumns, hslToRgb } from '@/helpers/steps'
+import { EXEC_STEP_TYPE } from '@/core/types'
+import { getStripColumns, hslToRgb } from '@/components/simulator/player/steps'
 import { runEngine } from '@/core/tests/run'
 
 const CODE = `function double(n) {

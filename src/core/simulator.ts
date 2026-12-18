@@ -30,7 +30,7 @@ import {
     FunctionObject,
     ConsoleEntry,
     Heap,
-} from "../types/simulator"
+} from "@/core/types"
 import { execHandlers } from './execution'
 import { hoistDeclarations } from './hoisting'
 import { coerceHandlers } from './coercion'
@@ -70,7 +70,7 @@ export class LimitError extends Error {
 export const SHORT_CIRCUIT = 'short_circuit'
 
 const BUBBLE_UPS: unknown[] = Object.values(BUBBLE_UP_TYPE)
-export const isBubbleUp = (value: unknown): value is BubbleUp => BUBBLE_UPS.includes(value)
+const isBubbleUp = (value: unknown): value is BubbleUp => BUBBLE_UPS.includes(value)
 
 const hasOwn = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key)
 
@@ -1194,8 +1194,8 @@ class Simulator {
     }
 
     /* Coercion */
-    toBoolean(jsValue: JSValue, recordCoercion: boolean = true): boolean {
-        return coerceHandlers.toBoolean.call(this, jsValue, recordCoercion)
+    toBoolean(jsValue: JSValue): boolean {
+        return coerceHandlers.toBoolean.call(this, jsValue)
     }
     toNumber(jsValue: JSValue): number {
         return coerceHandlers.toNumber.call(this, jsValue)

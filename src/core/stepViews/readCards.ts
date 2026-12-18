@@ -1,0 +1,259 @@
+import * as ESTree from 'estree'
+import type { Layer } from '@/core/stepViews/types'
+import { formatShort, formatValue, isEmptyScope, isFunctionValue } from '@/core/stepViews/values'
+import { RangedNode, lineStart } from '@/core/stepViews/code'
+import { getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
+import { listNames } from '@/core/stepViews/words'
+import { PendingCall, Reader, nameOf } from '@/core/stepViews/reading'
+
+// The steps that open and close cards: the start and the end of the run, scopes, calls.
+
+// The run starts: the main program gets its card.
+export const readScriptStart: Reader = (tools, moment) => {
+    const { code } = tools
+    const { reading, frames, note } = moment
+    frames.push({
+        id: reading.nextFrameId++,
+        title: 'Main program',
+        codeRange: [0, code.trimEnd().length],
+        headerRange: null,
+        root: null,
+        subs: new Map(),
+        status: 'running',
+        waitingAt: null,
+        argRanges: [],
+    })
+    note.sentence = 'The computer is ready to run this code, one small step at a time.'
+}
+
+// A scope opens: the card of a call, or a block inside a card.
+export const readScopeOpening: Reader = (_, moment) => {
+    const { reading, frames, frame, step, node, note } = moment
+    const change = step.memoryChange
+    if (change.type !== 'push_scope') return
+    if (change.kind === 'program') {
+        note.sentence = 'The main program gets the first card, with its own memory.'
+    } else if (change.kind === 'function' && reading.pendingCall) {
+        const call: PendingCall = reading.pendingCall
+        reading.pendingCall = null
+        const caller = frame
+        caller.status = 'waiting'
+        caller.waitingAt = call.callRange
+        caller.waitingFor = call.title
+        frames.push({
+            id: reading.nextFrameId++,
+            title: call.title,
+            codeRange: call.codeRange,
+            headerRange: call.headerRange,
+            root: null,
+            subs: new Map(),
+            status: 'running',
+            waitingAt: null,
+            argRanges: call.argRanges,
+            calledBy: call.calledBy,
+        })
+        note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
+    } else if (change.kind === 'loop') {
+        note.sentence = 'Start the loop.'
+    } else if (change.kind === 'catch') {
+        note.sentence = 'Go into the catch block.'
+    } else if (node.type === 'ClassBody') {
+        note.sentence = 'Set up the fields of the new object.'
+    } else {
+        note.sentence = 'Go inside the { } block.'
+    }
+}
+
+// The names of a scope are set up, before its code runs: functions, variables, inputs.
+export const readHoisting: Reader = (tools, moment) => {
+    const { show } = tools
+    const { frames, step, frame, node, memory, heap, note } = moment
+    if (step.memoryChange.type !== 'declaration') return
+    const declarations = step.memoryChange.declarations
+    const names = declarations.map(declaration => declaration.variableName)
+
+    if (node.type === 'Program') {
+        const functions = declarations.filter(d => d.declarationType === 'function').map(d => d.variableName)
+        const variables = declarations.filter(d => d.declarationType !== 'function').map(d => d.variableName)
+        const parts = ['First, the computer reads all the code.']
+        if (functions.length) parts.push(`It saves the function ${functions.join(', ')} in memory.`)
+        if (variables.length) parts.push(`It makes room for ${variables.join(', ')}, empty for now.`)
+        if (!functions.length && !variables.length) parts.push('There is nothing to set up yet.')
+        note.sentence = parts.join(' ')
+        // Each function goes from where it is written into memory, under its name.
+        for (const statement of (node as unknown as ESTree.Program).body) {
+            if (statement.type !== 'FunctionDeclaration' || !statement.id || !functions.includes(statement.id.name)) continue
+            const start = (statement as RangedNode).range[0]
+            note.flights.push({
+                kind: 'write',
+                text: 'function',
+                type: 'function',
+                from: { layerId: frame.id, place: 'code', range: [start, (statement.body as RangedNode).range[0] - 1] },
+                to: { layerId: frame.id, place: 'memory', name: statement.id.name },
+            })
+        }
+        return
+    }
+
+    const params = declarations.filter(d => d.declarationType === 'param')
+    if (params.length) {
+        const inputs = params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}`).join(' and ')
+        note.sentence = `${frame.title} gets its own memory: ${inputs}.`
+        const caller = frames[frames.length - 2]
+        params.forEach((param, position) => {
+            const from = frame.argRanges[position] ?? caller?.waitingAt
+            if (!caller || !from || isFunctionValue(param.initialValue, heap)) return
+            note.flights.push({
+                kind: 'argument',
+                ...show(param.initialValue, memory),
+                from: { layerId: caller.id, place: 'summary', range: from },
+                to: { layerId: frame.id, place: 'memory', name: param.variableName, scope: memory.scopes[param.scopeIndex]?.id },
+            })
+        })
+    } else if (names.length) {
+        note.sentence = `Make room for ${names.join(', ')} here.`
+    } else {
+        note.sentence = 'Nothing new to remember here.'
+    }
+}
+
+// A function is called: who is called, and with what, is kept until its scope opens.
+export const readCall: Reader = (tools, moment) => {
+    const { code, src } = tools
+    const { reading, step, frame, node, heap, note } = moment
+    const memval = step.memorySnapshot.memval
+    const fnRef = memval[memval.length - 1]
+    const countValue = memval[memval.length - 2]
+    const count = countValue?.type === 'primitive' && typeof countValue.value === 'number' ? countValue.value : 0
+    const fnObject = fnRef?.type === 'reference' ? heap[fnRef.ref] : undefined
+    const fnNode = fnObject?.type === 'function' ? fnObject.node as ESTree.Function & RangedNode : undefined
+    const ownName = fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : undefined
+    const callNode = node as unknown as ESTree.CallExpression | ESTree.NewExpression
+    const callee = callNode.callee
+    const calledBy = step.calledBy
+    const argNodes = callNode.arguments as RangedNode[]
+    let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
+    let argRanges = argNodes.map(argument => argument.range)
+    let name = ownName ?? 'function'
+    if (calledBy) {
+        // A built-in like map calls the function once per item. Show only the values it takes.
+        const fnArgument = argNodes[calledBy === 'Array.from' ? 1 : 0] as ESTree.Node | undefined
+        if (!ownName && fnArgument?.type === 'Identifier') name = fnArgument.name
+        if (fnNode && !fnNode.params.some(param => param.type === 'RestElement')) args = args.slice(0, fnNode.params.length)
+        argRanges = []
+    } else if (callNode.type === 'NewExpression') {
+        name = `new ${callee.type === 'Identifier' ? callee.name : src(callee)}`
+    } else if (callee.type === 'Super') {
+        name = 'super'
+    } else if (callee.type === 'Identifier') {
+        name = callee.name
+    } else if (callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier') {
+        const method = callee.property.name
+        // greet.call(user, "hi") runs greet: the first value is `this`, not an input.
+        if ((method === 'call' || method === 'apply') && fnObject?.type === 'function' && !fnObject.native) {
+            name = src(callee.object)
+            argRanges = method === 'call' ? argRanges.slice(1) : []
+        } else {
+            name = method
+        }
+    }
+    const title = `${name}(${args.join(', ')})`
+
+    reading.pendingCall = {
+        title,
+        params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
+        args,
+        argRanges,
+        codeRange: fnNode ? [calledBy ? fnNode.range[0] : lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
+        headerRange: fnNode ? [fnNode.range[0], (fnNode.body as RangedNode).range[0] - 1] : null,
+        callRange: node.range,
+        calledBy,
+    }
+    note.sentence = calledBy
+        ? `${calledBy} calls ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
+        : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
+}
+
+// A scope closes: the card of a call that is over, or a block.
+export const readScopeClosing: Reader = (tools, moment) => {
+    const { numbers, show, setSub, findKept, toLayer } = tools
+    const { frames, step, frame, before, node, memory, heap, value, valueText, wantsLeaving, note } = moment
+    const change = step.memoryChange
+    if (change.type !== 'pop_scope') return
+    const closed = frame.title
+    if (change.kind === 'function') {
+        const finished = frames[frames.length - 1]
+        const caller = frames[frames.length - 2]
+        // The card that closes, as the step before left it.
+        if (wantsLeaving && before) {
+            const leaving: Layer = { ...toLayer(finished, frames.length - 1, true, before, groupScopesByLayer(before.memorySnapshot.scopes), getReadScope(before), null), status: 'returning', focus: null }
+            // What a function can still use stays alive when the card closes.
+            const kept = findKept(memory)
+            if (kept && leaving.memory.some(cell => kept.alive.has(cell.scope))) {
+                leaving.memory = leaving.memory.map(cell => kept.alive.has(cell.scope) ? { ...cell, kept: numbers.get(cell.scope) } : cell)
+                leaving.keptFor = kept.users.get(finished.id) ?? []
+            }
+            note.leaving = leaving
+        }
+        frames.pop()
+        note.focusOverride = caller.waitingAt
+        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy) {
+            // The answer takes the place of the call right away.
+            setSub(caller, caller.waitingAt, show(value, memory))
+            if (finished.resultRange) {
+                note.flights.push({
+                    kind: 'answer',
+                    ...show(value, memory),
+                    from: { layerId: finished.id, place: 'code', range: finished.resultRange },
+                    to: { layerId: caller.id, place: 'code', range: caller.waitingAt },
+                })
+            }
+        }
+        caller.status = 'running'
+        caller.waitingAt = null
+        caller.waitingFor = undefined
+        if (finished.calledBy) {
+            note.sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
+        } else {
+            note.sentence = step.bubbleUp === 'return'
+                ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
+                : `The ${finished.title} card is finished.`
+        }
+    } else if (change.kind === 'loop') {
+        note.sentence = 'The loop is finished.'
+    } else if (node.type === 'ClassBody') {
+        note.sentence = 'The fields are set.'
+    } else {
+        note.sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : 'Leave the { } block.'
+    }
+    // The scope that ends here stays alive when a function made in it can still be reached.
+    const ended = before?.memorySnapshot.scopes[change.scopeIndex]
+    const stays = ended ? memory.ended[ended.id] : undefined
+    if (stays && !isEmptyScope(stays)) {
+        const names = Object.entries(stays.variables).filter(([, variable]) => !isFunctionValue(variable.value, heap)).map(([name]) => name)
+        const what = names.length > 0 ? listNames(names) : 'what is in it'
+        // Said in place of where the answer goes: the next step says that again.
+        note.sentence = change.kind === 'function'
+            ? `The ${closed} card is finished, but its memory stays alive: a function made here can still use ${what}.`
+            : `${note.sentence} The memory of this part stays alive: a function made here can still use ${what}.`
+    }
+}
+
+// The run is over.
+export const readScriptEnd: Reader = (_, moment) => {
+    const { frames, step, heap, note } = moment
+    if (step.bubbleUp === 'throw') {
+        const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
+        const text = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value).replace(/^Uncaught /, '') : 'an error'
+        note.sentence = `The program stopped: nothing caught the error ${text}.`
+        frames.forEach(item => { item.status = 'done' })
+        return
+    }
+    const globals = groupScopesByLayer(step.memorySnapshot.scopes)[0] || []
+    const results = globals
+        .flatMap(({ scope }) => Object.entries(scope.variables))
+        .filter(([, variable]) => !isFunctionValue(variable.value, heap))
+        .map(([name, variable]) => `${name} is ${formatValue(variable.value, heap)}`)
+    note.sentence = `Done! ${results.length ? results.join(', ') + '.' : 'The program has finished.'}`
+    frames.forEach(item => { item.status = 'done' })
+}

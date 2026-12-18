@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import Simulator from '@/core/simulator'
-import { DECLARATION_TYPE, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, JSValue, Scope } from '@/types/simulator'
+import { DECLARATION_TYPE, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, JSValue, Scope } from '@/core/types'
 
 // Before the code of a scope runs, JavaScript makes room for every name declared in it.
 // - `var` names belong to the whole function (or the main program), even when written in an

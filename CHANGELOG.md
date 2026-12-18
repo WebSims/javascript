@@ -14,13 +14,23 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.7.0 (2026-12-18)
+## 2.6.6 (2026-12-18)
 
-The lessons now speak from ready-made recordings: the coach's lines and the explanation of every step play at once, with no download. Other code still uses the voice made on your device, and asks before its one-time download.
+The engine code that describes each step is split into one small function per kind of step. Nothing changes on screen.
 
-### New
+No new features or fixes.
 
-- **voice:** play recorded audio in the lessons, without the model download (ed9cad8)
+## 2.6.5 (2026-12-18)
+
+The two biggest screen files are split into smaller ones and dead engine code is gone. Nothing changes on screen.
+
+No new features or fixes.
+
+## 2.6.4 (2026-12-18)
+
+Folders regrouped by feature and every lint warning fixed. Nothing changes on screen.
+
+No new features or fixes.
 
 ## 2.6.3 (2026-12-18)
 

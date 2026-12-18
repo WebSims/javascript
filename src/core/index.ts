@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
 import { parse } from 'hermes-parser'
 import Simulator, { Limits } from '@/core/simulator'
-import { ExecStep } from '@/types/simulator'
+import { ExecStep } from '@/core/types'
 
 // The engine, as the rest of the app uses it: code goes in, steps come out.
 // A lesson, the voice or a new page needs nothing else from this folder to run a program.

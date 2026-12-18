@@ -2,7 +2,7 @@ import vm from 'node:vm'
 import { expect } from 'vitest'
 import { parseCode } from '@/core'
 import Simulator, { Limits } from '@/core/simulator'
-import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/types/simulator'
+import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/core/types'
 
 type Memory = ExecStep['memorySnapshot']
 
@@ -179,7 +179,7 @@ const engineLogs = (steps: ExecStep[], failed: boolean): Plain[][] => {
 }
 
 // What the engine ends with.
-export const engineOutcome = (code: string, names: string[] = []): Outcome => {
+const engineOutcome = (code: string, names: string[] = []): Outcome => {
     const steps = runEngine(code)
     const last = steps[steps.length - 1]
     const failed = last.bubbleUp === 'throw'
@@ -200,7 +200,7 @@ export const engineOutcome = (code: string, names: string[] = []): Outcome => {
 }
 
 // What real JavaScript (Node) ends with.
-export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
+const nodeOutcome = (code: string, names: string[] = []): Outcome => {
     const logs: Plain[][] = []
     const console = Object.fromEntries(PRINTS.map(type => [type, (...values: unknown[]) => {
         logs.push([type, ...values.map(value => nodeToPlain(value))])
@@ -218,9 +218,3 @@ export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
 export const expectSameAsNode = (code: string, names: string[] = []) => {
     expect(engineOutcome(code, names)).toEqual(nodeOutcome(code, names))
 }
-
-// Final values of the top-level variables, after the engine runs the code.
-export const engineGlobals = (code: string, names: string[]) => engineOutcome(code, names).values
-
-// Final values of the same variables, after real JavaScript (Node) runs the code.
-export const nodeGlobals = (code: string, names: string[]) => nodeOutcome(code, names).values

@@ -1,0 +1,122 @@
+import * as ESTree from 'estree'
+import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
+import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
+import { Memory } from '@/core/stepViews/values'
+import { RangedNode } from '@/core/stepViews/code'
+import { groupScopesByLayer } from '@/core/stepViews/memory'
+
+// What the reader of the steps keeps and passes around. The reader goes through the engine's
+// steps in order: `Reading` is what it knows so far, `StepNote` is what it says about one step.
+
+// A card on the stack: the main program or a call, as the reader knows it.
+export type FrameState = {
+    id: number
+    title: string
+    codeRange: [number, number]
+    headerRange: [number, number] | null
+    root: RangedNode | null
+    subs: Map<string, Sub>
+    status: LayerStatus
+    waitingAt: [number, number] | null
+    waitingFor?: string
+    result?: string
+    resultShown?: Shown
+    resultRange?: [number, number]
+    argRanges: [number, number][]
+    // The built-in that called this function, like 'map': its answer goes back there, not into the code.
+    calledBy?: string
+}
+
+export type PendingCall = {
+    title: string
+    params: string[]
+    args: string[]
+    argRanges: [number, number][]
+    codeRange: [number, number]
+    headerRange: [number, number] | null
+    callRange: [number, number]
+    calledBy?: string
+}
+
+// What the reader knows after a step, and needs to read the next one.
+export type Reading = {
+    frames: FrameState[]
+    nextFrameId: number
+    pendingCall: PendingCall | null
+    // how many lines the program has printed
+    printed: number
+}
+
+export const copyReading = (reading: Reading): Reading => ({
+    ...reading,
+    frames: reading.frames.map(frame => ({ ...frame, subs: new Map(frame.subs) })),
+})
+
+// What one step does: in words, and as values that move.
+export type StepNote = {
+    sentence: string
+    flights: Flight[]
+    leaving: Layer | null
+    focusOverride: [number, number] | null
+}
+
+// What is kept at a step, worked out once for all the steps that share the same memory.
+export type Kept = {
+    // the ended scopes a function can still reach
+    alive: Set<number>
+    // every ended scope, under the call it belonged to
+    byOwner: Map<number, Scope[]>
+    // for a call with a scope that is alive: the names under which the program holds the functions that use it
+    users: Map<number, string[]>
+}
+
+// One step, as its reader gets it.
+export type Moment = {
+    reading: Reading
+    frames: FrameState[]
+    // the card on top when the step starts
+    frame: FrameState
+    step: ExecStep
+    before: ExecStep | undefined
+    node: RangedNode
+    memory: Memory
+    heap: Heap
+    // the value the step ends with, and how a sentence says it
+    value: JSValue | undefined
+    valueText: string
+    // The card of a call that closes is only built when asked for.
+    wantsLeaving: boolean
+    // What the step does. Its reader fills it in.
+    note: StepNote
+}
+
+// What a reader can use of the run as a whole.
+export type Tools = {
+    code: string
+    // the head of each loop, by the nodes that run when a round starts again
+    heads: Map<ESTree.Node, ESTree.Node>
+    // the numbers of the kept scopes, in the order they ended
+    numbers: Map<number, number>
+    // the code of a node, on one line
+    src: (node: ESTree.Node) => string
+    show: (value: JSValue | undefined, memory: Memory) => Shown
+    // puts a value in the place of a part of the code
+    setSub: (frame: FrameState, range: [number, number], shown: Shown) => void
+    // a type of value shows on the stage
+    noteType: (type: ValueType) => void
+    // the call whose memory holds a scope: one that runs, or the one that left the scope behind
+    findOwner: (frames: FrameState[], step: ExecStep, scopeIndex: number, scopeId: number | undefined) => number | undefined
+    // where a kept variable lives, for a sentence
+    keptPlace: (owner: number, frames: FrameState[]) => string
+    findKept: (memory: Memory) => Kept | null
+    toLayer: (frame: FrameState, depth: number, isTop: boolean, step: ExecStep, groups: ReturnType<typeof groupScopesByLayer>, readScope: number, focusOverride: [number, number] | null) => Layer
+}
+
+// Reads one kind of step: moves the reading on by it, and notes what the step does.
+export type Reader = (tools: Tools, moment: Moment) => void
+
+export const nameOf = (frame: FrameState | undefined, atStart = false) => {
+    if (!frame) return ''
+    if (frame.id === 0) return atStart ? 'The main program' : 'the main program'
+    return frame.title
+}

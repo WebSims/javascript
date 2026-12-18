@@ -1,4 +1,4 @@
-import { ExecStep, JS_VALUE_TDZ } from '@/types/simulator'
+import { ExecStep, JS_VALUE_TDZ } from '@/core/types'
 import { formatValue } from '@/core/stepViews'
 import { Anchor, Challenge, Goal, Lesson, Picked, Question } from '@/lessons/types'
 
@@ -69,7 +69,7 @@ export const getUncaughtError = (lastStep: ExecStep | undefined): string | undef
 }
 
 // The line of the code a step is on, counted from 0.
-export const getStepLineNumber = (step: ExecStep, code: string) => {
+const getStepLineNumber = (step: ExecStep, code: string) => {
     const range = (step.node as { range?: [number, number] }).range
     return range ? code.slice(0, range[0]).split('\n').length - 1 : -1
 }

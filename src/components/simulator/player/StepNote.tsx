@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
-import { getStepTag, getStepClassName, getStepTooltip } from '@/helpers/steps'
+import { getStepTag, getStepClassName, getStepTooltip } from '@/components/simulator/player/steps'
 
 type StepNoteProps = {
     className?: string

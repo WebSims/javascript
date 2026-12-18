@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef } from 'react'
+import { createContext, useContext, useInsertionEffect, useLayoutEffect, useRef } from 'react'
 import { Anchor } from '@/core/stepViews'
 
 // How long each kind of movement takes, in milliseconds, at normal speed.
@@ -30,7 +30,7 @@ export const EASING = {
 // A value waits this share of its flight before it leaves.
 export const LEAD = 0.2
 
-export type FilmTiming = {
+type FilmTiming = {
     // when the movement starts, in milliseconds after the start of the film
     at?: number
     duration: number
@@ -103,7 +103,9 @@ export const useStageMotion = () => useContext(StageMotionContext)
 export const useFilmParts = (addParts: (film: Film) => void) => {
     const { film } = useStageMotion()
     const latest = useRef(addParts)
-    latest.current = addParts
+    useInsertionEffect(() => {
+        latest.current = addParts
+    })
 
     useLayoutEffect(() => {
         if (film) latest.current(film)
@@ -129,3 +131,10 @@ export const getCodeLanding = ({ land, targets }: StageMotion, layerId: number, 
 
 export const isMotionReduced = () =>
     typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// The clock of the films. It is the page's own animation clock, so tools that slow the page's
+// animations down slow the films down with them.
+export const getNow = () => {
+    const time = typeof document !== 'undefined' ? document.timeline?.currentTime : null
+    return typeof time === 'number' ? time : performance.now()
+}
