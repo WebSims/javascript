@@ -14,15 +14,19 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.1.3 (2026-12-18)
+## 2.2.0 (2026-12-18)
 
-The app loads about three times less code, the page has its own title, description and icon, and the examples are described in plain words.
+The run view fits a phone: the sentence has its own line, every player button is there and as big as a fingertip, and the main program shows no empty memory.
+
+### New
+
+- **player:** give the sentence its own line and show the skip buttons on phones (cc4604e)
+- **stage:** say that a run was stopped at a limit, with a heading that fits (6a6bc64)
+- **stage:** fold the printed lines to the newest one on phones (66c623e)
 
 ### Fixes
 
-- **build:** stop shipping the typescript compiler to the browser (046f947)
-- give the page its own title, description and icon (4631cb0)
-- **examples:** describe the examples in plain words (5714890)
+- **stage:** hide the main program's empty memory on narrow screens (d9e9ee9)
 
 ## 2.1.2 (2026-12-09)
 

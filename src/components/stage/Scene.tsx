@@ -1,7 +1,7 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 import { getCallAt } from '@/core/runTree'
-import { Metrics, Place, Point, Range, Rect, Size, canDraw, getCardWidth, isMemoryOpen, routeAnswer, routeThrow, routeWire } from '@/components/stage/geometry'
+import { Metrics, Place, Point, Range, Rect, Size, canDraw, countLines, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeThrow, routeWire } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
@@ -127,6 +127,16 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         return { shown, active }
     }, [sight, view, start, tree, places, sizes])
 
+    // How tall the main program's card is drawn now: on a narrow screen it ends under its code
+    // until its memory opens. Every other card is as tall as its room.
+    const main = view.layers[0]
+    const mainRoom = main ? sizes.get(main.id)?.height : undefined
+    const mainHeight = main && mainRoom !== undefined && metrics.isNarrow && !isMemoryOpen(main)
+        ? getCardHeightAt(mainRoom, countLines(code, main.codeRange), metrics, false)
+        : mainRoom
+    const mainId = main?.id
+    const heightOf = useCallback((id: number, size: Size) => id === mainId && mainHeight !== undefined ? mainHeight : size.height, [mainId, mainHeight])
+
     const drawn = useMemo(() => {
         const anchors = view.flights.flatMap(flight => [flight.from, flight.to])
         const marksOf = (id: number) => {
@@ -143,7 +153,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 // A call that is over shows the answer it gave back.
                 const result = live ? (live.status === 'returning' ? live.result : undefined) : call.result
                 const width = live ? getCardWidth(metrics, isMemoryOpen(live)) : size.width
-                return [{ id, far: { title: call.title, isMain: call.depth === 0, result, isBare: detail === 'dot', width }, card: null, place, height, color }]
+                return [{ id, far: { title: call.title, isMain: call.depth === 0, result, isBare: detail === 'dot', width }, card: null, place, height: heightOf(id, size), color }]
             }
             const layer = getCallAt(views, view, id)
             if (!layer) return []
@@ -169,7 +179,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 color,
             }]
         })
-    }, [shown, active, view, start, views, colors, metrics])
+    }, [shown, active, view, start, views, colors, metrics, heightOf])
 
     // Reads positions from the cards once they are laid out, and adds the scene's own movements
     // to the film: a new call's card opening, and the values that fly.
@@ -221,7 +231,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             if (site !== undefined && active.has(id) && callerPlace && callerSize) {
                 ends.set(id, {
                     top: { x: place.x + (size.width / 2) * place.scale, y: place.y },
-                    bottom: { x: callerPlace.x + site * callerPlace.scale, y: callerPlace.y + callerSize.height * callerPlace.scale },
+                    bottom: { x: callerPlace.x + site * callerPlace.scale, y: callerPlace.y + heightOf(parentId, callerSize) * callerPlace.scale },
                 })
             }
         }
@@ -321,7 +331,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             }
             return { film, routes, wires, sites, views, metrics }
         })
-    }, [view, start, film, shown, active, drawn, tree, places, sizes, shelf, views, metrics])
+    }, [view, start, film, shown, active, drawn, tree, places, sizes, shelf, views, metrics, heightOf])
 
     const motion = useMemo(() => ({
         film: start ? film : null,
@@ -338,7 +348,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             from: {
                 // under the call as it is written, or under the middle of the caller's card until that is known
                 x: callerPlace.x + (sites.get(call.id) ?? callerSize.width / 2) * callerPlace.scale,
-                y: callerPlace.y + callerSize.height * callerPlace.scale,
+                y: callerPlace.y + heightOf(call.parentId as number, callerSize) * callerPlace.scale,
             },
             to: { x: place.x + (size.width / 2) * place.scale, y: place.y },
             color: colors(call.scopeIndex).backgroundColor,
