@@ -15,6 +15,7 @@ import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/co
 import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
 import Scene from '@/components/stage/Scene'
 import TypeKey from '@/components/stage/TypeKey'
+import VoiceButton from '@/voice/VoiceButton'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
@@ -493,18 +494,21 @@ const Stage: React.FC = () => {
 
             <div className='absolute bottom-3 right-3 flex items-center gap-3 sm:bottom-auto sm:top-3'>
                 <span className='hidden rounded-md bg-slate-100/85 px-2 py-1 text-xs text-slate-500 md:inline'>Drag to move · Scroll to zoom</span>
-                <Toggle
-                    aria-label='Sound'
-                    pressed={isSoundOn}
-                    onPressedChange={handleSoundClick}
-                    title={isSoundOn ? 'Sound is on' : 'Sound is off'}
-                    className={cn(
-                        'size-8 min-w-8 rounded-lg border border-slate-200 bg-white/90 px-0 shadow-xs hover:bg-slate-100 data-[state=on]:bg-white/90 data-[state=on]:hover:bg-slate-100',
-                        isSoundOn ? 'text-slate-800 hover:text-slate-800 data-[state=on]:text-slate-800' : 'text-slate-400 hover:text-slate-400',
-                    )}
-                >
-                    {isSoundOn ? <Volume2 aria-hidden='true' className='h-4 w-4' /> : <VolumeX aria-hidden='true' className='h-4 w-4' />}
-                </Toggle>
+                <div className='flex items-center gap-1.5'>
+                    <Toggle
+                        aria-label='Sound'
+                        pressed={isSoundOn}
+                        onPressedChange={handleSoundClick}
+                        title={isSoundOn ? 'Sound is on' : 'Sound is off'}
+                        className={cn(
+                            'size-8 min-w-8 rounded-lg border border-slate-200 bg-white/90 px-0 shadow-xs hover:bg-slate-100 data-[state=on]:bg-white/90 data-[state=on]:hover:bg-slate-100',
+                            isSoundOn ? 'text-slate-800 hover:text-slate-800 data-[state=on]:text-slate-800' : 'text-slate-400 hover:text-slate-400',
+                        )}
+                    >
+                        {isSoundOn ? <Volume2 aria-hidden='true' className='h-4 w-4' /> : <VolumeX aria-hidden='true' className='h-4 w-4' />}
+                    </Toggle>
+                    <VoiceButton />
+                </div>
                 <ToggleGroup
                     type='single'
                     aria-label='Camera'
