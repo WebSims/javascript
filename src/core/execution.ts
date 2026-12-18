@@ -457,7 +457,7 @@ execHandlers["Identifier"] = function (astNode, options) {
         if (found.variable.value === JS_VALUE_TDZ) {
             this.throwError(astNode, 'ReferenceError', `Cannot access '${astNode.name}' before initialization`)
         }
-        this.noteLookup(astNode.name, found.scopeIndex)
+        this.noteLookup(astNode.name, found.scopeIndex, found.scope.id)
         this.pushMemval(found.variable.value)
         this.addEvaluatedStep(astNode)
         return

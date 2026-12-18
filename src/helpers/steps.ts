@@ -1,10 +1,6 @@
 import { STEP_CONFIG } from '@/configs/steps.config'
 import { EXEC_STEP_TYPE, ExecStep, ExecStepType } from '@/types/simulator'
 
-export const getStepConfig = (stepType: ExecStepType) => {
-    return STEP_CONFIG[stepType]
-}
-
 export const getStepTag = (stepType: ExecStepType, step?: ExecStep): string => {
     const config = STEP_CONFIG[stepType]
     const tag = config.tag

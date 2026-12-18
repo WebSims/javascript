@@ -38,12 +38,15 @@ const findRanged = (card: HTMLElement, name: 'code' | 'summary', range: [number,
 
 const last = <T,>(items: T[]): T | null => items.length > 0 ? items[items.length - 1] : null
 
-// A variable in the card's memory. With two variables of the same name, the newest one wins.
-const findVariable = (card: HTMLElement, name: string) =>
-    last([...card.querySelectorAll<HTMLElement>('[data-memory]')].filter(item => item.dataset.memory === name))
+// A variable in the card's memory. With two variables of the same name, the one of the given
+// scope is meant, or else the newest one.
+const findVariable = (card: HTMLElement, name: string, scope?: number) => {
+    const named = [...card.querySelectorAll<HTMLElement>('[data-memory]')].filter(item => item.dataset.memory === name)
+    return (scope !== undefined && named.find(item => Number(item.dataset.scope) === scope)) || last(named)
+}
 
 export const findAnchor = (card: HTMLElement, anchor: Anchor): HTMLElement | null => {
-    if (anchor.place === 'memory') return findVariable(card, anchor.name)
+    if (anchor.place === 'memory') return findVariable(card, anchor.name, anchor.scope)
     if (anchor.place === 'result') return card.querySelector<HTMLElement>('[data-result]')
     return findRanged(card, anchor.place, anchor.range) ?? (anchor.place === 'summary' ? card.querySelector<HTMLElement>('[data-title]') : null)
 }

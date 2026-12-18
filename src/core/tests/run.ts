@@ -40,6 +40,15 @@ const checkSnapshot = (snapshot: Memory, memory: Memory) => {
         if (copy === scope || copy.variables === scope.variables) fail(`scope ${index} is the engine's own, not a copy`)
         if (!isSameScope(copy, scope)) fail(`scope ${index}`)
     })
+    const endedIds = Object.keys(memory.ended)
+    if (Object.keys(snapshot.ended).length !== endedIds.length) fail('the number of ended scopes')
+    for (const id of endedIds) {
+        const scope = memory.ended[Number(id)]
+        const copy = snapshot.ended[Number(id)]
+        if (!copy) fail(`ended scope ${id} is missing`)
+        if (copy === scope || copy.variables === scope.variables) fail(`ended scope ${id} is the engine's own, not a copy`)
+        if (!isSameScope(copy, scope)) fail(`ended scope ${id}`)
+    }
     if (snapshot.memval === memory.memval) fail('memval is the engine\'s own, not a copy')
     if (!holdsSame(snapshot.memval, memory.memval)) fail('memval')
     for (const ref in memory.heap) {
@@ -70,6 +79,14 @@ const freezeSnapshot = (snapshot: Memory) => {
             Object.values(scope.variables).forEach(variable => Object.freeze(variable.value))
         }
     }
+    if (!Object.isFrozen(snapshot.ended)) {
+        for (const scope of Object.values(Object.freeze(snapshot.ended))) {
+            if (Object.isFrozen(scope)) continue
+            Object.freeze(scope)
+            freezeValues(scope.variables)
+            Object.values(scope.variables).forEach(variable => Object.freeze(variable.value))
+        }
+    }
     freezeValues(snapshot.memval)
     if (!Object.isFrozen(snapshot.heap)) {
         Object.freeze(snapshot.heap)
@@ -91,7 +108,7 @@ const freezeSnapshot = (snapshot: Memory) => {
 class CheckedSimulator extends Simulator {
     createMemorySnapshot() {
         const snapshot = super.createMemorySnapshot()
-        checkSnapshot(snapshot, { scopes: this.scopes, heap: this.heap, memval: this.memval })
+        checkSnapshot(snapshot, { scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval })
         freezeSnapshot(snapshot)
         return snapshot
     }

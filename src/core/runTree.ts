@@ -1,4 +1,4 @@
-import { Layer, Shown, StepView, StepViews } from '@/core/stepViews'
+import { KeptMemory, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 
 // The whole run as a tree of calls: the main program, and under every call the calls it made.
 // The canvas shows all of it, so a call stays in view after it has finished.
@@ -48,6 +48,31 @@ const toFinished = (layer: Layer): Layer => {
     return look
 }
 
+// A finished call whose memory lives on, because a function made in it can still use it: its
+// variables are shown as they are now, not as the call left them. The look is made once for
+// every state of that memory.
+const keptLooks = new WeakMap<KeptMemory, Layer>()
+
+const withKept = (finished: Layer, kept: KeptMemory): Layer => {
+    let look = keptLooks.get(kept)
+    if (!look) {
+        const now = new Map(kept.cells.map(cell => [`${cell.scope}:${cell.name}`, cell]))
+        const own = new Set(finished.memory.map(cell => cell.scope))
+        const isAlive = kept.cells.some(cell => cell.kept !== undefined)
+        look = {
+            ...finished,
+            memory: [
+                // what it keeps of blocks that ended before the call did
+                ...kept.cells.filter(cell => cell.kept !== undefined && !own.has(cell.scope)),
+                ...finished.memory.map(cell => now.get(`${cell.scope}:${cell.name}`) ?? cell),
+            ],
+            keptFor: isAlive ? kept.users : undefined,
+        }
+        keptLooks.set(kept, look)
+    }
+    return look
+}
+
 // A call as the canvas shows it at a step: as it is now while it is on the stack, as it gives
 // its answer back while it closes, and as it ended once it has finished. undefined for a call
 // that has not been made yet.
@@ -59,7 +84,9 @@ export const getCallAt = (views: StepViews, view: StepView, id: number): Layer |
     const live = view.layers[call.depth]
     if (live?.id === id) return live
     const last = views.lastOf(id)
-    return last && toFinished(last)
+    if (!last) return undefined
+    const kept = view.kept.get(id)
+    return kept ? withKept(toFinished(last), kept) : toFinished(last)
 }
 
 // The call that runs at a step: the top of the stack.
