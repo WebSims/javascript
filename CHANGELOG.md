@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.7.2 (2026-12-18)
+
+Code mode has more room: the ring around a hovered or picked part no longer covers the words beside it or the rows above and below, and its name tag no longer hides the row above.
+
+### Fixes
+
+- **code-mode:** keep rings and name tags off the code around them (8b9aef5)
+- **parts:** give the step rows room for the wider code (ab75c7a)
+
 ## 2.7.1 (2026-12-18)
 
 The lessons now speak from ready-made recordings: the coach's lines and the explanation of every step play at once, with no download. Other code still uses the voice made on your device, and asks before its one-time download.
