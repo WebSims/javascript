@@ -14,6 +14,16 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.1.3 (2026-12-18)
+
+The app loads about three times less code, the page has its own title, description and icon, and the examples are described in plain words.
+
+### Fixes
+
+- **build:** stop shipping the typescript compiler to the browser (046f947)
+- give the page its own title, description and icon (4631cb0)
+- **examples:** describe the examples in plain words (5714890)
+
 ## 2.1.2 (2026-12-09)
 
 The main program stands in the middle of the screen from the first step. Its memory opens beside the code when the first variable comes, and objects come into view with the first of them.
