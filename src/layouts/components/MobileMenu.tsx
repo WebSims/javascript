@@ -2,9 +2,9 @@ import React from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { XIcon, BookOpenIcon, GraduationCapIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { EXAMPLES_CONFIG } from '@/configs/examples.config'
-import { type ExampleConfig, examplesCategories } from '@/types/examples'
-import { getExampleById } from '@/helpers/examples'
+import { EXAMPLES_CONFIG } from '@/configs/examples'
+import { type ExampleConfig, examplesCategories } from '@/configs/examples'
+import { getExampleById } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
 
 interface MobileMenuProps {

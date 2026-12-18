@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/types/simulator'
+import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/core/types'
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import type { Flight, KeptMemory, Layer, LayerStatus, MemoryCell, ShelfLoad, Shown, StepView, StepViews, Sub, ValueType } from '@/core/stepViews/types'

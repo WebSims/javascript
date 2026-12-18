@@ -1,4 +1,4 @@
-import { Heap, JSValue, Scope } from '@/types/simulator'
+import { Heap, JSValue, Scope } from '@/core/types'
 
 // A scope ends when its call or block is over. Its variables stay alive for as long as the
 // program can still reach a function that was written inside it: that function can read and

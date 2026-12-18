@@ -1,4 +1,4 @@
-import { ExecStep } from '@/types/simulator'
+import { ExecStep } from '@/core/types'
 import { Layer, Shown, StepView } from '@/core/stepViews'
 import { Range, RangedNode, isInside, isSameRange, keyOf } from '@/components/code-view/source'
 

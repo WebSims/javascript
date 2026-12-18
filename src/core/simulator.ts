@@ -30,7 +30,7 @@ import {
     FunctionObject,
     ConsoleEntry,
     Heap,
-} from "../types/simulator"
+} from "@/core/types"
 import { execHandlers } from './execution'
 import { hoistDeclarations } from './hoisting'
 import { coerceHandlers } from './coercion'

@@ -1,4 +1,4 @@
-import { ExecStep, Heap, JSValue, Scope } from '@/types/simulator'
+import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Shown, ValueType } from '@/core/stepViews/types'
 
 // Values, as text and by type.

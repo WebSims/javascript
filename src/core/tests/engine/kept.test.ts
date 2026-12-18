@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runEngine } from '@/core/tests/run'
 import { findKeptScopes } from '@/core/reach'
-import { ExecStep, Scope } from '@/types/simulator'
+import { ExecStep, Scope } from '@/core/types'
 
 // Scopes that have ended but live on, because a function written in them can still be reached.
 // Every snapshot says which they are and what they hold (memorySnapshot.ended).

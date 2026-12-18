@@ -1,6 +1,6 @@
 import * as ESTree from "estree"
 import Simulator from "@/core/simulator"
-import { JSValue, HEAP_OBJECT_TYPE, PrimitiveValue, CoerceHandlerMap, JSValuePrimitive, JSValueReference, JS_VALUE_UNDEFINED } from "../types/simulator"
+import { JSValue, HEAP_OBJECT_TYPE, PrimitiveValue, CoerceHandlerMap, JSValuePrimitive, JSValueReference, JS_VALUE_UNDEFINED } from "@/core/types"
 
 /**
  * JavaScript Type Coercion Utilities

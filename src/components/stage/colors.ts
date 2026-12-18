@@ -1,4 +1,4 @@
-import { getStepColorByDepth } from '@/helpers/steps'
+import { getStepColorByDepth } from '@/components/simulator/player/steps'
 import { FlightKind, ValueType } from '@/core/stepViews'
 
 // Same depth colors as the step slider, so a layer and its part of the timeline match.

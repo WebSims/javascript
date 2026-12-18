@@ -1,4 +1,18 @@
-import { ExampleConfig } from '../types/examples'
+// The example programs of the menu. Their code is in src/examples/<id>/.
+export const examplesCategories = [
+    'basics',
+    'functions',
+    'classes',
+    'advanced'
+] as const
+
+export interface ExampleConfig {
+    id: string
+    title: string
+    description: string
+    category: (typeof examplesCategories)[number]
+    active: boolean
+} 
 
 export const EXAMPLES_CONFIG: ExampleConfig[] = [
     {
@@ -87,3 +101,6 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     }
 ]
 
+export const getExampleById = (id: string): ExampleConfig | undefined => {
+    return EXAMPLES_CONFIG.find(example => example.id === id)
+}

@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, FunctionObject, JSValue, JSValueReference, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, TraverseASTOptions } from "@/types/simulator"
+import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, FunctionObject, JSValue, JSValueReference, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, TraverseASTOptions } from "@/core/types"
 import Simulator, { SHORT_CIRCUIT, describeNode, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
 

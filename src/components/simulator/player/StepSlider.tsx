@@ -6,8 +6,8 @@ import { useResponsive } from '@/hooks/useResponsive'
 import { Slider } from '@/components/ui/slider'
 import useElementSize from '@/hooks/useElementSize'
 import { useSpringFollower } from '@/hooks/useSpringFollower'
-import { TOOLTIP_WIDTH } from '@/configs/steps.config'
-import { getStepTag, getStepClassName, getStepTooltip } from '@/helpers/steps'
+import { TOOLTIP_WIDTH } from '@/components/simulator/player/steps'
+import { getStepTag, getStepClassName, getStepTooltip } from '@/components/simulator/player/steps'
 import StepStrip from './StepStrip'
 
 // The picture of the hovered step comes with the canvas, which is loaded on its own.

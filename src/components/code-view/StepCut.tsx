@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { ExecStep } from '@/types/simulator'
+import { ExecStep } from '@/core/types'
 import { StepView } from '@/core/stepViews'
 import CodeView from '@/components/code-view/CodeView'
 import { RangedNode } from '@/components/code-view/source'

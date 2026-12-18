@@ -2,7 +2,7 @@ import vm from 'node:vm'
 import { expect } from 'vitest'
 import { parseCode } from '@/core'
 import Simulator, { Limits } from '@/core/simulator'
-import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/types/simulator'
+import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/core/types'
 
 type Memory = ExecStep['memorySnapshot']
 

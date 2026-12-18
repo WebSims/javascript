@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ExecStep } from '@/types/simulator'
+import { ExecStep } from '@/core/types'
 import { MAX_STEPS, MEMORY_BUDGET } from '@/core/simulator'
 import { runEngine } from '@/core/tests/run'
 

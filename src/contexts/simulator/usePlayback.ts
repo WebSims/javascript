@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { StepViews } from '@/core'
 import { getStepOut, getStepOver } from '@/core/runTree'
-import { ExecStep } from '@/types/simulator'
+import { ExecStep } from '@/core/types'
 
 // how long the player waits after the voice lets it go, in milliseconds
 const AFTER_HOLD = 250

@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react'
-import { ExecStep } from '@/types/simulator'
-import { getStripColumns } from '@/helpers/steps'
+import { ExecStep } from '@/core/types'
+import { getStripColumns } from '@/components/simulator/player/steps'
 
 type StepStripProps = {
     steps: ExecStep[]

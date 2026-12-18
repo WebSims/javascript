@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as ESTree from 'estree'
 import { Limit, LimitError, NO_STEP_VIEWS, StepViews, createStepViews, runProgram } from '@/core'
-import { ExecStep } from '@/types/simulator'
+import { ExecStep } from '@/core/types'
 
 // The steps of a program and the code they came from.
 type Run = {

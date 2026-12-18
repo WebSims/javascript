@@ -1,4 +1,4 @@
-import { ExecStep, JS_VALUE_TDZ } from '@/types/simulator'
+import { ExecStep, JS_VALUE_TDZ } from '@/core/types'
 import { formatValue } from '@/core/stepViews'
 import { Anchor, Challenge, Goal, Lesson, Picked, Question } from '@/lessons/types'
 

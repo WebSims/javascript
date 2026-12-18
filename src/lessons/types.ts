@@ -1,4 +1,4 @@
-import { ExecStepType } from '@/types/simulator'
+import { ExecStepType } from '@/core/types'
 
 // Where in the run a part of a lesson starts: the first step, the last step, or the step of a
 // given kind on a piece of the code. `on` is the first line of that piece, as it is written.
