@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.6.0 (2026-12-18)
+
+A voice reads every step and every line of the lessons out loud. It is Kokoro, run in the browser with WebAssembly after a one-time download of about 90 MB.
+
+### New
+
+- **voice:** read every step out loud with kokoro tts in the browser (2021404)
+- **learn:** give the coach of the lessons a voice (6a3f429)
+
 ## 2.5.0 (2026-12-18)
 
 A beginner path at `/learn`: 8 short lessons, from variables to a function that calls itself. A coach says what to watch, and the learner says what the code will do before the computer does it: pick an answer, fill the memory boxes or tap the next line, then check. Right answers give points and a streak, mistakes can be practiced, and at the end the learner finishes the code from pieces for a small task that the engine checks.
