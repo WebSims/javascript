@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.3.1 (2026-12-18)
+
+The line of a call now starts at the call itself, as it is written in the code, with a bar under it, and ends in an arrow that points at the call's card. It draws itself while the card opens and follows the code when a value takes the call's place.
+
+### Fixes
+
+- **stage:** show where a call line starts and ends (817d10b)
+
 ## 2.3.0 (2026-12-18)
 
 In code mode, the editor, the code parts and the cheat sheet now follow each other. Point at a part, or put the caret in it, and its cheat sheet entry lights up; point at an entry and every part of that kind lights up in the code. The cheat sheet counts each entry in your code, dims the ones you have not used and shows a small example of each.
