@@ -14,6 +14,12 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.6.6 (2026-12-18)
+
+The engine code that describes each step is split into one small function per kind of step. Nothing changes on screen.
+
+No new features or fixes.
+
 ## 2.6.5 (2026-12-18)
 
 The two biggest screen files are split into smaller ones and dead engine code is gone. Nothing changes on screen.
