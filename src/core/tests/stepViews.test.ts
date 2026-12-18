@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildStepViews, createStepViews } from '@/core/stepViews'
+import { StepView, buildStepViews, createStepViews } from '@/core/stepViews'
+import { Call, getCallAt } from '@/core/runTree'
 import { runEngine } from '@/core/tests/run'
 
 const FIBONACCI = `function fib(n) {
@@ -296,5 +297,170 @@ describe('step views of built-ins and classes', () => {
         expect(sentences).toContain('Call super(1). new B() pauses here and waits for the answer.')
         expect(sentences).toContain('A is a class in memory.')
         expect(sentences).toContain('Call hi("x is "). The main program pauses here and waits for the answer.')
+    })
+})
+
+const COUNTER = `function makeCounter() {
+  let count = 0
+  return function () {
+    count = count + 1
+    return count
+  }
+}
+
+const counter = makeCounter()
+counter()
+counter()
+`
+
+describe('memory that a function keeps alive (a closure)', () => {
+    const steps = runEngine(COUNTER)
+    const run = createStepViews(steps, COUNTER)
+    const views = steps.map((_, index) => run.at(index) as StepView)
+    const maker = [...run.tree.calls.values()].find(call => call.title === 'makeCounter()') as Call
+    const findView = (start: string) => {
+        const view = views.find(item => item.sentence.startsWith(start))
+        if (!view) throw new Error(`No step says: ${start}`)
+        return view
+    }
+    const keptAt = (view: StepView) => view.kept.get(maker.id)
+
+    it('says that the memory stays alive when the call ends', () => {
+        const closing = findView('The makeCounter() card is finished')
+        expect(closing.sentence).toBe('The makeCounter() card is finished, but its memory stays alive: a function made here can still use count.')
+        expect(closing.leaving?.keptFor).toEqual([])
+        expect(closing.leaving?.memory).toMatchObject([{ name: 'count', value: '0', kept: 0 }])
+    })
+
+    it('does not say so for a call whose memory nobody can use', () => {
+        const closing = views.filter(view => view.sentence.startsWith('The counter() card is finished.'))
+        expect(closing).toHaveLength(2)
+        closing.forEach(view => {
+            expect(view.sentence).not.toContain('stays alive')
+            expect(view.leaving?.keptFor).toBeUndefined()
+        })
+    })
+
+    it('keeps showing the kept variable with the value it has now', () => {
+        const values = views.map(view => keptAt(view)?.cells[0].value)
+        expect(values.slice(0, maker.lastStep + 1).every(value => value === undefined)).toBe(true)
+        expect([...new Set(values.slice(maker.lastStep + 1))]).toEqual(['0', '1', '2'])
+        expect(keptAt(views[views.length - 1])?.cells).toMatchObject([{ name: 'count', value: '2', type: 'number', kept: 0 }])
+    })
+
+    it('names the variable that holds the function', () => {
+        expect(keptAt(findView('The makeCounter() card is finished'))?.users).toEqual([])
+        expect(keptAt(findView('counter now holds function.'))?.users).toEqual(['counter'])
+    })
+
+    it('marks the function as the one that keeps this memory', () => {
+        const view = findView('counter now holds function.')
+        expect(view.layers[0].memory.find(cell => cell.name === 'counter')).toMatchObject({ type: 'function', keeps: 0 })
+        expect(view.layers[0].memory.find(cell => cell.name === 'makeCounter')?.keeps).toBeUndefined()
+    })
+
+    it('flies a value that is read from the kept memory to the code', () => {
+        const view = findView('count is 0, found in the memory kept from makeCounter().')
+        expect(view.flights).toHaveLength(1)
+        expect(view.flights[0]).toMatchObject({ kind: 'read', text: '0', from: { layerId: maker.id, place: 'memory', name: 'count' } })
+        expect(view.flights[0].to.layerId).toBe(view.layers[1].id)
+        expect(keptAt(view)?.cells[0]).toMatchObject({ read: true, changed: false })
+    })
+
+    it('flies a value that is written from the code to the kept memory', () => {
+        const view = findView('count now holds 1, in the memory kept from makeCounter().')
+        expect(view.flights).toHaveLength(1)
+        expect(view.flights[0]).toMatchObject({ kind: 'write', text: '1', to: { layerId: maker.id, place: 'memory', name: 'count' } })
+        expect(keptAt(view)?.cells[0]).toMatchObject({ value: '1', changed: true })
+    })
+
+    it('says which kept memory the running call can use', () => {
+        const view = findView('A new card opens for counter().')
+        expect(view.layers[1].uses).toEqual([maker.id])
+        expect(view.layers[0].uses).toBeUndefined()
+    })
+
+    it('is the very same memory at steps that leave it alone, so its card is not drawn again', () => {
+        const done = views[views.length - 1]
+        expect(keptAt(done)).toBe(keptAt(views[views.length - 2]))
+    })
+
+    it('shows the finished call with its memory as it is now', () => {
+        const done = views[views.length - 1]
+        const card = getCallAt(run, done, maker.id)
+        expect(card?.status).toBe('done')
+        expect(card?.keptFor).toEqual(['counter'])
+        expect(card?.memory).toMatchObject([{ name: 'count', value: '2', kept: 0 }])
+        expect(getCallAt(run, done, maker.id)).toBe(card)
+    })
+
+    it('gives every step the same view when asked in any order', () => {
+        const again = createStepViews(steps, COUNTER)
+        for (let index = steps.length - 1; index >= 0; index -= 7) expect(again.at(index)).toEqual(views[index])
+    })
+})
+
+describe('other shapes of kept memory', () => {
+    const runOf = (code: string) => {
+        const steps = runEngine(code)
+        const run = createStepViews(steps, code)
+        return { run, views: steps.map((_, index) => run.at(index) as StepView) }
+    }
+
+    it('gives two calls of the same function a memory of their own', () => {
+        const { run, views } = runOf('function make(n) { return () => n }\nconst a = make(1)\nconst b = make(2)\nlet r = b()')
+        const done = views[views.length - 1]
+        const [first, second] = [...run.tree.calls.values()].filter(call => call.title.startsWith('make('))
+        expect(done.kept.get(first.id)).toMatchObject({ users: ['a'], cells: [{ name: 'n', value: '1', kept: 0 }] })
+        expect(done.kept.get(second.id)).toMatchObject({ users: ['b'], cells: [{ name: 'n', value: '2', kept: 1 }] })
+        expect(done.layers[0].memory.filter(cell => cell.keeps !== undefined).map(cell => [cell.name, cell.keeps])).toEqual([['a', 0], ['b', 1]])
+        const read = views.find(view => view.sentence === 'n is 2, found in the memory kept from make(2).')
+        expect(read?.flights[0].from).toMatchObject({ layerId: second.id, place: 'memory', name: 'n' })
+    })
+
+    it('names the methods that share one kept memory', () => {
+        const { run, views } = runOf('function make() { let n = 0; return { up() { n++; return n }, reset() { n = 0 } } }\nconst counter = make()\ncounter.up()')
+        const maker = [...run.tree.calls.values()].find(call => call.title === 'make()') as Call
+        expect(views[views.length - 1].kept.get(maker.id)).toMatchObject({ users: ['up', 'reset'], cells: [{ name: 'n', value: '1' }] })
+    })
+
+    it('lets go of the memory when no function can use it any more', () => {
+        const { run, views } = runOf(COUNTER.replace('const counter', 'let counter') + 'counter = null\n')
+        const maker = [...run.tree.calls.values()].find(call => call.title === 'makeCounter()') as Call
+        const done = views[views.length - 1]
+        // the variable keeps its last value, but nothing marks it as kept
+        expect(done.kept.get(maker.id)).toEqual({ users: [], cells: [expect.objectContaining({ name: 'count', value: '2' })] })
+        expect(done.kept.get(maker.id)?.cells[0].kept).toBeUndefined()
+        const card = getCallAt(run, done, maker.id)
+        expect(card?.keptFor).toBeUndefined()
+        expect(card?.memory).toMatchObject([{ name: 'count', value: '2' }])
+    })
+
+    it('keeps nothing of a call whose function is only used inside it', () => {
+        const { views } = runOf('function outer() {\n  function helper(x) { return x * 2 }\n  return helper(3)\n}\nouter()')
+        expect(views.every(view => view.kept.size === 0)).toBe(true)
+        expect(views.every(view => !view.sentence.includes('stays alive'))).toBe(true)
+    })
+
+    it('shows each round\'s own variable of a loop in the memory of the call that still runs', () => {
+        const { run, views } = runOf('const jobs = []\nfor (let i = 0; i < 2; i++) {\n  jobs.push(function () {\n    return i\n  })\n}\njobs[1]()')
+        const done = views[views.length - 1]
+        const kept = done.layers[0].memory.filter(cell => cell.kept !== undefined)
+        expect(kept.map(cell => [cell.name, cell.value])).toEqual([['i', '0'], ['i', '1']])
+        expect(new Set(kept.map(cell => cell.kept)).size).toBe(2)
+        // the main program still runs, so it shows them itself
+        expect(done.kept.size).toBe(0)
+        // each function carries the mark of its own round
+        expect(done.objects[0].entries.map(entry => entry.keeps)).toEqual(kept.map(cell => cell.kept))
+        const read = views.find(view => view.sentence === 'i is 1, found in the main program\'s kept memory.')
+        expect(read?.flights[0].from).toMatchObject({ layerId: 0, place: 'memory', name: 'i', scope: kept[1].scope })
+        // the card has room for the kept variables and the ones of the loop
+        expect(run.tree.calls.get(0)?.cellCount).toBe(4)
+    })
+
+    it('says so when a block ends and its variables stay alive', () => {
+        const { views } = runOf('let get\n{\n  let hidden = 42\n  get = () => hidden\n}\nlet r = get()')
+        expect(views.some(view => view.sentence === 'Leave the { } block. The memory of this part stays alive: a function made here can still use hidden.')).toBe(true)
+        expect(views[views.length - 1].layers[0].memory.find(cell => cell.name === 'hidden')).toMatchObject({ value: '42', kept: 0 })
     })
 })

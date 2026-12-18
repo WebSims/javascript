@@ -1,6 +1,7 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Layer, Shown } from '@/core/stepViews'
+import { getKeptColor } from '@/components/stage/colors'
 import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCardWidth, getCodeHeight, getMemoryRoom, isMemoryOpen, shorten, toSummary } from '@/components/stage/geometry'
 import { EASING, TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
@@ -93,6 +94,13 @@ const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) 
     )
 }
 
+// A call that is over steps back a little: it shrinks and fades, and stays on the canvas.
+const OVER_LOOK = '[transform:scale(0.96)] opacity-80 saturate-[0.75]'
+const OVER_FRAMES = [
+    { transform: 'scale(1)', opacity: 1, filter: 'saturate(1)' },
+    { transform: 'scale(0.96)', opacity: 0.8, filter: 'saturate(0.75)' },
+]
+
 // How small a card is on the screen: the camera's zoom times the card's own scale. The canvas
 // sets `--zoom`, the card sets `--scale`.
 const ON_SCREEN = 'var(--zoom, 1) * var(--scale, 1)'
@@ -151,7 +159,14 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
     const cardRef = useRef<HTMLDivElement>(null)
     const tabRef = useRef<HTMLDivElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
+    const shellRef = useRef<HTMLDivElement>(null)
+    const glowRef = useRef<HTMLDivElement>(null)
     const memoryRef = useRef<HTMLDivElement>(null)
+
+    // Memory that a function can still use does not step back with its card: it stays alive.
+    const isKept = layer.keptFor !== undefined
+    const wasKept = previous ? previous.keptFor !== undefined : isKept
+    const keptNumber = isKept ? layer.memory.find(cell => cell.kept !== undefined)?.kept : undefined
 
     const memoryRoom = getMemoryRoom(metrics.isNarrow)
     const hasMemory = isMemoryOpen(layer)
@@ -168,6 +183,25 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             film.add(cardRef.current, [hadMemory, hasMemory].map(has => ({ width: `${getCardWidth(metrics, has)}px` })), timing)
             film.add(memoryRef.current, [hadMemory ? open : shut, hasMemory ? open : shut], timing)
         }
+        const stepsBack = !!was && isOver && !was.isOver
+        // Memory that stays alive comes forward while its card steps back, and a ring goes out
+        // from it: this is what the function takes along.
+        if (isKept && !wasKept) {
+            // The ring is as big as memory is now.
+            if (glowRef.current && memoryRef.current) glowRef.current.style.height = `${memoryRef.current.offsetHeight}px`
+            film.add(
+                memoryRef.current,
+                [{ transform: 'scale(1)' }, { transform: 'scale(1.09)', offset: 0.45 }, { transform: 'scale(1)' }],
+                { duration: TIMING.keep, easing: 'ease-in-out' },
+            )
+            film.add(
+                glowRef.current,
+                [{ opacity: 0, transform: 'scale(1)' }, { opacity: 0.9, transform: 'scale(1.04)', offset: 0.35 }, { opacity: 0, transform: 'scale(1.3)' }],
+                { duration: TIMING.keep, easing: 'ease-out' },
+            )
+        }
+        // Memory that no function can reach any more steps back like the rest of its card.
+        if (!isKept && wasKept && isOver && !stepsBack) film.add(shellRef.current, OVER_FRAMES, { duration: TIMING.move, easing: 'ease-out' })
         if (!was) return
         // The caller's line comes up onto the tab when the caller starts to wait for this call.
         if (caller && !was.hadCaller) {
@@ -178,15 +212,9 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             )
         }
         // A call that is over steps back a little.
-        if (isOver && !was.isOver) {
-            film.add(
-                bodyRef.current,
-                [
-                    { transform: 'scale(1)', opacity: 1, filter: 'saturate(1)' },
-                    { transform: 'scale(0.96)', opacity: 0.8, filter: 'saturate(0.75)' },
-                ],
-                { duration: TIMING.move, easing: 'ease-out' },
-            )
+        if (stepsBack) {
+            film.add(bodyRef.current, OVER_FRAMES, { duration: TIMING.move, easing: 'ease-out' })
+            if (!isKept) film.add(shellRef.current, OVER_FRAMES, { duration: TIMING.move, easing: 'ease-out' })
         }
     })
 
@@ -231,36 +259,48 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                 </div>
             )}
 
-            {/* A call that is over steps back a little: it shrinks and fades, and stays on the canvas. */}
-            <div ref={bodyRef} className={cn('origin-center', isOver && '[transform:scale(0.96)] opacity-80 saturate-[0.75]')}>
-                <section
-                    aria-label={`${layer.title}, ${isOver ? 'finished' : layer.status}`}
-                    className={cn(
-                        'relative overflow-hidden rounded-2xl border bg-white transition-shadow duration-500',
-                        layer.status === 'running' || layer.status === 'returning' ? 'border-slate-300 shadow-2xl' : 'border-slate-200 shadow-lg',
-                    )}
-                    style={{ height }}
-                >
-                    <header
-                        className='flex items-center gap-3 px-4'
-                        style={{ height: CARD.header, backgroundColor: color.backgroundColor, color: color.textColor }}
+            <div className='relative'>
+                <div ref={bodyRef} className={cn('origin-center', isOver && OVER_LOOK)}>
+                    <section
+                        aria-label={`${layer.title}, ${isOver ? 'finished' : layer.status}`}
+                        className={cn(
+                            'relative overflow-hidden rounded-2xl border bg-white transition-shadow duration-500',
+                            layer.status === 'running' || layer.status === 'returning' ? 'border-slate-300 shadow-2xl' : 'border-slate-200 shadow-lg',
+                        )}
+                        style={{ height }}
                     >
-                        <h3 data-title='' className={cn('min-w-0 truncate text-lg font-bold', layer.depth > 0 && 'font-code')}>
-                            {shorten(layer.title, MAX_TITLE_LENGTH)}
-                        </h3>
-                        <span className='ml-auto shrink-0'>
-                            <Status layer={layer} isOver={isOver} />
-                        </span>
-                    </header>
-                    {/* As wide as the card with memory: the code keeps its width while the card grows. */}
-                    <div className='flex' style={{ width: metrics.cardWidth, padding: CARD.pad, gap: MEMORY.gap, height: height - CARD.header }}>
-                        <CodeSheet layer={layer} previous={previous} code={code} metrics={metrics} marks={marks} />
-                        {!metrics.isNarrow && <div className='shrink-0' style={{ width: MEMORY.width }} />}
-                    </div>
-                </section>
+                        <header
+                            className='flex items-center gap-3 px-4'
+                            style={{ height: CARD.header, backgroundColor: color.backgroundColor, color: color.textColor }}
+                        >
+                            <h3 data-title='' className={cn('min-w-0 truncate text-lg font-bold', layer.depth > 0 && 'font-code')}>
+                                {shorten(layer.title, MAX_TITLE_LENGTH)}
+                            </h3>
+                            <span className='ml-auto shrink-0'>
+                                <Status layer={layer} isOver={isOver} />
+                            </span>
+                        </header>
+                        {/* As wide as the card with memory: the code keeps its width while the card grows. */}
+                        <div className='flex' style={{ width: metrics.cardWidth, padding: CARD.pad, gap: MEMORY.gap, height: height - CARD.header }}>
+                            <CodeSheet layer={layer} previous={previous} code={code} metrics={metrics} marks={marks} />
+                            {!metrics.isNarrow && <div className='shrink-0' style={{ width: MEMORY.width }} />}
+                        </div>
+                    </section>
+                </div>
 
+                {/* Memory stands over the card, as big as the card, so it can stay as it is while the card steps back. */}
                 {(metrics.isNarrow || hasMemory || hadMemory) && (
-                    <MemoryPanel ref={memoryRef} layer={layer} previous={previous} isNarrow={metrics.isNarrow} style={memoryStyle} />
+                    <div ref={shellRef} className={cn('pointer-events-none absolute inset-0 origin-center', isOver && !isKept && OVER_LOOK)}>
+                        {(isKept || wasKept) && (
+                            <div
+                                ref={glowRef}
+                                aria-hidden='true'
+                                className='absolute rounded-xl border-4 opacity-0'
+                                style={{ ...memoryStyle, borderColor: getKeptColor(keptNumber ?? 0) }}
+                            />
+                        )}
+                        <MemoryPanel ref={memoryRef} layer={layer} previous={previous} isNarrow={metrics.isNarrow} style={memoryStyle} />
+                    </div>
                 )}
             </div>
 

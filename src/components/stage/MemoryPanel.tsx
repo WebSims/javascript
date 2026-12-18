@@ -1,10 +1,11 @@
 import React, { useRef } from 'react'
-import { Brain } from 'lucide-react'
+import { Backpack, Brain } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell, Shown } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
-import { TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
-import Token, { TokenText } from '@/components/stage/Token'
+import { EASING, TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
+import { getKeptColor } from '@/components/stage/colors'
+import Token, { KeptBadge, TokenText } from '@/components/stage/Token'
 
 type MemoryPanelProps = {
     layer: Layer
@@ -25,12 +26,12 @@ type CellProps = {
 const MAX_NAME_LENGTH = 9
 const MAX_CHIPS = 3
 
-type Held = Pick<MemoryCell, 'value' | 'type' | 'ref'>
+type Held = Pick<MemoryCell, 'value' | 'type' | 'ref' | 'keeps'>
 
 const EMPTY: Held = { value: '', type: 'empty', ref: undefined }
 
 const toShown = (cell: Held): Shown | null =>
-    cell.type === 'empty' ? null : { text: cell.value, type: cell.type, ref: cell.ref }
+    cell.type === 'empty' ? null : { text: cell.value, type: cell.type, ref: cell.ref, keeps: cell.keeps }
 
 type SlotValueProps = {
     cell: Held
@@ -63,15 +64,18 @@ const CHANGED_ROW = { backgroundColor: 'rgb(254, 243, 199)', boxShadow: '0 0 0 2
 
 const isSameValue = (a: Held, b: Held) => a.value === b.value && a.type === b.type && a.ref === b.ref
 
-// One variable: a slot with its name on it, and the value it holds.
+// One variable: a slot with its name on it, and the value it holds. A variable that lives on
+// after its call or block has ended carries the backpack of that kept memory.
 const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
     const rowRef = useRef<HTMLLIElement>(null)
     const valueRef = useRef<HTMLSpanElement>(null)
     const oldRef = useRef<HTMLSpanElement>(null)
+    const keptRef = useRef<HTMLSpanElement>(null)
     const { film } = useStageMotion()
     // A value that flies here takes its place when it lands. Until then the slot holds what it held.
-    const landing = useMemoryLanding(layerId, cell.name)
+    const landing = useMemoryLanding(layerId, cell.name, cell.scope)
     const old = film && landing > 0 ? before ?? EMPTY : null
+    const isKept = cell.kept !== undefined
 
     useFilmParts(parts => {
         if (isNew) {
@@ -79,6 +83,14 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
                 rowRef.current,
                 [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'translateY(0)' }],
                 { duration: TIMING.pop, easing: 'ease-out' },
+            )
+        }
+        // The backpack drops onto a variable when the memory around it ends and it stays.
+        if (isKept && (isNew || (before && before.kept === undefined))) {
+            parts.add(
+                keptRef.current,
+                [{ opacity: 0, transform: 'translateY(-10px) scale(0.4)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
+                { at: TIMING.keep * 0.35, duration: TIMING.pop, easing: EASING.pop },
             )
         }
         if (!isNew && !before) return
@@ -101,16 +113,24 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
     return (
         <li
             ref={rowRef}
+            {...(isKept ? { 'data-kept': cell.kept } : {})}
             className={cn(
                 'flex min-w-0 items-center justify-between gap-2 rounded-lg bg-slate-100 pl-2 pr-1',
                 (cell.read || cell.changed) && 'ring-2 ring-amber-400',
                 cell.changed && 'bg-amber-100',
             )}
             style={{ height: MEMORY.row - 6 }}
-            aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}`}
+            aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}${isKept ? ', kept alive for a function' : ''}`}
         >
-            <span className='shrink-0 font-code text-sm font-semibold text-slate-700'>{shorten(cell.name, MAX_NAME_LENGTH)}</span>
-            <span data-memory={cell.name} className='relative shrink-0'>
+            <span className='flex min-w-0 shrink-0 items-center gap-1.5 font-code text-sm font-semibold text-slate-700'>
+                {isKept && (
+                    <span ref={keptRef} className='flex shrink-0'>
+                        <KeptBadge kept={cell.kept as number} className='h-4 w-4' />
+                    </span>
+                )}
+                {shorten(cell.name, isKept ? MAX_NAME_LENGTH - 2 : MAX_NAME_LENGTH)}
+            </span>
+            <span data-memory={cell.name} data-scope={cell.scope} className='relative shrink-0'>
                 <span ref={valueRef} className='block'>
                     <SlotValue cell={cell} name={cell.name} isNow={cell.changed} />
                 </span>
@@ -124,36 +144,72 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
     )
 }
 
-// The memory of one call: a panel on the call's card.
+// Where each variable stands among the ones the call holds now. Kept ones are not counted:
+// they come and go above the others without moving them.
+const toSlots = (memory: MemoryCell[]) => {
+    let slot = 0
+    return memory.map(cell => ({ cell, slot: cell.kept === undefined ? slot++ : -1 }))
+}
+
+// The memory of one call: a panel on the call's card. When the call is over and a function can
+// still use its variables, the panel says so: it is memory that was kept.
 const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, style, ref }) => {
+    const headRef = useRef<HTMLHeadingElement>(null)
     const hidden = Math.max(0, layer.memory.length - MEMORY.maxRows)
-    const cells = layer.memory.slice(hidden)
+    const slots = toSlots(layer.memory).slice(hidden)
+    const before = previous ? toSlots(previous.memory) : null
+    const { keptFor } = layer
+    const isKept = keptFor !== undefined
+    // The first kept variable gives the panel its color.
+    const kept = isKept ? layer.memory.find(cell => cell.kept !== undefined)?.kept : undefined
+    const color = kept !== undefined ? getKeptColor(kept) : undefined
+
+    useFilmParts(film => {
+        if (!previous || isKept === (previous.keptFor !== undefined)) return
+        film.add(headRef.current, [{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: TIMING.keep * 0.6 })
+    })
 
     return (
         <div
             ref={ref}
+            {...(kept !== undefined ? { 'data-kept-panel': kept } : {})}
             className={cn(
-                'absolute overflow-hidden rounded-xl border bg-white px-2.5 pb-2.5 transition-shadow duration-500',
-                layer.status === 'waiting' ? 'border-slate-200 shadow-sm' : 'border-slate-300 shadow-xl',
+                'pointer-events-auto absolute overflow-hidden rounded-xl border bg-white px-2.5 pb-2.5 transition-shadow duration-500',
+                isKept ? 'border-2 shadow-xl' : layer.status === 'waiting' ? 'border-slate-200 shadow-sm' : 'border-slate-300 shadow-xl',
             )}
-            style={style}
+            style={isKept ? { ...style, borderColor: color, boxShadow: `0 0 0 4px ${color}33, 0 20px 25px -5px rgb(0 0 0 / 0.1)` } : style}
         >
-            <h4 className='flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: MEMORY.head }}>
-                <Brain aria-hidden='true' className='h-4 w-4 text-pink-500' />
-                Memory
-                {hidden > 0 && <span className='ml-auto font-semibold normal-case tracking-normal text-slate-400'>+{hidden} more</span>}
+            <h4 ref={headRef} className='flex min-w-0 items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: MEMORY.head }}>
+                {isKept ? (
+                    <>
+                        <Backpack aria-hidden='true' className='h-4 w-4 shrink-0' color={color} strokeWidth={2.5} />
+                        <span className='min-w-0 truncate' style={{ color }}>
+                            {keptFor.length > 0 ? <>Kept for <span className='font-code normal-case tracking-normal'>{keptFor.join(', ')}</span></> : 'Kept alive'}
+                        </span>
+                    </>
+                ) : (
+                    <>
+                        <Brain aria-hidden='true' className='h-4 w-4 text-pink-500' />
+                        Memory
+                    </>
+                )}
+                {hidden > 0 && <span className='ml-auto shrink-0 font-semibold normal-case tracking-normal text-slate-400'>+{hidden} more</span>}
             </h4>
-            {cells.length === 0 && <p className='text-sm text-slate-400'>Nothing yet</p>}
+            {slots.length === 0 && <p className='text-sm text-slate-400'>Nothing yet</p>}
             <ul className={cn('flex', isNarrow ? 'flex-row gap-2' : 'flex-col gap-1.5')}>
-                {cells.map((cell, position) => {
-                    const before = previous?.memory.find((item, index) => item.name === cell.name && index === hidden + position)
+                {slots.map(({ cell, slot }) => {
+                    // A kept variable is the one that lived in the same scope. Any other is the
+                    // one of the same name in the same place.
+                    const old = cell.kept !== undefined
+                        ? before?.find(item => item.cell.scope === cell.scope && item.cell.name === cell.name)?.cell
+                        : before?.find(item => item.slot === slot && item.cell.name === cell.name)?.cell
                     return (
                         <Cell
-                            key={`${cell.name}-${hidden + position}`}
+                            key={cell.kept !== undefined ? `kept-${cell.scope}-${cell.name}` : `${cell.name}-${slot}`}
                             layerId={layer.id}
                             cell={cell}
-                            before={before}
-                            isNew={!!previous && !before}
+                            before={old}
+                            isNew={!!previous && !old}
                         />
                     )
                 })}

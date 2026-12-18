@@ -5,7 +5,7 @@ import { Metrics, Place, Point, Range, Rect, Size, canDraw, getCardWidth, isMemo
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
-import { getLayerColor, getObjectBadge } from '@/components/stage/colors'
+import { getKeptColor, getLayerColor, getObjectBadge } from '@/components/stage/colors'
 import { Sight } from '@/components/stage/sight'
 import LayerCard, { FarCard } from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
@@ -91,6 +91,14 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
     const start = film ? before : null
     // the film whose call already has its opening
     const openedRef = useRef<Film | null>(null)
+    // The kept memory under the pointer, by its number: its variables and the functions that
+    // can use them light up together, wherever they stand.
+    const [pointed, setPointed] = useState<number | null>(null)
+    const pointAt = (event: React.PointerEvent) => {
+        const item = (event.target as HTMLElement).closest<HTMLElement>('[data-kept], [data-keeps], [data-kept-panel]')
+        const number = item?.dataset.kept ?? item?.dataset.keeps ?? item?.dataset.keptPanel
+        setPointed(number === undefined ? null : Number(number))
+    }
 
     const sites = measured && measured.views === views && measured.metrics === metrics ? measured.sites : NO_SITES
 
@@ -116,6 +124,17 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         }
         // So has a call that closes.
         if (view.leaving) details.set(view.leaving.id, 'card')
+        for (const flight of view.flights) {
+            active.add(flight.from.layerId)
+            active.add(flight.to.layerId)
+        }
+        // So can the memory that a call left behind for a function, when it is used or changes.
+        for (const moment of start ? [view, start] : []) {
+            const other = moment === view ? start : view
+            moment.kept.forEach((kept, id) => {
+                if (other?.kept.get(id) !== kept) active.add(id)
+            })
+        }
         const shown = [...details]
             .sort((a, b) => a[0] - b[0])
             .flatMap(([id, detail]) => {
@@ -156,7 +175,9 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 far: null,
                 card: {
                     layer,
-                    previous: start?.layers.find(item => item.id === id) ?? null,
+                    // A call that is over only has a look one step earlier when it has a part in this step.
+                    previous: start?.layers.find(item => item.id === id)
+                        ?? (start && isOver && active.has(id) && call.firstStep <= start.index ? getCallAt(views, start, id) ?? null : null),
                     marks: marksOf(id),
                     caller: caller ? { layer: caller, marks: marksOf(caller.id), color: colors(caller.scopeIndex) } : null,
                     isOver,
@@ -351,7 +372,10 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
 
     return (
         <StageMotionContext.Provider value={motion}>
-            <div ref={sceneRef} className='absolute left-0 top-0'>
+            <div ref={sceneRef} className='absolute left-0 top-0' onPointerOver={pointAt} onPointerLeave={() => setPointed(null)}>
+                {pointed !== null && (
+                    <style>{`[data-kept="${pointed}"], [data-keeps="${pointed}"] { outline: 3px solid ${getKeptColor(pointed)}; outline-offset: 2px; }`}</style>
+                )}
                 <CallLines calls={lines} />
 
                 {drawn.map(({ id, far, card, place, height, color }) => {
