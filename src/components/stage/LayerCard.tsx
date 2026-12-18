@@ -1,7 +1,7 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Layer, Shown } from '@/core/stepViews'
-import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCardWidth, getCodeHeight, getMemoryRoom, isMemoryOpen, shorten, toSummary } from '@/components/stage/geometry'
+import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCardHeightAt, getCardWidth, getCodeHeight, getMemoryDrop, getMemoryRoom, isMemoryOpen, shorten, toSummary } from '@/components/stage/geometry'
 import { EASING, TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
 import CodeRow from '@/components/stage/CodeRow'
@@ -150,22 +150,35 @@ FarCard.displayName = 'FarCard'
 const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was }) => {
     const cardRef = useRef<HTMLDivElement>(null)
     const tabRef = useRef<HTMLDivElement>(null)
+    const sectionRef = useRef<HTMLElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
     const memoryRef = useRef<HTMLDivElement>(null)
 
-    const memoryRoom = getMemoryRoom(metrics.isNarrow)
+    const { isNarrow } = metrics
+    const memoryRoom = getMemoryRoom(isNarrow)
+    const memoryDrop = getMemoryDrop(isNarrow)
     const hasMemory = isMemoryOpen(layer)
     const hadMemory = previous ? isMemoryOpen(previous) : hasMemory
-    // Memory that is shut is under the code, where none of it shows.
-    const shut = { transform: `translateX(${-memoryRoom}px)`, clipPath: `inset(-40px -40px -40px ${MEMORY.width}px)` }
+    const lineCount = countLines(code, layer.codeRange)
+    // How tall the card is drawn: on a narrow screen it ends under its code while memory is shut.
+    const getHeight = (has: boolean) => getCardHeightAt(height, lineCount, metrics, has)
+    // Memory that is shut is behind the code, where none of it shows: at the left of its place,
+    // or above it on a narrow screen.
+    const shut = isNarrow
+        ? { transform: `translateY(${-memoryDrop}px)`, clipPath: `inset(${MEMORY.narrowHeight}px -40px -40px -40px)` }
+        : { transform: `translateX(${-memoryRoom}px)`, clipPath: `inset(-40px -40px -40px ${MEMORY.width}px)` }
 
     useFilmParts(film => {
-        // Memory opens: the card grows to the right and memory slides out from under the code.
-        // The camera moves over as much, so the two stay in the middle of the screen together.
-        if (memoryRoom > 0 && hadMemory !== hasMemory) {
+        // Memory opens: the card grows to the right, or down on a narrow screen, and memory
+        // slides out from behind the code. The camera moves over as much, so the two stay in
+        // the middle of the screen together.
+        if (hadMemory !== hasMemory) {
             const timing = { duration: TIMING.camera, easing: EASING.camera }
-            const open = { transform: 'translateX(0px)', clipPath: `inset(-40px -40px -40px ${-MEMORY.gap}px)` }
-            film.add(cardRef.current, [hadMemory, hasMemory].map(has => ({ width: `${getCardWidth(metrics, has)}px` })), timing)
+            const open = isNarrow
+                ? { transform: 'translateY(0px)', clipPath: `inset(${-MEMORY.gap}px -40px -40px -40px)` }
+                : { transform: 'translateX(0px)', clipPath: `inset(-40px -40px -40px ${-MEMORY.gap}px)` }
+            if (isNarrow) film.add(sectionRef.current, [hadMemory, hasMemory].map(has => ({ height: `${getHeight(has)}px` })), timing)
+            else film.add(cardRef.current, [hadMemory, hasMemory].map(has => ({ width: `${getCardWidth(metrics, has)}px` })), timing)
             film.add(memoryRef.current, [hadMemory ? open : shut, hasMemory ? open : shut], timing)
         }
         if (!was) return
@@ -190,11 +203,17 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
         }
     })
 
-    const codeHeight = getCodeHeight(countLines(code, layer.codeRange), metrics)
+    const codeHeight = getCodeHeight(lineCount, metrics)
     const bodyHeight = height - CARD.header - 2 * CARD.pad
 
-    const memoryStyle: React.CSSProperties = metrics.isNarrow
-        ? { left: CARD.pad, right: CARD.pad, top: CARD.header + CARD.pad + codeHeight + MEMORY.gap, height: MEMORY.narrowHeight }
+    const memoryStyle: React.CSSProperties = isNarrow
+        ? {
+            left: CARD.pad,
+            right: CARD.pad,
+            top: CARD.header + CARD.pad + codeHeight + MEMORY.gap,
+            height: MEMORY.narrowHeight,
+            ...(hasMemory ? null : shut),
+        }
         : {
             // Placed from the left: it keeps its place while the card grows.
             left: metrics.cardWidth - CARD.pad - MEMORY.width,
@@ -234,12 +253,13 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             {/* A call that is over steps back a little: it shrinks and fades, and stays on the canvas. */}
             <div ref={bodyRef} className={cn('origin-center', isOver && 'opacity-80 saturate-[0.75]')} style={isOver ? { transform: `scale(${CARD.stepBack})` } : undefined}>
                 <section
+                    ref={sectionRef}
                     aria-label={`${layer.title}, ${isOver ? 'finished' : layer.status}`}
                     className={cn(
                         'relative overflow-hidden rounded-2xl border bg-white transition-shadow duration-500',
                         layer.status === 'running' || layer.status === 'returning' ? 'border-slate-300 shadow-2xl' : 'border-slate-200 shadow-lg',
                     )}
-                    style={{ height }}
+                    style={{ height: getHeight(hasMemory) }}
                 >
                     <header
                         className='flex items-center gap-3 px-4'
@@ -255,12 +275,12 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                     {/* As wide as the card with memory: the code keeps its width while the card grows. */}
                     <div className='flex' style={{ width: metrics.cardWidth, padding: CARD.pad, gap: MEMORY.gap, height: height - CARD.header }}>
                         <CodeSheet layer={layer} previous={previous} code={code} metrics={metrics} marks={marks} />
-                        {!metrics.isNarrow && <div className='shrink-0' style={{ width: MEMORY.width }} />}
+                        {!isNarrow && <div className='shrink-0' style={{ width: MEMORY.width }} />}
                     </div>
                 </section>
 
-                {(metrics.isNarrow || hasMemory || hadMemory) && (
-                    <MemoryPanel ref={memoryRef} layer={layer} previous={previous} isNarrow={metrics.isNarrow} style={memoryStyle} />
+                {(hasMemory || hadMemory) && (
+                    <MemoryPanel ref={memoryRef} layer={layer} previous={previous} isNarrow={isNarrow} style={memoryStyle} />
                 )}
             </div>
 

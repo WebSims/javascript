@@ -3,7 +3,7 @@ import { createStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
 import { getCameraAt, getOverview, layoutCanvas, seeCanvasFrom } from '@/components/stage/canvas'
 import { FAR_LOOK, SIGHT, getFlightPath, getSight, getViewRect, uniteSights } from '@/components/stage/sight'
-import { Camera, MAIN_ORIGIN, ORIGIN, Place, canDraw, getCardWidth, getMemoryRoom, getOriginAt, isNearOrigin, seeCameraFrom, seePlaceFrom } from '@/components/stage/geometry'
+import { Camera, MAIN_ORIGIN, ORIGIN, Place, canDraw, getCardHeightAt, getCardWidth, getMemoryDrop, getMemoryRoom, getOriginAt, isNearOrigin, seeCameraFrom, seePlaceFrom } from '@/components/stage/geometry'
 
 const fibonacci = (n: number) => `function fib(n) {
   if (n <= 1) {
@@ -248,6 +248,41 @@ describe('the main program in the middle of the screen', () => {
         const size = plain.canvas.sizes.get(plain.views.tree.rootId as number)
         expect(size?.width).toBe(plain.canvas.metrics.cardWidth - getMemoryRoom(false))
         expect(canvas.sizes.get(rootId)?.width).toBe(canvas.metrics.cardWidth)
+    })
+
+    describe('on a narrow screen, where memory stands under the code', () => {
+        const phone = { width: 390, height: 640 }
+        const narrow = layoutCanvas(views, fibonacci(8), true)
+        const place = narrow.places.get(rootId)?.card as Place
+        const room = narrow.sizes.get(rootId)?.height as number
+
+        it('ends the card under its code until the main program holds a variable', () => {
+            const shut = getCardHeightAt(room, 8, narrow.metrics, false)
+            expect(room - shut).toBe(getMemoryDrop(true))
+            expect(getCardHeightAt(room, 8, narrow.metrics, true)).toBe(room)
+            const camera = getCameraAt(narrow, firstWithMemory - 1, phone, margins)
+            expect(camera.y + (margins.top - margins.bottom) / 2 / camera.zoom).toBeCloseTo(place.y + shut / 2)
+        })
+
+        it('moves down to the code with its memory when memory opens, and zooms no further in or out', () => {
+            const shut = getCameraAt(narrow, firstWithMemory - 1, phone, margins)
+            const open = getCameraAt(narrow, firstWithMemory, phone, margins)
+            expect(open.y - shut.y).toBeCloseTo(getMemoryDrop(true) / 2)
+            expect(open.x).toBeCloseTo(shut.x)
+            expect(open.zoom).toBe(shut.zoom)
+        })
+
+        it('gives a main program that never holds a variable no room for memory', () => {
+            const plain = createStepViews(runEngine('1 + 2\n'), '1 + 2\n')
+            const laidOut = layoutCanvas(plain, '1 + 2\n', true)
+            const size = laidOut.sizes.get(plain.tree.rootId as number)
+            expect(size?.height).toBe(getCardHeightAt(0, 1, laidOut.metrics, false))
+        })
+
+        it('keeps a wide card as tall as its room, with memory shut or open', () => {
+            expect(getCardHeightAt(500, 8, canvas.metrics, false)).toBe(500)
+            expect(getMemoryDrop(false)).toBe(0)
+        })
     })
 
     it('brings the objects into view with the first of them', () => {

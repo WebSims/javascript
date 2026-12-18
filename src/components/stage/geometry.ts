@@ -134,6 +134,9 @@ const isWithin = (start: number, end: number, focus: Range | null) =>
 // The room memory takes beside the code. On a narrow screen memory stands under the code.
 export const getMemoryRoom = (isNarrow: boolean) => isNarrow ? 0 : MEMORY.gap + MEMORY.width
 
+// The room memory takes under the code, on a narrow screen.
+export const getMemoryDrop = (isNarrow: boolean) => isNarrow ? MEMORY.gap + MEMORY.narrowHeight : 0
+
 // The code font is as big as the longest line allows, and the card is as wide as the code needs.
 export const getMetrics = (code: string, isNarrow: boolean): Metrics => {
     const longest = Math.max(16, ...code.split('\n').map(line => line.length)) + 3
@@ -259,17 +262,23 @@ export const getCodeHeight = (lineCount: number, metrics: Metrics) =>
 const getMemoryHeight = (cellCount: number) =>
     MEMORY.head + clamp(cellCount, 1, MEMORY.maxRows) * MEMORY.row + MEMORY.padBottom
 
-// The room under a card's header: the code with memory beside it, or under it on a narrow screen.
-export const getBodyHeight = (lineCount: number, cellCount: number, metrics: Metrics) => {
+// The room under a card's header: the code with memory beside it, or under it on a narrow
+// screen. `hasMemory` is false for a card on a narrow screen that has no memory under its code.
+export const getBodyHeight = (lineCount: number, cellCount: number, metrics: Metrics, hasMemory = true) => {
     const codeHeight = getCodeHeight(lineCount, metrics)
-    if (metrics.isNarrow) return codeHeight + MEMORY.gap + MEMORY.narrowHeight
+    if (metrics.isNarrow) return codeHeight + (hasMemory ? getMemoryDrop(true) : 0)
     return Math.max(codeHeight, getMemoryHeight(cellCount))
 }
 
 // A card's height depends only on the code as written and on how many variables the layer will
-// ever hold, so a card keeps its size while the program runs.
-export const getCardHeight = (lineCount: number, cellCount: number, metrics: Metrics) =>
-    CARD.header + 2 * CARD.pad + getBodyHeight(lineCount, cellCount, metrics)
+// ever hold, so a card keeps its room while the program runs.
+export const getCardHeight = (lineCount: number, cellCount: number, metrics: Metrics, hasMemory = true) =>
+    CARD.header + 2 * CARD.pad + getBodyHeight(lineCount, cellCount, metrics, hasMemory)
+
+// How tall a card is drawn: `height`, the room it has. On a narrow screen a card whose memory
+// is shut ends under its code.
+export const getCardHeightAt = (height: number, lineCount: number, metrics: Metrics, hasMemory: boolean) =>
+    metrics.isNarrow && !hasMemory ? getCardHeight(lineCount, 0, metrics, false) : height
 
 type Room = Size & { ownHeight: number, rows: { ids: number[], width: number, height: number }[] }
 

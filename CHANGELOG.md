@@ -14,13 +14,19 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.1.3 (2026-12-18)
+## 2.2.0 (2026-12-18)
 
-The line of a call now starts at the call itself, as it is written in the code, with a bar under it, and ends in an arrow that points at the call's card. It draws itself while the card opens and follows the code when a value takes the call's place.
+The run view fits a phone: the sentence has its own line, every player button is there and as big as a fingertip, and the main program shows no empty memory.
+
+### New
+
+- **player:** give the sentence its own line and show the skip buttons on phones (cc4604e)
+- **stage:** say that a run was stopped at a limit, with a heading that fits (6a6bc64)
+- **stage:** fold the printed lines to the newest one on phones (66c623e)
 
 ### Fixes
 
-- **stage:** show where a call line starts and ends (817d10b)
+- **stage:** hide the main program's empty memory on narrow screens (d9e9ee9)
 
 ## 2.1.2 (2026-12-09)
 
