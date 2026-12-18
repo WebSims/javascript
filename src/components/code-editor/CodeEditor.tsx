@@ -90,6 +90,10 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     const modelSnapshotRef = useRef<unknown>(null)
     const disposablesRef = useRef<IDisposable[]>([])
     const [isEditorReady, setIsEditorReady] = useState(false)
+    // Texts the editor reported that the store has not shown back yet, oldest first.
+    const reportedRef = useRef<string[]>([])
+    // true while a text from outside, like another example, is put into the editor
+    const isLoadingTextRef = useRef(false)
 
     useImperativeHandle(ref, () => ({
         focus: () => {
@@ -200,6 +204,8 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     }
 
     const handleEditorChange = (value: string | undefined) => {
+        if (isLoadingTextRef.current) return
+        reportedRef.current.push(value || '')
         if (settings.autoSave) {
             const newFiles = { ...files, [activeFile]: value || '' }
             localStorage.setItem('simulatorFiles', JSON.stringify(newFiles))
@@ -220,6 +226,28 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                 modelSnapshotRef.current = null
             }
         }
+    }, [fileContent, isEditorReady])
+
+    // The editor owns its text while the learner types. The store answers each change a moment
+    // later; putting that answer back into the editor would wipe what was typed in between.
+    // Only a text the editor never reported, like another example, is put into it.
+    useEffect(() => {
+        const editor = editorRef.current
+        const model = editor?.getModel()
+        if (!isEditorReady || !editor || !model) return
+        const text = fileContent ?? ''
+        const reported = reportedRef.current
+        const echo = reported.lastIndexOf(text)
+        if (echo !== -1) {
+            reported.splice(0, echo + 1)
+            return
+        }
+        reported.length = 0
+        if (model.getValue() === text) return
+        isLoadingTextRef.current = true
+        editor.executeEdits('', [{ range: model.getFullModelRange(), text, forceMoveMarkers: true }])
+        editor.pushUndoStop()
+        isLoadingTextRef.current = false
     }, [fileContent, isEditorReady])
 
     useEffect(() => {
@@ -258,7 +286,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                 <Editor
                     path={MODEL_PATH}
                     language="javascript"
-                    value={fileContent}
+                    defaultValue={fileContent}
                     onChange={handleEditorChange}
                     beforeMount={handleEditorWillMount}
                     onMount={handleEditorDidMount}
