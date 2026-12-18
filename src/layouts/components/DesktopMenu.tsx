@@ -9,9 +9,7 @@ import {
     NavigationMenuTrigger,
     navigationMenuTriggerStyle,
 } from '@/components/ui/navigation-menu'
-import { EXAMPLES_CONFIG } from '@/configs/examples'
-import { type ExampleConfig, examplesCategories } from '@/configs/examples'
-import { getExampleById } from '@/configs/examples'
+import { EXAMPLES_CONFIG, type ExampleConfig, examplesCategories, getExampleById } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
 import { BookOpenIcon, CodeIcon, ZapIcon, LayersIcon, GraduationCapIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
