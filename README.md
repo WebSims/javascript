@@ -1,50 +1,101 @@
-# React + TypeScript + Vite
+# WebSims JS
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A JavaScript simulator that plays code one step at a time, like a video you can pause, rewind and scrub.
 
-Currently, two official plugins are available:
+It is made for people who have never coded. Every step shows what the computer does, in plain words: the line that runs, the value it makes, and where that value goes in memory.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Live: https://websims-js.pages.dev
 
-## Expanding the ESLint configuration
+## What it does
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+- **Run mode.** The program plays on an endless canvas. Each function call is a card with its own code and memory. Values fly from where they are made to where they are kept. Objects and arrays sit beside the cards, linked to the variables that point at them.
+- **A player.** Play, pause, step forward and back, skip a call, finish a call, or drag the slider. Going back rewinds the step exactly. Each step has a sentence and a sound.
+- **Code mode.** An editor on the left, the same code as named parts on the right, and a cheat sheet of what each part is called.
+- **Examples.** Short programs in the menu, from math to recursion.
+- **Its own engine.** The code runs in a small JavaScript engine written for this project, so every step and every change to memory is recorded. Tests compare its results with Node.
 
-- Configure the top-level `parserOptions` property like this:
+## Where it is going
 
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+The simulator is the engine of a platform for learning JavaScript from zero: short lessons that play a program, stop, and ask the learner what happens next. See the open pull requests for what is being built.
+
+## Run it
+
+Needs Node 22 or newer.
+
+```bash
+npm install
+npm run dev
 ```
 
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
+Then open http://localhost:5173.
 
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server |
+| `npm run build` | Type check, then build to `dist/` |
+| `npm run preview` | Serve the build |
+| `npm test` | Run the tests once |
+| `npm run lint` | Lint the code |
 
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
+With Docker:
+
+```bash
+docker compose up development   # dev server on http://localhost:5173
+docker compose up production    # built app on http://localhost:8080
 ```
+
+## Pages
+
+| Path | What is there |
+| --- | --- |
+| `/` | The simulator. `?mode=run` opens run mode. |
+| `/examples/:exampleId` | The simulator with an example loaded |
+| `/parts` | Every part of the code on its own, and across its steps |
+
+## How it works
+
+```
+code  ->  parser  ->  engine  ->  steps  ->  step views  ->  canvas and player
+```
+
+1. `hermes-parser` turns the code into a tree of parts.
+2. The engine walks the tree and records one step for every action, with the change it makes to memory.
+3. `stepViews` turns each step into what the screen needs: the sentence, the cards, the values that move.
+4. The stage draws the step and animates from the one before it.
+
+## Folders
+
+| Folder | What is in it |
+| --- | --- |
+| `src/core` | The engine: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`. Also `stepViews.ts` and `runTree.ts`, which shape steps for the screen. |
+| `src/components/stage` | Run mode: canvas, cards, memory, flights, camera, sound |
+| `src/components/code-view` | Code drawn as parts, one component per kind of part |
+| `src/components/code-editor` | The Monaco editor |
+| `src/components/simulator` | The player and the cheat sheet |
+| `src/components/ui` | shadcn components |
+| `src/containers` | Pages |
+| `src/contexts` | `SimulatorContext`: the code, its steps and the playback state |
+| `src/examples` | The example programs. Their titles and descriptions are in `src/configs/examples.config.ts`. |
+
+Tests sit in a `tests` folder beside the code they test.
+
+## Add an example
+
+1. Add `src/examples/<id>/main.js`.
+2. Add an entry with the same `id` to `src/configs/examples.config.ts`.
+
+Write the description for someone who has never coded.
+
+## Code style
+
+- TypeScript, React function components, Tailwind classes.
+- No semicolons. `const` arrow functions. Event handlers are named `handleX`.
+- Commit messages: `type(scope): subject`, for example `fix(stage): center the main program`.
+
+## Versions
+
+Every pull request ends with a version commit made by `npm version patch`, `minor` or `major`. It adds a section to [CHANGELOG.md](CHANGELOG.md) from the `feat` and `fix` commits. When a version lands on `main`, a workflow tags it and publishes a GitHub release.
+
+## Built with
+
+React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, Monaco, hermes-parser, Vitest.
