@@ -14,6 +14,16 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.4.0 (2026-12-18)
+
+A function remembers the variables around it after the call that made it has ended (a closure), and the run view now shows it. That memory stays bright on the finished card with a backpack, the function carries the same backpack, and values fly between the two when the function is called.
+
+### New
+
+- **engine:** keep the scopes a closure can still use in every step's memory (6659e86)
+- **stage:** show the memory a closure keeps alive after its call ends (8523554)
+- **examples:** add a closure counter example (7d5d994)
+
 ## 2.3.0 (2026-12-18)
 
 In code mode, the editor, the code parts and the cheat sheet now follow each other. Point at a part, or put the caret in it, and its cheat sheet entry lights up; point at an entry and every part of that kind lights up in the code. The cheat sheet counts each entry in your code, dims the ones you have not used and shows a small example of each.
