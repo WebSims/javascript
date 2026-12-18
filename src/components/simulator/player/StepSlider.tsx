@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useCallback } from 'react'
+import React, { useState, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { useResponsive } from '@/hooks/useResponsive'
@@ -6,13 +6,51 @@ import { useResponsive } from '@/hooks/useResponsive'
 import { Slider } from '@/components/ui/slider'
 import useElementSize from '@/hooks/useElementSize'
 import { useSpringFollower } from '@/hooks/useSpringFollower'
-import { TOOLTIP_WIDTH } from '@/components/simulator/player/steps'
-import { getStepTag, getStepClassName, getStepTooltip } from '@/components/simulator/player/steps'
+import { TOOLTIP_WIDTH, getStepTooltip } from '@/components/simulator/player/steps'
+import { useStepScrub } from '@/components/simulator/player/useStepScrub'
 import StepStrip from './StepStrip'
+import StepTooltip from './StepTooltip'
 
-// The picture of the hovered step comes with the canvas, which is loaded on its own.
-const Snapshot = lazy(() => import('@/components/stage/Snapshot'))
-const SNAPSHOT_HEIGHT = Math.round(TOOLTIP_WIDTH * 0.62)
+// The look of the thumb: classic media player styling, a rectangular donut shape with
+// triangular indicators.
+const THUMB = [
+    '**:[[role=slider]]:pointer-events-none',
+    '**:[[role=slider]]:px-2.5',
+    '**:[[role=slider]]:bg-transparent',
+    '**:[[role=slider]]:border-none',
+    '**:[[role=slider]]:shadow-none',
+    '**:[[role=slider]]:relative',
+    // Top triangle using ::before pseudo-element
+    '**:[[role=slider]]:before:content-[""]',
+    '**:[[role=slider]]:before:absolute',
+    '**:[[role=slider]]:before:top-[-8px]',
+    '**:[[role=slider]]:before:left-1/2',
+    '**:[[role=slider]]:before:-translate-x-1/2',
+    '**:[[role=slider]]:before:w-0',
+    '**:[[role=slider]]:before:h-0',
+    '**:[[role=slider]]:before:border-l-[6px]',
+    '**:[[role=slider]]:before:border-r-[6px]',
+    '**:[[role=slider]]:before:border-t-8',
+    '**:[[role=slider]]:before:border-l-transparent',
+    '**:[[role=slider]]:before:border-r-transparent',
+    '**:[[role=slider]]:before:border-t-red-500',
+    // Bottom triangle using ::after pseudo-element
+    '**:[[role=slider]]:after:content-[""]',
+    '**:[[role=slider]]:after:absolute',
+    '**:[[role=slider]]:after:bottom-[-8px]',
+    '**:[[role=slider]]:after:left-1/2',
+    '**:[[role=slider]]:after:-translate-x-1/2',
+    '**:[[role=slider]]:after:w-0',
+    '**:[[role=slider]]:after:h-0',
+    '**:[[role=slider]]:after:border-l-[6px]',
+    '**:[[role=slider]]:after:border-r-[6px]',
+    '**:[[role=slider]]:after:border-b-8',
+    '**:[[role=slider]]:after:border-l-transparent',
+    '**:[[role=slider]]:after:border-r-transparent',
+    '**:[[role=slider]]:after:border-b-red-500',
+    // Glass-like effect for filled portion with enhanced contrast
+    '[&_[data-orientation=horizontal]_span[data-orientation=horizontal]]:bg-transparent',
+].join(' ')
 
 const StepSlider: React.FC = () => {
     const {
@@ -26,32 +64,19 @@ const StepSlider: React.FC = () => {
 
     const { isMobile } = useResponsive()
     const [stepsContainerRef, containerSize] = useElementSize<HTMLDivElement>()
-    const [isDragging, setIsDragging] = useState(false)
-    const [isPointerDown, setIsPointerDown] = useState(false)
     const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null)
-    const [hoveredStepIndex, setHoveredStepIndex] = useState<number | null>(null)
-    const [isTooltipOpen, setIsTooltipOpen] = useState(false)
+    const { isDragging, isTooltipOpen, hoveredStepIndex, pointerHandlers, touchHandlers } = useStepScrub({
+        containerElement,
+        width: containerSize.width,
+        total: steps.length,
+        isMobile,
+        changeStep,
+    })
 
     const setRefs = useCallback((el: HTMLDivElement | null) => {
         stepsContainerRef(el)
         setContainerElement(el)
     }, [stepsContainerRef])
-
-    // Helper to get hovered step and half - improved precision for large step counts
-    const getHoveredStepAndHalf = useCallback((clientX: number) => {
-        if (!containerElement || !containerSize.width) return { stepIndex: null, half: null }
-        const rect = containerElement.getBoundingClientRect()
-        const x = clientX - rect.left - 10
-
-        // Use more precise calculation for large step counts
-        const stepWidth = containerSize.width / (steps.length - 1)
-        const stepIndex = Math.max(0, Math.min(Math.round(x / stepWidth), steps.length - 1))
-
-        return {
-            stepIndex,
-            half: x > (stepIndex * stepWidth + stepWidth / 2) ? 'right' : 'left',
-        }
-    }, [containerElement, containerSize.width, steps.length])
 
     const getStepStartPosition = useCallback((stepIndex: number) => {
         if (!containerSize.width) return 0
@@ -89,157 +114,6 @@ const StepSlider: React.FC = () => {
     // For hover and pointer down, use immediate position; for dragging, use animated position
     const finalTooltipX = isDragging ? animatedDragTooltipX : immediateTooltipX
 
-    // Pointer event handlers for desktop hover and interaction
-    const handlePointerEnter = useCallback(() => {
-        if (!isMobile) {
-            setIsTooltipOpen(true)
-        }
-    }, [isMobile])
-
-    const handlePointerLeave = useCallback(() => {
-        if (!isMobile && !isDragging) {
-            setIsTooltipOpen(false)
-            setHoveredStepIndex(null)
-        }
-    }, [isMobile, isDragging])
-
-    const handlePointerMove = useCallback((e: React.PointerEvent) => {
-        if (!isMobile) {
-            const { stepIndex } = getHoveredStepAndHalf(e.clientX)
-            if (stepIndex !== null && stepIndex !== hoveredStepIndex) {
-                setHoveredStepIndex(stepIndex)
-            }
-            setIsTooltipOpen(true)
-        }
-    }, [isMobile, getHoveredStepAndHalf, hoveredStepIndex])
-
-    const handlePointerDown = useCallback((e: React.PointerEvent) => {
-        if (!isMobile) {
-            e.preventDefault()
-            setIsPointerDown(true)
-            setIsTooltipOpen(true)
-            const { stepIndex } = getHoveredStepAndHalf(e.clientX)
-            if (stepIndex !== null) {
-                changeStep(stepIndex)
-                setHoveredStepIndex(stepIndex)
-            }
-        }
-    }, [isMobile, getHoveredStepAndHalf, changeStep])
-
-    const handlePointerUp = useCallback(() => {
-        if (!isMobile) {
-            setIsDragging(false)
-        }
-    }, [isMobile])
-
-    // Touch event handlers for mobile
-    const handleTouchStart = useCallback((e: React.TouchEvent) => {
-        if (isMobile) {
-            setIsDragging(true)
-            setIsTooltipOpen(true)
-            const touch = e.touches[0]
-            const { stepIndex } = getHoveredStepAndHalf(touch.clientX)
-            if (stepIndex !== null) {
-                changeStep(stepIndex)
-                setHoveredStepIndex(stepIndex)
-            }
-        }
-    }, [isMobile, getHoveredStepAndHalf, changeStep])
-
-    const handleTouchMove = useCallback((e: React.TouchEvent) => {
-        if (isMobile && isDragging) {
-            const touch = e.touches[0]
-            const { stepIndex } = getHoveredStepAndHalf(touch.clientX)
-            if (stepIndex !== null) {
-                setHoveredStepIndex(stepIndex)
-                changeStep(stepIndex)
-            }
-            setIsTooltipOpen(true)
-        }
-    }, [isMobile, isDragging, getHoveredStepAndHalf, changeStep])
-
-    const handleTouchEnd = useCallback(() => {
-        if (isMobile) {
-            setIsDragging(false)
-            setIsTooltipOpen(false)
-        }
-    }, [isMobile])
-
-    // Add global pointer event listeners when dragging on desktop
-    React.useEffect(() => {
-        if (isPointerDown && !isMobile) {
-            const handleGlobalPointerMove = (e: PointerEvent) => {
-                // Start actual dragging on first move
-                if (!isDragging) {
-                    setIsDragging(true)
-                }
-                setIsTooltipOpen(true)
-                const { stepIndex } = getHoveredStepAndHalf(e.clientX)
-                if (stepIndex !== null) {
-                    setHoveredStepIndex(stepIndex)
-                    changeStep(stepIndex)
-                }
-            }
-
-            const handleGlobalPointerUp = (e: PointerEvent) => {
-                setIsDragging(false)
-                setIsPointerDown(false)
-
-                // Check if pointer is outside the slider area
-                if (containerElement) {
-                    const rect = containerElement.getBoundingClientRect()
-                    const isOutside = (
-                        e.clientX < rect.left ||
-                        e.clientX > rect.right ||
-                        e.clientY < rect.top ||
-                        e.clientY > rect.bottom
-                    )
-
-                    if (isOutside) {
-                        setIsTooltipOpen(false)
-                        setHoveredStepIndex(null)
-                    }
-                }
-            }
-
-            document.addEventListener('pointermove', handleGlobalPointerMove, { capture: true })
-            document.addEventListener('pointerup', handleGlobalPointerUp, { capture: true })
-
-            return () => {
-                document.removeEventListener('pointermove', handleGlobalPointerMove, { capture: true })
-                document.removeEventListener('pointerup', handleGlobalPointerUp, { capture: true })
-            }
-        }
-    }, [isPointerDown, isDragging, isMobile, containerElement, getHoveredStepAndHalf, changeStep])
-
-    // Add global touch event listeners when dragging on mobile
-    React.useEffect(() => {
-        if (isDragging && isMobile) {
-            const handleGlobalTouchMove = (e: TouchEvent) => {
-                const touch = e.touches[0]
-                const { stepIndex } = getHoveredStepAndHalf(touch.clientX)
-                if (stepIndex !== null) {
-                    setHoveredStepIndex(stepIndex)
-                    changeStep(stepIndex)
-                }
-                setIsTooltipOpen(true)
-            }
-
-            const handleGlobalTouchEnd = () => {
-                setIsDragging(false)
-                setIsTooltipOpen(false)
-            }
-
-            document.addEventListener('touchmove', handleGlobalTouchMove, { capture: true })
-            document.addEventListener('touchend', handleGlobalTouchEnd, { capture: true })
-
-            return () => {
-                document.removeEventListener('touchmove', handleGlobalTouchMove, { capture: true })
-                document.removeEventListener('touchend', handleGlobalTouchEnd, { capture: true })
-            }
-        }
-    }, [isDragging, isMobile, getHoveredStepAndHalf, changeStep])
-
     // Show error state when there's an AST error or no current step. While a program runs, the
     // steps are still the ones of the run before.
     if (astError || !currentStep || isRunning) {
@@ -270,11 +144,7 @@ const StepSlider: React.FC = () => {
                 {!isMobile && (
                     <div
                         className="absolute z-20 left-0 right-0 inset-0 h-full"
-                        onPointerEnter={handlePointerEnter}
-                        onPointerLeave={handlePointerLeave}
-                        onPointerMove={handlePointerMove}
-                        onPointerDown={handlePointerDown}
-                        onPointerUp={handlePointerUp}
+                        {...pointerHandlers}
                         style={{ cursor: isDragging ? 'grabbing' : 'pointer', pointerEvents: 'auto' }}
                     />
                 )}
@@ -282,9 +152,7 @@ const StepSlider: React.FC = () => {
                 {isMobile && (
                     <div
                         className="absolute z-20 left-0 right-0 inset-0 h-full"
-                        onTouchStart={handleTouchStart}
-                        onTouchMove={handleTouchMove}
-                        onTouchEnd={handleTouchEnd}
+                        {...touchHandlers}
                         style={{
                             touchAction: 'none',
                             pointerEvents: 'auto',
@@ -316,79 +184,18 @@ const StepSlider: React.FC = () => {
                     const tooltipStep = isDragging ? currentStep : (hoveredStepIndex !== null && steps[hoveredStepIndex])
                         ? steps[hoveredStepIndex]
                         : currentStep
-                    const stepTag = getStepTag(tooltipStep.type, tooltipStep)
-                    const stepType = getStepTooltip(tooltipStep.type)
-                    const stepNumber = `${stepIndex + 1}/${steps.length}`
-                    const stepClassName = getStepClassName(tooltipStep.type, tooltipStep)
 
-                    // Use final tooltip position (immediate for hover, animated for dragging)
-                    const baseX = finalTooltipX
-
-                    // Calculate boundaries
-                    const leftBoundary = containerRect.left
-                    const rightBoundary = containerRect.right
-                    const halfTooltipWidth = TOOLTIP_WIDTH / 2
-
-                    // Determine positioning
-                    let left = baseX
-                    let transform = 'translateX(-50%)'
-                    if (baseX - halfTooltipWidth < leftBoundary) {
-                        left = leftBoundary
-                        transform = 'translateX(0)'
-                    } else if (baseX + halfTooltipWidth > rightBoundary) {
-                        left = rightBoundary
-                        transform = 'translateX(-100%)'
-                    }
-
-                    // Calculate arrow position relative to tooltip
-                    let arrowLeft = '50%'
-                    let arrowTransform = 'translateX(-50%)'
-                    if (baseX - halfTooltipWidth < leftBoundary) {
-                        const arrowOffset = Math.max(baseX - leftBoundary - 10, 2)
-                        arrowLeft = `${arrowOffset}px`
-                        arrowTransform = 'translateX(0)'
-                    } else if (baseX + halfTooltipWidth > rightBoundary) {
-                        const arrowOffset = Math.min(baseX - (rightBoundary - TOOLTIP_WIDTH) - 10, 238)
-                        arrowLeft = `${arrowOffset}px`
-                        arrowTransform = 'translateX(0)'
-                    }
-
+                    // The place is immediate for hover, animated for dragging. The picture of the
+                    // canvas is left out while dragging.
                     return (
-                        <div
-                            className="fixed rounded-md bg-gray-900 px-3 py-2 text-sm text-white shadow-lg pointer-events-none border border-gray-700 z-50"
-                            style={{
-                                left,
-                                top: containerRect.top - 60,
-                                transform,
-                                minWidth: `${TOOLTIP_WIDTH}px`,
-                            }}
-                        >
-                            {/* Like the preview on a video's timeline: the canvas as it is at the hovered step */}
-                            {!isDragging && (
-                                <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 overflow-hidden rounded-md border border-gray-700 bg-slate-100 shadow-lg">
-                                    <Suspense fallback={<div style={{ width: TOOLTIP_WIDTH, height: SNAPSHOT_HEIGHT }} />}>
-                                        <Snapshot index={stepIndex} width={TOOLTIP_WIDTH} height={SNAPSHOT_HEIGHT} />
-                                    </Suspense>
-                                </div>
-                            )}
-                            <div className="flex items-center gap-2 text-nowrap">
-                                {stepTag && stepTag.trim() && (
-                                    <span className={cn("inline-flex items-center justify-center w-6 h-6 text-gray-800 text-xs font-bold rounded-full", stepClassName)}>
-                                        {stepTag}
-                                    </span>
-                                )}
-                                <span className="flex-1 text-white">{stepType}</span>
-                                <span className="text-xs opacity-75">{stepNumber}</span>
-                            </div>
-                            {/* Arrow pointing down */}
-                            <div
-                                className="absolute top-full border-l-[9px] border-r-[9px] border-t-[9px] border-l-transparent border-r-transparent border-t-gray-900"
-                                style={{
-                                    left: arrowLeft,
-                                    transform: arrowTransform,
-                                }}
-                            />
-                        </div>
+                        <StepTooltip
+                            box={containerRect}
+                            x={finalTooltipX}
+                            step={tooltipStep}
+                            index={stepIndex}
+                            total={steps.length}
+                            hasSnapshot={!isDragging}
+                        />
                     )
                 })()}
 
@@ -402,45 +209,8 @@ const StepSlider: React.FC = () => {
                         isTooltipOpen ? '**:data-[orientation=horizontal]:h-3.5' : '**:data-[orientation=horizontal]:h-2',
                         '**:data-[orientation=horizontal]:transition-all **:data-[orientation=horizontal]:duration-200',
                         '**:data-[orientation=horizontal]:rounded-none',
-                        // Enable pointer events and add hover styles for the thumb
-                        '**:[[role=slider]]:pointer-events-none',
                         isDragging ? '**:[[role=slider]]:cursor-grabbing' : '**:[[role=slider]]:cursor-pointer',
-                        // Classic media player button styling - rectangular donut shape with triangular indicators
-                        '**:[[role=slider]]:px-2.5',
-                        '**:[[role=slider]]:bg-transparent',
-                        '**:[[role=slider]]:border-none',
-                        '**:[[role=slider]]:shadow-none',
-                        '**:[[role=slider]]:relative',
-                        // Top triangle using ::before pseudo-element
-                        '**:[[role=slider]]:before:content-[""]',
-                        '**:[[role=slider]]:before:absolute',
-                        '**:[[role=slider]]:before:top-[-8px]',
-                        '**:[[role=slider]]:before:left-1/2',
-                        '**:[[role=slider]]:before:-translate-x-1/2',
-                        '**:[[role=slider]]:before:w-0',
-                        '**:[[role=slider]]:before:h-0',
-                        '**:[[role=slider]]:before:border-l-[6px]',
-                        '**:[[role=slider]]:before:border-r-[6px]',
-                        '**:[[role=slider]]:before:border-t-8',
-                        '**:[[role=slider]]:before:border-l-transparent',
-                        '**:[[role=slider]]:before:border-r-transparent',
-                        '**:[[role=slider]]:before:border-t-red-500',
-                        // Bottom triangle using ::after pseudo-element
-                        '**:[[role=slider]]:after:content-[""]',
-                        '**:[[role=slider]]:after:absolute',
-                        '**:[[role=slider]]:after:bottom-[-8px]',
-                        '**:[[role=slider]]:after:left-1/2',
-                        '**:[[role=slider]]:after:-translate-x-1/2',
-                        '**:[[role=slider]]:after:w-0',
-                        '**:[[role=slider]]:after:h-0',
-                        '**:[[role=slider]]:after:border-l-[6px]',
-                        '**:[[role=slider]]:after:border-r-[6px]',
-                        '**:[[role=slider]]:after:border-b-8',
-                        '**:[[role=slider]]:after:border-l-transparent',
-                        '**:[[role=slider]]:after:border-r-transparent',
-                        '**:[[role=slider]]:after:border-b-red-500',
-                        // Glass-like effect for filled portion with enhanced contrast
-                        '[&_[data-orientation=horizontal]_span[data-orientation=horizontal]]:bg-transparent',
+                        THUMB,
                     )}
                     style={{ touchAction: 'none' }}
                 />
