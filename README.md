@@ -10,13 +10,15 @@ Live: https://websims-js.pages.dev
 
 - **Run mode.** The program plays on an endless canvas. Each function call is a card with its own code and memory. Values fly from where they are made to where they are kept. Objects and arrays sit beside the cards, linked to the variables that point at them.
 - **A player.** Play, pause, step forward and back, skip a call, finish a call, or drag the slider. Going back rewinds the step exactly. Each step has a sentence and a sound.
-- **Code mode.** An editor on the left, the same code as named parts on the right, and a cheat sheet of what each part is called.
-- **Examples.** Short programs in the menu, from math to recursion.
+- **Code mode.** An editor on the left, the same code as named parts on the right, and a cheat sheet of what each part is called. Point at one and the other two show the same part.
+- **Lessons.** A beginner path of 8 short lessons at `/learn`, from variables to a function that calls itself. A coach plays a program, stops, and asks what happens next. Right answers give points and a streak.
+- **A voice.** Every step and every lesson line can be read out loud. The voice is Kokoro, run in the browser, after a one-time download of about 90 MB.
+- **Examples.** Short programs in the menu, from math to closures and recursion.
 - **Its own engine.** The code runs in a small JavaScript engine written for this project, so every step and every change to memory is recorded. Tests compare its results with Node.
 
 ## Where it is going
 
-The simulator is the engine of a platform for learning JavaScript from zero: short lessons that play a program, stop, and ask the learner what happens next. See the open pull requests for what is being built.
+The simulator is the engine of a platform for learning JavaScript from zero. The lessons are the first part of it. More lessons, more of the language and more ways to practice come next.
 
 ## Run it
 
@@ -50,6 +52,8 @@ docker compose up production    # built app on http://localhost:8080
 | --- | --- |
 | `/` | The simulator. `?mode=run` opens run mode. |
 | `/examples/:exampleId` | The simulator with an example loaded |
+| `/learn` | The beginner path: all lessons |
+| `/learn/:lessonId` | One lesson on the run view |
 | `/parts` | Every part of the code on its own, and across its steps |
 
 ## How it works
@@ -63,21 +67,37 @@ code  ->  parser  ->  engine  ->  steps  ->  step views  ->  canvas and player
 3. `stepViews` turns each step into what the screen needs: the sentence, the cards, the values that move.
 4. The stage draws the step and animates from the one before it.
 
+To run code from a new feature, import from `@/core`:
+
+```ts
+import { createStepViews, parseCode, runProgram } from '@/core'
+
+const steps = runProgram(parseCode(code))
+const views = createStepViews(steps, code)
+```
+
 ## Folders
 
 | Folder | What is in it |
 | --- | --- |
-| `src/core` | The engine: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`. Also `stepViews.ts` and `runTree.ts`, which shape steps for the screen. |
+| `src/core` | The engine. `index.ts` is its way in. Inside: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`, and `stepViews.ts` and `runTree.ts`, which shape steps for the screen. |
 | `src/components/stage` | Run mode: canvas, cards, memory, flights, camera, sound |
 | `src/components/code-view` | Code drawn as parts, one component per kind of part |
 | `src/components/code-editor` | The Monaco editor |
 | `src/components/simulator` | The player and the cheat sheet |
+| `src/components/learn` | The lesson screen: coach, questions, feedback, "Your turn" |
+| `src/lessons` | The lessons themselves, their questions and the learner's progress |
+| `src/voice` | The voice: the model in a worker, and code turned into words |
 | `src/components/ui` | shadcn components |
 | `src/containers` | Pages |
-| `src/contexts` | `SimulatorContext`: the code, its steps and the playback state |
+| `src/contexts` | `SimulatorContext`, made of three hooks in `simulator/`: the files, the run and the player. `CodeLinkContext` links the editor, the code parts and the cheat sheet. |
 | `src/examples` | The example programs. Their titles and descriptions are in `src/configs/examples.config.ts`. |
 
 Tests sit in a `tests` folder beside the code they test.
+
+## Add a lesson
+
+Add it to `LESSONS` in `src/lessons/lessons.ts`. The tests run every lesson in the engine and say if a question has no answer.
 
 ## Add an example
 
@@ -98,4 +118,4 @@ Every pull request ends with a version commit made by `npm version patch`, `mino
 
 ## Built with
 
-React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, Monaco, hermes-parser, Vitest.
+React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, Monaco, hermes-parser, GSAP, kokoro-js, Vitest.
