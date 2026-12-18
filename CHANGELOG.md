@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.2.0 (2026-12-18)
+
+A beginner path at `/learn`: 8 short lessons, from variables to a function that calls itself. In each one a coach says what to watch, asks what the code will do before the computer does it, and hands the code over at the end for a small task that the engine checks.
+
+### New
+
+- **player:** hold the run at a step limit (5c327db)
+- **learn:** add a beginner path of 8 lessons on the run view (745e29f)
+
 ## 2.1.2 (2026-12-09)
 
 The main program stands in the middle of the screen from the first step. Its memory opens beside the code when the first variable comes, and objects come into view with the first of them.
