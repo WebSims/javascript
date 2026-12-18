@@ -14,6 +14,16 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.5.0 (2026-12-18)
+
+A beginner path at `/learn`: 8 short lessons, from variables to a function that calls itself. A coach says what to watch, and the learner says what the code will do before the computer does it: pick an answer, fill the memory boxes or tap the next line, then check. Right answers give points and a streak, mistakes can be practiced, and at the end the learner finishes the code from pieces for a small task that the engine checks.
+
+### New
+
+- **player:** hold the run at a step limit (5c327db)
+- **learn:** add a beginner path of 8 lessons on the run view (745e29f)
+- **learn:** add exercises with a check button, points, streaks and practice (706640c)
+
 ## 2.4.0 (2026-12-18)
 
 A function remembers the variables around it after the call that made it has ended (a closure), and the run view now shows it. That memory stays bright on the finished card with a backpack, the function carries the same backpack, and values fly between the two when the function is called.
