@@ -1,5 +1,5 @@
 import React from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import {
     NavigationMenu,
     NavigationMenuContent,
@@ -13,12 +13,13 @@ import { EXAMPLES_CONFIG } from '@/configs/examples.config'
 import { type ExampleConfig, examplesCategories } from '@/types/examples'
 import { getExampleById } from '@/helpers/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
-import { BookOpenIcon, CodeIcon, ZapIcon, LayersIcon } from 'lucide-react'
+import { BookOpenIcon, CodeIcon, ZapIcon, LayersIcon, GraduationCapIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const DesktopMenu: React.FC = () => {
     const { exampleId } = useParams()
     const { currentMode } = useModeToggle()
+    const isLearning = useLocation().pathname.startsWith('/learn')
 
     const getExampleUrl = (exampleId: string) => {
         const example = getExampleById(exampleId)
@@ -86,6 +87,14 @@ const DesktopMenu: React.FC = () => {
     return (
         <NavigationMenu delayDuration={100} className='z-50'>
             <NavigationMenuList>
+                <NavigationMenuItem>
+                    <NavigationMenuLink asChild className={cn(navigationMenuTriggerStyle(), isLearning && "text-blue-600 focus:text-blue-600")}>
+                        <Link to="/learn" className="flex-row items-center gap-1.5">
+                            <GraduationCapIcon className="w-4 h-4" aria-hidden="true" />
+                            Learn
+                        </Link>
+                    </NavigationMenuLink>
+                </NavigationMenuItem>
                 <NavigationMenuItem>
                     <NavigationMenuTrigger
                         onClick={(e) => e.preventDefault()}

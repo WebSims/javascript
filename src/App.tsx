@@ -6,6 +6,9 @@ import { useModeToggle } from './hooks/useModeToggle'
 
 // A page that shows every part of the code on its own, together, and across its steps.
 const PartsPage = lazy(() => import('./containers/parts/PartsPage'))
+// The beginner path: the list of lessons, and one lesson on the run view.
+const LearnPage = lazy(() => import('./containers/learn/LearnPage'))
+const LessonPage = lazy(() => import('./containers/learn/LessonPage'))
 
 const SimulatorWrapper = () => {
   const { currentMode } = useModeToggle()
@@ -29,6 +32,14 @@ const routes = [
   {
     path: "/parts",
     element: <Suspense fallback={null}><PartsPage /></Suspense>
+  },
+  {
+    path: "/learn",
+    element: <Suspense fallback={null}><LearnPage /></Suspense>
+  },
+  {
+    path: "/learn/:lessonId",
+    element: <Suspense fallback={null}><LessonPage /></Suspense>
   },
   // Add more routes here as needed, with or without providers
 ]

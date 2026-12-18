@@ -18,7 +18,12 @@ const RunningNote: React.FC = () => (
     </div>
 )
 
-const RunMode: React.FC = () => {
+type RunModeProps = {
+    // shown between the canvas and the player, like the card of a lesson on a phone
+    children?: React.ReactNode
+}
+
+const RunMode: React.FC<RunModeProps> = ({ children }) => {
     const { isRunning } = useSimulatorStore()
 
     return (
@@ -29,6 +34,7 @@ const RunMode: React.FC = () => {
                 </Suspense>
                 {isRunning && <RunningNote />}
             </div>
+            {children}
             <PlayerBar />
         </div>
     )

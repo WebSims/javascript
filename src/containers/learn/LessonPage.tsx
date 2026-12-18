@@ -1,0 +1,81 @@
+import React from 'react'
+import { Link, Navigate, useParams } from 'react-router'
+import { useHotkeys } from 'react-hotkeys-hook'
+import { MapIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import MainLayout from '@/layouts/MainLayout'
+import RunMode from '@/containers/simulator/components/RunMode'
+import LessonPanel from '@/components/learn/LessonPanel'
+import { SimulatorProvider } from '@/contexts/SimulatorContext'
+import { useResponsive } from '@/hooks/useResponsive'
+import { useLessonRun } from '@/containers/learn/useLessonRun'
+import { getLesson } from '@/lessons/lessons'
+import { Lesson } from '@/lessons/types'
+
+// Whether the keyboard is on something that takes Enter and Space itself.
+const isOnControl = () => {
+    const element = document.activeElement
+    return !!element && element.matches('button:not(:disabled), a, input, textarea, select, [role="slider"]')
+}
+
+const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
+    const { isDesktop } = useResponsive()
+    const run = useLessonRun(lesson)
+
+    // Enter or Space goes on, like the big button. The number keys pick an answer.
+    useHotkeys('enter, space', event => {
+        if (isOnControl()) return
+        event.preventDefault()
+        run.proceed()
+    }, { enabled: run.phase === 'watch' }, [run.proceed])
+
+    useHotkeys('1, 2, 3, 4', event => {
+        const choice = run.beat.question?.choices[Number(event.key) - 1]
+        if (choice) run.choose(choice)
+    }, { enabled: run.isQuestionOpen }, [run.choose, run.beat])
+
+    const allLessons = (
+        <Button asChild variant='outline' size='sm'>
+            <Link to='/learn'>
+                <MapIcon aria-hidden='true' />
+                All lessons
+            </Link>
+        </Button>
+    )
+
+    return (
+        <MainLayout headerActions={allLessons}>
+            {isDesktop ? (
+                <div className='flex h-full'>
+                    <div className='w-96 shrink-0'>
+                        <LessonPanel run={run} isCompact={false} />
+                    </div>
+                    <div className='min-w-0 flex-1'>
+                        <RunMode />
+                    </div>
+                </div>
+            ) : (
+                <RunMode>
+                    <LessonPanel run={run} isCompact />
+                </RunMode>
+            )}
+        </MainLayout>
+    )
+}
+
+// One lesson of the beginner path: the run view with the coach beside it. Every lesson gets a
+// simulator of its own, so nothing of the lesson before is left.
+const LessonPage: React.FC = () => {
+    const { lessonId } = useParams()
+    const lesson = getLesson(lessonId)
+
+    if (!lesson) return <Navigate to='/learn' replace />
+
+    return (
+        <SimulatorProvider key={lesson.id} mode='RUN'>
+            <LessonRoom lesson={lesson} />
+        </SimulatorProvider>
+    )
+}
+
+export default LessonPage
