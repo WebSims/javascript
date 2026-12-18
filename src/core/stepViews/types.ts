@@ -1,0 +1,138 @@
+import type { RunTree } from '@/core/runTree'
+
+// What the stage is given for each step: layers, memory, values that move and one sentence.
+
+// What a value is, in JavaScript's own words. The stage draws every value by its type.
+export type ValueType = 'number' | 'string' | 'boolean' | 'undefined' | 'null' | 'function' | 'object' | 'array'
+
+// A value as the stage shows it: its text, its type and, for an object or an array, which one it is.
+export type Shown = {
+    text: string
+    type: ValueType
+    ref?: number
+    // For a function that was written in a scope that has ended: the number of the memory it
+    // keeps alive there (see MemoryCell.kept). The function can still use those variables.
+    keeps?: number
+}
+
+// One variable. It is 'empty' until the program puts its first value in.
+export type MemoryCell = {
+    name: string
+    value: string
+    type: ValueType | 'empty'
+    ref?: number
+    keeps?: number
+    changed: boolean
+    read: boolean
+    // the id of the scope the variable lives in
+    scope: number
+    // Set when that scope has ended and the variable lives on, because a function written
+    // there can still use it (a closure). Kept scopes are numbered in the order they ended.
+    kept?: number
+}
+
+// What stays of the memory of a call that is over, at one step: the variables of its scopes
+// that a function could still use when they ended.
+export type KeptMemory = {
+    // every such variable as it is now. The ones still alive have `kept`.
+    cells: MemoryCell[]
+    // the names under which the program holds the functions that keep it alive, like 'counter'.
+    // Empty when nothing can reach it any more.
+    users: string[]
+}
+
+export type Sub = Shown & {
+    range: [number, number]
+}
+
+export type LayerStatus = 'running' | 'waiting' | 'returning' | 'done'
+
+export type Layer = {
+    id: number
+    depth: number
+    scopeIndex: number
+    title: string
+    codeRange: [number, number]
+    subs: Sub[]
+    // Values inside a part that has a value of its own by now. They show again while that
+    // outer value is still on its way.
+    covered: Sub[]
+    focus: [number, number] | null
+    line: string
+    lineRange: [number, number] | null
+    memory: MemoryCell[]
+    status: LayerStatus
+    waitingFor?: string
+    result?: Shown
+    // Set on a call that is over while its memory lives on: who can still use it (KeptMemory.users).
+    keptFor?: string[]
+    // Set on a call of a function that was written in a call that is over: the ids of the calls
+    // whose kept memory it can use.
+    uses?: number[]
+}
+
+// A place on a layer that a value can fly from or to: a part of its code, the same part on the
+// line it is waiting on ('summary'), one of its variables, or the answer it gives back ('result').
+export type Anchor =
+    | { layerId: number, place: 'code' | 'summary', range: [number, number] }
+    // `scope` says which variable is meant when a layer has two of the same name: the id of its scope
+    | { layerId: number, place: 'memory', name: string, scope?: number }
+    | { layerId: number, place: 'result' }
+
+export type FlightKind = 'read' | 'write' | 'argument' | 'answer'
+
+// A value that visibly moves in this step: memory to code, code to memory, or between layers.
+export type Flight = Shown & {
+    kind: FlightKind
+    from: Anchor
+    to: Anchor
+}
+
+export type ObjectEntry = Shown & {
+    key: string
+    changed: boolean
+}
+
+export type HeapItem = {
+    ref: number
+    type: 'object' | 'array'
+    entries: ObjectEntry[]
+}
+
+export type StepView = {
+    index: number
+    sentence: string
+    layers: Layer[]
+    leaving: Layer | null
+    flights: Flight[]
+    objects: HeapItem[]
+    output: string[]
+    // the memory that lives on of calls that are over, by the id of the call
+    kept: Map<number, KeptMemory>
+}
+
+// How many objects stand beside the main program at some step, and how many rows they have together.
+export type ShelfLoad = {
+    objects: number
+    rows: number
+}
+
+// The views of a run. The steps are read once when it is made. That gives what belongs to the
+// whole run, like the tree of calls. The view of a single step is built when it is asked for.
+export type StepViews = {
+    // how many steps the run has
+    length: number
+    // the view of a step, or undefined when there is no such step
+    at: (index: number) => StepView | undefined
+    // every call of the run, under the call that made it
+    tree: RunTree
+    // a call as it looked at its last step
+    lastOf: (id: number) => Layer | undefined
+    // every type of value the program shows at some step, for the key on the stage
+    types: Set<ValueType>
+    // the deepest the engine's scopes are nested at any step
+    maxScopeIndex: number
+    // the objects at their fullest. Objects never go away, so there is one entry for each number
+    // of objects the run ever had, with the most rows they had then.
+    shelfLoads: ShelfLoad[]
+}

@@ -40,8 +40,8 @@ const CodeArea: React.FC = () => {
     // the last code that had no mistake
     const [shown, setShown] = useState<ShownCode | null>(null)
 
-    if (astOfCode && !astError && 'type' in astOfCode && astOfCode.type === 'Program' && shown?.program !== astOfCode) {
-        setShown({ code, program: astOfCode as ESTree.Program })
+    if (astOfCode && shown?.program !== astOfCode) {
+        setShown({ code, program: astOfCode })
     }
     const isEmpty = !astError && code.trim() === ''
     const shownCode = !isEmpty && shown ? shown.code : ''

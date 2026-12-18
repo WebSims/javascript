@@ -1,0 +1,92 @@
+import * as ESTree from 'estree'
+import type { Sub } from '@/core/stepViews/types'
+
+// The code of a run: its lines, its parts and where a part is rewritten with a value.
+
+export type RangedNode = ESTree.Node & { range: [number, number] }
+
+export const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement', 'ClassDeclaration']
+
+// Statements whose line is only their head, like `while (n > 0)`: the code inside runs as lines of its own.
+export const HEADED = ['IfStatement', 'WhileStatement', 'DoWhileStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement', 'SwitchStatement']
+
+export const LOOPS = ['WhileStatement', 'DoWhileStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement']
+
+// The parts of a statement's head, like the test of a while loop, each with the statement it belongs to.
+// When the computer works on one of them again, that statement is the line it is on.
+export const findHeads = (program: ESTree.Node) => {
+    const heads = new Map<ESTree.Node, ESTree.Node>()
+    const visit = (node: unknown) => {
+        if (!node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(visit)
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        const parts: (ESTree.Node | null | undefined)[] = []
+        if (item.type === 'WhileStatement' || item.type === 'DoWhileStatement') parts.push(item.test)
+        if (item.type === 'ForStatement') parts.push(item.test, item.update)
+        if (item.type === 'ForOfStatement' || item.type === 'ForInStatement') parts.push(item.right)
+        if (item.type === 'SwitchStatement') parts.push(item.discriminant)
+        parts.forEach(part => { if (part) heads.set(part, item) })
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+        }
+    }
+    visit(program)
+    return heads
+}
+
+export const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+export const rangeKey = (range: [number, number]) => `${range[0]}:${range[1]}`
+
+export const isInside = (inner: [number, number], outer: [number, number]) => inner[0] >= outer[0] && inner[1] <= outer[1]
+
+export const lineStart = (code: string, position: number) => code.lastIndexOf('\n', position - 1) + 1
+
+export const getRootRange = (code: string, root: RangedNode): [number, number] => {
+    if (HEADED.includes(root.type)) {
+        const statement = root as ESTree.Node
+        let last: ESTree.Node | null | undefined = null
+        if (statement.type === 'IfStatement' || statement.type === 'WhileStatement' || statement.type === 'DoWhileStatement') last = statement.test
+        if (statement.type === 'ForStatement') last = statement.update ?? statement.test ?? statement.init
+        if (statement.type === 'ForOfStatement' || statement.type === 'ForInStatement') last = statement.right
+        if (statement.type === 'SwitchStatement') last = statement.discriminant
+        const end = last ? (last as RangedNode).range[1] : root.range[0]
+        const closeParen = code.indexOf(')', end)
+        const stop = closeParen === -1 ? end : closeParen + 1
+        // do { … } while (test): the head is at the end.
+        if (statement.type === 'DoWhileStatement') return [code.lastIndexOf('while', end), stop]
+        return [root.range[0], stop]
+    }
+    const [start, end] = root.range
+    const newline = code.indexOf('\n', start)
+    return [start, newline !== -1 && newline < end ? newline : end]
+}
+
+// The outermost parts of `range` that already have a value.
+export const outermostSubs = (subs: Iterable<Sub>, range: [number, number]) => {
+    const inside = [...subs]
+        .filter(sub => isInside(sub.range, range))
+        .sort((a, b) => a.range[0] - b.range[0] || b.range[1] - a.range[1])
+    const result: Sub[] = []
+    let cursor = range[0]
+    for (const sub of inside) {
+        if (sub.range[0] < cursor) continue
+        result.push(sub)
+        cursor = sub.range[1]
+    }
+    return result
+}
+
+export const renderWithSubs = (code: string, range: [number, number], subs: Iterable<Sub>) => {
+    let text = ''
+    let cursor = range[0]
+    for (const sub of outermostSubs(subs, range)) {
+        text += code.slice(cursor, sub.range[0]) + sub.text
+        cursor = sub.range[1]
+    }
+    return squash(text + code.slice(cursor, range[1]))
+}

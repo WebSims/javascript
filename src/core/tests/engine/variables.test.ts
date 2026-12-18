@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { astOf } from '@/utils/ast'
+import { parseCode } from '@/core'
 import { expectSameAsNode } from '@/core/tests/run'
 
 // Variables, the scopes they live in, and what JavaScript sets up before the code runs.
@@ -67,6 +67,6 @@ describe('const', () => {
         ['const a = 1\na += 1'],
         ['x = 2\nconst x = 1'],
     ])('refuses to change a const: %s', (code) => {
-        expect(() => astOf(code)).toThrow()
+        expect(() => parseCode(code)).toThrow()
     })
 })

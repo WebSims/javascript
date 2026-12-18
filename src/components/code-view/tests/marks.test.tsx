@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import * as ESTree from 'estree'
-import { astOf } from '@/utils/ast'
+import { parseCode } from '@/core'
 import CodeView from '@/components/code-view/CodeView'
 import { dropEchoes, isSamePart, isUnder } from '@/components/code-view/marks'
 import { getGroup } from '@/components/code-view/tones'
@@ -11,7 +10,7 @@ type Raw = Parameters<typeof dropEchoes>[0][number]
 // The parts of the drawn code that have a cheat sheet entry, each with the place of the closest
 // such part around it: what the page reads from the DOM, read here from the markup.
 const readParts = (code: string): Raw[] => {
-    const html = renderToStaticMarkup(<CodeView code={code} node={astOf(code) as unknown as ESTree.Program} />)
+    const html = renderToStaticMarkup(<CodeView code={code} node={parseCode(code)} />)
     const parts: Raw[] = []
     const open: (number | null)[] = []
     for (const [, closing, attributes] of html.matchAll(/<(\/?)\w+([^>]*)>/g)) {

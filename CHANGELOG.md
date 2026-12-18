@@ -14,13 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.6.2 (2026-12-18)
+
+Nothing new on screen. The 1,400-line file that turns steps into what the screen shows is now a folder of smaller files.
+
 ## 2.6.1 (2026-12-18)
 
-The line of a call now starts at the call itself, as it is written in the code, with a bar under it, and ends in an arrow that points at the call's card. It draws itself while the card opens and follows the code when a value takes the call's place.
-
-### Fixes
-
-- **stage:** show where a call line starts and ends (817d10b)
+Nothing new on screen. Inside, the engine has one way in for lessons, the voice and new pages, and the app's shared state is split into the files, the run and the player.
 
 ## 2.6.0 (2026-12-18)
 

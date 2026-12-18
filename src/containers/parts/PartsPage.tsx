@@ -3,9 +3,7 @@ import { Link } from 'react-router'
 import * as ESTree from 'estree'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { astOf } from '@/utils/ast'
-import Simulator from '@/core/simulator'
-import { buildStepViews } from '@/core/stepViews'
+import { buildStepViews, parseCode, runProgram as runEngine } from '@/core'
 import CodeView from '@/components/code-view/CodeView'
 import StepCut from '@/components/code-view/StepCut'
 import { getKind } from '@/components/code-view/kinds'
@@ -29,7 +27,7 @@ type Program = {
 
 const parse = (code: string): Program => {
     try {
-        return { ast: astOf(code) as unknown as ESTree.Program, error: null }
+        return { ast: parseCode(code), error: null }
     } catch (error) {
         return { ast: null, error: error instanceof Error ? error.message : String(error) }
     }
@@ -38,7 +36,7 @@ const parse = (code: string): Program => {
 const runProgram = (ast: ESTree.Program, code: string) => {
     try {
         // This page builds the view of every step at once, so it takes short runs only.
-        const steps = new Simulator(ast, { maxSteps: 20000 }).run()
+        const steps = runEngine(ast, { maxSteps: 20000 })
         return { steps, views: buildStepViews(steps, code) }
     } catch {
         return null
