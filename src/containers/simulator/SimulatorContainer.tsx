@@ -11,7 +11,6 @@ import useSimulatorHotkeys from '@/hooks/useSimulatorHotkeys'
 import { useModeToggle } from '@/hooks/useModeToggle'
 import useEmailReminderTrigger from '@/hooks/useEmailReminderTrigger'
 import { CodeLinkProvider } from '@/contexts/CodeLinkContext'
-import { isEmpty } from 'lodash'
 
 const exampleFiles = import.meta.glob('/src/examples/**', { query: '?raw', import: 'default', eager: true })
 
@@ -48,7 +47,7 @@ const SimulatorContainer: React.FC = () => {
       const savedFilesString = localStorage.getItem('simulatorFiles')
       const savedFiles = JSON.parse(savedFilesString || '{}')
 
-      if (savedFiles && !isEmpty(savedFiles)) {
+      if (savedFiles && Object.keys(savedFiles).length > 0) {
         initializeFiles(savedFiles)
       } else {
         initializeFiles({ 'src/main.js': '' })
