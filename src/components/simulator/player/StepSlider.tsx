@@ -210,7 +210,7 @@ const StepSlider: React.FC = () => {
                 document.removeEventListener('pointerup', handleGlobalPointerUp, { capture: true })
             }
         }
-    }, [isPointerDown, isDragging, isMobile, getHoveredStepAndHalf, changeStep])
+    }, [isPointerDown, isDragging, isMobile, containerElement, getHoveredStepAndHalf, changeStep])
 
     // Add global touch event listeners when dragging on mobile
     React.useEffect(() => {

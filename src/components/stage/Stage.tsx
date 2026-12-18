@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Hourglass, Volume2, VolumeX } from 'lucide-react'
 import '@fontsource/jetbrains-mono/latin-500.css'
@@ -133,12 +133,14 @@ const Stage: React.FC = () => {
     }
 
     const stageSizeRef = useRef(stageSize)
-    stageSizeRef.current = stageSize
-
     // The newest of everything the frames of a film need, which run outside React's own order.
     // `origin` is where the camera is shown from. The camera sets it too, when it gets too far from it.
     const live = useRef({ stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn, origin: shown.origin })
-    live.current = { stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn, origin: shown.origin }
+    // Set once a render is kept and before any layout effect runs, so effects and frames read the newest.
+    useInsertionEffect(() => {
+        stageSizeRef.current = stageSize
+        live.current = { stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn, origin: shown.origin }
+    })
 
     // Draws what the camera sees from these places. What was drawn before stays, so nothing goes
     // away in the middle of a step, until it is much more than what is seen now.
@@ -319,7 +321,9 @@ const Stage: React.FC = () => {
         loopRef.current = requestAnimationFrame(() => tickRef.current())
     }
     const tickRef = useRef(tick)
-    tickRef.current = tick
+    useInsertionEffect(() => {
+        tickRef.current = tick
+    })
 
     // Another program: the canvas stands on its current step, and nothing plays.
     useLayoutEffect(() => {

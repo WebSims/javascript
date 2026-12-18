@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import * as ESTree from 'estree'
 import { Limit, LimitError, NO_STEP_VIEWS, StepViews, createStepViews, runProgram } from '@/core'
 import { ExecStep } from '@/core/types'
@@ -53,25 +53,27 @@ export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
     const [run, setRun] = useState<Run>(NO_RUN)
     const [simulatorError, setSimulatorError] = useState<string | null>(null)
     const [runLimit, setRunLimit] = useState<Limit | null>(null)
-    // the program that is about to run
-    const [pending, setPending] = useState<ESTree.Program | null>(null)
+    // the program that is about to run, with its code
+    const [pending, setPending] = useState<{ program: ESTree.Program, code: string } | null>(null)
     // the program the steps were made from
     const ranRef = useRef<ESTree.Program | null>(null)
 
     useEffect(() => {
         const isDue = mode === 'RUN' && program && program !== ranRef.current
-        setPending(isDue ? program : null)
-    }, [mode, program])
+        setPending(isDue ? { program, code } : null)
+    }, [mode, program, code])
+
+    const handleRun = useEffectEvent(onRun)
 
     useEffect(() => {
         if (!pending) return
         return afterPaint(() => {
             try {
-                setRun({ steps: runProgram(pending), code })
+                setRun({ steps: runProgram(pending.program), code: pending.code })
                 setSimulatorError(null)
                 setRunLimit(null)
-                ranRef.current = pending
-                onRun()
+                ranRef.current = pending.program
+                handleRun()
             } catch (error) {
                 console.error('Simulator error:', error)
                 setSimulatorError(error instanceof Error ? error.message : 'Unknown error')

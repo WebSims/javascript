@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useInsertionEffect, useRef } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { useVoice } from '@/voice/useVoice'
 import { voice } from '@/voice/voice'
@@ -23,7 +23,9 @@ export const useStepNarration = ({ quietSteps }: NarrationOptions = {}) => {
     const index = currentStep?.index ?? 0
 
     const live = useRef({ isPlaying, quietSteps })
-    live.current = { isPlaying, quietSteps }
+    useInsertionEffect(() => {
+        live.current = { isPlaying, quietSteps }
+    })
     const lastRef = useRef({ stepViews, index })
 
     useEffect(() => {

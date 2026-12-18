@@ -19,39 +19,36 @@ interface EmailReminderProps {
 const EMAIL_REMINDER_COUNT_KEY = 'emailReminderCount'
 const MAX_SHOW_COUNT = 100
 
+const getShowCount = (): number => {
+    const stored = localStorage.getItem(EMAIL_REMINDER_COUNT_KEY)
+    return stored ? parseInt(stored, 10) : 0
+}
+
+const incrementShowCount = (): void => {
+    localStorage.setItem(EMAIL_REMINDER_COUNT_KEY, (getShowCount() + 1).toString())
+}
+
 const EmailReminder: React.FC<EmailReminderProps> = ({ isOpen, onClose }) => {
     const [showEmailForm, setShowEmailForm] = useState(false)
     const [email, setEmail] = useState('')
     const [isLoading, setIsLoading] = useState(false)
     const [isEmailSent, setIsEmailSent] = useState(false)
-    const [shouldRender, setShouldRender] = useState(false)
     const [isDragging, setIsDragging] = useState(false)
 
-    // Check if drawer should be shown based on counter
+    // Each time the drawer is asked to open, the counter says if it may show: it shows at
+    // most MAX_SHOW_COUNT times.
+    const [opening, setOpening] = useState({ isOpen: false, isAllowed: false })
+    if (opening.isOpen !== isOpen) {
+        setOpening({ isOpen, isAllowed: isOpen && getShowCount() < MAX_SHOW_COUNT })
+    }
+    const shouldRender = opening.isOpen && opening.isAllowed
+
+    // An opening that shows is counted. One that may not show is closed at once.
     useEffect(() => {
-        const getShowCount = (): number => {
-            const stored = localStorage.getItem(EMAIL_REMINDER_COUNT_KEY)
-            return stored ? parseInt(stored, 10) : 0
-        }
-
-        const incrementShowCount = (): void => {
-            const currentCount = getShowCount()
-            localStorage.setItem(EMAIL_REMINDER_COUNT_KEY, (currentCount + 1).toString())
-        }
-
-        if (isOpen) {
-            const currentCount = getShowCount()
-            if (currentCount < MAX_SHOW_COUNT) {
-                setShouldRender(true)
-                incrementShowCount()
-            } else {
-                setShouldRender(false)
-                onClose() // Close immediately if max count reached
-            }
-        } else {
-            setShouldRender(false)
-        }
-    }, [isOpen, onClose])
+        if (!opening.isOpen) return
+        if (opening.isAllowed) incrementShowCount()
+        else onClose()
+    }, [opening, onClose])
 
     const handleEmailMeClick = () => {
         setShowEmailForm(true)

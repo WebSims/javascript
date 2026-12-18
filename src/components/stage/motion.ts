@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef } from 'react'
+import { createContext, useContext, useInsertionEffect, useLayoutEffect, useRef } from 'react'
 import { Anchor } from '@/core/stepViews'
 
 // How long each kind of movement takes, in milliseconds, at normal speed.
@@ -103,7 +103,9 @@ export const useStageMotion = () => useContext(StageMotionContext)
 export const useFilmParts = (addParts: (film: Film) => void) => {
     const { film } = useStageMotion()
     const latest = useRef(addParts)
-    latest.current = addParts
+    useInsertionEffect(() => {
+        latest.current = addParts
+    })
 
     useLayoutEffect(() => {
         if (film) latest.current(film)

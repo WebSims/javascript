@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { StepViews } from '@/core'
 import { getStepOut, getStepOver } from '@/core/runTree'
 import { ExecStep } from '@/core/types'
@@ -62,23 +62,24 @@ export const usePlayback = (steps: ExecStep[], stepViews: StepViews) => {
         if (currentStep) changeStep(getStepOut(stepViews, currentStep.index))
     }
 
+    // A run with no steps has nothing to play.
+    if (isPlaying && totalSteps === 0) setIsPlaying(false)
+
+    const handleTick = useEffectEvent(() => {
+        wasHeldRef.current = false
+        stepForward()
+    })
+
     // The player moves on at its own pace. After the voice has held it, the next step comes
     // sooner: the sentence was the wait.
     useEffect(() => {
-        if (!isPlaying) return
-        if (totalSteps === 0) {
-            setIsPlaying(false)
-            return
-        }
+        if (!isPlaying || totalSteps === 0) return
         if (isHeld) {
             wasHeldRef.current = true
             return
         }
         const pace = 1000 / speed
-        const interval = setInterval(() => {
-            wasHeldRef.current = false
-            stepForward()
-        }, wasHeldRef.current ? Math.min(pace, AFTER_HOLD) : pace)
+        const interval = setInterval(handleTick, wasHeldRef.current ? Math.min(pace, AFTER_HOLD) : pace)
 
         return () => clearInterval(interval)
     }, [isPlaying, speed, currentStep, totalSteps, isHeld])
