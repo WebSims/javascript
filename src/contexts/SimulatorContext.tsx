@@ -4,7 +4,7 @@ import { useCheatSheetHighlighter } from "@/hooks/useCheatSheetHighlighter"
 import * as ts from "typescript"
 import { ExecStep } from "@/types/simulator"
 import * as ESTree from 'estree'
-import Simulator from "@/core/simulator"
+import Simulator, { Limit, LimitError } from "@/core/simulator"
 import { createStepViews, NO_STEP_VIEWS, StepViews } from "@/core/stepViews"
 import { getStepOut, getStepOver } from "@/core/runTree"
 
@@ -22,6 +22,8 @@ type SimulatorContextType = {
     astOfCode: ESTree.Program | ts.SourceFile | null
     astError: string | null
     simulatorError: string | null
+    // the limit the run went over, when that is why it stopped
+    runLimit: Limit | null
     // true from the moment a program is about to run until its steps are there
     isRunning: boolean
     steps: ExecStep[]
@@ -89,6 +91,7 @@ export const SimulatorProvider = ({
     const [activeFile, setActiveFile] = useState("main.js")
     const [astError, setAstError] = useState<string | null>(null)
     const [simulatorError, setSimulatorError] = useState<string | null>(null)
+    const [runLimit, setRunLimit] = useState<Limit | null>(null)
     const [run, setRun] = useState<Run>(NO_RUN)
     // the program that is about to run
     const [pending, setPending] = useState<ESTree.Program | null>(null)
@@ -153,11 +156,13 @@ export const SimulatorProvider = ({
                 setRun({ steps: newSteps, code: files[activeFile] || '' })
                 setCurrentExecStep(newSteps[0])
                 setSimulatorError(null)
+                setRunLimit(null)
                 ranRef.current = pending
                 resetScrollPosition()
             } catch (error) {
                 console.error('Simulator error:', error)
                 setSimulatorError(error instanceof Error ? error.message : 'Unknown error')
+                setRunLimit(error instanceof LimitError ? error.limit : null)
                 setRun(NO_RUN)
                 setCurrentExecStep(null)
             }
@@ -289,6 +294,7 @@ export const SimulatorProvider = ({
                 astOfCode,
                 astError,
                 simulatorError,
+                runLimit,
                 isRunning: pending !== null,
                 steps,
                 stepViews,
