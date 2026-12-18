@@ -72,6 +72,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'closure',
+        title: 'Closure: a Counter',
+        description: 'A function that remembers a variable after the call that made it has ended',
+        category: 'functions',
+        active: true
+    },
+    {
         id: 'module-pattern',
         title: 'Module Pattern',
         description: 'A counter that keeps its number hidden inside a function',

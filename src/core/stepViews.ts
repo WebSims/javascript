@@ -1,6 +1,7 @@
 import * as ESTree from 'estree'
 import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/types/simulator'
 import type { Call, RunTree } from '@/core/runTree'
+import { findKeptScopes } from '@/core/reach'
 
 // Turns the engine's steps into what the stage shows at each step:
 // one layer per running part of the code (the main program, then one per function call),
@@ -18,6 +19,9 @@ export type Shown = {
     text: string
     type: ValueType
     ref?: number
+    // For a function that was written in a scope that has ended: the number of the memory it
+    // keeps alive there (see MemoryCell.kept). The function can still use those variables.
+    keeps?: number
 }
 
 // One variable. It is 'empty' until the program puts its first value in.
@@ -26,8 +30,24 @@ export type MemoryCell = {
     value: string
     type: ValueType | 'empty'
     ref?: number
+    keeps?: number
     changed: boolean
     read: boolean
+    // the id of the scope the variable lives in
+    scope: number
+    // Set when that scope has ended and the variable lives on, because a function written
+    // there can still use it (a closure). Kept scopes are numbered in the order they ended.
+    kept?: number
+}
+
+// What stays of the memory of a call that is over, at one step: the variables of its scopes
+// that a function could still use when they ended.
+export type KeptMemory = {
+    // every such variable as it is now. The ones still alive have `kept`.
+    cells: MemoryCell[]
+    // the names under which the program holds the functions that keep it alive, like 'counter'.
+    // Empty when nothing can reach it any more.
+    users: string[]
 }
 
 export type Sub = Shown & {
@@ -53,13 +73,19 @@ export type Layer = {
     status: LayerStatus
     waitingFor?: string
     result?: Shown
+    // Set on a call that is over while its memory lives on: who can still use it (KeptMemory.users).
+    keptFor?: string[]
+    // Set on a call of a function that was written in a call that is over: the ids of the calls
+    // whose kept memory it can use.
+    uses?: number[]
 }
 
 // A place on a layer that a value can fly from or to: a part of its code, the same part on the
 // line it is waiting on ('summary'), one of its variables, or the answer it gives back ('result').
 export type Anchor =
     | { layerId: number, place: 'code' | 'summary', range: [number, number] }
-    | { layerId: number, place: 'memory', name: string }
+    // `scope` says which variable is meant when a layer has two of the same name: the id of its scope
+    | { layerId: number, place: 'memory', name: string, scope?: number }
     | { layerId: number, place: 'result' }
 
 export type FlightKind = 'read' | 'write' | 'argument' | 'answer'
@@ -90,6 +116,8 @@ export type StepView = {
     flights: Flight[]
     objects: HeapItem[]
     output: string[]
+    // the memory that lives on of calls that are over, by the id of the call
+    kept: Map<number, KeptMemory>
 }
 
 type RangedNode = ESTree.Node & { range: [number, number] }
@@ -240,11 +268,28 @@ export const getValueType = (value: JSValue | undefined, heap: Heap): ValueType 
     return 'undefined'
 }
 
+type Memory = ExecStep['memorySnapshot']
+
+const isEmptyScope = (scope: Scope) => Object.keys(scope.variables).length === 0
+
+// The numbers of the kept scopes that hold a variable, by scope id, in the order they ended.
+type KeptNumbers = { get: (id: number) => number | undefined }
+
 // The value as the stage shows it. Only objects and arrays keep their `ref`: it says which one it is.
-const show = (value: JSValue | undefined, heap: Heap): Shown => {
+// A function written in a scope that has ended carries the number of that kept memory.
+const showValue = (value: JSValue | undefined, { heap, ended }: Memory, numbers: KeptNumbers): Shown => {
     const type = getValueType(value, heap)
-    const ref = value?.type === 'reference' && type !== 'function' && !isBuiltin(value, heap) ? value.ref : undefined
-    return { text: formatShort(value, heap), type, ref }
+    const shown: Shown = { text: formatShort(value, heap), type }
+    if (value?.type !== 'reference') return shown
+    const object = heap[value.ref]
+    if (type !== 'function' && !isBuiltin(value, heap)) shown.ref = value.ref
+    if (object?.type === 'function') {
+        // The nearest scope around the function's code that has ended and holds a variable.
+        let scope: Scope | undefined = ended[object.scopeId]
+        while (scope && isEmptyScope(scope)) scope = scope.parentId === null ? undefined : ended[scope.parentId]
+        if (scope) shown.keeps = numbers.get(scope.id)
+    }
+    return shown
 }
 
 const topOfMemval = (step: ExecStep) => {
@@ -319,24 +364,26 @@ const findScopeIndexOf = (scopes: Scope[], name: string) => {
     return -1
 }
 
+// The variables this step changes or makes, as `scope id:name`.
 const getChangedCells = (step: ExecStep) => {
     const changed = new Set<string>()
     const change = step.memoryChange
-    if (change.type === 'write_variable') changed.add(`${change.scopeIndex}:${change.variableName}`)
+    if (change.type === 'write_variable') changed.add(`${change.scopeId}:${change.variableName}`)
     if (change.type === 'declaration') {
-        change.declarations.forEach(declaration => changed.add(`${declaration.scopeIndex}:${declaration.variableName}`))
+        const { scopes } = step.memorySnapshot
+        change.declarations.forEach(declaration => changed.add(`${scopes[declaration.scopeIndex]?.id}:${declaration.variableName}`))
     }
     return changed
 }
 
-const toCell = (name: string, value: JSValue, heap: Heap, changed: boolean, read: boolean): MemoryCell => {
-    if (isTdz(value)) return { name, value: '', type: 'empty', changed, read }
-    const { text, type } = show(value, heap)
-    const ref = value.type === 'reference' && !isBuiltin(value, heap) ? value.ref : undefined
-    return { name, value: text, type, ref, changed, read }
+const toCell = (name: string, value: JSValue, scope: number, memory: Memory, numbers: KeptNumbers, changed: boolean, read: boolean): MemoryCell => {
+    if (isTdz(value)) return { name, value: '', type: 'empty', changed, read, scope }
+    const { text, type, keeps } = showValue(value, memory, numbers)
+    const ref = value.type === 'reference' && !isBuiltin(value, memory.heap) ? value.ref : undefined
+    return { name, value: text, type, ref, keeps, changed, read, scope }
 }
 
-const collectObjects = (step: ExecStep): HeapItem[] => {
+const collectObjects = (step: ExecStep, numbers: KeptNumbers): HeapItem[] => {
     const { heap } = step.memorySnapshot
     const change = step.memoryChange
     return Object.entries(heap)
@@ -345,7 +392,7 @@ const collectObjects = (step: ExecStep): HeapItem[] => {
             const ref = Number(refText)
             const toEntry = (key: string, value: JSValue): ObjectEntry => ({
                 key,
-                ...show(value, heap),
+                ...showValue(value, step.memorySnapshot, numbers),
                 changed: change.type === 'write_property' && change.ref === ref && String(change.property) === key,
             })
             if (object.type === 'array') {
@@ -438,9 +485,21 @@ const createKeeper = <T>(size: number) => {
     }
 }
 
-const getReadScope = (step: ExecStep) => step.type === 'evaluated' && step.node.type === 'Identifier'
-    ? step.lookup?.scopeIndex ?? findScopeIndexOf(step.memorySnapshot.scopes, (step.node as ESTree.Identifier).name)
-    : -1
+// The id of the scope of the variable this step reads, or -1 when it reads none.
+const getReadScope = (step: ExecStep) => {
+    if (step.type !== 'evaluated' || step.node.type !== 'Identifier') return -1
+    if (step.lookup) return step.lookup.scopeId
+    const { scopes } = step.memorySnapshot
+    return scopes[findScopeIndexOf(scopes, (step.node as ESTree.Identifier).name)]?.id ?? -1
+}
+
+const NO_KEPT = new Map<number, KeptMemory>()
+
+// Up to three names in a sentence: `count`, `count and step`, `count, step and more`.
+const listNames = (names: string[]) => {
+    if (names.length <= 2) return names.join(' and ')
+    return `${names.slice(0, 2).join(', ')} and more`
+}
 
 // How many rows an object takes beside the main program, or 0 when it is not drawn there.
 const countRows = (object: HeapObject) => {
@@ -456,11 +515,104 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     // Set while the steps are read for the first time: the types of the values that show.
     let seen: Set<ValueType> | null = null
 
+    // Every call of the run, filled in while the steps are read for the first time.
+    const calls = new Map<number, Call>()
+    // The scopes that ended and were kept: the call each belonged to, and their numbers in the
+    // order they ended. Filled in while the steps are read for the first time.
+    const owners = new Map<number, number>()
+    const numbers = new Map<number, number>()
+
+    // What is kept at a step, worked out once for all the steps that share the same memory.
+    type Kept = {
+        // the ended scopes a function can still reach
+        alive: Set<number>
+        // every ended scope, under the call it belonged to
+        byOwner: Map<number, Scope[]>
+        // for a call with a scope that is alive: the names under which the program holds the functions that use it
+        users: Map<number, string[]>
+    }
+    const keptOf = new WeakMap<Memory, Kept | null>()
+    const findKept = (memory: Memory): Kept | null => {
+        const known = keptOf.get(memory)
+        if (known !== undefined) return known
+        const ids = Object.keys(memory.ended)
+        let kept: Kept | null = null
+        if (ids.length > 0) {
+            const { ended, heap, scopes } = memory
+            const alive = findKeptScopes(memory)
+            const byOwner = new Map<number, Scope[]>()
+            for (const id of ids) {
+                const owner = owners.get(Number(id))
+                if (owner === undefined) continue
+                const list = byOwner.get(owner)
+                if (list) list.push(ended[Number(id)])
+                else byOwner.set(owner, [ended[Number(id)]])
+            }
+            // The functions that use a kept scope, each with the calls whose memory they keep.
+            const keepers = new Map<number, Set<number>>()
+            for (const refText of Object.keys(heap)) {
+                const object = heap[Number(refText)]
+                if (object.type !== 'function') continue
+                let scope: Scope | undefined = ended[object.scopeId]
+                while (scope) {
+                    const owner = owners.get(scope.id)
+                    if (owner !== undefined && alive.has(scope.id)) {
+                        const kept = keepers.get(Number(refText))
+                        if (kept) kept.add(owner)
+                        else keepers.set(Number(refText), new Set([owner]))
+                    }
+                    scope = scope.parentId === null ? undefined : ended[scope.parentId]
+                }
+            }
+            const users = new Map<number, string[]>()
+            const note = (name: string, value: JSValue) => {
+                const kept = value.type === 'reference' ? keepers.get(value.ref) : undefined
+                kept?.forEach(owner => {
+                    const names = users.get(owner)
+                    if (!names) users.set(owner, [name])
+                    else if (!names.includes(name)) names.push(name)
+                })
+            }
+            if (keepers.size > 0) {
+                for (const scope of scopes) for (const [name, variable] of Object.entries(scope.variables)) note(name, variable.value)
+                for (const refText of Object.keys(heap)) {
+                    const object = heap[Number(refText)]
+                    if (object.type !== 'object' || object.builtin) continue
+                    for (const [key, value] of Object.entries(object.properties)) note(key, value)
+                }
+            }
+            kept = { alive, byOwner, users }
+        }
+        keptOf.set(memory, kept)
+        return kept
+    }
+
     const src = (node: ESTree.Node) => squash(code.slice((node as RangedNode).range[0], (node as RangedNode).range[1]))
     const nameOf = (frame: FrameState | undefined, atStart = false) => {
         if (!frame) return ''
         if (frame.id === 0) return atStart ? 'The main program' : 'the main program'
         return frame.title
+    }
+    const show = (value: JSValue | undefined, memory: Memory) => showValue(value, memory, numbers)
+    // The variables of one scope, as memory shows them at a step.
+    const toCells = (scope: Scope, step: ExecStep, changed: Set<string>, readScope: number, kept?: number): MemoryCell[] => {
+        const readName = readScope === scope.id && step.node.type === 'Identifier' ? (step.node as ESTree.Identifier).name : null
+        return Object.entries(scope.variables).map(([name, variable]) => {
+            const cell = toCell(name, variable.value, scope.id, step.memorySnapshot, numbers, changed.has(`${scope.id}:${name}`), readName === name)
+            return kept === undefined ? cell : { ...cell, kept }
+        })
+    }
+    // The call whose memory holds a scope: one that runs, or the one that left the scope behind.
+    const findOwner = (frames: FrameState[], step: ExecStep, scopeIndex: number, scopeId: number | undefined) => {
+        if (scopeIndex < 0) return scopeId === undefined ? undefined : owners.get(scopeId)
+        const layerIndex = groupScopesByLayer(step.memorySnapshot.scopes).findIndex(group => group.some(item => item.scopeIndex === scopeIndex))
+        return frames[layerIndex]?.id
+    }
+    // Where a kept variable lives, for a sentence.
+    const keptPlace = (owner: number, frames: FrameState[]) => {
+        const running = frames.find(frame => frame.id === owner)
+        if (running) return running === frames[frames.length - 1] ? 'the memory kept here' : `${nameOf(running)}'s kept memory`
+        return `the memory kept from ${calls.get(owner)?.title ?? 'an earlier call'}`
     }
     const setSub = (frame: FrameState, range: [number, number], shown: Shown) => {
         frame.subs.set(rangeKey(range), { range, ...shown })
@@ -468,22 +620,33 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     }
 
     const toLayer = (frame: FrameState, depth: number, isTop: boolean, step: ExecStep, groups: ReturnType<typeof groupScopesByLayer>, readScope: number, focusOverride: [number, number] | null): Layer => {
-        const { heap } = step.memorySnapshot
         const changed = getChangedCells(step)
         const memory: MemoryCell[] = []
-        for (const { scope, scopeIndex } of groups[depth] || []) {
-            for (const [name, variable] of Object.entries(scope.variables)) {
-                memory.push(toCell(name, variable.value, heap, changed.has(`${scopeIndex}:${name}`), readScope === scopeIndex && step.node.type === 'Identifier' && (step.node as ESTree.Identifier).name === name))
-            }
+        // First what the call keeps of blocks that have ended, then what it holds now.
+        const kept = findKept(step.memorySnapshot)
+        for (const scope of kept?.byOwner.get(frame.id) ?? []) {
+            if (kept?.alive.has(scope.id)) memory.push(...toCells(scope, step, changed, readScope, numbers.get(scope.id)))
         }
+        for (const { scope } of groups[depth] || []) memory.push(...toCells(scope, step, changed, readScope))
         const node = step.node as RangedNode
         const isFunctionBody = frame.headerRange !== null && ['push_scope', 'hoisting'].includes(step.type) && node.range[0] > frame.headerRange[1] && node.range[0] <= frame.headerRange[1] + 2
         let nodeFocus = node.range && isInside(node.range, frame.codeRange) && node.type !== 'Program' ? node.range : null
         if (isFunctionBody) nodeFocus = frame.headerRange
         if (nodeFocus && HEADED.includes(node.type)) nodeFocus = getRootRange(code, node)
         if (focusOverride) nodeFocus = focusOverride
+        // The scopes around the function's code that have ended: their memory was kept for it.
+        const { scopes, ended } = step.memorySnapshot
+        const uses: number[] = []
+        let around = groups[depth]?.[0]?.scope.parentId ?? null
+        while (kept && around !== null) {
+            const id: number = around
+            const owner = ended[id] ? owners.get(id) : undefined
+            if (owner !== undefined && owner !== frame.id && !uses.includes(owner)) uses.push(owner)
+            around = (ended[id] ?? scopes.find(scope => scope.id === id))?.parentId ?? null
+        }
         const subs = outermostSubs(frame.subs.values(), frame.codeRange)
         return {
+            ...(uses.length > 0 ? { uses } : null),
             id: frame.id,
             depth,
             scopeIndex: groups[depth]?.[0]?.scopeIndex ?? depth,
@@ -507,7 +670,8 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const frames = reading.frames
         const top = () => frames[frames.length - 1]
         const node = step.node as RangedNode
-        const heap = step.memorySnapshot.heap
+        const memory = step.memorySnapshot
+        const heap = memory.heap
         const value = topOfMemval(step)
         const valueText = formatValue(value, heap)
         let frame = top()
@@ -609,9 +773,9 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                         if (!caller || !from || isFunctionValue(param.initialValue, heap)) return
                         flights.push({
                             kind: 'argument',
-                            ...show(param.initialValue, heap),
+                            ...show(param.initialValue, memory),
                             from: { layerId: caller.id, place: 'summary', range: from },
-                            to: { layerId: frame.id, place: 'memory', name: param.variableName },
+                            to: { layerId: frame.id, place: 'memory', name: param.variableName, scope: memory.scopes[param.scopeIndex]?.id },
                         })
                     })
                 } else if (names.length) {
@@ -680,22 +844,29 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             case 'pop_scope': {
                 const change = step.memoryChange
                 if (change.type !== 'pop_scope') break
+                const closed = frame.title
                 if (change.kind === 'function') {
                     const finished = frames[frames.length - 1]
                     const caller = frames[frames.length - 2]
                     // The card that closes, as the step before left it.
                     if (wantsLeaving && before) {
                         leaving = { ...toLayer(finished, frames.length - 1, true, before, groupScopesByLayer(before.memorySnapshot.scopes), getReadScope(before), null), status: 'returning', focus: null }
+                        // What a function can still use stays alive when the card closes.
+                        const kept = findKept(memory)
+                        if (kept && leaving.memory.some(cell => kept.alive.has(cell.scope))) {
+                            leaving.memory = leaving.memory.map(cell => kept.alive.has(cell.scope) ? { ...cell, kept: numbers.get(cell.scope) } : cell)
+                            leaving.keptFor = kept.users.get(finished.id) ?? []
+                        }
                     }
                     frames.pop()
                     focusOverride = caller.waitingAt
                     if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy) {
                         // The answer takes the place of the call right away.
-                        setSub(caller, caller.waitingAt, show(value, heap))
+                        setSub(caller, caller.waitingAt, show(value, memory))
                         if (finished.resultRange) {
                             flights.push({
                                 kind: 'answer',
-                                ...show(value, heap),
+                                ...show(value, memory),
                                 from: { layerId: finished.id, place: 'code', range: finished.resultRange },
                                 to: { layerId: caller.id, place: 'code', range: caller.waitingAt },
                             })
@@ -718,6 +889,17 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                     sentence = 'The fields are set.'
                 } else {
                     sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : 'Leave the { } block.'
+                }
+                // The scope that ends here stays alive when a function made in it can still be reached.
+                const ended = before?.memorySnapshot.scopes[change.scopeIndex]
+                const stays = ended ? memory.ended[ended.id] : undefined
+                if (stays && !isEmptyScope(stays)) {
+                    const names = Object.entries(stays.variables).filter(([, variable]) => !isFunctionValue(variable.value, heap)).map(([name]) => name)
+                    const what = names.length > 0 ? listNames(names) : 'what is in it'
+                    // Said in place of where the answer goes: the next step says that again.
+                    sentence = change.kind === 'function'
+                        ? `The ${closed} card is finished, but its memory stays alive: a function made here can still use ${what}.`
+                        : `${sentence} The memory of this part stays alive: a function made here can still use ${what}.`
                 }
                 break
             }
@@ -802,7 +984,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                 // console.log(…) stays too: what it prints goes to the screen, not into the code.
                 const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint
                 if (!staysAsCode && ((!isFunction && !builtIn) || expression.type === 'CallExpression' || expression.type === 'NewExpression')) {
-                    setSub(frame, node.range, show(value, heap))
+                    setSub(frame, node.range, show(value, memory))
                 }
 
                 if (isPrint) {
@@ -818,16 +1000,17 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                     sentence = 'The class is ready.'
                 } else if (expression.type === 'Identifier') {
                     const scopes = step.memorySnapshot.scopes
-                    const groups = groupScopesByLayer(scopes)
                     const scopeIndex = step.lookup ? step.lookup.scopeIndex : findScopeIndexOf(scopes, expression.name)
-                    const layerIndex = groups.findIndex(group => group.some(item => item.scopeIndex === scopeIndex))
-                    const owner = frames[layerIndex]
-                    const where = owner && owner !== frame ? `, found in ${nameOf(owner)}'s memory` : ''
-                    if (owner && !isFunction) {
+                    const scopeId = step.lookup ? step.lookup.scopeId : scopes[scopeIndex]?.id
+                    const ownerId = findOwner(frames, step, scopeIndex, scopeId)
+                    const owner = frames.find(item => item.id === ownerId)
+                    let where = owner && owner !== frame ? `, found in ${nameOf(owner)}'s memory` : ''
+                    if (scopeIndex < 0 && ownerId !== undefined) where = `, found in ${keptPlace(ownerId, frames)}`
+                    if (ownerId !== undefined && !isFunction) {
                         flights.push({
                             kind: 'read',
-                            ...show(value, heap),
-                            from: { layerId: owner.id, place: 'memory', name: expression.name },
+                            ...show(value, memory),
+                            from: { layerId: ownerId, place: 'memory', name: expression.name, scope: scopeId },
                             to: { layerId: frame.id, place: 'code', range: node.range },
                         })
                     }
@@ -849,15 +1032,15 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                 } else if (expression.type === 'AssignmentExpression') {
                     sentence = `${src(expression.left)} now holds ${valueText}.`
                     const change = step.memoryChange
-                    if (change.type === 'write_variable' && expression.operator === '=' && !isFunction) {
-                        const layerIndex = groupScopesByLayer(step.memorySnapshot.scopes).findIndex(group => group.some(item => item.scopeIndex === change.scopeIndex))
-                        const owner = frames[layerIndex]
-                        if (owner) {
+                    if (change.type === 'write_variable') {
+                        const ownerId = findOwner(frames, step, change.scopeIndex, change.scopeId)
+                        if (change.scopeIndex < 0 && ownerId !== undefined) sentence = `${src(expression.left)} now holds ${valueText}, in ${keptPlace(ownerId, frames)}.`
+                        if (ownerId !== undefined && expression.operator === '=' && !isFunction) {
                             flights.push({
                                 kind: 'write',
-                                ...show(value, heap),
+                                ...show(value, memory),
                                 from: { layerId: frame.id, place: 'code', range: (expression.right as RangedNode).range },
-                                to: { layerId: owner.id, place: 'memory', name: change.variableName },
+                                to: { layerId: ownerId, place: 'memory', name: change.variableName, scope: change.scopeId },
                             })
                         }
                     }
@@ -874,30 +1057,29 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                 if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
                     frame.status = 'returning'
                     frame.result = valueText
-                    frame.resultShown = show(value, heap)
+                    frame.resultShown = show(value, memory)
                     seen?.add(frame.resultShown.type)
                     frame.resultRange = statement.argument ? (statement.argument as RangedNode).range : undefined
                     sentence = frame.id === 0 ? `Give back ${valueText}.` : `${frame.title} is done. It gives back ${valueText}.`
                     if (frame.resultRange && frame.id !== 0) {
                         flights.push({
                             kind: 'answer',
-                            ...show(value, heap),
+                            ...show(value, memory),
                             from: { layerId: frame.id, place: 'code', range: frame.resultRange },
                             to: { layerId: frame.id, place: 'result' },
                         })
                     }
                 } else if (statement.type === 'VariableDeclaration' && step.memoryChange.type === 'write_variable') {
-                    const { variableName, value: written, scopeIndex } = step.memoryChange
+                    const { variableName, value: written, scopeIndex, scopeId } = step.memoryChange
                     sentence = `${variableName} now holds ${formatValue(written, heap)}.`
                     const declarator = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)
-                    const layerIndex = groupScopesByLayer(step.memorySnapshot.scopes).findIndex(group => group.some(item => item.scopeIndex === scopeIndex))
-                    const owner = frames[layerIndex]
-                    if (declarator?.init && owner && !isFunctionValue(written, heap)) {
+                    const ownerId = findOwner(frames, step, scopeIndex, scopeId)
+                    if (declarator?.init && ownerId !== undefined && !isFunctionValue(written, heap)) {
                         flights.push({
                             kind: 'write',
-                            ...show(written, heap),
+                            ...show(written, memory),
                             from: { layerId: frame.id, place: 'code', range: (declarator.init as RangedNode).range },
-                            to: { layerId: owner.id, place: 'memory', name: variableName },
+                            to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId },
                         })
                     }
                 } else if (statement.type === 'ClassDeclaration') {
@@ -955,28 +1137,54 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
 
     // The view of a step, from the reading right after that step.
     let output: string[] = []
+    const lastKept = new Map<number, { text: string, memory: KeptMemory }>()
     const toView = (reading: Reading, step: ExecStep, note: StepNote): StepView => {
         const groups = groupScopesByLayer(step.memorySnapshot.scopes)
         const readScope = getReadScope(step)
         const last = reading.frames.length - 1
         // Steps between two prints show the very same lines.
         if (output.length !== reading.printed) output = printed.slice(0, reading.printed)
+        const found = findKept(step.memorySnapshot)
+        let kept = NO_KEPT
+        if (found) {
+            const changed = getChangedCells(step)
+            const running = new Set(reading.frames.map(frame => frame.id))
+            for (const [owner, scopes] of found.byOwner) {
+                // A call that still runs shows what it keeps in its own memory.
+                if (running.has(owner)) continue
+                const memory: KeptMemory = {
+                    cells: scopes.flatMap(scope => toCells(scope, step, changed, readScope, found.alive.has(scope.id) ? numbers.get(scope.id) : undefined)),
+                    users: scopes.some(scope => found.alive.has(scope.id)) ? found.users.get(owner) ?? [] : [],
+                }
+                // The same memory as at the step before is the very same thing, so its card is not drawn again.
+                const text = JSON.stringify(memory)
+                const last = lastKept.get(owner)
+                if (kept === NO_KEPT) kept = new Map()
+                if (last?.text === text) kept.set(owner, last.memory)
+                else {
+                    lastKept.set(owner, { text, memory })
+                    kept.set(owner, memory)
+                }
+            }
+        }
         return {
             index: step.index,
             sentence: note.sentence,
             layers: reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null)),
             leaving: note.leaving,
             flights: note.flights,
-            objects: collectObjects(step),
+            objects: collectObjects(step, numbers),
             output,
+            kept,
         }
     }
 
     /* The first reading: what belongs to the whole run */
 
-    const calls = new Map<number, Call>()
     const tree: RunTree = { rootId: null, calls }
     const shelfLoads: ShelfLoad[] = []
+    // how many variables each call keeps in scopes that have ended
+    const keptCells = new Map<number, number>()
     const keys: { index: number, reading: Reading }[] = []
     let maxScopeIndex = 0
 
@@ -1018,9 +1226,21 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
 
         const depthBefore = reading.frames.length
         const closing = reading.frames[depthBefore - 1]
+        const { scopes, heap, ended } = step.memorySnapshot
+
+        // A scope ended and is kept: it belongs to the call that ran until now, which may need
+        // more room for it.
+        if (before && ended !== before.memorySnapshot.ended && closing) {
+            for (const id in ended) {
+                if (owners.has(Number(id))) continue
+                owners.set(Number(id), closing.id)
+                if (!isEmptyScope(ended[id])) numbers.set(Number(id), numbers.size)
+                keptCells.set(closing.id, (keptCells.get(closing.id) ?? 0) + Object.keys(ended[id].variables).length)
+            }
+        }
+
         const note = read(reading, step, before, false)
         const { frames } = reading
-        const { scopes, heap } = step.memorySnapshot
         note.flights.forEach(flight => types.add(flight.type))
         for (const entry of step.consoleAdded ?? []) printed.push(formatPrint(entry.values, heap))
         if (step.scopeIndex > maxScopeIndex) maxScopeIndex = step.scopeIndex
@@ -1050,6 +1270,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             if (call) {
                 call.lastStep = step.index - 1
                 call.result = closing.resultShown
+                call.cellCount = Math.max(call.cellCount, keptCells.get(call.id) ?? 0)
             }
         }
 
@@ -1059,7 +1280,9 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             let count = 0
             const keep = () => {
                 const call = depth >= 0 && frames[depth] ? calls.get(frames[depth].id) : undefined
-                if (call && count > call.cellCount) call.cellCount = count
+                if (!call) return
+                const all = count + (keptCells.get(call.id) ?? 0)
+                if (all > call.cellCount) call.cellCount = all
             }
             for (const scope of scopes) {
                 if (scope.type !== 'block' || depth < 0) {

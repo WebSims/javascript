@@ -1,0 +1,626 @@
+import { Lesson } from '@/lessons/types'
+
+// The beginner path, in order. Every lesson is a short program that the run view plays, cut
+// into parts. Each part starts at a step of the run, found by the code it is on, so the texts
+// stay with their lines when the engine's steps change. The tests run every lesson.
+
+const VARIABLES: Lesson = {
+    id: 'variables',
+    title: 'Boxes with names',
+    summary: 'Keep a value in memory and change it later.',
+    words: ['let', '='],
+    code: `let age = 12
+let name = "Sam"
+age = 13
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'A program is a list of instructions. The computer runs them **one at a time**, from top to bottom. The card in the middle holds this program. Let\'s watch it run.',
+        },
+        {
+            at: { on: 'let age = 12' },
+            say: 'The computer made two empty boxes in its memory: `age` and `name`. A box with a name is a **variable**. This line puts 12 in `age`. Watch the value fly into its box.',
+            question: {
+                kind: 'line',
+                ask: 'First a warm-up. Which line will the computer run after this one?',
+                why: 'The computer reads code like you read a page: line after line, from the top down.',
+            },
+        },
+        {
+            at: { on: 'let name = "Sam"' },
+            say: 'A number is one kind of value. Text is another kind, and it is written inside quotes. Every kind has its own shape and color: the key at the top shows them.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['age', 'name'],
+                extras: ['"age"', '2'],
+                at: { on: 'age = 13' },
+                why: '`age` keeps its 12: this line does not touch it. The text "Sam" goes in `name`, quotes and all.',
+            },
+        },
+        {
+            at: { on: 'age = 13' },
+            say: 'This line has no `let`, because the box `age` is already there.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `age` hold after this line?',
+                choices: ['12', '13', '25'],
+                answer: '13',
+                why: 'A box holds **one value** at a time. The new value takes the place of the old one, so the 12 is gone.',
+                proof: { variable: 'age', value: '13' },
+            },
+        },
+        {
+            at: 'end',
+            say: 'That was a whole program. The computer made two boxes, filled them, and changed one.',
+        },
+    ],
+    learned: [
+        'A **variable** is a box in memory with a name.',
+        '`let` makes a new variable.',
+        '`=` puts a value in the box. It takes the place of the old value.',
+    ],
+    challenge: {
+        task: 'Sam has another birthday. Change the code so that `age` ends as 14.',
+        hint: 'The box is already there, so no `let` is needed. Build: `age = 14`',
+        goal: { variable: 'age', equals: '14' },
+        template: `let age = 12
+let name = "Sam"
+age = 13
+___
+`,
+        tiles: ['13', 'age', 'let', '=', 'name', '14'],
+        answer: ['age', '=', '14'],
+    },
+}
+
+const MATH: Lesson = {
+    id: 'math',
+    title: 'The computer does the math',
+    summary: 'Work out a line piece by piece, like a math problem.',
+    words: ['+', '-', '*', '/'],
+    code: `let price = 4
+let count = 3
+let total = price * count + 2
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'Computers are great at math. In code, `*` means times and `/` means divided by. `+` and `-` are plus and minus.',
+        },
+        {
+            at: { on: 'let total = price * count + 2' },
+            say: 'The computer works out the right side of `=` first, piece by piece. `price` holds 4 and `count` holds 3.',
+            question: {
+                kind: 'choice',
+                ask: 'Which piece will the computer work out first?',
+                choices: ['count + 2', 'price * count', 'total = price'],
+                answer: 'price * count',
+                why: 'Times comes before plus, like in school. Watch each name turn into its value: `price * count` becomes 4 * 3.',
+            },
+        },
+        {
+            at: { on: 'price * count', step: 'evaluated' },
+            say: 'See how the line rewrites itself? `price * count` turned into `12`. The computer solves a line the way you solve a math problem: **one small piece at a time**.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['price', 'count', 'total'],
+                extras: ['12', '0', '9'],
+                why: '12 + 2 is 14, and that goes in `total`. The other two boxes keep their values: reading a box does not empty it.',
+            },
+        },
+        {
+            at: 'end',
+            say: '`total` holds 14. One line, four small steps of math, and the computer never loses track.',
+        },
+    ],
+    learned: [
+        '`+` `-` `*` `/` do math.',
+        'A name in a line turns into the value in its box.',
+        'The right side of `=` is worked out first. Then the answer goes in the box.',
+    ],
+    challenge: {
+        task: 'You pay with 20. Add a variable `change` that holds `20 - total`.',
+        hint: 'Start with `let change =`. Then take `total` away from 20.',
+        goal: { variable: 'change', equals: '6' },
+        template: `let price = 4
+let count = 3
+let total = price * count + 2
+___
+`,
+        tiles: ['total', '=', 'let', '20', 'price', '-', 'change', '+'],
+        answer: ['let', 'change', '=', '20', '-', 'total'],
+    },
+}
+
+const DECISIONS: Lesson = {
+    id: 'decisions',
+    title: 'Making decisions',
+    summary: 'Run one block of code or another with if and else.',
+    words: ['if', 'else', '>'],
+    code: `let temperature = 30
+let drink = "tea"
+
+if (temperature > 25) {
+  drink = "ice water"
+} else {
+  drink = "hot cocoa"
+}
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'Programs can make decisions. An `if` asks a **yes-or-no question**. Then it runs one block of code or the other, never both.',
+        },
+        {
+            at: { on: 'if (temperature > 25) {' },
+            say: 'The computer asks: is `temperature > 25`? Right now `temperature` holds 30.',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: '30 is greater than 25, so the answer is yes. The first block runs and the `else` block is skipped.',
+            },
+        },
+        {
+            at: { on: 'temperature > 25', step: 'evaluated' },
+            say: '`30 > 25` turned into `true`. A yes-or-no value is called a **boolean**: it is `true` or `false`. The `if` looks only at that one value.',
+        },
+        {
+            at: { on: 'drink = "ice water"' },
+            say: 'The computer is inside the first `{ }` block now. The `else` block will not run this time.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['temperature', 'drink'],
+                extras: ['"tea"', '"hot cocoa"', '25'],
+                why: 'Only the first block ran, so `drink` got "ice water". The `if` only read `temperature`: it still holds 30.',
+            },
+        },
+        {
+            at: 'end',
+            say: '`drink` holds "ice water". The line with "hot cocoa" never ran.',
+        },
+    ],
+    learned: [
+        '`if (question) { }` runs its block only when the answer is `true`.',
+        '`else { }` runs when the answer is `false`.',
+        '`>` and `<` compare two values. They give `true` or `false`.',
+    ],
+    challenge: {
+        task: 'Make it a cold day. Pick a temperature so that `drink` ends as "hot cocoa".',
+        hint: 'The `if` asks: is `temperature > 25`? Pick a number that makes the answer no.',
+        goal: { variable: 'drink', equals: '"hot cocoa"' },
+        template: `let temperature = ___
+let drink = "tea"
+
+if (temperature > 25) {
+  drink = "ice water"
+} else {
+  drink = "hot cocoa"
+}
+`,
+        tiles: ['40', '10', '26', '25'],
+        answer: ['10'],
+    },
+}
+
+const LOOPS: Lesson = {
+    id: 'loops',
+    title: 'Do it again',
+    summary: 'Repeat the same lines with a for loop.',
+    words: ['for', 'i++', 'console.log'],
+    code: `let sum = 0
+
+for (let i = 1; i <= 3; i++) {
+  sum = sum + i
+}
+
+console.log(sum)
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'A **loop** repeats code. This `for` loop counts with `i` from 1 to 3. It runs its block once for each number and adds them all up.',
+        },
+        {
+            at: { on: 'for (let i = 1; i <= 3; i++) {' },
+            say: 'A `for` has three parts. `let i = 1` starts the counter. `i <= 3` is the question asked **before every round**. `i++` adds 1 to `i` after every round.',
+        },
+        {
+            at: { on: 'sum = sum + i' },
+            say: 'Round 1. `i` holds 1. Watch `sum + i` get worked out, then stored back in `sum`.',
+        },
+        {
+            at: { on: 'sum = sum + i', visit: 2 },
+            say: 'Round 2. The same line runs again, but the boxes changed: `sum` holds 1 and `i` holds 2.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `sum` hold after this line?',
+                choices: ['2', '3', '4'],
+                answer: '3',
+                why: '`sum + i` is 1 + 2. The answer, 3, goes back in `sum`.',
+                proof: { variable: 'sum', value: '3', at: { on: 'sum = sum + i', visit: 3 } },
+            },
+        },
+        {
+            at: { on: 'sum = sum + i', visit: 3 },
+            say: 'Round 3, the last one. `sum` holds 3 and `i` holds 3.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be when this round is over.',
+                boxes: ['sum', 'i'],
+                extras: ['3', '5', '9'],
+                at: { on: 'i <= 3', step: 'evaluating', visit: 4 },
+                why: '`sum + i` is 3 + 3, so `sum` gets 6. Then `i++` adds 1 to `i`: that makes 4.',
+            },
+        },
+        {
+            at: { on: 'i <= 3', step: 'evaluating', visit: 4 },
+            say: 'Three rounds are done, and `i` holds 4 now. The loop asks its question again: `i <= 3`?',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: '4 is not less than or equal to 3, so the answer is `false`. The loop ends and the computer goes on below it. Without that question, a loop would never stop.',
+            },
+        },
+        {
+            at: { on: 'console.log(sum)' },
+            say: '`console.log` **prints** a value on the screen. That is how a program shows you its answer. Look for the Printed box.',
+        },
+        {
+            at: 'end',
+            say: '1 + 2 + 3 is 6. The block ran 3 times, and you wrote it only once.',
+        },
+    ],
+    learned: [
+        'A loop runs the same block many times.',
+        '`for (start; question; step)` asks its question before every round.',
+        'When the answer is `false`, the loop ends.',
+        '`console.log(value)` prints a value.',
+    ],
+    challenge: {
+        task: 'Add the numbers from 1 to 5. Pick where the loop stops, so that `sum` ends as 15.',
+        hint: 'The loop goes on while `i` is less than or equal to this number. 1 + 2 + 3 + 4 + 5 is 15.',
+        goal: { variable: 'sum', equals: '15' },
+        template: `let sum = 0
+
+for (let i = 1; i <= ___; i++) {
+  sum = sum + i
+}
+
+console.log(sum)
+`,
+        tiles: ['4', '15', '5', '3'],
+        answer: ['5'],
+    },
+}
+
+const FUNCTIONS: Lesson = {
+    id: 'functions',
+    title: 'Teach the computer a trick',
+    summary: 'Write a recipe once and use it again and again.',
+    words: ['function', 'return'],
+    code: `function double(n) {
+  return n * 2
+}
+
+let small = double(4)
+let big = double(small)
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'A **function** is a recipe with a name. You write it once, then use it as often as you like. This one is called `double`.',
+        },
+        {
+            at: { on: 'let small = double(4)' },
+            say: 'The computer saved the recipe in memory, but it did not run it yet. This line **calls** it: `double(4)` means "run `double`, and give it 4".',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: 'A call makes the computer jump into the function. It comes back to this line when the function is done.',
+            },
+        },
+        {
+            at: { on: 'return n * 2' },
+            say: 'A new card opened just for this call, with its own memory. The 4 landed in a box called `n`. The main program waits behind it.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `double(4)` give back?',
+                choices: ['6', '8', '42'],
+                answer: '8',
+                why: '`n` holds 4, so `n * 2` is 8. `return` sends that answer back to the line that called.',
+                proof: { variable: 'small', value: '8' },
+            },
+        },
+        {
+            at: { on: 'let big = double(small)' },
+            say: 'The card closed, and its answer took the place of `double(4)` in the line. Now the same recipe runs again.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['small', 'big'],
+                extras: ['4', '10', '32'],
+                why: 'The computer looks up `small` first, so the call is `double(8)`. A new card opens with `n` = 8, and gives back 16.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'One recipe, used twice, with a different value each time. That is the power of functions.',
+        },
+    ],
+    learned: [
+        '`function name(n) { }` saves a recipe in memory.',
+        '`name(4)` calls it. A new card opens with its own memory.',
+        '`return` sends the answer back, and the card closes.',
+    ],
+    challenge: {
+        task: 'Call the recipe a third time. Add a variable `huge` that holds `double(big)`.',
+        hint: 'Start with `let huge =`. Then call `double` and give it `big`.',
+        goal: { variable: 'huge', equals: '32' },
+        template: `function double(n) {
+  return n * 2
+}
+
+let small = double(4)
+let big = double(small)
+___
+`,
+        tiles: ['double(small)', '=', 'huge', 'big', 'let', 'double(big)'],
+        answer: ['let', 'huge', '=', 'double(big)'],
+    },
+}
+
+const LISTS: Lesson = {
+    id: 'lists',
+    title: 'Lists of things',
+    summary: 'Keep many values in order in one array.',
+    words: ['[ ]', 'push', 'length'],
+    code: `let scores = [3, 5]
+scores.push(8)
+
+let first = scores[0]
+let count = scores.length
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'An **array** is a list of values in order, written inside `[ ]`. With it, one variable can keep many values.',
+        },
+        {
+            at: { on: 'scores.push(8)' },
+            say: 'The list sits beside the card. The box `scores` holds a **link** to it, not the list itself. Now `push` adds a value to the list.',
+            question: {
+                kind: 'choice',
+                ask: 'What will the list be after `scores.push(8)`?',
+                choices: ['[8, 3, 5]', '[3, 5, 8]', '[3, 8]'],
+                answer: '[3, 5, 8]',
+                why: '`push` adds the new value at the **end** of the list. It also tells you how long the list is now, but this program does not use that.',
+                proof: { variable: 'scores', value: '[3, 5, 8]' },
+            },
+        },
+        {
+            at: { on: 'let first = scores[0]' },
+            say: 'Every place in a list has a number, and the counting starts at 0.',
+            question: {
+                kind: 'choice',
+                ask: 'What is `scores[0]`?',
+                choices: ['3', '5', '8'],
+                answer: '3',
+                why: 'Computers count from 0. `scores[0]` is the first value and `scores[1]` is the second.',
+                proof: { variable: 'first', value: '3' },
+            },
+        },
+        {
+            at: { on: 'let count = scores.length' },
+            say: '`.length` asks the list how many values it holds.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['first', 'count'],
+                extras: ['2', '8', '0'],
+                why: '`first` got the value at place 0, a 3. The list started with 2 values and `push` added one more, so `count` is 3 too.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'One name, three values. Lists are how programs keep track of many things at once.',
+        },
+    ],
+    learned: [
+        '`[3, 5]` makes a list, called an array.',
+        '`list.push(value)` adds a value at the end.',
+        '`list[0]` reads the first value. The counting starts at 0.',
+        '`list.length` is how many values the list holds.',
+    ],
+    challenge: {
+        task: 'Read the last score. Add a variable `last` that holds 8, read from the list.',
+        hint: 'The counting starts at 0, so the third place has the number 2.',
+        goal: { variable: 'last', equals: '8' },
+        template: `let scores = [3, 5]
+scores.push(8)
+
+let first = scores[0]
+let count = scores.length
+___
+`,
+        tiles: ['scores[3]', 'last', '=', 'scores[1]', 'let', 'scores[2]'],
+        answer: ['let', 'last', '=', 'scores[2]'],
+    },
+}
+
+const OBJECTS: Lesson = {
+    id: 'objects',
+    title: 'Things with details',
+    summary: 'Group details in an object, and see two names share it.',
+    words: ['{ }', 'cat.name'],
+    code: `let cat = { name: "Milo", age: 2 }
+cat.age = cat.age + 1
+
+let pet = cat
+pet.name = "Max"
+let name = cat.name
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'An **object** groups the details of one thing. Every detail has a name and a value. This cat has a `name` and an `age`.',
+        },
+        {
+            at: { on: 'cat.age = cat.age + 1' },
+            say: 'The object sits beside the card, and `cat` holds a **link** to it. A dot reads one detail: `cat.age`.',
+            question: {
+                kind: 'choice',
+                ask: 'What will the age of the cat be after this line?',
+                choices: ['2', '3', '21'],
+                answer: '3',
+                why: '`cat.age` is read first: 2. Then 2 + 1 is stored back in the object.',
+                proof: { variable: 'cat', value: '{ name: "Milo", age: 3 }', at: { on: 'let pet = cat' } },
+            },
+        },
+        {
+            at: { on: 'let pet = cat' },
+            say: 'Look closely at this one. This line does not make a second cat. It copies the **link**. Two names, one object: see the same badge on both.',
+        },
+        {
+            at: { on: 'pet.name = "Max"' },
+            say: 'This line changes the name by going through `pet`.',
+        },
+        {
+            at: { on: 'let name = cat.name' },
+            say: 'The name was changed through `pet`. Now the program reads it through `cat`.',
+            question: {
+                kind: 'choice',
+                ask: 'What is `cat.name` now?',
+                choices: ['"Milo"', '"Max"'],
+                answer: '"Max"',
+                why: '`pet` and `cat` link to the **same object**. A change made through one name shows through the other.',
+                proof: { variable: 'name', value: '"Max"' },
+            },
+        },
+        {
+            at: 'end',
+            say: 'There was only ever one cat. This surprises many programmers, and you have now seen why it happens.',
+        },
+    ],
+    learned: [
+        '`{ name: "Milo" }` makes an object.',
+        '`cat.name` reads or changes one detail.',
+        'A variable holds a **link** to an object. Two names can share one object.',
+    ],
+    challenge: {
+        task: 'Read the age of the cat through its other name, `pet`. A variable `years` should end as 3.',
+        hint: 'Start with `let years =`. Then read the detail `age` through `pet`.',
+        goal: { variable: 'years', equals: '3' },
+        template: `let cat = { name: "Milo", age: 2 }
+cat.age = cat.age + 1
+
+let pet = cat
+pet.name = "Max"
+let name = cat.name
+___
+`,
+        tiles: ['pet.age', '=', 'cat.name', 'years', 'let', 'pet.name'],
+        answer: ['let', 'years', '=', 'pet.age'],
+    },
+}
+
+const RECURSION: Lesson = {
+    id: 'recursion',
+    title: 'A function that calls itself',
+    summary: 'Put it all together with the Fibonacci numbers.',
+    words: ['fib(n - 1)', 'recursion'],
+    code: `function fib(n) {
+  if (n <= 1) {
+    return n
+  }
+  return fib(n - 1) + fib(n - 2)
+}
+
+let result = fib(3)
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'The Fibonacci numbers go 0, 1, 1, 2, 3, 5: each one is the two before it, added up. `fib` finds them by calling **itself**. You know every piece already: functions, `if` and math.',
+        },
+        {
+            at: { on: 'fib(3)', step: 'function_call' },
+            say: 'The main program calls `fib(3)` and waits for the answer. Watch a card open for the call, with `n` = 3.',
+        },
+        {
+            at: { on: 'return fib(n - 1) + fib(n - 2)' },
+            say: '3 is not `<= 1`, so the `if` block was skipped. Now `fib(3)` needs two answers that it does not know yet: `fib(2)` and `fib(1)`. So it calls for help.',
+            question: {
+                kind: 'choice',
+                ask: 'What happens when `fib(3)` calls `fib(2)`?',
+                choices: ['A new card opens with its own n', 'The n on this card changes to 2'],
+                inWords: true,
+                answer: 'A new card opens with its own n',
+                why: 'Every call gets its own card and its own memory. `fib(3)` keeps its `n` = 3 and waits for the answer.',
+            },
+        },
+        {
+            at: { on: 'if (n <= 1) {', visit: 3 },
+            say: 'Three cards deep. This one is `fib(1)`, so its `n` holds 1.',
+            question: {
+                kind: 'line',
+                ask: 'Which line will this card run next?',
+                why: '1 is `<= 1`, so the `if` block runs and gives back `n` right away. A call that needs no help is the **base case**. It is what makes the chain stop.',
+            },
+        },
+        {
+            at: { on: 'fib(n - 2)', step: 'evaluating' },
+            say: 'The answer 1 went back down and took the place of `fib(1)` in the line that waited. Now `fib(2)` asks for its second answer: `fib(0)`.',
+        },
+        {
+            at: { on: 'fib(n - 1) + fib(n - 2)', step: 'evaluated' },
+            say: 'Both answers are in: 1 + 0 is 1. Now `fib(2)` can give its own answer back to `fib(3)`, which is still waiting.',
+        },
+        {
+            at: { on: 'fib(n - 2)', step: 'evaluating', visit: 2 },
+            say: '`fib(3)` has its first answer: 1. Now it calls `fib(1)`, which will give back 1.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `result` be in the end?',
+                choices: ['1', '2', '3'],
+                answer: '2',
+                why: '`fib(3)` adds its two answers: 1 + 1 is 2. That goes back to the main program.',
+                proof: { variable: 'result', value: '2' },
+            },
+        },
+        {
+            at: 'end',
+            say: '`result` holds 2. Five cards opened and closed to get there. Each one did a tiny job and passed its answer back.',
+        },
+    ],
+    learned: [
+        'A function can call itself. That is **recursion**.',
+        'Every call gets its own card and memory, and waits for the calls it makes.',
+        'A **base case** answers without calling again, so the chain stops.',
+    ],
+    challenge: {
+        task: 'Ask for a bigger number. Pick what to give `fib` so that `result` ends as 5. Then try the Overview button to see every card.',
+        hint: 'The numbers go 0, 1, 1, 2, 3, 5. Count from 0 to find the place of the 5.',
+        goal: { variable: 'result', equals: '5' },
+        template: `function fib(n) {
+  if (n <= 1) {
+    return n
+  }
+  return fib(n - 1) + fib(n - 2)
+}
+
+let result = fib(___)
+`,
+        tiles: ['4', '6', '5', '2'],
+        answer: ['5'],
+    },
+}
+
+export const LESSONS: Lesson[] = [VARIABLES, MATH, DECISIONS, LOOPS, FUNCTIONS, LISTS, OBJECTS, RECURSION]
+
+export const getLesson = (id: string | undefined): Lesson | undefined => LESSONS.find(lesson => lesson.id === id)
+
+export const getLessonNumber = (id: string) => LESSONS.findIndex(lesson => lesson.id === id) + 1

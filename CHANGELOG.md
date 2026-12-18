@@ -14,13 +14,34 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.3.1 (2026-12-18)
+## 2.6.0 (2026-12-18)
 
-The line of a call now starts at the call itself, as it is written in the code, with a bar under it, and ends in an arrow that points at the call's card. It draws itself while the card opens and follows the code when a value takes the call's place.
+A voice reads every step and every line of the lessons out loud. It is Kokoro, run in the browser with WebAssembly after a one-time download of about 90 MB.
 
-### Fixes
+### New
 
-- **stage:** show where a call line starts and ends (817d10b)
+- **voice:** read every step out loud with kokoro tts in the browser (2021404)
+- **learn:** give the coach of the lessons a voice (6a3f429)
+
+## 2.5.0 (2026-12-18)
+
+A beginner path at `/learn`: 8 short lessons, from variables to a function that calls itself. A coach says what to watch, and the learner says what the code will do before the computer does it: pick an answer, fill the memory boxes or tap the next line, then check. Right answers give points and a streak, mistakes can be practiced, and at the end the learner finishes the code from pieces for a small task that the engine checks.
+
+### New
+
+- **player:** hold the run at a step limit (5c327db)
+- **learn:** add a beginner path of 8 lessons on the run view (745e29f)
+- **learn:** add exercises with a check button, points, streaks and practice (706640c)
+
+## 2.4.0 (2026-12-18)
+
+A function remembers the variables around it after the call that made it has ended (a closure), and the run view now shows it. That memory stays bright on the finished card with a backpack, the function carries the same backpack, and values fly between the two when the function is called.
+
+### New
+
+- **engine:** keep the scopes a closure can still use in every step's memory (6659e86)
+- **stage:** show the memory a closure keeps alive after its call ends (8523554)
+- **examples:** add a closure counter example (7d5d994)
 
 ## 2.3.0 (2026-12-18)
 

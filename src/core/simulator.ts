@@ -35,6 +35,7 @@ import { execHandlers } from './execution'
 import { hoistDeclarations } from './hoisting'
 import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
+import { findKeptScopes } from './reach'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
 // A run this long also takes a few hundred megabytes: every step stays, to step back to.
@@ -113,6 +114,13 @@ class Simulator {
     protected scopes: Scope[]
     // every scope by id, also the ones that have ended: a function keeps the scope it was written in
     private scopesById: Record<number, Scope>
+    // the scopes that have ended while a function written in them could still be reached: that
+    // function can still read and change their variables, so the views keep showing them
+    protected ended: Record<number, Scope>
+    private endedCount: number
+    private endedChanged: boolean
+    // the scopes a function was written in, and the scopes around those
+    private captured: Set<number>
     protected heap: Record<number, HeapObject>
     protected memval: Memval[]
     // memory as the last step saw it, and what has changed since: see createMemorySnapshot
@@ -160,6 +168,10 @@ class Simulator {
         this.steps = []
         this.scopes = []
         this.scopesById = {}
+        this.ended = {}
+        this.endedCount = 0
+        this.endedChanged = false
+        this.captured = new Set()
         this.heap = {}
         this.memval = []
         this.snapshot = null
@@ -265,21 +277,24 @@ class Simulator {
     /* Memory */
     // Memory as it is after a step. Most steps change little or nothing, so a snapshot shares
     // every part that is the same as in the step before: all of it, the list of scopes, a scope,
-    // the heap, an object, memval. Only what changed since then is copied. Whatever changes a
+    // the ended scopes, the heap, an object, memval. Only what changed since then is copied. Whatever changes a
     // scope, an object or memval says so (touchScope, touchObject), or the snapshots go stale:
     // the tests check every snapshot against memory itself (tests/run.ts).
     createMemorySnapshot(): ExecStep["memorySnapshot"] {
         const last = this.snapshot
         const heapChanged = this.changedRefs.size > 0
-        if (last && !this.scopesChanged && !heapChanged && !this.memvalChanged) return last
+        if (last && !this.scopesChanged && !this.endedChanged && !heapChanged && !this.memvalChanged) return last
         this.snapshot = {
             scopes: last && !this.scopesChanged ? last.scopes : this.scopes.map(scope => this.getScopeCopy(scope)),
+            ended: last && !this.endedChanged ? last.ended : this.copyEndedScopes(),
             heap: last && !heapChanged ? last.heap : this.copyChangedObjects(last?.heap),
             memval: last && !this.memvalChanged ? last.memval : [...this.memval],
         }
         if (this.snapshot.scopes !== last?.scopes) this.keptValues += this.scopes.length
         if (this.snapshot.memval !== last?.memval) this.keptValues += this.memval.length
+        if (this.snapshot.ended !== last?.ended) this.keptValues += this.endedCount
         this.scopesChanged = false
+        this.endedChanged = false
         this.changedRefs.clear()
         this.memvalChanged = false
         return this.snapshot
@@ -294,6 +309,12 @@ class Simulator {
             this.keptValues += countKeys(copy.variables)
         }
         return copy
+    }
+
+    private copyEndedScopes(): Record<number, Scope> {
+        const ended: Record<number, Scope> = {}
+        for (const id in this.ended) ended[id] = this.getScopeCopy(this.ended[id])
+        return ended
     }
 
     // A heap for a snapshot: the objects of the heap before it, with fresh copies of the ones that
@@ -315,7 +336,8 @@ class Simulator {
     // Says that the names or values of a scope changed.
     touchScope(scope: Scope) {
         this.scopeCopies.delete(scope)
-        this.scopesChanged = true
+        if (this.ended[scope.id] === scope) this.endedChanged = true
+        else this.scopesChanged = true
     }
 
     // Says that an object was made or changed.
@@ -407,8 +429,9 @@ class Simulator {
     }
 
     addPopScopeStep(astNode: ESTree.BaseNode, kind: ScopeKind, bubbleUp?: BubbleUp) {
-        this.scopes.splice(this.lastScopeIndex, 1)
+        const [scope] = this.scopes.splice(this.lastScopeIndex, 1)
         this.scopesChanged = true
+        this.endScope(scope)
         this.stepMemoryChange = { type: "pop_scope", kind, scopeIndex: this.lastScopeIndex }
         this.addStep(astNode, EXEC_STEP_TYPE.POP_SCOPE, bubbleUp)
         this.lastScopeIndex--
@@ -473,6 +496,31 @@ class Simulator {
         this.scopes[this.lastScopeIndex] = copy
         this.scopesChanged = true
         this.scopesById[copy.id] = copy
+        this.endScope(scope)
+    }
+
+    // A function was written in this scope. It can use the scope, and the scopes around it,
+    // after they have ended.
+    private noteCapture(scope: Scope | undefined) {
+        while (scope && !this.captured.has(scope.id)) {
+            this.captured.add(scope.id)
+            scope = scope.parentId === null ? undefined : this.scopesById[scope.parentId]
+        }
+    }
+
+    // A scope that has just ended stays in memory when the program can still reach a function
+    // that was written in it. Only a scope a function was written in is checked, so a program
+    // without such functions pays nothing.
+    private endScope(scope: Scope) {
+        if (!this.captured.has(scope.id)) return
+        this.ended[scope.id] = scope
+        const kept = findKeptScopes({ scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval }, [this.thrownValue])
+        if (!kept.has(scope.id)) {
+            delete this.ended[scope.id]
+            return
+        }
+        this.endedCount++
+        this.endedChanged = true
     }
 
     /* Heap */
@@ -498,6 +546,7 @@ class Simulator {
             object = { type: HEAP_OBJECT_TYPE.ARRAY, properties: commonProperties, elements: elements }
         } else if (node) {
             object = { type: HEAP_OBJECT_TYPE.FUNCTION, properties: commonProperties, node, scopeId: this.getCurrentScope().id, strict: Boolean(strict) }
+            this.noteCapture(this.getCurrentScope())
         } else {
             object = { type: HEAP_OBJECT_TYPE.OBJECT, properties: commonProperties }
         }
@@ -552,6 +601,7 @@ class Simulator {
             properties: { prototype },
         }
         if (parent) classObject.proto = parent.ref
+        this.noteCapture(this.getCurrentScope())
         this.heap[++this.lastRef] = classObject
         this.touchObject(this.lastRef)
         this.stepMemoryChange = { type: "create_heap_object", ref: this.lastRef, value: classObject }
@@ -655,11 +705,11 @@ class Simulator {
             const { scope, scopeIndex, variable } = lookupResult
             scope.variables[name] = { declarationType: variable.declarationType, value }
             this.touchScope(scope)
-            this.stepMemoryChange = { type: "write_variable", scopeIndex, variableName: name, value }
+            this.stepMemoryChange = { type: "write_variable", scopeIndex, scopeId: scope.id, variableName: name, value }
         } else {
             this.scopes[0].variables[name] = { declarationType: DECLARATION_TYPE.GLOBAL, value }
             this.touchScope(this.scopes[0])
-            this.stepMemoryChange = { type: "write_variable", scopeIndex: 0, variableName: name, value }
+            this.stepMemoryChange = { type: "write_variable", scopeIndex: 0, scopeId: this.scopes[0].id, variableName: name, value }
         }
     }
 
@@ -683,8 +733,8 @@ class Simulator {
     }
 
     // Remembers where the name read in this step was found, for the views.
-    noteLookup(name: string, scopeIndex: number) {
-        this.noteExtra({ lookup: { name, scopeIndex } })
+    noteLookup(name: string, scopeIndex: number, scopeId: number) {
+        this.noteExtra({ lookup: { name, scopeIndex, scopeId } })
     }
 
     // Remembers which built-in function the call in the next step ran.

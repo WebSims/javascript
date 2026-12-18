@@ -1,0 +1,208 @@
+import React, { useEffect, useRef } from 'react'
+import { Link } from 'react-router'
+import gsap from 'gsap'
+import { ArrowRightIcon, CheckIcon, CodeIcon, FlameIcon, PlayIcon, StarIcon, ZapIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import MainLayout from '@/layouts/MainLayout'
+import Coach from '@/components/learn/Coach'
+import PathTrail, { TrailPoint } from '@/components/learn/PathTrail'
+import Stars from '@/components/learn/Stars'
+import { isMotionReduced } from '@/components/stage/motion'
+import { useResponsive } from '@/hooks/useResponsive'
+import { LESSONS } from '@/lessons/lessons'
+import { STARS_PER_LESSON, countAllStars, countDone, getDay, getNextUp, getStreak, useProgress } from '@/lessons/progress'
+
+// The trail swings from side to side, each stop toward its own card: where a lesson's stop
+// sits, in swings from the middle.
+const SWING = [1, -1]
+// The sizes of the trail, in pixels: how tall a lesson's row is, how wide the trail's own
+// column is, and how far a stop swings. A wide screen has cards on both sides of the trail.
+const WIDE = { row: 152, column: 208, swing: 60 }
+const NARROW = { row: 176, column: 64, swing: 7 }
+
+// One number the learner has earned, with what it counts.
+const Stat: React.FC<{ icon: React.ReactNode, value: string, label: string }> = ({ icon, value, label }) => (
+    <li className='flex items-center gap-2 rounded-2xl border-2 border-slate-200 bg-white px-3 py-1.5 shadow-sm'>
+        {icon}
+        <span className='text-left leading-tight'>
+            <span className='block text-base font-bold text-slate-950'>{value}</span>
+            <span className='block text-[11px] font-medium uppercase tracking-wide text-slate-500'>{label}</span>
+        </span>
+    </li>
+)
+
+// The beginner path: every lesson in order on one trail, with what the learner earned so far.
+const LearnPage: React.FC = () => {
+    const { isDesktop } = useResponsive()
+    const { progress, stats } = useProgress()
+    const rootRef = useRef<HTMLDivElement>(null)
+    const sizes = isDesktop ? WIDE : NARROW
+    const nextUp = getNextUp(progress)
+    const nextNumber = LESSONS.indexOf(nextUp) + 1
+    const done = countDone(progress)
+    const hasStarted = done > 0
+    const isAllDone = done === LESSONS.length
+    const streak = getStreak(stats, getDay())
+    // The trail is walked as far as the last lesson that is done, or the one to do next.
+    const reached = Math.max(LESSONS.map(lesson => !!progress[lesson.id]?.done).lastIndexOf(true), LESSONS.indexOf(nextUp)) + 1
+
+    const points: TrailPoint[] = LESSONS.map((_, index) => ({
+        x: sizes.column / 2 + SWING[index % SWING.length] * sizes.swing,
+        y: sizes.row * index + sizes.row / 2,
+    }))
+
+    // The lessons come in one after another, and the next one to do keeps a slow pulse.
+    useEffect(() => {
+        if (isMotionReduced()) return
+        const context = gsap.context(() => {
+            gsap.from('[data-hero]', { y: 16, opacity: 0, duration: 0.5, ease: 'power2.out', stagger: 0.08 })
+            gsap.from('[data-stop]', { scale: 0, duration: 0.5, ease: 'back.out(2.2)', stagger: 0.07, delay: 0.25 })
+            gsap.from('[data-card]', { y: 18, opacity: 0, duration: 0.45, ease: 'power2.out', stagger: 0.07, delay: 0.3 })
+            const pulse = rootRef.current?.querySelector('[data-pulse]')
+            if (pulse) gsap.to(pulse, { scale: 1.55, opacity: 0, duration: 1.5, ease: 'power1.out', repeat: -1, delay: 1.2 })
+        }, rootRef)
+        return () => context.revert()
+    }, [isDesktop])
+
+    const playground = (
+        <Button asChild variant='outline' size='sm'>
+            <Link to='/'>
+                <CodeIcon aria-hidden='true' />
+                Playground
+            </Link>
+        </Button>
+    )
+
+    return (
+        <MainLayout headerActions={playground}>
+            <div ref={rootRef} className='h-full overflow-y-auto bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]'>
+                <main className='mx-auto max-w-4xl px-4 pb-16 pt-8 lg:pt-12'>
+                    <div className='flex flex-col items-center text-center'>
+                        <div data-hero=''><Coach mood='happy' className='size-20 lg:size-24' /></div>
+                        <h1 data-hero='' className='mt-4 text-3xl font-bold tracking-tight text-slate-950 lg:text-5xl'>
+                            Learn JavaScript by watching it run
+                        </h1>
+                        <p data-hero='' className='mt-3 max-w-xl text-base leading-relaxed text-slate-600 lg:text-lg'>
+                            {LESSONS.length} short lessons, from your first line of code to a function that calls itself.
+                            You say what the code will do. Then you watch the computer do it, one small step at a time.
+                        </p>
+                        <div data-hero='' className='mt-6 flex flex-col items-center gap-3'>
+                            <Button asChild className='h-12 rounded-xl bg-blue-700 px-6 text-base font-semibold text-white hover:bg-blue-800'>
+                                <Link to={`/learn/${nextUp.id}`}>
+                                    <PlayIcon aria-hidden='true' fill='currentColor' />
+                                    {isAllDone ? 'Watch the last lesson again' : hasStarted ? `Go on with lesson ${nextNumber}` : 'Start lesson 1'}
+                                </Link>
+                            </Button>
+                            {hasStarted ? (
+                                <ul aria-label='What you earned so far' className='flex flex-wrap justify-center gap-2'>
+                                    <Stat
+                                        icon={<FlameIcon aria-hidden='true' className={cn('size-6', streak > 0 ? 'fill-orange-400 text-orange-500' : 'fill-slate-200 text-slate-300')} />}
+                                        value={String(streak)}
+                                        label={streak === 1 ? 'Day in a row' : 'Days in a row'}
+                                    />
+                                    <Stat icon={<ZapIcon aria-hidden='true' className='size-6 fill-amber-400 text-amber-500' />} value={String(stats.xp)} label='XP' />
+                                    <Stat
+                                        icon={<StarIcon aria-hidden='true' className='size-6 fill-amber-400 text-amber-500' />}
+                                        value={`${countAllStars(progress)} / ${LESSONS.length * STARS_PER_LESSON}`}
+                                        label='Stars'
+                                    />
+                                </ul>
+                            ) : (
+                                <p className='text-sm text-slate-500'>No experience needed. Your progress is kept on this device.</p>
+                            )}
+                        </div>
+                    </div>
+
+                    <ol className='relative mt-10' style={{ height: sizes.row * LESSONS.length }}>
+                        <li aria-hidden='true' className='absolute top-0 lg:left-1/2 lg:-translate-x-1/2' style={{ width: sizes.column }}>
+                            <PathTrail points={points} reached={reached} width={sizes.column} height={sizes.row * LESSONS.length} />
+                        </li>
+                        {LESSONS.map((lesson, index) => {
+                            const lessonProgress = progress[lesson.id]
+                            const isDone = !!lessonProgress?.done
+                            const isNext = lesson === nextUp && !isAllDone
+                            const isLeft = isDesktop && index % 2 === 1
+                            return (
+                                <li
+                                    key={lesson.id}
+                                    className='absolute left-0 right-0'
+                                    style={{ top: sizes.row * index, height: sizes.row }}
+                                >
+                                    <div
+                                        data-stop=''
+                                        className='absolute z-10 -translate-x-1/2 -translate-y-1/2 lg:left-[calc(50%+var(--swing))]'
+                                        style={{ top: sizes.row / 2, left: isDesktop ? undefined : points[index].x, '--swing': `${points[index].x - sizes.column / 2}px` } as React.CSSProperties}
+                                    >
+                                        {isNext && <span data-pulse='' className='absolute inset-0 rounded-full bg-blue-500/50' />}
+                                        <span
+                                            className={cn(
+                                                'relative flex size-12 items-center justify-center rounded-full border-4 text-lg font-bold shadow-sm lg:size-14',
+                                                isDone && 'border-blue-700 bg-blue-700 text-white',
+                                                isNext && 'border-blue-600 bg-white text-blue-700',
+                                                !isDone && !isNext && 'border-slate-300 bg-white text-slate-400',
+                                            )}
+                                        >
+                                            {isDone ? <CheckIcon aria-hidden='true' className='size-6' strokeWidth={3} /> : index + 1}
+                                        </span>
+                                    </div>
+
+                                    <div
+                                        data-card=''
+                                        className={cn(
+                                            'absolute top-1/2 -translate-y-1/2',
+                                            isDesktop ? 'w-[calc(50%-150px)]' : 'right-0',
+                                            isDesktop && (isLeft ? 'left-0' : 'right-0'),
+                                        )}
+                                        style={isDesktop ? undefined : { left: sizes.column + 8 }}
+                                    >
+                                        <Link
+                                            to={`/learn/${lesson.id}`}
+                                            aria-label={`Lesson ${index + 1}: ${lesson.title}. ${lesson.summary}${isDone ? ' Done.' : ''}`}
+                                            className={cn(
+                                                'group block rounded-2xl border-2 bg-white p-4 shadow-sm outline-none transition-all duration-200 hover:-translate-y-1 hover:border-blue-500 hover:shadow-lg focus-visible:border-blue-500 focus-visible:ring-4 focus-visible:ring-blue-200',
+                                                isNext ? 'border-blue-600' : 'border-slate-200',
+                                            )}
+                                        >
+                                            <div className='flex items-center justify-between gap-2'>
+                                                <p className='text-xs font-semibold uppercase tracking-wide text-blue-700'>Lesson {index + 1}</p>
+                                                {isNext && !isDone
+                                                    ? <span className='rounded-full bg-blue-700 px-2.5 py-0.5 text-xs font-semibold text-white'>{hasStarted ? 'Next' : 'Start here'}</span>
+                                                    : <Stars progress={lessonProgress} />}
+                                            </div>
+                                            <h2 className='mt-1 flex items-center gap-1 text-lg font-bold leading-tight tracking-tight text-slate-950'>
+                                                {lesson.title}
+                                                <ArrowRightIcon aria-hidden='true' className='size-4 shrink-0 -translate-x-1 text-blue-700 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100' />
+                                            </h2>
+                                            <p className='mt-1 text-sm leading-snug text-slate-600'>{lesson.summary}</p>
+                                            <p className='mt-2.5 flex flex-wrap gap-1.5'>
+                                                {lesson.words.map(word => (
+                                                    <code key={word} className='rounded-md bg-slate-100 px-1.5 py-0.5 font-code text-xs font-medium text-slate-700'>{word}</code>
+                                                ))}
+                                            </p>
+                                        </Link>
+                                    </div>
+                                </li>
+                            )
+                        })}
+                    </ol>
+
+                    <div className='mx-auto mt-6 max-w-xl rounded-2xl border-2 border-dashed border-slate-300 bg-white/70 p-5 text-center'>
+                        <h2 className='text-lg font-bold tracking-tight text-slate-950'>{isAllDone ? 'You finished the path!' : 'Want to try your own code?'}</h2>
+                        <p className='mt-1 text-sm leading-relaxed text-slate-600'>
+                            In the playground you write any code you like and watch it run the same way.
+                        </p>
+                        <Button asChild variant='outline' className='mt-3'>
+                            <Link to='/'>
+                                <CodeIcon aria-hidden='true' />
+                                Open the playground
+                            </Link>
+                        </Button>
+                    </div>
+                </main>
+            </div>
+        </MainLayout>
+    )
+}
+
+export default LearnPage

@@ -15,6 +15,8 @@ export const TIMING = {
     ring: 380,
     // the camera flying to the call that runs now
     camera: 620,
+    // memory that stays alive when its call is over: it comes forward while the card steps back
+    keep: 700,
 }
 
 export const EASING = {
@@ -112,9 +114,9 @@ const isSameRange = (a: [number, number], b: [number, number]) => a[0] === b[0] 
 
 // A value that flies to a place takes its place there when it lands; anything else changes at
 // the start of the film. These say when, for each kind of place.
-export const useMemoryLanding = (layerId: number, name: string) => {
+export const useMemoryLanding = (layerId: number, name: string, scope: number) => {
     const { land, targets } = useStageMotion()
-    return targets.some(target => target.place === 'memory' && target.layerId === layerId && target.name === name) ? land : 0
+    return targets.some(target => target.place === 'memory' && target.layerId === layerId && target.name === name && (target.scope === undefined || target.scope === scope)) ? land : 0
 }
 
 export const useResultLanding = (layerId: number) => {

@@ -38,6 +38,15 @@ type SimulatorContextType = {
     // on to where the call that runs now gives its answer back
     stepOut: () => void
     changeStep: (index: number) => void
+    // The last step that can be shown for now, or null. A lesson holds the run there until its
+    // question is answered.
+    stepLimit: number | null
+    setStepLimit: (index: number | null) => void
+    // how many times a step past the limit was asked for
+    limitHits: number
+    // While the player is held, it does not move on by itself: the voice holds it until the
+    // sentence of the step has been said.
+    holdPlayer: (isHeld: boolean) => void
     resetSimulation: () => void
     resetScrollPosition: () => void
     totalSteps: number
@@ -57,6 +66,9 @@ type Run = {
 }
 
 const NO_RUN: Run = { steps: [], code: '' }
+
+// how long the player waits after the voice lets it go, in milliseconds
+const AFTER_HOLD = 250
 
 // Calls back once the page has been painted, so that what is on it now is seen during slow work.
 // A page in the background is not painted: there the callback comes after a short wait.
@@ -94,6 +106,10 @@ export const SimulatorProvider = ({
     const [currentStep, setCurrentExecStep] = useState<ExecStep | null>(null)
     const [isPlaying, setIsPlaying] = useState(false)
     const [speed, setSpeed] = useState(2)
+    const [stepLimit, setStepLimit] = useState<number | null>(null)
+    const [limitHits, setLimitHits] = useState(0)
+    const [isHeld, setIsHeld] = useState(false)
+    const wasHeldRef = useRef(false)
     const [settings, setSettings] = useState<Record<string, boolean>>({
         autoSave: true,
         autoZoom: false, // Enable auto zoom by default
@@ -224,9 +240,15 @@ export const SimulatorProvider = ({
     }
 
     const changeStep = (index: number) => {
-        if (index >= 0 && index < totalSteps) {
-            setCurrentExecStep(steps[index])
+        if (index < 0 || index >= totalSteps) return
+        if (stepLimit !== null && index > stepLimit) {
+            // held at the limit: the player stops there
+            setLimitHits(hits => hits + 1)
+            setIsPlaying(false)
+            setCurrentExecStep(steps[stepLimit])
+            return
         }
+        setCurrentExecStep(steps[index])
     }
 
     const stepOver = () => {
@@ -242,21 +264,26 @@ export const SimulatorProvider = ({
         togglePlaying(false)
     }
 
+    // The player moves on at its own pace. After the voice has held it, the next step comes
+    // sooner: the sentence was the wait.
     useEffect(() => {
-        let interval: NodeJS.Timeout | undefined
-
-        if (isPlaying && totalSteps > 0) {
-            interval = setInterval(() => {
-                stepForward()
-            }, 1000 / speed)
-        } else {
-            if (isPlaying) setIsPlaying(false)
+        if (!isPlaying) return
+        if (totalSteps === 0) {
+            setIsPlaying(false)
+            return
         }
-
-        return () => {
-            if (interval) clearInterval(interval)
+        if (isHeld) {
+            wasHeldRef.current = true
+            return
         }
-    }, [isPlaying, speed, currentStep, totalSteps])
+        const pace = 1000 / speed
+        const interval = setInterval(() => {
+            wasHeldRef.current = false
+            stepForward()
+        }, wasHeldRef.current ? Math.min(pace, AFTER_HOLD) : pace)
+
+        return () => clearInterval(interval)
+    }, [isPlaying, speed, currentStep, totalSteps, isHeld])
 
     const changeCurrentFile = (filename: string) => {
         setActiveFile(filename)
@@ -295,6 +322,10 @@ export const SimulatorProvider = ({
                 stepOver,
                 stepOut,
                 changeStep,
+                stepLimit,
+                setStepLimit,
+                limitHits,
+                holdPlayer: setIsHeld,
                 resetSimulation,
                 resetScrollPosition,
                 totalSteps,

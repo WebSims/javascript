@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react'
 import PlayerBar from '@/components/simulator/player/PlayerBar'
 import { Spinner } from '@/components/ui/spinner'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { useStepNarration } from '@/voice/useStepNarration'
 
 // The canvas is only needed in the run view, so it is loaded when that view opens.
 const Stage = lazy(() => import('@/components/stage/Stage'))
@@ -18,8 +19,16 @@ const RunningNote: React.FC = () => (
     </div>
 )
 
-const RunMode: React.FC = () => {
+type RunModeProps = {
+    // shown between the canvas and the player, like the card of a lesson on a phone
+    children?: React.ReactNode
+    // steps the voice does not read out, because the coach of a lesson speaks there
+    quietSteps?: number[]
+}
+
+const RunMode: React.FC<RunModeProps> = ({ children, quietSteps }) => {
     const { isRunning } = useSimulatorStore()
+    useStepNarration({ quietSteps })
 
     return (
         <div className='flex h-full flex-col'>
@@ -29,6 +38,7 @@ const RunMode: React.FC = () => {
                 </Suspense>
                 {isRunning && <RunningNote />}
             </div>
+            {children}
             <PlayerBar />
         </div>
     )

@@ -9,7 +9,12 @@ import DesktopMenu from '@/layouts/components/DesktopMenu'
 import MobileMenu from '@/layouts/components/MobileMenu'
 import { getAppBuild, getAppVersion } from '@/lib/utils'
 
-const Header: React.FC = () => {
+type HeaderProps = {
+    // shown in place of the Run / Code button, on pages that have no code mode
+    actions?: React.ReactNode
+}
+
+const Header: React.FC<HeaderProps> = ({ actions }) => {
     const { isDesktop } = useResponsive()
     const { currentMode, toggleMode } = useModeToggle()
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -61,7 +66,7 @@ const Header: React.FC = () => {
             </div>
 
             <div className='flex items-center gap-2'>
-                <div className="flex items-center space-x-2">
+                {actions ?? <div className="flex items-center space-x-2">
                     <Button
                         variant='default'
                         size="sm"
@@ -80,7 +85,7 @@ const Header: React.FC = () => {
                             {currentMode === 'RUN' ? 'Code' : 'Run'}
                         </span>
                     </Button>
-                </div>
+                </div>}
             </div>
             <MobileMenu
                 isOpen={isMobileMenuOpen}

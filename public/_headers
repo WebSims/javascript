@@ -1,0 +1,5 @@
+# The voice (Kokoro, run with WebAssembly) is several times faster with threads, and a browser
+# only gives a page threads when the page is isolated from other sites. These two headers do that.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless

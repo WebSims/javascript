@@ -1,6 +1,6 @@
 import React from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { XIcon, BookOpenIcon } from 'lucide-react'
+import { XIcon, BookOpenIcon, GraduationCapIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { EXAMPLES_CONFIG } from '@/configs/examples.config'
 import { type ExampleConfig, examplesCategories } from '@/types/examples'
@@ -31,6 +31,11 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
     const handleHomeClick = () => {
         const url = currentMode === 'RUN' ? '/?mode=run' : '/'
         navigate(url)
+        onClose()
+    }
+
+    const handleLearnClick = () => {
+        navigate('/learn')
         onClose()
     }
 
@@ -98,6 +103,21 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
 
                     {/* Content */}
                     <div className="flex-1 overflow-y-auto">
+                        {/* The beginner path */}
+                        <div className="px-4 pt-4">
+                            <button
+                                onClick={handleLearnClick}
+                                className="flex w-full items-center gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2.5 text-left text-blue-900 transition-colors hover:bg-blue-100"
+                                aria-label="Open the lessons"
+                            >
+                                <GraduationCapIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                                <span>
+                                    <span className="block text-sm font-medium">Learn</span>
+                                    <span className="block text-xs text-blue-900/70">8 short lessons for beginners</span>
+                                </span>
+                            </button>
+                        </div>
+
                         {/* Examples */}
                         <div className="p-4">
                             <div className="flex items-center gap-2 mb-3">

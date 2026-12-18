@@ -27,7 +27,7 @@ export const CARD = {
     wideMax: 940,
     narrowMin: 340,
     narrowMax: 560,
-    // A card whose call is over is drawn this much smaller, around its middle.
+    // A card whose call is over is drawn this much smaller, around its middle (see LayerCard's OVER_LOOK).
     stepBack: 0.96,
 }
 
@@ -185,7 +185,7 @@ export const toPieces = (code: string, range: Range, subs: Sub[], focus: Range |
                 isValue: true,
                 inFocus: isWithin(sub.range[0], sub.range[1], focus),
                 isFresh: !!focus && sub.range[0] === focus[0] && sub.range[1] === focus[1],
-                value: { text: sub.text, type: sub.type, ref: sub.ref },
+                value: { text: sub.text, type: sub.type, ref: sub.ref, keeps: sub.keeps },
             })
             cursor = sub.range[1]
             continue

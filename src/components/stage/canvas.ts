@@ -3,6 +3,8 @@ import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { StepViews, ValueType } from '@/core/stepViews'
 import { RunTree } from '@/core/runTree'
 import {
+    CARD,
+    CODE,
     CallPlace,
     Camera,
     Margins,
@@ -30,6 +32,11 @@ import {
 
 // The card the camera follows is never drawn bigger than this.
 const MAX_CARD_SCALE = 1.3
+
+// Memory that was kept for a function comes into view with the call that uses it, unless the
+// view would get smaller than this share of what it is without.
+const KEPT_VIEW_SHARE = 0.45
+const KEPT_VIEW_PAD = 16
 
 // The whole run, laid out on the canvas once. Nothing on the canvas moves while the program
 // runs: only the camera does.
@@ -176,8 +183,40 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
         x: size.width - getCardWidth(metrics, isOpen),
         y: isOpen ? 0 : size.height - getCardHeightAt(size.height, countLines(canvas.code, call.codeRange), metrics, false),
     }
-    const own = { ...focus, x: focus.x - (spare.x / 2) * place.scale, y: focus.y - (spare.y / 2) * place.scale }
+    const alone = { ...focus, x: focus.x - (spare.x / 2) * place.scale, y: focus.y - (spare.y / 2) * place.scale }
     const maxZoom = MAX_CARD_SCALE / place.scale
+
+    const rectOf = (id: number): Rect[] => {
+        const card = canvas.places.get(id)?.card
+        const cardSize = canvas.sizes.get(id)
+        if (!card || !cardSize) return []
+        const pad = KEPT_VIEW_PAD * card.scale
+        return [{ x: card.x - pad, y: card.y - pad, width: cardSize.width * card.scale + 2 * pad, height: cardSize.height * card.scale + 2 * pad }]
+    }
+
+    // A call closes and its memory stays alive: that is where to look. The view holds the card
+    // that closes and the line its answer goes back to, not all of the caller's card.
+    const closing = view.leaving?.keptFor ? tree.calls.get(view.leaving.id) : undefined
+    if (closing?.site) {
+        const lineCount = countLines(canvas.code, call.codeRange)
+        const lineIndex = countLines(canvas.code, [call.codeRange[0], closing.site[0]]) - 1
+        // Long code shows a page of its lines, so where a line stands is not known here.
+        const line = lineCount > CODE.maxLines ? alone : {
+            ...alone,
+            y: place.y + (CARD.header + CARD.pad + CODE.padY + (lineIndex - 1) * metrics.line) * place.scale,
+            height: 3 * metrics.line * place.scale,
+        }
+        // The card that closes is the one to read, so it may be as big as the card the camera follows.
+        const closingScale = canvas.places.get(closing.id)?.card.scale ?? place.scale
+        return fitCamera(uniteRects([line, ...rectOf(closing.id)]), stage, margins, MAX_CARD_SCALE / closingScale)
+    }
+
+    // A call that uses memory kept from a call that is over has that call in view too.
+    const keptRects = (layer?.uses ?? []).flatMap(rectOf)
+    const wide = keptRects.length > 0 ? uniteRects([alone, ...keptRects]) : alone
+    const isNear = fitCamera(wide, stage, margins, maxZoom).zoom >= fitCamera(alone, stage, margins, maxZoom).zoom * KEPT_VIEW_SHARE
+    const own = isNear ? wide : alone
+
     // The objects come into view with the first of them: until then the main program is alone.
     if (call.parentId !== null || !shelfRect || view.objects.length === 0) return fitCamera(own, stage, margins, maxZoom)
 
