@@ -14,6 +14,10 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.6.1 (2026-12-18)
+
+Nothing new on screen. Inside, the engine has one way in for lessons, the voice and new pages, and the app's shared state is split into the files, the run and the player.
+
 ## 2.6.0 (2026-12-18)
 
 A voice reads every step and every line of the lessons out loud. It is Kokoro, run in the browser with WebAssembly after a one-time download of about 90 MB.
