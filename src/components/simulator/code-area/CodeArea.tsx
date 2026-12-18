@@ -17,11 +17,14 @@ type ShownCode = {
     program: ESTree.Program
 }
 
-// The parser says where it stopped, as "line:column: message". Beginners get the line only.
+// The parser says where it stopped, as "line:column: message" or "message (line:column)".
+// Beginners get the line only.
 const toFriendlyError = (error: string) => {
     const firstLine = error.split('\n')[0]
-    const match = firstLine.match(/^(\d+):\d+:\s*(.*)$/)
-    return match ? `Line ${match[1]}: ${match[2]}` : firstLine
+    const before = firstLine.match(/^(\d+):\d+:\s*(.*)$/)
+    if (before) return `Line ${before[1]}: ${before[2]}`
+    const after = firstLine.match(/^(.*?)\s*\((\d+):\d+\)$/)
+    return after ? `Line ${after[2]}: ${after[1]}` : firstLine
 }
 
 // The right side of code mode: the code as parts. Hover a part to see what it is called; the
