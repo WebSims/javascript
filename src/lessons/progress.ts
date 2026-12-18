@@ -45,19 +45,81 @@ export const countDone = (progress: Progress) => LESSONS.filter(lesson => progre
 // The lesson to do next: the first one that is not done, or the last one when all are.
 export const getNextUp = (progress: Progress) => LESSONS.find(lesson => !progress[lesson.id]?.done) ?? LESSONS[LESSONS.length - 1]
 
+// Points and the streak of days, like in a language app: they make coming back count.
+export type Stats = {
+    xp: number
+    // days in a row with a finished lesson, as of `lastDay`
+    streak: number
+    // the last day a lesson was finished, like '2026-12-18', or '' for never
+    lastDay: string
+}
+
+const STATS_KEY = 'learnStats'
+
+const NO_STATS: Stats = { xp: 0, streak: 0, lastDay: '' }
+
+// What the learner gets points for.
+export const XP = { answer: 10, lesson: 20, turn: 15 }
+
+export const readStats = (): Stats => {
+    try {
+        const saved = JSON.parse(localStorage.getItem(STATS_KEY) || '{}')
+        return {
+            xp: Number(saved?.xp) || 0,
+            streak: Number(saved?.streak) || 0,
+            lastDay: typeof saved?.lastDay === 'string' ? saved.lastDay : '',
+        }
+    } catch {
+        return NO_STATS
+    }
+}
+
+// A day as the learner's own calendar has it.
+export const getDay = (date = new Date()) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+const getDayBefore = (day: string) => {
+    const [year, month, date] = day.split('-').map(Number)
+    return getDay(new Date(year, month - 1, date - 1))
+}
+
+// A lesson was finished today: the streak grows when the last one was yesterday, stays when
+// it was today already, and starts again at 1 after a day without one.
+export const addDay = (stats: Stats, today: string): Stats => {
+    if (stats.lastDay === today) return stats
+    return { ...stats, streak: stats.lastDay === getDayBefore(today) ? stats.streak + 1 : 1, lastDay: today }
+}
+
+// The streak as it stands today: it is lost after a whole day without a lesson.
+export const getStreak = (stats: Stats, today: string) =>
+    stats.lastDay === today || stats.lastDay === getDayBefore(today) ? stats.streak : 0
+
+const save = (key: string, value: unknown) => {
+    try {
+        localStorage.setItem(key, JSON.stringify(value))
+    } catch {
+        // it still shows until the page is closed
+    }
+}
+
 export const useProgress = () => {
     const [progress, setProgress] = useState(readProgress)
+    const [stats, setStats] = useState(readStats)
 
     const earn = useCallback((lessonId: string, earned: Partial<LessonProgress>) => {
         // read again: another tab may have earned something since
         const merged = mergeProgress(readProgress(), lessonId, earned)
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
-        } catch {
-            // the stars still show until the page is closed
-        }
+        save(STORAGE_KEY, merged)
         setProgress(merged)
     }, [])
 
-    return { progress, earn }
+    // Adds points. With `isLessonDone`, today also counts for the streak.
+    const earnXp = useCallback((points: number, isLessonDone = false) => {
+        const before = readStats()
+        const after = { ...(isLessonDone ? addDay(before, getDay()) : before), xp: before.xp + points }
+        save(STATS_KEY, after)
+        setStats(after)
+    }, [])
+
+    return { progress, stats, earn, earnXp }
 }

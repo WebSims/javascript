@@ -22,17 +22,14 @@ const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
     const { isDesktop } = useResponsive()
     const run = useLessonRun(lesson)
 
-    // Enter or Space goes on, like the big button. The number keys pick an answer.
+    // Enter or Space goes on, like the big button. With an answer picked, Enter checks it even
+    // when the keyboard is still on the answer. The exercises take the number keys themselves.
     useHotkeys('enter, space', event => {
-        if (isOnControl()) return
+        const isOnExercise = !!document.activeElement?.closest('[data-exercise]')
+        if (isOnControl() && !(event.key === 'Enter' && run.canCheck && isOnExercise)) return
         event.preventDefault()
         run.proceed()
-    }, { enabled: run.phase === 'watch' }, [run.proceed])
-
-    useHotkeys('1, 2, 3, 4', event => {
-        const choice = run.beat.question?.choices[Number(event.key) - 1]
-        if (choice) run.choose(choice)
-    }, { enabled: run.isQuestionOpen }, [run.choose, run.beat])
+    }, { enabled: run.phase === 'watch' }, [run.proceed, run.canCheck])
 
     // Where a part starts, the coach speaks: the voice does not read those steps out.
     const quietSteps = run.phase === 'watch' && run.isReady ? run.beatSteps : undefined

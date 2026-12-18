@@ -25,12 +25,13 @@ A voice reads every step and every line of the lessons out loud. It is Kokoro, r
 
 ## 2.2.0 (2026-12-18)
 
-A beginner path at `/learn`: 8 short lessons, from variables to a function that calls itself. In each one a coach says what to watch, asks what the code will do before the computer does it, and hands the code over at the end for a small task that the engine checks.
+A beginner path at `/learn`: 8 short lessons, from variables to a function that calls itself. A coach says what to watch, and the learner says what the code will do before the computer does it: pick an answer, fill the memory boxes or tap the next line, then check. Right answers give points and a streak, mistakes can be practiced, and at the end the learner finishes the code from pieces for a small task that the engine checks.
 
 ### New
 
 - **player:** hold the run at a step limit (5c327db)
 - **learn:** add a beginner path of 8 lessons on the run view (745e29f)
+- **learn:** add exercises with a check button, points, streaks and practice (706640c)
 
 ## 2.1.2 (2026-12-09)
 

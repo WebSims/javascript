@@ -21,15 +21,29 @@ age = 13
         {
             at: { on: 'let age = 12' },
             say: 'The computer made two empty boxes in its memory: `age` and `name`. A box with a name is a **variable**. This line puts 12 in `age`. Watch the value fly into its box.',
+            question: {
+                kind: 'line',
+                ask: 'First a warm-up. Which line will the computer run after this one?',
+                why: 'The computer reads code like you read a page: line after line, from the top down.',
+            },
         },
         {
             at: { on: 'let name = "Sam"' },
             say: 'A number is one kind of value. Text is another kind, and it is written inside quotes. Every kind has its own shape and color: the key at the top shows them.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['age', 'name'],
+                extras: ['"age"', '2'],
+                at: { on: 'age = 13' },
+                why: '`age` keeps its 12: this line does not touch it. The text "Sam" goes in `name`, quotes and all.',
+            },
         },
         {
             at: { on: 'age = 13' },
             say: 'This line has no `let`, because the box `age` is already there.',
             question: {
+                kind: 'choice',
                 ask: 'What will `age` hold after this line?',
                 choices: ['12', '13', '25'],
                 answer: '13',
@@ -49,13 +63,15 @@ age = 13
     ],
     challenge: {
         task: 'Sam has another birthday. Change the code so that `age` ends as 14.',
-        hint: 'Add a line at the end: `age = 14`',
+        hint: 'The box is already there, so no `let` is needed. Build: `age = 14`',
         goal: { variable: 'age', equals: '14' },
-        solution: `let age = 12
+        template: `let age = 12
 let name = "Sam"
 age = 13
-age = 14
+___
 `,
+        tiles: ['13', 'age', 'let', '=', 'name', '14'],
+        answer: ['age', '=', '14'],
     },
 }
 
@@ -77,20 +93,27 @@ let total = price * count + 2
             at: { on: 'let total = price * count + 2' },
             say: 'The computer works out the right side of `=` first, piece by piece. `price` holds 4 and `count` holds 3.',
             question: {
-                ask: 'What will `total` be?',
-                choices: ['9', '14', '20'],
-                answer: '14',
-                why: 'Times comes before plus, like in school: 4 * 3 is 12, then 12 + 2 is 14. Watch each name turn into its value.',
-                proof: { variable: 'total', value: '14' },
+                kind: 'choice',
+                ask: 'Which piece will the computer work out first?',
+                choices: ['count + 2', 'price * count', 'total = price'],
+                answer: 'price * count',
+                why: 'Times comes before plus, like in school. Watch each name turn into its value: `price * count` becomes 4 * 3.',
             },
         },
         {
             at: { on: 'price * count', step: 'evaluated' },
             say: 'See how the line rewrites itself? `price * count` turned into `12`. The computer solves a line the way you solve a math problem: **one small piece at a time**.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['price', 'count', 'total'],
+                extras: ['12', '0', '9'],
+                why: '12 + 2 is 14, and that goes in `total`. The other two boxes keep their values: reading a box does not empty it.',
+            },
         },
         {
             at: 'end',
-            say: '`total` holds 14. And `price` and `count` still hold their values: reading a box does not empty it.',
+            say: '`total` holds 14. One line, four small steps of math, and the computer never loses track.',
         },
     ],
     learned: [
@@ -100,13 +123,15 @@ let total = price * count + 2
     ],
     challenge: {
         task: 'You pay with 20. Add a variable `change` that holds `20 - total`.',
-        hint: 'Add a line at the end: `let change = 20 - total`',
+        hint: 'Start with `let change =`. Then take `total` away from 20.',
         goal: { variable: 'change', equals: '6' },
-        solution: `let price = 4
+        template: `let price = 4
 let count = 3
 let total = price * count + 2
-let change = 20 - total
+___
 `,
+        tiles: ['total', '=', 'let', '20', 'price', '-', 'change', '+'],
+        answer: ['let', 'change', '=', '20', '-', 'total'],
     },
 }
 
@@ -133,12 +158,9 @@ if (temperature > 25) {
             at: { on: 'if (temperature > 25) {' },
             say: 'The computer asks: is `temperature > 25`? Right now `temperature` holds 30.',
             question: {
-                ask: 'Which line runs next?',
-                choices: ['The line with "ice water"', 'The line with "hot cocoa"', 'Both lines'],
-                inWords: true,
-                answer: 'The line with "ice water"',
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
                 why: '30 is greater than 25, so the answer is yes. The first block runs and the `else` block is skipped.',
-                proof: { variable: 'drink', value: '"ice water"' },
             },
         },
         {
@@ -148,6 +170,13 @@ if (temperature > 25) {
         {
             at: { on: 'drink = "ice water"' },
             say: 'The computer is inside the first `{ }` block now. The `else` block will not run this time.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['temperature', 'drink'],
+                extras: ['"tea"', '"hot cocoa"', '25'],
+                why: 'Only the first block ran, so `drink` got "ice water". The `if` only read `temperature`: it still holds 30.',
+            },
         },
         {
             at: 'end',
@@ -160,10 +189,10 @@ if (temperature > 25) {
         '`>` and `<` compare two values. They give `true` or `false`.',
     ],
     challenge: {
-        task: 'Make it a cold day. Change the code so that `drink` ends as "hot cocoa".',
-        hint: 'Change 30 to a number that is not greater than 25.',
+        task: 'Make it a cold day. Pick a temperature so that `drink` ends as "hot cocoa".',
+        hint: 'The `if` asks: is `temperature > 25`? Pick a number that makes the answer no.',
         goal: { variable: 'drink', equals: '"hot cocoa"' },
-        solution: `let temperature = 10
+        template: `let temperature = ___
 let drink = "tea"
 
 if (temperature > 25) {
@@ -172,6 +201,8 @@ if (temperature > 25) {
   drink = "hot cocoa"
 }
 `,
+        tiles: ['40', '10', '26', '25'],
+        answer: ['10'],
     },
 }
 
@@ -205,6 +236,7 @@ console.log(sum)
             at: { on: 'sum = sum + i', visit: 2 },
             say: 'Round 2. The same line runs again, but the boxes changed: `sum` holds 1 and `i` holds 2.',
             question: {
+                kind: 'choice',
                 ask: 'What will `sum` hold after this line?',
                 choices: ['2', '3', '4'],
                 answer: '3',
@@ -215,16 +247,22 @@ console.log(sum)
         {
             at: { on: 'sum = sum + i', visit: 3 },
             say: 'Round 3, the last one. `sum` holds 3 and `i` holds 3.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be when this round is over.',
+                boxes: ['sum', 'i'],
+                extras: ['3', '5', '9'],
+                at: { on: 'i <= 3', step: 'evaluating', visit: 4 },
+                why: '`sum + i` is 3 + 3, so `sum` gets 6. Then `i++` adds 1 to `i`: that makes 4.',
+            },
         },
         {
             at: { on: 'i <= 3', step: 'evaluating', visit: 4 },
             say: 'Three rounds are done, and `i` holds 4 now. The loop asks its question again: `i <= 3`?',
             question: {
-                ask: 'What happens next?',
-                choices: ['One more round', 'The loop stops'],
-                inWords: true,
-                answer: 'The loop stops',
-                why: '4 is not less than or equal to 3, so the answer is `false` and the loop ends. Without that question, a loop would never stop.',
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: '4 is not less than or equal to 3, so the answer is `false`. The loop ends and the computer goes on below it. Without that question, a loop would never stop.',
             },
         },
         {
@@ -243,17 +281,19 @@ console.log(sum)
         '`console.log(value)` prints a value.',
     ],
     challenge: {
-        task: 'Add the numbers from 1 to 5. `sum` should end as 15.',
-        hint: 'Change the 3 in `i <= 3`.',
+        task: 'Add the numbers from 1 to 5. Pick where the loop stops, so that `sum` ends as 15.',
+        hint: 'The loop goes on while `i` is less than or equal to this number. 1 + 2 + 3 + 4 + 5 is 15.',
         goal: { variable: 'sum', equals: '15' },
-        solution: `let sum = 0
+        template: `let sum = 0
 
-for (let i = 1; i <= 5; i++) {
+for (let i = 1; i <= ___; i++) {
   sum = sum + i
 }
 
 console.log(sum)
 `,
+        tiles: ['4', '15', '5', '3'],
+        answer: ['5'],
     },
 }
 
@@ -277,11 +317,17 @@ let big = double(small)
         {
             at: { on: 'let small = double(4)' },
             say: 'The computer saved the recipe in memory, but it did not run it yet. This line **calls** it: `double(4)` means "run `double`, and give it 4".',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: 'A call makes the computer jump into the function. It comes back to this line when the function is done.',
+            },
         },
         {
             at: { on: 'return n * 2' },
             say: 'A new card opened just for this call, with its own memory. The 4 landed in a box called `n`. The main program waits behind it.',
             question: {
+                kind: 'choice',
                 ask: 'What will `double(4)` give back?',
                 choices: ['6', '8', '42'],
                 answer: '8',
@@ -293,11 +339,11 @@ let big = double(small)
             at: { on: 'let big = double(small)' },
             say: 'The card closed, and its answer took the place of `double(4)` in the line. Now the same recipe runs again.',
             question: {
-                ask: '`small` holds 8. What will `big` be?',
-                choices: ['8', '10', '16'],
-                answer: '16',
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['small', 'big'],
+                extras: ['4', '10', '32'],
                 why: 'The computer looks up `small` first, so the call is `double(8)`. A new card opens with `n` = 8, and gives back 16.',
-                proof: { variable: 'big', value: '16' },
             },
         },
         {
@@ -312,16 +358,18 @@ let big = double(small)
     ],
     challenge: {
         task: 'Call the recipe a third time. Add a variable `huge` that holds `double(big)`.',
-        hint: 'Add a line at the end: `let huge = double(big)`',
+        hint: 'Start with `let huge =`. Then call `double` and give it `big`.',
         goal: { variable: 'huge', equals: '32' },
-        solution: `function double(n) {
+        template: `function double(n) {
   return n * 2
 }
 
 let small = double(4)
 let big = double(small)
-let huge = double(big)
+___
 `,
+        tiles: ['double(small)', '=', 'huge', 'big', 'let', 'double(big)'],
+        answer: ['let', 'huge', '=', 'double(big)'],
     },
 }
 
@@ -345,6 +393,7 @@ let count = scores.length
             at: { on: 'scores.push(8)' },
             say: 'The list sits beside the card. The box `scores` holds a **link** to it, not the list itself. Now `push` adds a value to the list.',
             question: {
+                kind: 'choice',
                 ask: 'What will the list be after `scores.push(8)`?',
                 choices: ['[8, 3, 5]', '[3, 5, 8]', '[3, 8]'],
                 answer: '[3, 5, 8]',
@@ -356,6 +405,7 @@ let count = scores.length
             at: { on: 'let first = scores[0]' },
             say: 'Every place in a list has a number, and the counting starts at 0.',
             question: {
+                kind: 'choice',
                 ask: 'What is `scores[0]`?',
                 choices: ['3', '5', '8'],
                 answer: '3',
@@ -367,11 +417,11 @@ let count = scores.length
             at: { on: 'let count = scores.length' },
             say: '`.length` asks the list how many values it holds.',
             question: {
-                ask: 'What will `count` be?',
-                choices: ['2', '3', '8'],
-                answer: '3',
-                why: 'The list started with 2 values, and `push` added one more.',
-                proof: { variable: 'count', value: '3' },
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['first', 'count'],
+                extras: ['2', '8', '0'],
+                why: '`first` got the value at place 0, a 3. The list started with 2 values and `push` added one more, so `count` is 3 too.',
             },
         },
         {
@@ -387,15 +437,17 @@ let count = scores.length
     ],
     challenge: {
         task: 'Read the last score. Add a variable `last` that holds 8, read from the list.',
-        hint: 'The third place has the number 2. Add: `let last = scores[2]`',
+        hint: 'The counting starts at 0, so the third place has the number 2.',
         goal: { variable: 'last', equals: '8' },
-        solution: `let scores = [3, 5]
+        template: `let scores = [3, 5]
 scores.push(8)
 
 let first = scores[0]
 let count = scores.length
-let last = scores[2]
+___
 `,
+        tiles: ['scores[3]', 'last', '=', 'scores[1]', 'let', 'scores[2]'],
+        answer: ['let', 'last', '=', 'scores[2]'],
     },
 }
 
@@ -420,6 +472,7 @@ let name = cat.name
             at: { on: 'cat.age = cat.age + 1' },
             say: 'The object sits beside the card, and `cat` holds a **link** to it. A dot reads one detail: `cat.age`.',
             question: {
+                kind: 'choice',
                 ask: 'What will the age of the cat be after this line?',
                 choices: ['2', '3', '21'],
                 answer: '3',
@@ -439,6 +492,7 @@ let name = cat.name
             at: { on: 'let name = cat.name' },
             say: 'The name was changed through `pet`. Now the program reads it through `cat`.',
             question: {
+                kind: 'choice',
                 ask: 'What is `cat.name` now?',
                 choices: ['"Milo"', '"Max"'],
                 answer: '"Max"',
@@ -457,18 +511,19 @@ let name = cat.name
         'A variable holds a **link** to an object. Two names can share one object.',
     ],
     challenge: {
-        task: 'Give the cat a color through one name, and read it through the other. A variable `color` should end as "black".',
-        hint: 'Add two lines at the end: `cat.color = "black"` and `let color = pet.color`',
-        goal: { variable: 'color', equals: '"black"' },
-        solution: `let cat = { name: "Milo", age: 2 }
+        task: 'Read the age of the cat through its other name, `pet`. A variable `years` should end as 3.',
+        hint: 'Start with `let years =`. Then read the detail `age` through `pet`.',
+        goal: { variable: 'years', equals: '3' },
+        template: `let cat = { name: "Milo", age: 2 }
 cat.age = cat.age + 1
 
 let pet = cat
 pet.name = "Max"
 let name = cat.name
-cat.color = "black"
-let color = pet.color
+___
 `,
+        tiles: ['pet.age', '=', 'cat.name', 'years', 'let', 'pet.name'],
+        answer: ['let', 'years', '=', 'pet.age'],
     },
 }
 
@@ -499,6 +554,7 @@ let result = fib(3)
             at: { on: 'return fib(n - 1) + fib(n - 2)' },
             say: '3 is not `<= 1`, so the `if` block was skipped. Now `fib(3)` needs two answers that it does not know yet: `fib(2)` and `fib(1)`. So it calls for help.',
             question: {
+                kind: 'choice',
                 ask: 'What happens when `fib(3)` calls `fib(2)`?',
                 choices: ['A new card opens with its own n', 'The n on this card changes to 2'],
                 inWords: true,
@@ -510,10 +566,8 @@ let result = fib(3)
             at: { on: 'if (n <= 1) {', visit: 3 },
             say: 'Three cards deep. This one is `fib(1)`, so its `n` holds 1.',
             question: {
-                ask: 'Will this card call `fib` again?',
-                choices: ['Yes, two more times', 'No, it gives back 1'],
-                inWords: true,
-                answer: 'No, it gives back 1',
+                kind: 'line',
+                ask: 'Which line will this card run next?',
                 why: '1 is `<= 1`, so the `if` block runs and gives back `n` right away. A call that needs no help is the **base case**. It is what makes the chain stop.',
             },
         },
@@ -529,6 +583,7 @@ let result = fib(3)
             at: { on: 'fib(n - 2)', step: 'evaluating', visit: 2 },
             say: '`fib(3)` has its first answer: 1. Now it calls `fib(1)`, which will give back 1.',
             question: {
+                kind: 'choice',
                 ask: 'What will `result` be in the end?',
                 choices: ['1', '2', '3'],
                 answer: '2',
@@ -547,18 +602,20 @@ let result = fib(3)
         'A **base case** answers without calling again, so the chain stops.',
     ],
     challenge: {
-        task: 'Ask for a bigger number. Change the code so that `result` ends as 5. Try the Overview button to see every card.',
-        hint: 'Change `fib(3)` to `fib(5)`.',
+        task: 'Ask for a bigger number. Pick what to give `fib` so that `result` ends as 5. Then try the Overview button to see every card.',
+        hint: 'The numbers go 0, 1, 1, 2, 3, 5. Count from 0 to find the place of the 5.',
         goal: { variable: 'result', equals: '5' },
-        solution: `function fib(n) {
+        template: `function fib(n) {
   if (n <= 1) {
     return n
   }
   return fib(n - 1) + fib(n - 2)
 }
 
-let result = fib(5)
+let result = fib(___)
 `,
+        tiles: ['4', '6', '5', '2'],
+        answer: ['5'],
     },
 }
 

@@ -8,19 +8,44 @@ export type Anchor =
     | 'end'
     | { on: string, step?: ExecStepType, visit?: number }
 
-// The learner says what the code will do, then watches the computer do it.
-export type Question = {
+// The learner says what the code will do, then watches the computer do it. There are three
+// kinds of questions. For two of them the engine itself gives the right answer.
+type QuestionBase = {
     ask: string
+    // said once the learner has answered
+    why: string
+}
+
+// Pick one answer of a few.
+export type ChoiceQuestion = QuestionBase & {
+    kind: 'choice'
     choices: string[]
     // the choices are plain sentences, not code
     inWords?: boolean
     answer: string
-    // said once the learner has answered
-    why: string
     // What makes the answer right: this variable holds this value when the run ends, or at `at`.
     // The tests check it against the engine.
     proof?: { variable: string, value: string, at?: Anchor }
 }
+
+// Fill the memory: put a value in the box of each of these variables. The right values are
+// what the variables hold when the run ends, or at `at`. `extras` are wrong values to pick from.
+export type BoxesQuestion = QuestionBase & {
+    kind: 'boxes'
+    boxes: string[]
+    extras: string[]
+    at?: Anchor
+}
+
+// Tap the line the computer runs next. The right line is the next one the run goes to.
+export type LineQuestion = QuestionBase & {
+    kind: 'line'
+}
+
+export type Question = ChoiceQuestion | BoxesQuestion | LineQuestion
+
+// What the learner picked: an answer, a value for every box, or the number of a line (from 0).
+export type Picked = string | string[] | number
 
 // One part of a lesson: what the coach says from this step on. The player stops here.
 // Texts can mark `code` and **key words**.
@@ -36,12 +61,16 @@ export type Goal = {
     equals: string
 }
 
+// The learner builds the missing piece of the code from tiles. `template` is the code with
+// `___` where the piece goes. Whatever they build, the engine decides whether it reaches the goal.
 export type Challenge = {
     task: string
     hint: string
     goal: Goal
-    // code that reaches the goal, shown when the learner asks for it
-    solution: string
+    template: string
+    tiles: string[]
+    // tiles that reach the goal, in order: shown when the learner asks for an answer
+    answer: string[]
 }
 
 export type Lesson = {

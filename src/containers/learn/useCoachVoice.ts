@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { getVerdict } from '@/components/learn/verdict'
 import { LessonRun } from '@/containers/learn/useLessonRun'
 import { useVoice } from '@/voice/useVoice'
 import { voice } from '@/voice/voice'
@@ -12,14 +13,14 @@ export type CoachVoice = {
 }
 
 // The coach of a lesson says its lines out loud, when the voice is on: what a part is about and
-// its question when the run gets there, and how an answer went. Between the parts, the voice
-// reads the steps.
+// its question when the run gets there, and after a check how it went, the right answer when
+// it was missed, and why. Between the parts, the voice reads the steps.
 export const useCoachVoice = (run: LessonRun, said: string): CoachVoice => {
     const { currentStep } = useSimulatorStore()
     const { isReady: canSpeak, speaker } = useVoice()
-    const { lesson, phase, beat, beatIndex, beatSteps, isReady, isQuestionOpen, answers, tryState } = run
+    const { lesson, phase, beat, beatIndex, beatSteps, isReady, isQuestionOpen, isPracticing, answers, asked, combo, tryState } = run
     const { question } = beat
-    const picked = answers[beatIndex]
+    const answer = answers[beatIndex]
     const index = currentStep?.index ?? 0
 
     // The coach speaks where a part starts. On the steps after it, the steps are read out.
@@ -27,7 +28,8 @@ export const useCoachVoice = (run: LessonRun, said: string): CoachVoice => {
     const line = phase === 'try' ? `${said} ${lesson.challenge.task}`
         : question && isQuestionOpen ? `${said} ${question.ask}`
         : said
-    const place = `${phase}:${beatIndex}:${isAtStart}`
+    // A question that is asked again in practice is said again.
+    const place = `${phase}:${beatIndex}:${isAtStart}:${isPracticing}`
 
     const live = useRef({ line })
     live.current = { line }
@@ -45,26 +47,26 @@ export const useCoachVoice = (run: LessonRun, said: string): CoachVoice => {
 
         // What comes after this line is made while it is heard.
         const next = lesson.beats[beatIndex + 1]
-        const answer = question && isQuestionOpen ? [question.why, 'Right!', 'Not this time.'] : []
-        const after = phase === 'watch' && next ? [next.question ? `${next.say} ${next.question.ask}` : next.say] : []
-        voice.prepare('coach', [...answer, ...after])
+        const verdict = question && isQuestionOpen ? [question.why, 'Right!', 'Not quite.'] : []
+        const after = phase === 'watch' && !isPracticing && next ? [next.question ? `${next.say} ${next.question.ask}` : next.say] : []
+        voice.prepare('coach', [...verdict, ...after])
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [place, canSpeak, isReady])
 
-    // An answer was given: how it went, and why.
-    const answerRef = useRef({ beatIndex, picked })
+    // An answer was checked: how it went, the right answer when it was missed, and why.
+    const answerRef = useRef({ beatIndex, answer })
     useEffect(() => {
         const last = answerRef.current
-        answerRef.current = { beatIndex, picked }
+        answerRef.current = { beatIndex, answer }
         if (!canSpeak || !question || phase !== 'watch') return
-        if (last.beatIndex !== beatIndex || last.picked !== undefined || picked === undefined) return
-        const isRight = picked === question.answer
-        const verdict = isRight ? 'Right!' : picked === null ? 'Here is the answer.' : 'Not this time.'
-        const shown = question.inWords ? question.answer.replace(/[.!?]+$/, '') : `\`${question.answer}\``
-        const answer = isRight ? '' : `The answer is ${shown}.`
-        void voice.say(`${verdict} ${answer} ${question.why}`, 'coach')
+        if (last.beatIndex !== beatIndex || last.answer || !answer) return
+        const isCode = !(question.kind === 'choice' && question.inWords)
+        const truth = asked ? (isCode ? `\`${asked.truthText}\`` : asked.truthText.replace(/[.!?]+$/, '')) : ''
+        const right = answer.isRight || !truth ? '' : `The right answer is ${truth}.`
+        const verdict = getVerdict(answer, combo)
+        void voice.say(`${/[.!?]$/.test(verdict) ? verdict : `${verdict}.`} ${right} ${question.why}`, 'coach')
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [beatIndex, picked])
+    }, [beatIndex, answer])
 
     // "Your turn": the goal is reached.
     const hasReached = phase === 'try' && tryState.status === 'reached'
