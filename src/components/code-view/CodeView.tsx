@@ -7,7 +7,7 @@ import { isMotionReduced } from '@/components/stage/motion'
 import { PartInfo, PartRef, readPart } from '@/components/code-view/marks'
 import { getTone } from '@/components/code-view/tones'
 import Node from '@/components/code-view/Node'
-import { CodeContext } from '@/components/code-view/context'
+import { CodeContext, Look, RING_ROOMS } from '@/components/code-view/context'
 import { CodeState } from '@/components/code-view/state'
 import { Range, RangedNode, keyOf } from '@/components/code-view/source'
 
@@ -16,6 +16,8 @@ type PartBox = Box & {
     label: string
     // the cheat sheet entry that explains the part, which gives the box its color
     id: string | null
+    // where the name tag goes, counted from the top of the box
+    tagTop: number
 }
 
 type CodeViewProps = {
@@ -40,11 +42,13 @@ type CodeViewProps = {
 // Layout effects only run in a browser; tests draw the view on the server.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-// The ring around a hovered or picked part keeps this much room from its code.
-const RING_ROOM = 6
-
-// A wash sits closer, so the washes of two names side by side do not run into each other.
-const WASH_ROOM = 3
+// The height of the name tag on a ring, and how far it reaches down into the line of its part.
+// The letters of a line start lower than that, and the rest of the tag lies in the gap above
+// the part, so the tag covers no letter. A part with no box of its own starts at the top of
+// its letters, not of its line.
+const TAG_HEIGHT = 14
+const TAG_DIP = 4
+const TAG_DIP_INLINE = 1
 
 const NO_PARTS: PartRef[] = []
 
@@ -60,22 +64,23 @@ const toFramed = (element: HTMLElement | null, frame: HTMLElement): HTMLElement 
     return null
 }
 
-// Where the box of a part goes, inside the view. Parts with less room inside than `room` get
-// a box outside their edges, so it never sits on the code.
-const measureBox = (element: HTMLElement | null, frame: HTMLElement, room = RING_ROOM): PartBox | null => {
+// Where the box of a part goes, inside the view. Its look says how much room the box keeps
+// around the part, so the box never sits on the code beside it.
+const measureBox = (element: HTMLElement | null, frame: HTMLElement): PartBox | null => {
     const part = element && readPart(element)
     if (!element || !part) return null
     const rect = element.getBoundingClientRect()
     const origin = frame.getBoundingClientRect()
-    const outset = Math.max(0, room - parseFloat(getComputedStyle(element).paddingTop || '0'))
+    const [roomX, roomY] = RING_ROOMS[(element.dataset.look as Look | undefined) ?? 'none']
     return {
         key: `${part.type}-${keyOf(part.range)}`,
-        left: rect.left - origin.left - outset,
-        top: rect.top - origin.top - outset,
-        width: rect.width + outset * 2,
-        height: rect.height + outset * 2,
+        left: rect.left - origin.left - roomX,
+        top: rect.top - origin.top - roomY,
+        width: rect.width + roomX * 2,
+        height: rect.height + roomY * 2,
         label: part.label,
         id: part.id,
+        tagTop: roomY + (getComputedStyle(element).display === 'inline' ? TAG_DIP_INLINE : TAG_DIP) - TAG_HEIGHT,
     }
 }
 
@@ -102,9 +107,12 @@ const findNode = (root: RangedNode, type: string | undefined, range: number[]): 
     return null
 }
 
-// The name of a part, on top of its ring.
+// The name of a part, on the top edge of its ring.
 const Tag: React.FC<{ box: PartBox }> = ({ box }) => (
-    <span className={cn('absolute bottom-full left-0 mb-[3px] whitespace-nowrap rounded-md px-1.5 py-px font-sans text-[11px] font-medium leading-4 text-white shadow-xs transition-colors duration-200', getTone(box.id).tag)}>
+    <span
+        className={cn('absolute left-0 whitespace-nowrap rounded-md px-1.5 font-sans text-[11px] font-medium text-white shadow-xs transition-colors duration-200', getTone(box.id).tag)}
+        style={{ top: box.tagTop, height: TAG_HEIGHT, lineHeight: `${TAG_HEIGHT}px` }}
+    >
         {box.label}
     </span>
 )
@@ -149,7 +157,7 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
             setWashes(current => (current.length === 0 ? current : []))
             return
         }
-        setWashes(marked.map(part => measureBox(findElement(frame, part), frame, WASH_ROOM)).filter(box => box !== null))
+        setWashes(marked.map(part => measureBox(findElement(frame, part), frame)).filter(box => box !== null))
     }, [markedKey, code, state, resizes])
 
     // The washes pop in one after the other, in the order the code is written.
@@ -167,7 +175,9 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
     const handleMouseOver = (event: React.MouseEvent) => {
         const frame = frameRef.current
         if (!isInteractive || !frame) return
-        const element = toFramed(findPart(event.target, frame), frame)
+        const framed = toFramed(findPart(event.target, frame), frame)
+        // the space beside the code belongs to the whole program, which gets no ring
+        const element = framed?.dataset.node === 'Program' ? null : framed
         const box = measureBox(element, frame)
         setHover(box)
         if (box) setLastHover(box)
@@ -211,10 +221,10 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
                     style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
                 />
             ))}
-            <GlideBox box={pickedBox} className={cn('rounded-lg ring-2 transition-colors duration-200', kept && getTone(kept.id).picked)}>
+            <GlideBox box={pickedBox} className={cn('rounded-lg ring-2 ring-inset transition-colors duration-200', kept && getTone(kept.id).picked)}>
                 {isPickedNamed && kept && !hover && <Tag box={kept} />}
             </GlideBox>
-            <GlideBox box={hover} className={cn('z-10 rounded-lg ring-2 transition-shadow duration-200', ringed && getTone(ringed.id).ring)}>
+            <GlideBox box={hover} className={cn('z-10 rounded-lg ring-2 ring-inset transition-shadow duration-200', ringed && getTone(ringed.id).ring)}>
                 {ringed && <Tag box={ringed} />}
             </GlideBox>
         </div>

@@ -36,7 +36,7 @@ const Part: React.FC<PartProps> = ({ node, role, look, className, children }) =>
     const isFocus = Boolean(state?.focus && !isInFocus && isInside(node.range, state.focus))
     const isWaiting = Boolean(state?.waiting.some(range => isSameRange(range, node.range)))
     const part = (
-        <span {...marks} className={cn(LOOKS[look], className, isFocus && state && FOCUS_MARK[state.tone], isWaiting && FOCUS_MARK.waiting)}>
+        <span {...marks} data-look={look} className={cn(LOOKS[look], className, isFocus && state && FOCUS_MARK[state.tone], isWaiting && FOCUS_MARK.waiting)}>
             {children}
         </span>
     )

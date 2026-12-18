@@ -8,6 +8,8 @@ const LEAVES = ['ThisExpression', 'Super', 'PrivateIdentifier']
 
 const getLook = (type: string): Look => {
     if (LEAVES.includes(type)) return 'leaf'
+    // a lone `;` is too small for the room a statement keeps
+    if (type === 'EmptyStatement') return 'none'
     if (type.endsWith('Statement') || type.endsWith('Declaration')) return 'statement'
     if (type.endsWith('Expression') || type.endsWith('Element') || type.endsWith('Pattern')) return 'expression'
     return 'none'

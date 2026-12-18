@@ -61,6 +61,20 @@ describe('code view', () => {
         expect(decode(html)).toContain('// then')
     })
 
+    it('gives a { } block that is a row itself one box, so its pieces stay together', () => {
+        const code = '{\n  let a = 1\n}\nlet b = 2\n'
+        const html = renderToStaticMarkup(<CodeView code={code} node={parseCode(code)} />)
+        expect(html).toContain('<span><span data-node="BlockStatement"')
+        expect(html.match(/<span><span data-node=/g)).toHaveLength(1)
+    })
+
+    it.each(readExamples())('tells the look of every part of $name, for the room its ring keeps', ({ code }) => {
+        const html = renderToStaticMarkup(<CodeView code={code} node={parseCode(code)} />)
+        const parts = html.match(/<span data-node="[^>]*>/g) ?? []
+        expect(parts.length).toBeGreaterThan(0)
+        for (const part of parts) expect(part).toMatch(/data-look="(statement|expression|call|leaf|none)"/)
+    })
+
     it('names each part and links it to the cheat sheet', () => {
         const ast = parseCode(FIBONACCI)
         const html = renderToStaticMarkup(<CodeView code={FIBONACCI} node={ast} />)

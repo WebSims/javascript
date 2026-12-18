@@ -19,7 +19,7 @@ const Indented: React.FC<IndentedProps> = ({ range, statements }) => {
     return (
         <>
             <Gap range={[start, start + 1]} />
-            <span className='my-2 ml-1 block border-l-2 border-slate-100 pl-4'>
+            <span className='my-2.5 ml-1 block border-l-2 border-slate-100 pl-4 pr-3'>
                 <Body range={[start + 1, end - 1]} statements={statements} />
             </span>
             <Gap range={[end - 1, end]} />
