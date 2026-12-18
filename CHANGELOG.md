@@ -14,6 +14,16 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.2.0 (2026-12-18)
+
+A function remembers the variables around it after the call that made it has ended (a closure), and the run view now shows it. That memory stays bright on the finished card with a backpack, the function carries the same backpack, and values fly between the two when the function is called.
+
+### New
+
+- **engine:** keep the scopes a closure can still use in every step's memory (6659e86)
+- **stage:** show the memory a closure keeps alive after its call ends (8523554)
+- **examples:** add a closure counter example (7d5d994)
+
 ## 2.1.2 (2026-12-09)
 
 The main program stands in the middle of the screen from the first step. Its memory opens beside the code when the first variable comes, and objects come into view with the first of them.
