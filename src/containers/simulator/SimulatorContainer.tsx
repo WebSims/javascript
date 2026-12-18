@@ -10,6 +10,7 @@ import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useSimulatorHotkeys from '@/hooks/useSimulatorHotkeys'
 import { useModeToggle } from '@/hooks/useModeToggle'
 import useEmailReminderTrigger from '@/hooks/useEmailReminderTrigger'
+import { CodeLinkProvider } from '@/contexts/CodeLinkContext'
 import { isEmpty } from 'lodash'
 
 const exampleFiles = import.meta.glob('/src/examples/**', { query: '?raw', import: 'default', eager: true })
@@ -67,7 +68,7 @@ const SimulatorContainer: React.FC = () => {
 
   return (
     <MainLayout>
-      {currentMode === 'CODE' && <CodeMode />}
+      {currentMode === 'CODE' && <CodeLinkProvider><CodeMode /></CodeLinkProvider>}
       {currentMode === 'RUN' && <RunMode />}
       <EmailReminder
         isOpen={shouldShowDrawer}

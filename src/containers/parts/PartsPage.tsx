@@ -131,7 +131,7 @@ const PartsPage: React.FC = () => {
                     <div className='grid gap-4 lg:grid-cols-2'>
                         <Section title='All together' note='The whole program, built from the parts below. Click any part to see its steps.' className='lg:sticky lg:top-20 lg:self-start'>
                             <div className='overflow-x-auto pt-4'>
-                                <CodeView code={code} node={ast} picked={shownPart?.range ?? null} onPick={handlePick} />
+                                <CodeView code={code} node={ast} picked={shownPart ? { range: shownPart.range, type: shownPart.type } : null} onPick={handlePick} />
                             </div>
                         </Section>
 

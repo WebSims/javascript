@@ -4,7 +4,7 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     {
         id: 'binary',
         title: 'Binary Operations',
-        description: 'Logical operators and arithmetic expressions',
+        description: 'Math and true/false values, solved one piece at a time',
         category: 'basics',
         active: true
     },
@@ -18,56 +18,56 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     {
         id: 'class',
         title: 'Class Definition',
-        description: 'ES6 classes with methods, getters, and inheritance',
+        description: 'A blueprint for objects, with methods, getters and a child class',
         category: 'classes',
         active: false
     },
     {
         id: 'for-loop',
         title: 'For Loop',
-        description: 'Loop control and variable scoping',
+        description: 'A block of code that repeats while a counter goes up',
         category: 'basics',
         active: true
     },
     {
         id: 'function-call',
         title: 'Function Execution',
-        description: 'Nested function calls with try-catch blocks',
+        description: 'Functions that call each other, and what happens when one throws an error',
         category: 'functions',
         active: true
     },
     {
         id: 'property',
         title: 'Property Access',
-        description: 'Dynamic property access and assignment',
+        description: 'Reading and writing the values inside an object by name',
         category: 'advanced',
         active: true
     },
     {
         id: 'try',
         title: 'Try-Catch Blocks',
-        description: 'Error handling with try-catch and default parameters',
+        description: 'Catching an error so the program can go on, and default values for parameters',
         category: 'advanced',
         active: true
     },
     {
         id: 'wtf',
         title: 'JavaScript WTF',
-        description: 'Unexpected JavaScript behaviors and type coercion quirks',
+        description: 'Surprising answers when JavaScript turns one type of value into another',
         category: 'advanced',
         active: true
     },
     {
         id: 'if-statement',
         title: 'If Statements',
-        description: 'Conditional statements and control flow examples',
+        description: 'Code that runs only when a condition is true',
         category: 'basics',
         active: true
     },
     {
         id: 'object',
         title: 'Object Relationships',
-        description: 'Complex object relationships with circular references',
+        description: 'Objects that point at each other, like a family tree',
         category: 'basics',
         active: true
     },
@@ -81,7 +81,7 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     {
         id: 'module-pattern',
         title: 'Module Pattern',
-        description: 'JavaScript module pattern with closures and private variables',
+        description: 'A counter that keeps its number hidden inside a function',
         category: 'functions',
         active: true
     }

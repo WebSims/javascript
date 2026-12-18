@@ -2,15 +2,14 @@ import React, { useEffect, useState } from 'react'
 import { ChevronDownIcon, ChevronUpIcon, BookOpenIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { useCodeLink } from '@/hooks/useCodeLink'
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-import CHEAT_SHEET_DATA from '@/components/simulator/cheat-sheet/CheatSheetData.json'
 import CheatSheetBox from '@/components/simulator/cheat-sheet/components/CheatSheetBox'
+import { SHEET } from '@/components/simulator/cheat-sheet/sheet'
+import { Group } from '@/components/code-view/tones'
 import { useResponsive } from '@/hooks/useResponsive'
 import CheatSheet from '@/components/simulator/cheat-sheet/CheatSheet'
-
-type CheatSheetDataType = Record<string, string>
 
 interface CheatSheetAccordionProps {
     open?: boolean
@@ -19,7 +18,7 @@ interface CheatSheetAccordionProps {
 
 const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, onOpenChange }) => {
     const { isDesktop } = useResponsive()
-    const { cheatSheetRef, highlightedId, changeHighlightedId } = useSimulatorStore()
+    const { group, setGroup } = useCodeLink()
     const [isOpen, setIsOpen] = useState<boolean>(open)
 
     useEffect(() => {
@@ -31,34 +30,21 @@ const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, 
         onOpenChange?.(value)
     }
 
-    const getTopLevelCategories = () => {
-        return Object.keys(CHEAT_SHEET_DATA as CheatSheetDataType).filter(key => !key.includes('/'))
-    }
-
-    const topLevelCategories = getTopLevelCategories()
-    const activeTab = highlightedId?.split('-')[0] ?? topLevelCategories[0]
-
     return (
-        <div className='h-full' ref={cheatSheetRef}>
+        <div className='h-full'>
             <Tabs
-                defaultValue={activeTab}
-                value={activeTab}
-                onValueChange={changeHighlightedId}
+                value={group}
+                onValueChange={(value) => setGroup(value as Group)}
                 className='w-full h-full'
             >
                 <div className='h-full w-full flex flex-col justify-center'>
                     <div className={`flex items-center justify-between px-2 lg:px-3 ${isOpen && isDesktop ? 'py-2 border-b border-slate-100' : 'py-1 text-sm'}`}>
                         {isOpen && !isDesktop ? (
                             <TabsList>
-                                {topLevelCategories.map((category) => (
-                                    <span
-                                        key={category}
-                                        className='cheat-sheet-item'
-                                    >
-                                        <TabsTrigger key={category} value={category} id={category} >
-                                            {(CHEAT_SHEET_DATA as CheatSheetDataType)[category]}
-                                        </TabsTrigger>
-                                    </span>
+                                {SHEET.map((entry) => (
+                                    <TabsTrigger key={entry.id} value={entry.id}>
+                                        {entry.title}
+                                    </TabsTrigger>
                                 ))}
                             </TabsList>
                         ) : (
@@ -89,16 +75,13 @@ const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, 
                             <CheatSheet />
                         ) : (
                             <div className="h-full relative">
-                                {topLevelCategories.map((category) => (
+                                {SHEET.map((entry) => (
                                     <div
-                                        key={category}
-                                        className={`absolute inset-0 transition-opacity duration-200 ${activeTab === category ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                                        key={entry.id}
+                                        className={`absolute inset-0 transition-opacity duration-200 ${group === entry.id ? 'opacity-100' : 'opacity-0 pointer-events-none'
                                             }`}
                                     >
-                                        <CheatSheetBox
-                                            path={category}
-                                            data={CHEAT_SHEET_DATA as CheatSheetDataType}
-                                        />
+                                        <CheatSheetBox group={entry} />
                                     </div>
                                 ))}
                             </div>

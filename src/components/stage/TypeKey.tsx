@@ -9,12 +9,13 @@ type TypeKeyProps = {
 }
 
 // The key to the stage: one token of each type of value the program uses, with a plain word for it.
-// It is one row. Where the row is too long for the screen, it can be swiped sideways.
+// It is one row. Where the row is too long for the screen, it can be swiped sideways. Cards and
+// lines that pass under it show through only faintly, so it stays easy to read.
 const TypeKey: React.FC<TypeKeyProps> = ({ types }) => (
     <ul
         aria-label='Types of values in this program'
         data-no-drag=''
-        className='flex cursor-default touch-pan-x items-center gap-3 overflow-x-auto p-1 scrollbar-none [&::-webkit-scrollbar]:hidden'
+        className='flex w-fit max-w-full cursor-default touch-pan-x items-center gap-3 overflow-x-auto rounded-lg bg-slate-100/85 p-1 scrollbar-none [&::-webkit-scrollbar]:hidden'
     >
         {TYPE_ORDER.filter(type => types.has(type)).map(type => (
             <li key={type} title={type} className='flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-slate-500'>

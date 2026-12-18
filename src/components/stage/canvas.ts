@@ -18,6 +18,7 @@ import {
     countLines,
     fitCamera,
     getCardHeight,
+    getCardHeightAt,
     getCardWidth,
     getFocusRect,
     getMetrics,
@@ -68,8 +69,8 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
         let lineCount = lineCounts.get(key)
         if (lineCount === undefined) lineCounts.set(key, lineCount = countLines(code, call.codeRange))
         // A main program that never holds a variable has no room for memory.
-        const width = getCardWidth(metrics, call.depth > 0 || call.cellCount > 0)
-        sizes.set(call.id, { width, height: getCardHeight(lineCount, call.cellCount, metrics) })
+        const hasMemory = call.depth > 0 || call.cellCount > 0
+        sizes.set(call.id, { width: getCardWidth(metrics, hasMemory), height: getCardHeight(lineCount, call.cellCount, metrics, hasMemory) })
     })
     const rootSize = tree.rootId !== null ? sizes.get(tree.rootId) : undefined
     const shelfSize = { width: 0, height: 0 }
@@ -174,11 +175,15 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
     // The calls it made come into view under it once the first of them has been made.
     const hasCalls = call.children.some(id => (tree.calls.get(id)?.firstStep ?? Infinity) <= index)
     const focus = getFocusRect(place, size, call.parentId !== null, hasCalls)
-    // A card whose memory is not open yet stands at the left of its room. The camera keeps the
-    // card in the middle, as big as it is with memory: opening memory moves the view, and does
-    // not zoom it.
-    const spare = layer ? size.width - getCardWidth(metrics, isMemoryOpen(layer)) : 0
-    const alone = { ...focus, x: focus.x - (spare / 2) * place.scale }
+    // A card whose memory is not open yet stands at the left of its room, or at the top of it
+    // on a narrow screen. The camera keeps the card in the middle, as big as it is with memory:
+    // opening memory moves the view, and does not zoom it.
+    const isOpen = !layer || isMemoryOpen(layer)
+    const spare = {
+        x: size.width - getCardWidth(metrics, isOpen),
+        y: isOpen ? 0 : size.height - getCardHeightAt(size.height, countLines(canvas.code, call.codeRange), metrics, false),
+    }
+    const alone = { ...focus, x: focus.x - (spare.x / 2) * place.scale, y: focus.y - (spare.y / 2) * place.scale }
     const maxZoom = MAX_CARD_SCALE / place.scale
 
     const rectOf = (id: number): Rect[] => {

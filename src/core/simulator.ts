@@ -51,6 +51,21 @@ export type Limits = {
     memoryBudget: number
 }
 
+// The limit a run went over.
+export type Limit = 'steps' | 'memory'
+
+// A run that was stopped because it went over a limit. Nothing is wrong with the simulator or,
+// often, with the code: the run is only too long or too big to show.
+export class LimitError extends Error {
+    limit: Limit
+
+    constructor(limit: Limit, message: string) {
+        super(message)
+        this.name = 'LimitError'
+        this.limit = limit
+    }
+}
+
 // Thrown inside an expression like a?.b when a is null or undefined: the rest of it is skipped.
 export const SHORT_CIRCUIT = 'short_circuit'
 
@@ -334,11 +349,11 @@ class Simulator {
     addStep(astNode: ESTree.BaseNode, type: ExecStepType, bubbleUp?: BubbleUp) {
         const { maxSteps, memoryBudget } = this.limits
         if (this.stepCounter >= maxSteps) {
-            throw new Error(`This code takes more than ${maxSteps.toLocaleString('en-US')} steps, so it was stopped. Is there a loop that never ends? If not, try it with a smaller number.`)
+            throw new LimitError('steps', `This code takes more than ${maxSteps.toLocaleString('en-US')} steps, so it was stopped. Is there a loop that never ends? If not, try it with a smaller number.`)
         }
         const memorySnapshot = this.createMemorySnapshot()
         if (this.keptValues > memoryBudget) {
-            throw new Error('This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.')
+            throw new LimitError('memory', 'This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.')
         }
         const step: ExecStep = {
             index: this.stepCounter++,
