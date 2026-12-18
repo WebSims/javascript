@@ -3,8 +3,7 @@ import path from 'node:path'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import * as ESTree from 'estree'
-import { astOf } from '@/utils/ast'
+import { parseCode } from '@/core'
 import CodeView from '@/components/code-view/CodeView'
 import { collectNodes, RangedNode } from '@/components/code-view/source'
 import { buildStepViews } from '@/core/stepViews'
@@ -41,12 +40,12 @@ let result = fib(4)
 
 describe('code view', () => {
     it.each(readExamples())('draws every character of $name, in order', ({ code }) => {
-        const ast = astOf(code) as unknown as ESTree.Program
+        const ast = parseCode(code)
         expect(withoutSpaces(textOf(<CodeView code={code} node={ast} />))).toBe(withoutSpaces(code))
     })
 
     it('draws any part on its own', () => {
-        const ast = astOf(FIBONACCI) as unknown as ESTree.Program
+        const ast = parseCode(FIBONACCI)
         const nodes = collectNodes(ast as unknown as RangedNode)
         const ifStatement = nodes.find(node => node.type === 'IfStatement') as RangedNode
         expect(textOf(<CodeView code={FIBONACCI} node={ifStatement} />)).toBe('if (n <= 1) {return n}')
@@ -56,14 +55,14 @@ describe('code view', () => {
 
     it('puts each statement on its own row and keeps comments', () => {
         const code = 'let a = 1 // first\n\n// then\na = a + 1\n'
-        const html = renderToStaticMarkup(<CodeView code={code} node={astOf(code) as unknown as ESTree.Program} />)
+        const html = renderToStaticMarkup(<CodeView code={code} node={parseCode(code)} />)
         expect(html.match(/data-node="(VariableDeclaration|ExpressionStatement)"/g)).toHaveLength(2)
         expect(decode(html)).toContain('// first')
         expect(decode(html)).toContain('// then')
     })
 
     it('names each part and links it to the cheat sheet', () => {
-        const ast = astOf(FIBONACCI) as unknown as ESTree.Program
+        const ast = parseCode(FIBONACCI)
         const html = renderToStaticMarkup(<CodeView code={FIBONACCI} node={ast} />)
         expect(html).toContain('data-label="Comparison"')
         expect(html).toContain('data-cheat-sheet-id="st-flow-return"')
@@ -73,7 +72,7 @@ describe('code view', () => {
     it('shows the values of a step in place of their code', () => {
         const steps = runEngine(FIBONACCI)
         const views = buildStepViews(steps, FIBONACCI)
-        const ast = astOf(FIBONACCI) as unknown as ESTree.Program
+        const ast = parseCode(FIBONACCI)
         const statement = collectNodes(ast as unknown as RangedNode).find(node => node.type === 'ReturnStatement' && FIBONACCI.slice(...node.range).includes('+')) as RangedNode
         const rows = getStepCut(steps, views, statement.range)
         const lines = rows.map(row => textOf(<CodeView code={FIBONACCI} node={statement} state={row.state} />))

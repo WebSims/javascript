@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import Simulator from '@/core/simulator'
-import { createStepViews } from '@/core/stepViews'
-import { astOf } from '@/utils/ast'
+import { createStepViews, parseCode, runProgram } from '@/core'
 import { LESSONS } from '@/lessons/lessons'
 import { toSpoken } from '@/voice/speakable'
 
@@ -93,7 +91,7 @@ describe('what the voice says for a text', () => {
 const getLessonTexts = () => {
     const texts = new Set<string>()
     for (const lesson of LESSONS) {
-        const views = createStepViews(new Simulator(astOf(lesson.code) as never).run(), lesson.code)
+        const views = createStepViews(runProgram(parseCode(lesson.code)), lesson.code)
         for (let index = 0; index < views.length; index++) texts.add(views.at(index)!.sentence)
         for (const beat of lesson.beats) {
             texts.add(beat.say)

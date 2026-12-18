@@ -1,7 +1,6 @@
 import vm from 'node:vm'
-import * as ESTree from 'estree'
 import { expect } from 'vitest'
-import { astOf } from '@/utils/ast'
+import { parseCode } from '@/core'
 import Simulator, { Limits } from '@/core/simulator'
 import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/types/simulator'
 
@@ -115,7 +114,7 @@ class CheckedSimulator extends Simulator {
 }
 
 export const runEngine = (code: string, limits?: Partial<Limits>): ExecStep[] => {
-    const ast = astOf(code) as ESTree.Program
+    const ast = parseCode(code)
     return new CheckedSimulator(ast, limits).run()
 }
 
