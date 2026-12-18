@@ -14,6 +14,20 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.2.0 (2026-12-18)
+
+The run view fits a phone: the sentence has its own line, every player button is there and as big as a fingertip, and the main program shows no empty memory.
+
+### New
+
+- **player:** give the sentence its own line and show the skip buttons on phones (cc4604e)
+- **stage:** say that a run was stopped at a limit, with a heading that fits (6a6bc64)
+- **stage:** fold the printed lines to the newest one on phones (66c623e)
+
+### Fixes
+
+- **stage:** hide the main program's empty memory on narrow screens (d9e9ee9)
+
 ## 2.1.2 (2026-12-09)
 
 The main program stands in the middle of the screen from the first step. Its memory opens beside the code when the first variable comes, and objects come into view with the first of them.
