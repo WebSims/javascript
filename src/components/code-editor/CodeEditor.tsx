@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from 'radix-ui/tabs'
 import { cn } from '@/lib/utils'
 import { useNavigate, useParams } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
+import EditorLink from './EditorLink'
 import './monacoLoader'
 
 const MODEL_PATH = "file:///main-editor-content.js"
@@ -36,6 +37,7 @@ const handleEditorWillMount: BeforeMount = (monaco) => {
             'editorIndentGuide.activeBackground1': '#e2e8f0',
             'editorBracketMatch.background': '#e0f2fe',
             'editorBracketMatch.border': '#00000000',
+            'editor.inactiveSelectionBackground': '#e2e8f0',
             // brackets keep one quiet color instead of a color per nesting level
             ...Object.fromEntries([1, 2, 3, 4, 5, 6].map(level => [`editorBracketHighlight.foreground${level}`, '#64748b'])),
         },
@@ -94,6 +96,8 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     const reportedRef = useRef<string[]>([])
     // true while a text from outside, like another example, is put into the editor
     const isLoadingTextRef = useRef(false)
+    // the mounted editor, for the link to the parts and the cheat sheet
+    const [mounted, setMounted] = useState<{ editor: MonacoEditor.IStandaloneCodeEditor, monaco: typeof MonacoType } | null>(null)
 
     useImperativeHandle(ref, () => ({
         focus: () => {
@@ -143,6 +147,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
         editorRef.current = editor
         monacoRef.current = monaco
         setIsEditorReady(true)
+        setMounted({ editor, monaco })
 
         // Monaco measures the font once; measure again when the code font has loaded.
         document.fonts?.ready.then(() => monaco.editor.remeasureFonts())
@@ -263,26 +268,31 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     return (
         <div className="flex flex-col h-full">
             <Tabs
-                className='flex-none bg-gray-100'
+                className='h-9 flex-none border-b border-slate-100 bg-slate-50'
                 defaultValue={activeFile}
             >
-                <TabsList>
+                <TabsList className='flex h-full'>
                     {Object.keys(files).map((file) => (
                         <TabsTrigger
-                            className={cn(activeFile === file && 'bg-gray-50', 'px-4 py-2')}
+                            className={cn(
+                                'flex h-full items-center gap-2 border-r border-slate-100 px-4 text-sm transition-colors',
+                                activeFile === file ? 'bg-white font-medium text-slate-900' : 'text-slate-500 hover:text-slate-900',
+                            )}
                             key={file}
                             value={file}
                             onClick={() => changeCurrentFile(file)}
                         >
+                            <span aria-hidden='true' className='rounded-[3px] bg-yellow-300 px-1 text-[9px] font-bold leading-4 text-slate-900'>JS</span>
                             {file.split('/')[0] === 'src' ? file.split('/')[1] : file.split('/')[0] + '.js'}
                             {!exampleId && (
-                                <span className="inline-block ml-2 w-2 h-2 bg-blue-500 rounded-full" />
+                                <span className="inline-block h-1.5 w-1.5 rounded-full bg-sky-500" />
                             )}
                         </TabsTrigger>
                     ))}
                 </TabsList>
             </Tabs>
-            <div className="grow">
+            <div className="min-h-0 grow">
+                {mounted && <EditorLink editor={mounted.editor} monaco={mounted.monaco} />}
                 <Editor
                     path={MODEL_PATH}
                     language="javascript"

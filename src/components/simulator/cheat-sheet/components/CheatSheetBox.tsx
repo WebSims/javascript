@@ -1,66 +1,81 @@
-import React from 'react'
-import CheatSheetItems from './CheatSheetItems'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import gsap from 'gsap'
 
-export type CheatSheetItemType = {
-    id: string
-    title: string
-    items?: CheatSheetItemType[]
-    classN?: string
-}
+import { useCodeLink } from '@/hooks/useCodeLink'
+import GlideBox, { Box } from '@/components/motion/GlideBox'
+import { isUnder } from '@/components/code-view/marks'
+import { getTone } from '@/components/code-view/tones'
+import { isMotionReduced } from '@/components/stage/motion'
+import CheatSheetItems from './CheatSheetItems'
+import { SheetEntry } from '../sheet'
 
 interface CheatSheetBoxProps {
-    path: string
-    data: Record<string, string>
+    // one group of the cheat sheet, like Statements
+    group: SheetEntry
 }
 
-const CheatSheetBox: React.FC<CheatSheetBoxProps> = ({ path, data }) => {
-    // Get all items that are descendants of this path
-    const getDescendantItems = (parentPath: string): CheatSheetItemType[] => {
-        const items: CheatSheetItemType[] = []
+// The room an entry keeps from the top and the bottom of the list before the list moves.
+const SCROLL_MARGIN = 12
 
-        // Get all keys that start with this path
-        Object.keys(data).forEach(key => {
-            // Skip the current path itself
-            if (key === parentPath) return
+// The entries of one group, in a list that scrolls on its own. A marker glides to the entry
+// that explains the part under the mouse. When that entry is out of sight, the list brings it
+// to the middle; the page itself never moves.
+const CheatSheetBox: React.FC<CheatSheetBoxProps> = ({ group }) => {
+    const { spot } = useCodeLink()
+    const scrollRef = useRef<HTMLDivElement>(null)
+    const listRef = useRef<HTMLDivElement>(null)
+    const [marker, setMarker] = useState<Box | null>(null)
+    // counts up when the list changes size, so the marker is measured again
+    const [resizes, setResizes] = useState(0)
+    const spotId = spot?.id && isUnder(spot.id, group.id) && spot.id !== group.id ? spot.id : null
+    const isFromSheet = spot?.from === 'sheet'
 
-            // Check if this is a direct child (one level deeper)
-            const pathParts = key.split('/')
-            const parentPathParts = parentPath.split('/')
+    useEffect(() => {
+        const list = listRef.current
+        if (!list || typeof ResizeObserver === 'undefined') return
+        const observer = new ResizeObserver(() => setResizes(count => count + 1))
+        observer.observe(list)
+        return () => observer.disconnect()
+    }, [])
 
-            if (pathParts.length === parentPathParts.length + 1 &&
-                key.startsWith(parentPath + '/')) {
-                // This is a direct child
-                const childPath = key
-                const childTitle = data[key]
+    useLayoutEffect(() => {
+        const list = listRef.current
+        const row = spotId && list ? list.querySelector<HTMLElement>(`[data-entry="${spotId}"]`) : null
+        if (!list || !row) {
+            setMarker(null)
+            return
+        }
+        const rect = row.getBoundingClientRect()
+        const origin = list.getBoundingClientRect()
+        setMarker({ left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height })
+    }, [spotId, resizes])
 
-                // Check if this child has its own children
-                const hasChildren = Object.keys(data).some(k =>
-                    k.startsWith(childPath + '/'))
+    // An entry the learner points at is in sight already; one called up from the code may not be.
+    useEffect(() => {
+        const scroll = scrollRef.current
+        const row = spotId && !isFromSheet && scroll ? scroll.querySelector<HTMLElement>(`[data-entry="${spotId}"]`) : null
+        if (!scroll || !row) return
+        const rect = row.getBoundingClientRect()
+        const view = scroll.getBoundingClientRect()
+        if (rect.top >= view.top + SCROLL_MARGIN && rect.bottom <= view.bottom - SCROLL_MARGIN) return
+        const middle = scroll.scrollTop + rect.top - view.top - (view.height - rect.height) / 2
+        const scrollTop = Math.max(0, Math.min(middle, scroll.scrollHeight - scroll.clientHeight))
+        const tween = gsap.to(scroll, { scrollTop, duration: isMotionReduced() ? 0 : 0.45, ease: 'power2.out', overwrite: true })
+        return () => {
+            tween.kill()
+        }
+    }, [spotId, isFromSheet])
 
-                const item: CheatSheetItemType = {
-                    id: key.replace(/\//g, '-'),
-                    title: childTitle
-                }
+    if (group.items.length === 0) return null
 
-                if (hasChildren) {
-                    item.items = getDescendantItems(childPath)
-                }
-
-                items.push(item)
-            }
-        })
-
-        return items
-    }
-
-    const items = getDescendantItems(path)
-
-    return (items.length > 0 && (
-        <div className="h-full overflow-y-auto px-1.5 py-0.5">
-            <CheatSheetItems items={items} />
+    return (
+        <div ref={scrollRef} className="@container h-full overflow-y-auto px-1.5 pb-3 pt-0.5">
+            <div ref={listRef} className="relative">
+                <GlideBox box={marker} className={`rounded-md transition-colors duration-200 ${getTone(group.id).marker}`} />
+                <CheatSheetItems items={group.items} />
+            </div>
         </div>
-    ))
-
+    )
 }
 
 export default CheatSheetBox
