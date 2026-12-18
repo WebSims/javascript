@@ -80,7 +80,7 @@ const views = createStepViews(steps, code)
 
 | Folder | What is in it |
 | --- | --- |
-| `src/core` | The engine. `index.ts` is its way in. Inside: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`, and `stepViews.ts` and `runTree.ts`, which shape steps for the screen. |
+| `src/core` | The engine. `index.ts` is its way in. Inside: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`, and `stepViews/` and `runTree.ts`, which shape steps for the screen. |
 | `src/components/stage` | Run mode: canvas, cards, memory, flights, camera, sound |
 | `src/components/code-view` | Code drawn as parts, one component per kind of part |
 | `src/components/code-editor` | The Monaco editor |
