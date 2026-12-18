@@ -14,9 +14,11 @@ import RichText from '@/components/learn/RichText'
 import Stars from '@/components/learn/Stars'
 import YourTurn from '@/components/learn/YourTurn'
 import { throwConfetti } from '@/components/learn/confetti'
+import { useCoachVoice } from '@/containers/learn/useCoachVoice'
 import { LessonRun } from '@/containers/learn/useLessonRun'
 import { LESSONS, getLessonNumber } from '@/lessons/lessons'
 import { countStars } from '@/lessons/progress'
+import VoiceButton from '@/voice/VoiceButton'
 
 type LessonPanelProps = {
     run: LessonRun
@@ -50,6 +52,7 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
     const picked = run.answers[beatIndex]
     const mood = getMood(run)
     const said = phase === 'try' ? 'Now you are the programmer. Change the code and I will run it for you.' : beat.say
+    const coachVoice = useCoachVoice(run, said)
 
     // What the coach says slides in when it changes.
     useEffect(() => {
@@ -96,13 +99,14 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
 
     const talk = (
         <div className='flex items-start gap-2.5 sm:gap-3'>
-            <Coach mood={mood} spokenKey={said} className={isCompact ? 'size-10' : 'size-14'} />
+            <Coach mood={mood} spokenKey={said} isTalking={coachVoice.isTalking} className={isCompact ? 'size-10' : 'size-14'} />
             <div
                 ref={bubbleRef}
-                aria-live='polite'
-                className={cn('min-w-0 flex-1 rounded-2xl rounded-tl-sm bg-slate-100 text-slate-700', isCompact ? 'px-3 py-2 text-sm leading-normal' : 'px-4 py-3 text-[15px] leading-relaxed')}
+                className={cn('relative min-w-0 flex-1 rounded-2xl rounded-tl-sm bg-slate-100 text-slate-700', isCompact ? 'py-2 pl-3 pr-10 text-sm leading-normal' : 'py-3 pl-4 pr-11 text-[15px] leading-relaxed')}
             >
-                <RichText text={said} />
+                <div aria-live='polite'><RichText text={said} /></div>
+                {/* Hear the coach: the first press turns the voice on, the next ones say the line again. */}
+                <VoiceButton look='bubble' onReplay={coachVoice.replay} className='absolute right-1.5 top-1.5' />
             </div>
         </div>
     )

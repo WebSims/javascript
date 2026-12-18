@@ -9,6 +9,8 @@ type CoachProps = {
     mood?: CoachMood
     // changes when the coach says something new: it nods
     spokenKey?: string | number
+    // its voice is heard: the mouth moves
+    isTalking?: boolean
     className?: string
 }
 
@@ -21,7 +23,7 @@ const MOUTHS: Record<CoachMood, string> = {
 
 // Bit, the coach of the lessons: a small robot that blinks, nods when it speaks and shows how
 // an answer went.
-const Coach: React.FC<CoachProps> = ({ mood = 'idle', spokenKey, className }) => {
+const Coach: React.FC<CoachProps> = ({ mood = 'idle', spokenKey, isTalking = false, className }) => {
     const rootRef = useRef<SVGSVGElement>(null)
 
     // Blinks every few seconds, for as long as it is on the page.
@@ -54,6 +56,17 @@ const Coach: React.FC<CoachProps> = ({ mood = 'idle', spokenKey, className }) =>
         gsap.fromTo(root.querySelector('[data-head]'), { y: 0 }, { y: 2.5, duration: 0.12, ease: 'sine.inOut', yoyo: true, repeat: 3 })
     }, [spokenKey])
 
+    // While it talks, the mouth opens and closes.
+    useEffect(() => {
+        const mouth = rootRef.current?.querySelector('[data-mouth]')
+        if (!mouth || !isTalking || isMotionReduced()) return
+        const talk = gsap.fromTo(mouth, { scaleY: 0.5 }, { scaleY: 1.9, duration: 0.14, ease: 'sine.inOut', yoyo: true, repeat: -1 })
+        return () => {
+            talk.kill()
+            gsap.set(mouth, { scaleY: 1 })
+        }
+    }, [isTalking, mood])
+
     return (
         <svg ref={rootRef} viewBox='0 0 64 64' aria-hidden='true' className={cn('shrink-0 overflow-visible', className)}>
             <g data-head=''>
@@ -73,7 +86,7 @@ const Coach: React.FC<CoachProps> = ({ mood = 'idle', spokenKey, className }) =>
                         <circle cx='44.5' cy='38' r='2.6' className='fill-rose-300' />
                     </>
                 )}
-                <path d={MOUTHS[mood]} className={cn('stroke-slate-900', mood === 'happy' || mood === 'oops' ? 'fill-slate-900' : 'fill-none')} strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round' />
+                <path data-mouth='' d={MOUTHS[mood]} className={cn('origin-center stroke-slate-900 [transform-box:fill-box]', mood === 'happy' || mood === 'oops' ? 'fill-slate-900' : 'fill-none')} strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round' />
             </g>
         </svg>
     )

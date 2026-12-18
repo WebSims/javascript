@@ -34,6 +34,9 @@ const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
         if (choice) run.choose(choice)
     }, { enabled: run.isQuestionOpen }, [run.choose, run.beat])
 
+    // Where a part starts, the coach speaks: the voice does not read those steps out.
+    const quietSteps = run.phase === 'watch' && run.isReady ? run.beatSteps : undefined
+
     const allLessons = (
         <Button asChild variant='outline' size='sm'>
             <Link to='/learn'>
@@ -51,11 +54,11 @@ const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
                         <LessonPanel run={run} isCompact={false} />
                     </div>
                     <div className='min-w-0 flex-1'>
-                        <RunMode />
+                        <RunMode quietSteps={quietSteps} />
                     </div>
                 </div>
             ) : (
-                <RunMode>
+                <RunMode quietSteps={quietSteps}>
                     <LessonPanel run={run} isCompact />
                 </RunMode>
             )}
