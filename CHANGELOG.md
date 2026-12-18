@@ -14,6 +14,12 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.6.5 (2026-12-18)
+
+The two biggest screen files are split into smaller ones and dead engine code is gone. Nothing changes on screen.
+
+No new features or fixes.
+
 ## 2.6.4 (2026-12-18)
 
 Folders regrouped by feature and every lint warning fixed. Nothing changes on screen.
