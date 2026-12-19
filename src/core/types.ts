@@ -30,6 +30,11 @@ interface BaseObject {
     // set on objects JavaScript itself provides, like 'Math' or 'Array.prototype.push'.
     // They live at negative refs and the views leave them out.
     builtin?: string
+    // set on a promise: whether it has its value yet
+    promise?: PromiseState
+    // other values this object keeps alive, which are not its properties: the callbacks that
+    // wait for a promise, the promise a resolve function belongs to
+    holds?: JSValue[]
 }
 
 interface Object extends BaseObject {
@@ -60,6 +65,46 @@ export interface FunctionObject extends BaseObject {
 export type HeapObject = Object | ArrayObject | FunctionObject
 
 export type Heap = Record<HeapRef, HeapObject>
+
+// ----- Promises and queues -----
+// A promise stands for a value that comes later. It is pending until it gets that value
+// (fulfilled) or an error (rejected). After that it never changes again.
+export type PromiseState =
+    | { status: 'pending' }
+    | { status: 'fulfilled' | 'rejected', value: JSValue }
+
+// Something that waits to run later, in a queue.
+export type QueuedJob = {
+    id: number
+    // then, catch, finally: a callback given to a promise. await: the rest of an async function.
+    // timeout, interval: the callback of a timer. microtask: a function given to queueMicrotask.
+    // pass: nobody's callback, the value or the error only moves on to the next promise.
+    // thenable: a promise that was given another promise asks that one for its value.
+    kind: 'then' | 'catch' | 'finally' | 'await' | 'timeout' | 'interval' | 'microtask' | 'pass' | 'thenable'
+    // where in the code it was set up: the call of then or setTimeout, the await
+    node: ESTree.Node
+    // how the promise it waited for ended, and with what
+    status?: 'fulfilled' | 'rejected'
+    value?: JSValue
+    // the function of the program that will run
+    fn?: JSValueReference
+    // await: the promise of the async call that goes on (the id of its paused call)
+    promise?: HeapRef
+    // a timer: what its callback is given, the wait that was asked for and the time it runs at,
+    // both in milliseconds of the simulator's clock
+    args?: JSValue[]
+    delay?: number
+    time?: number
+}
+
+// What waits to run, at a step. Both lists are in the order they will run.
+export type Queues = {
+    // the microtask queue: promise jobs. They all run before the next timer.
+    jobs: QueuedJob[]
+    timers: QueuedJob[]
+    // the simulator's time in milliseconds. It jumps to the time of the next timer when nothing else is left to run.
+    clock: number
+}
 
 // ----- Scope -----
 export type ScopeType = "global" | "function" | "block"
@@ -188,6 +233,13 @@ export const EXEC_STEP_TYPE = {
     EVALUATING: 'evaluating',
     EVALUATED: 'evaluated',
     SCRIPT_EXECUTED: 'script_executed',
+    // a job that waited in a queue starts to run
+    JOB: 'job',
+    // a promise gets its value or its error, or starts to wait for another promise
+    SETTLE: 'settle',
+    // a call leaves the stack to wait, and comes back to go on
+    PAUSE: 'pause',
+    RESUME: 'resume',
 } as const
 export type ExecStepType =
     | 'script_execution'
@@ -200,6 +252,10 @@ export type ExecStepType =
     | 'evaluating'
     | 'evaluated'
     | 'script_executed'
+    | 'job'
+    | 'settle'
+    | 'pause'
+    | 'resume'
 
 // Represents a single step in the code execution simulation
 export type ExecStep = {
@@ -218,6 +274,8 @@ export type ExecStep = {
         // objects; heap[ref] also finds the built-ins (at negative refs).
         heap: Heap
         memval: Memval[] // TODO: MemValNew
+        // What waits to run later: promise jobs and timers.
+        queues: Queues
     }
     memoryChange: MemoryChange // Description of the memory effect of this step
     memvalChanges: MemvalChange[] // The memvals that were added or removed in this step
@@ -233,6 +291,12 @@ export type ExecStep = {
     // on the 'function_call' step of a function that a built-in calls, like the one given to
     // list.map(): that built-in
     calledBy?: string
+    // on a 'job' step: the job that starts. It is no longer in the queue.
+    job?: QueuedJob
+    // on a 'settle' step: the promise it is about
+    settled?: HeapRef
+    // on a 'pause' and a 'resume' step: the call that leaves the stack or comes back
+    paused?: { id: number, kind: 'async' }
 }
 
 export type TraverseASTOptions = {
@@ -251,7 +315,8 @@ export type TraverseASTOptions = {
 // code holds the await or the yield.
 
 // What a body hands over when it pauses: what it waits for (await) or gives out (yield).
-export type Pause = { kind: 'await' | 'yield', value: JSValue }
+// `node` is the code that pauses.
+export type Pause = { kind: 'await' | 'yield', value: JSValue, node?: ESTree.Node }
 
 // What a body is sent when it goes on from the place it paused: a value to work on with, an
 // error to throw there, or an answer to return from there.

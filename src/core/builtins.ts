@@ -1,21 +1,24 @@
 import * as ESTree from 'estree'
 import Simulator, { primitive } from '@/core/simulator'
+import { PROMISE_NATIVES } from '@/core/promises'
 import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JS_VALUE_UNDEFINED, JSValue, JSValueReference, PrimitiveValue } from '@/core/types'
 
 // What JavaScript provides before any code runs: console, Math, the methods of arrays and texts,
 // and a few global functions. Each built-in function is a function object in the heap whose
 // `native` names an entry of NATIVES below, the code that runs when it is called.
 
-type NativeCall = {
+export type NativeCall = {
     args: JSValue[]
     thisValue: JSValue
     // the call in the code, for the steps of functions it calls and for errors
     node: ESTree.Node
     // called with `new`
     isNew: boolean
+    // the built-in function that is called
+    callee?: JSValueReference
 }
 
-type Native = (this: Simulator, call: NativeCall) => JSValue
+export type Native = (this: Simulator, call: NativeCall) => JSValue
 
 const UNDEFINED = JS_VALUE_UNDEFINED
 
@@ -492,6 +495,9 @@ export const NATIVES: Record<string, Native> = {
         const messageText = isUndefined(message) ? '' : this.toString(message)
         return primitive(nameText && messageText ? `${nameText}: ${messageText}` : nameText || messageText)
     },
+
+    /* promises and timers */
+    ...PROMISE_NATIVES,
 }
 
 // The built-in objects, by the names code uses for them, and the methods each one has.
@@ -511,6 +517,7 @@ export const BUILTIN_OBJECTS: { name: string, methods: string[], values?: Record
         values: { PI: Math.PI, E: Math.E, SQRT2: Math.SQRT2, LN2: Math.LN2, LN10: Math.LN10 },
     },
     { name: 'JSON', methods: ['stringify', 'parse'] },
+    { name: 'Promise.prototype', methods: ['then', 'catch', 'finally'] },
 ]
 
 // Built-in functions code can call by name. Some also hold other functions, like Number.isInteger.
@@ -534,9 +541,15 @@ export const BUILTIN_FUNCTIONS: { name: string, methods?: string[], values?: Rec
     { name: 'RangeError', prototype: 'RangeError.prototype' },
     { name: 'ReferenceError', prototype: 'ReferenceError.prototype' },
     { name: 'SyntaxError', prototype: 'SyntaxError.prototype' },
+    { name: 'Promise', methods: ['resolve', 'reject', 'all', 'allSettled', 'race', 'any'], prototype: 'Promise.prototype' },
+    { name: 'setTimeout' },
+    { name: 'setInterval' },
+    { name: 'clearTimeout' },
+    { name: 'clearInterval' },
+    { name: 'queueMicrotask' },
 ]
 
 export const ERROR_TYPES = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError']
 
 // Built-in functions that also work with `new`.
-export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object']
+export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'Promise']

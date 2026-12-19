@@ -37,6 +37,7 @@ import { hoistDeclarations } from './hoisting'
 import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
+import { EventLoop, callAsync, createEventLoop, describeQueues, runEventLoop } from './promises'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
 // A run this long also takes a few hundred megabytes: every step stays, to step back to.
@@ -149,7 +150,7 @@ class Simulator {
     private stepMemoryChange: MemoryChange
     private stepMemvalChanges: MemvalChange[]
     // what the next step also tells the views
-    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'consoleAdded'> | null
+    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'consoleAdded' | 'job' | 'settled' | 'paused'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
     private globals: Record<string, JSValue>
@@ -163,6 +164,9 @@ class Simulator {
     thrownValue: JSValue
     // the label of the last break or continue, or null when it has none
     jumpLabel: string | null
+    // what waits to run later: promise jobs and timers (see promises.ts)
+    loop: EventLoop
+    private queuesChanged: boolean
 
     /* Constructor */
     constructor(ast: ESTree.Program, limits: Partial<Limits> = {}) {
@@ -204,6 +208,8 @@ class Simulator {
         this.execHandlers = execHandlers
         this.thrownValue = JS_VALUE_UNDEFINED
         this.jumpLabel = null
+        this.loop = createEventLoop()
+        this.queuesChanged = false
         this.installBuiltins()
     }
 
@@ -253,6 +259,19 @@ class Simulator {
         for (const ref in this.heap) this.builtinHeap[ref] = copyHeapObject(this.heap[ref])
     }
 
+    // A built-in prototype by its name, like 'Promise.prototype'.
+    getPrototype(name: string): HeapRef {
+        return this.prototypes[name]
+    }
+
+    // A function of JavaScript's own that is made while the program runs, like the resolve
+    // function of a promise. `native` names what it runs.
+    createNativeFunction(native: string): JSValueReference {
+        this.heap[++this.lastRef] = { type: HEAP_OBJECT_TYPE.FUNCTION, node: null, scopeId: -1, strict: true, native, properties: {} }
+        this.touchObject(this.lastRef)
+        return { type: 'reference', ref: this.lastRef }
+    }
+
     // A name JavaScript knows without the code declaring it.
     getGlobal(name: string): JSValue | undefined {
         return Object.prototype.hasOwnProperty.call(this.globals, name) ? this.globals[name] : undefined
@@ -269,13 +288,15 @@ class Simulator {
                 hoistDeclarations.call(this, program.body, { isFunctionScope: true, strict })
             }, function* () {
                 yield* this.runStatements(program.body, { strict })
+                // The main program is over. What waits in the queues runs now.
+                runEventLoop.call(this)
             }))
         } catch (error) {
             if (error !== BUBBLE_UP_TYPE.THROW) throw error
             // Nothing caught the error, so the program stops here and the console shows it.
             bubbleUp = error
             this.clearMemval(0)
-            this.addConsoleOutput('error', [primitive(`Uncaught ${this.describeThrown(this.thrownValue)}`)])
+            this.addConsoleOutput('error', [primitive(`Uncaught ${this.loop.inPromise ? '(in promise) ' : ''}${this.describeThrown(this.thrownValue)}`)])
         }
         this.addScriptExecutedStep(program, bubbleUp)
         return this.steps
@@ -290,8 +311,9 @@ class Simulator {
     createMemorySnapshot(): ExecStep["memorySnapshot"] {
         const last = this.snapshot
         const heapChanged = this.changedRefs.size > 0
-        if (last && !this.scopesChanged && !this.endedChanged && !heapChanged && !this.memvalChanged) return last
+        if (last && !this.scopesChanged && !this.endedChanged && !heapChanged && !this.memvalChanged && !this.queuesChanged) return last
         this.snapshot = {
+            queues: last && !this.queuesChanged ? last.queues : describeQueues(this.loop),
             scopes: last && !this.scopesChanged ? last.scopes : this.scopes.map(scope => this.getScopeCopy(scope)),
             ended: last && !this.endedChanged ? last.ended : this.copyEndedScopes(),
             heap: last && !heapChanged ? last.heap : this.copyChangedObjects(last?.heap),
@@ -300,6 +322,8 @@ class Simulator {
         if (this.snapshot.scopes !== last?.scopes) this.keptValues += this.scopes.length
         if (this.snapshot.memval !== last?.memval) this.keptValues += this.memval.length
         if (this.snapshot.ended !== last?.ended) this.keptValues += this.endedCount
+        if (this.snapshot.queues !== last?.queues) this.keptValues += this.snapshot.queues.jobs.length + this.snapshot.queues.timers.length
+        this.queuesChanged = false
         this.scopesChanged = false
         this.endedChanged = false
         this.changedRefs.clear()
@@ -352,6 +376,11 @@ class Simulator {
         this.changedRefs.add(ref)
     }
 
+    // Says that something joined or left a queue, or that the clock moved.
+    touchQueues() {
+        this.queuesChanged = true
+    }
+
     /* Step */
     addStep(astNode: ESTree.BaseNode, type: ExecStepType, bubbleUp?: BubbleUp) {
         const { maxSteps, memoryBudget } = this.limits
@@ -380,7 +409,7 @@ class Simulator {
     }
 
     // Something the next step also tells the views.
-    private noteExtra(extra: NonNullable<Simulator["stepExtra"]>) {
+    noteExtra(extra: NonNullable<Simulator["stepExtra"]>) {
         this.stepExtra = { ...this.stepExtra, ...extra }
     }
 
@@ -525,7 +554,7 @@ class Simulator {
     private endScope(scope: Scope) {
         if (!this.captured.has(scope.id)) return
         this.ended[scope.id] = scope
-        const kept = findKeptScopes({ scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval }, [this.thrownValue])
+        const kept = findKeptScopes({ scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval, queues: describeQueues(this.loop) }, [this.thrownValue])
         if (!kept.has(scope.id)) {
             delete this.ended[scope.id]
             return
@@ -1001,7 +1030,7 @@ class Simulator {
 
     callNative(callNode: ESTree.Node, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue, isNew: boolean): JSValue {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
-        return NATIVES[fn.native as string].call(this, { args, thisValue, node: callNode, isNew })
+        return NATIVES[fn.native as string].call(this, { args, thisValue, node: callNode, isNew, callee: fnRef })
     }
 
     throwClassCall(callNode: ESTree.Node, fn: FunctionObject): never {
@@ -1017,6 +1046,7 @@ class Simulator {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         const node = fn.node
         if (!node) throw new Error('Only functions with code can be called this way.')
+        const height = this.getMemvalHeight()
         args.forEach(arg => this.pushMemval(arg))
         this.pushMemval(primitive(args.length))
         this.pushMemval(fnRef)
@@ -1024,6 +1054,14 @@ class Simulator {
         this.addStep(callNode, EXEC_STEP_TYPE.FUNCTION_CALL)
         this.popMemval()
 
+        if (node.generator) {
+            throw new Error("This code uses a generator function, which the simulator can't run yet.")
+        }
+        // An async function runs up to its first await. Its answer is a promise.
+        if (node.async) {
+            callAsync.call(this, callNode as ESTree.Node, this.runBody(node, fnRef, thisValue, beforeBody), height)
+            return undefined
+        }
         // A plain function runs to its end before the code that called it goes on.
         return this.runToEnd(this.runBody(node, fnRef, thisValue, beforeBody))
     }

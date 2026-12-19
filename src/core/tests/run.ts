@@ -132,7 +132,7 @@ class CheckedSimulator extends Simulator {
 
     createMemorySnapshot() {
         const snapshot = super.createMemorySnapshot()
-        checkSnapshot(snapshot, { scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval })
+        checkSnapshot(snapshot, { scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval, queues: snapshot.queues })
         freezeSnapshot(snapshot)
         return snapshot
     }
