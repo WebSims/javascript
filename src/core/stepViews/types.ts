@@ -45,7 +45,9 @@ export type Sub = Shown & {
     range: [number, number]
 }
 
-export type LayerStatus = 'running' | 'waiting' | 'returning' | 'done'
+// 'paused': a call that has stopped in the middle and can go on later, like a generator between
+// two next() calls. It is not on the stack then (StepView.paused).
+export type LayerStatus = 'running' | 'waiting' | 'returning' | 'paused' | 'done'
 
 export type Layer = {
     id: number
@@ -125,6 +127,8 @@ export type StepView = {
     output: string[]
     // the memory that lives on of calls that are over, by the id of the call
     kept: Map<number, KeptMemory>
+    // the calls that have paused and can go on later, by the id of the call. They are not in `layers`.
+    paused: Map<number, Layer>
 }
 
 // How many objects stand beside the main program at some step, and how many rows they have together.

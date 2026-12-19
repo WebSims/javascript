@@ -14,27 +14,28 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.10.0 (2026-12-19)
+## 2.10.1 (2026-12-19)
 
-Four new examples present the new object features to beginners: Getters and Setters, Private Fields, Map and Set, and Frozen Objects. The examples menu scrolls on short screens.
+A second example shows how an object hands out its items one by one to a loop. Async generators now say that they cannot run yet.
 
 ### New
 
-- **examples:** add getters and setters, private fields, map and set, frozen objects (4439e7d)
+- **examples:** add an iterator range example (11aeff8)
 
 ### Fixes
 
-- **menu:** let the examples list scroll on short screens (c68800a)
+- **engine:** say that async generators can't run yet (dc436f5)
 
-## 2.9.0 (2026-12-19)
+## 2.10.0 (2026-12-19)
 
-The simulator now runs getters and setters, #private fields and methods, static blocks, Symbol, Map and Set, and Object.freeze and its relatives. A getter or a setter opens its own card, private and read-only properties are marked on the object, and the Class Definition example is on.
+The simulator now runs generator functions: a call pauses at every yield, keeps its memory on its card and goes on when it is asked for the next value. Loops, spread and destructuring work with anything that can hand out items one by one.
 
 ### New
 
-- **engine:** run getters, setters, private members, symbols, maps and sets (2a7d4a8)
-- **stage:** show getter and setter calls, private fields, frozen objects, maps and sets (15bf369)
-- **examples:** turn on the class example (b970dc6)
+- **engine:** add the iterator protocol with Symbol.iterator (dd7e8c7)
+- **engine:** add generator functions with yield and yield* (447957a)
+- **examples:** add a generator countdown example (f41fbb6)
+- **stage:** show a paused generator call on its card (2bc2624)
 
 ## 2.7.3 (2026-12-19)
 

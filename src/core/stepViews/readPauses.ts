@@ -1,0 +1,127 @@
+import * as ESTree from 'estree'
+import { RangedNode } from '@/core/stepViews/code'
+import { FrameState, Reader, nameOf } from '@/core/stepViews/reading'
+
+// The steps of a call that pauses in the middle and goes on later: a generator between two
+// next() calls. Its card leaves the stack when it pauses and comes back when it is woken up.
+// It stays one card all along, with its code and its memory as they were.
+
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1)
+
+// Who gets what a paused call hands over: the code that woke it, by name.
+const receiverOf = (paused: FrameState, caller: FrameState | undefined) =>
+    paused.calledBy === 'yield*' && caller ? `the yield* in ${nameOf(caller)}` : paused.calledBy ?? nameOf(caller)
+
+// A call pauses: its card leaves the stack and waits, and the code that woke it goes on.
+export const readPause: Reader = (tools, moment) => {
+    const { show, setSub } = tools
+    const { reading, frames, frame, step, node, memory, value, valueText, note } = moment
+    const change = step.memoryChange
+    if (change.type !== 'pause_call') return
+    const caller: FrameState | undefined = frames[frames.length - 2]
+    const answersAt = caller?.waitingAt ?? null
+    frames.pop()
+    reading.paused.set(change.id, frame)
+    frame.status = 'paused'
+    frame.pauseId = change.id
+    note.focusOverride = answersAt
+
+    if (change.at === 'start') {
+        // A generator function was called: nothing of its code has run.
+        frame.waitingAt = frame.headerRange
+        if (caller && answersAt && !frame.calledBy) setSub(caller, answersAt, show(value, memory))
+        note.sentence = `${frame.title} is a generator function, so its code does not run yet. Its card pauses before the first line, and ${nameOf(caller)} gets a generator to wake it with.`
+    } else {
+        const expression = node as unknown as ESTree.YieldExpression
+        const handed = expression.type === 'YieldExpression' && expression.argument && !expression.delegate ? (expression.argument as RangedNode).range : node.range
+        frame.waitingAt = node.range
+        // The value goes from the yield to the code that asked for it.
+        if (caller && answersAt) {
+            note.flights.push({
+                kind: 'answer',
+                ...show(value, memory),
+                from: { layerId: frame.id, place: 'code', range: handed },
+                to: { layerId: caller.id, place: 'code', range: answersAt },
+            })
+        }
+        const what = expression.type === 'YieldExpression' && expression.delegate ? 'hands the item' : 'hands'
+        note.sentence = `${frame.title} pauses at this yield and ${what} ${valueText} to ${receiverOf(frame, caller)}. Its memory stays as it is.`
+    }
+    if (caller) {
+        caller.status = 'running'
+        caller.waitingAt = null
+        caller.waitingFor = undefined
+    }
+}
+
+// A paused call is woken up: its card comes back on top of the stack, and the code that woke it waits.
+export const readResume: Reader = (tools, moment) => {
+    const { src } = tools
+    const { reading, frames, frame, step, node, note } = moment
+    const change = step.memoryChange
+    if (change.type !== 'resume_call') return
+    const woken = reading.paused.get(change.id)
+    if (!woken) return
+    reading.paused.delete(change.id)
+    const caller = frame
+    caller.status = 'waiting'
+    caller.waitingAt = node.range
+    caller.waitingFor = woken.title
+    woken.status = 'running'
+    // It goes on from where it paused: that place stays marked for this step.
+    note.focusOverride = woken.waitingAt
+    woken.waitingAt = null
+    woken.calledBy = step.calledBy
+    frames.push(woken)
+
+    const { title } = woken
+    const waits = `${nameOf(caller, true)} waits until it pauses${change.isStart ? '' : ' again'} or ends.`
+    if (change.how === 'return') {
+        const who = step.calledBy ? `${capitalize(step.calledBy)} needs no more items, so it` : src(node)
+        note.sentence = `${who} tells ${title} to stop: it wakes up only to return from where it paused.`
+    } else if (change.how === 'throw') {
+        note.sentence = `${src(node)} wakes ${title} up with an error, thrown at the place where it paused.`
+    } else if (step.calledBy) {
+        const asker = step.calledBy === 'yield*' ? `The yield* in ${nameOf(caller)}` : capitalize(step.calledBy)
+        note.sentence = change.isStart
+            ? `${asker} asks for the next item: ${title} starts running from its first line. ${waits}`
+            : `${asker} asks for the next item: ${title} wakes up and goes on right after its yield. ${waits}`
+    } else {
+        note.sentence = change.isStart
+            ? `${src(node)} starts ${title}: its code runs from the first line. ${waits}`
+            : `${src(node)} wakes ${title} up: it goes on right after its yield. ${waits}`
+    }
+}
+
+// A yield has its value, after the call was woken up again. Says whether it was read: when not,
+// the reader of any other value goes on.
+export const readYielded: Reader = (tools, moment) => {
+    const { src, show, setSub, noteType } = tools
+    const { step, frame, node, memory, value, valueText, note } = moment
+    const expression = node as unknown as ESTree.YieldExpression
+    const isNothing = value?.type === 'primitive' && value.value === undefined
+    if (step.bubbleUp === 'return') {
+        // return() was called on the generator: it stops here as if a return was written.
+        frame.status = 'returning'
+        frame.result = valueText
+        frame.resultShown = show(value, memory)
+        noteType(frame.resultShown.type)
+        frame.resultRange = undefined
+        note.sentence = `${frame.title} was told to stop, so it returns from this yield${isNothing ? '' : ` with ${valueText}`}.`
+        return
+    }
+    if (expression.delegate) {
+        if (!isNothing) setSub(frame, node.range, show(value, memory))
+        const inner = expression.argument ? src(expression.argument) : 'It'
+        note.sentence = isNothing
+            ? `${inner} has no more items, so ${frame.title} goes on after the yield*.`
+            : `${inner} has no more items. What it returned, ${valueText}, becomes the value of the yield*.`
+        return
+    }
+    if (isNothing) {
+        note.sentence = `${frame.title} goes on after the yield.`
+        return
+    }
+    setSub(frame, node.range, show(value, memory))
+    note.sentence = `The yield becomes ${valueText}: the value that next() sent in.`
+}

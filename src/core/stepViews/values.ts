@@ -20,6 +20,7 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, a
     if (!object) return '…'
     if (object.type === 'function') return object.classNode ? 'class' : 'function'
     if (object.builtin) return object.builtin
+    if (object.made) return object.made === 'iterator' ? 'an iterator' : 'a generator'
     if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
     if (object.type === 'array') {
         return `[${object.elements.map(element => formatValue(element, heap, depth + 1, asPrinted)).join(', ')}]`
@@ -71,6 +72,7 @@ export const formatShort = (value: JSValue | undefined, heap: Heap) => {
     if (value?.type === 'reference') {
         const object = heap[value.ref]
         if (object?.builtin && object.type !== 'function') return object.builtin
+        if (object?.made) return object.made
         if (object?.type === 'array') return 'array'
         if (object?.type === 'object') return object.kind ? COLLECTION_SHORT[object.kind] : 'object'
     }
@@ -121,7 +123,8 @@ export const showValue = (value: JSValue | undefined, { heap, ended }: Memory, n
     const shown: Shown = { text: formatShort(value, heap), type }
     if (value?.type !== 'reference') return shown
     const object = heap[value.ref]
-    if (type !== 'function' && !isBuiltin(value, heap)) shown.ref = value.ref
+    // An iterator or a generator is shown by its word alone: it has no keys to look at.
+    if (type !== 'function' && !isBuiltin(value, heap) && !object?.made) shown.ref = value.ref
     if (object?.type === 'function') {
         // The nearest scope around the function's code that has ended and holds a variable.
         let scope: Scope | undefined = ended[object.scopeId]

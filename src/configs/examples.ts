@@ -93,6 +93,20 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'generator',
+        title: 'Generator: a Countdown',
+        description: 'A function that pauses at every yield and goes on when it is asked for the next value',
+        category: 'functions',
+        active: true
+    },
+    {
+        id: 'iterator',
+        title: 'Iterator: a Range to Loop Over',
+        description: 'An object that hands out its items one by one, so a loop, spread and destructuring can use it',
+        category: 'advanced',
+        active: true
+    },
+    {
         id: 'module-pattern',
         title: 'Module Pattern',
         description: 'A counter that keeps its number hidden inside a function',

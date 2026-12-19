@@ -1,4 +1,4 @@
-import { Heap, JSValue, Scope } from '@/core/types'
+import { Heap, JSValue, Paused, Scope } from '@/core/types'
 
 // A scope ends when its call or block is over. Its variables stay alive for as long as the
 // program can still reach a function that was written inside it: that function can read and
@@ -9,13 +9,15 @@ export type ReachableMemory = {
     scopes: Scope[]
     // the scopes that have ended, by id
     ended: Record<number, Scope>
+    // the calls that have paused: they can go on, so what they hold stays alive
+    paused?: Record<number, Paused>
     heap: Heap
     memval: JSValue[]
 }
 
 // The ids of the ended scopes that can still be reached: from the scopes that run, from the
 // values being worked on, and from `others`, through every object and function on the way.
-export const findKeptScopes = ({ scopes, ended, heap, memval }: ReachableMemory, others: JSValue[] = []): Set<number> => {
+export const findKeptScopes = ({ scopes, ended, paused, heap, memval }: ReachableMemory, others: JSValue[] = []): Set<number> => {
     const kept = new Set<number>()
     const seen = new Set<number>()
     const refs: number[] = []
@@ -48,6 +50,13 @@ export const findKeptScopes = ({ scopes, ended, heap, memval }: ReachableMemory,
     }
     memval.forEach(visitValue)
     others.forEach(visitValue)
+    for (const call of Object.values(paused ?? {})) {
+        for (const scope of call.scopes) {
+            visitVariables(scope)
+            visitEnded(scope.parentId)
+        }
+        call.memval.forEach(visitValue)
+    }
 
     while (refs.length > 0) {
         const object = heap[refs.pop() as number]

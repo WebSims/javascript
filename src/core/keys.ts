@@ -23,6 +23,8 @@ export const symbolKey = (id: number, description: string | undefined) => `${MAR
 
 export const isSymbolKey = (key: string) => key.startsWith(`${MARK}@`)
 
+// The method that makes an iterator, as code writes its name, and the key it is kept under.
+export const ITERATOR_METHOD = '[Symbol.iterator]'
 export const ITERATOR_KEY = wellKnownKey('Symbol.iterator')
 
 // The symbols JavaScript itself provides, by the name code uses for them: Symbol.iterator, ...

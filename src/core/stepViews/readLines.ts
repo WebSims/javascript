@@ -5,6 +5,7 @@ import { findScopeIndexOf } from '@/core/stepViews/memory'
 import { describeBinary, describeNative } from '@/core/stepViews/words'
 import { Reader, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
+import { readYielded } from '@/core/stepViews/readPauses'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -86,6 +87,11 @@ export const readEvaluating: Reader = (tools, moment) => {
         note.sentence = `Read the value ${src(expression)}.`
     } else if (expression.type === 'CallExpression') {
         note.sentence = `Get ready to call ${src(expression.callee)}.`
+    } else if (expression.type === 'YieldExpression') {
+        const what = expression.argument ? src(expression.argument) : 'nothing'
+        note.sentence = expression.delegate
+            ? `A yield*: hand over every item of ${what}, one at a time.`
+            : `A yield: work out ${what}, then pause and hand it over.`
     } else if (member) {
         note.sentence = `Read the ${MEMBER_WORDS[member.kind]} ${member.name}.`
     } else {
@@ -96,8 +102,12 @@ export const readEvaluating: Reader = (tools, moment) => {
 // A part of the line has its value: the value takes its place in the code.
 export const readEvaluated: Reader = (tools, moment) => {
     const { code, members, src, show, setSub, findOwner, keptPlace } = tools
-    const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
+    const { reading, frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const expression = node as ESTree.Expression
+    if (expression.type === 'YieldExpression') {
+        readYielded(tools, moment)
+        return
+    }
     const member = members.get(step.node as ESTree.Node)
     // A getter ran for this read, or a setter for this write.
     const gotten = step.accessor?.kind === 'get' && expression.type === 'MemberExpression'
@@ -134,7 +144,7 @@ export const readEvaluated: Reader = (tools, moment) => {
         const ownerId = findOwner(frames, step, scopeIndex, scopeId)
         const owner = frames.find(item => item.id === ownerId)
         let where = owner && owner !== frame ? `, found in ${nameOf(owner)}'s memory` : ''
-        if (scopeIndex < 0 && ownerId !== undefined) where = `, found in ${keptPlace(ownerId, frames)}`
+        if (scopeIndex < 0 && ownerId !== undefined) where = `, found in ${keptPlace(ownerId, reading)}`
         if (ownerId !== undefined && !isFunction) {
             note.flights.push({
                 kind: 'read',
@@ -173,7 +183,7 @@ export const readEvaluated: Reader = (tools, moment) => {
         const change = step.memoryChange
         if (change.type === 'write_variable') {
             const ownerId = findOwner(frames, step, change.scopeIndex, change.scopeId)
-            if (change.scopeIndex < 0 && ownerId !== undefined) note.sentence = `${src(expression.left)} now holds ${valueText}, in ${keptPlace(ownerId, frames)}.`
+            if (change.scopeIndex < 0 && ownerId !== undefined) note.sentence = `${src(expression.left)} now holds ${valueText}, in ${keptPlace(ownerId, reading)}.`
             if (ownerId !== undefined && expression.operator === '=' && !isFunction) {
                 note.flights.push({
                     kind: 'write',
@@ -232,6 +242,8 @@ export const readExecuted: Reader = (tools, moment) => {
         const error = change.type === 'create_heap_object' ? change.value.properties : null
         if (statement.type === 'ThrowStatement') {
             note.sentence = 'The error is thrown. The code stops here and looks for a catch.'
+        } else if (frame.pauseId !== undefined && change.type !== 'create_heap_object') {
+            note.sentence = 'The error arrives where the generator paused. The code stops here and looks for a catch.'
         } else if (error?.name?.type === 'primitive' && error.message?.type === 'primitive') {
             note.sentence = `${String(error.name.value)}: ${String(error.message.value)} The code stops here.`
         } else {

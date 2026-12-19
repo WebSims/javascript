@@ -3,6 +3,8 @@ import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, FunctionObje
 import Simulator, { SHORT_CIRCUIT, describeNode, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
 import { keyLabel, privateKey } from '@/core/keys'
+import type { Iteration } from '@/core/iteration'
+import { delegateYield, pauseAtYield } from '@/core/generators'
 
 // How each kind of node runs. Every handler is a generator, so the code of a function body can
 // pause in the middle and go on later (see Run in core/types.ts). Inside a handler, other code
@@ -139,6 +141,29 @@ function* runLoopBody(this: Simulator, body: ESTree.Statement, options: Traverse
         throw bubbleUp
     }
     return 'next'
+}
+
+// Tells an iterator that its loop is left early by a return, a jump or an error. What is on its
+// way out stays as it is: an error from the iterator itself does not take the place of the
+// error that left the loop.
+function leaveIteration(this: Simulator, items: Iteration, bubbleUp: unknown) {
+    if (bubbleUp !== BUBBLE_UP_TYPE.THROW) {
+        const { jumpLabel } = this
+        const answer = bubbleUp === BUBBLE_UP_TYPE.RETURN ? this.popMemval() : null
+        items.close()
+        if (answer) this.pushMemval(answer)
+        this.jumpLabel = jumpLabel
+        return
+    }
+    const { thrownValue } = this
+    const height = this.getMemvalHeight()
+    try {
+        items.close()
+    } catch (error) {
+        if (error !== BUBBLE_UP_TYPE.THROW) throw error
+        this.clearMemval(height)
+    }
+    this.thrownValue = thrownValue
 }
 
 // Gives the variable of a for...of or for...in loop the item of this round.
@@ -337,33 +362,36 @@ execHandlers["DoWhileStatement"] = function* (astNode, options) {
     this.addExecutedStep(astNode)
 }
 
-// for (const item of items): one round per item of an array, or per letter of a text.
+// for (const item of items): one round per item of an array, per letter of a text, or per
+// item an iterator hands out.
 execHandlers["ForOfStatement"] = function* (astNode, options) {
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
     yield* this.traverseExec(astNode.right, inner)
-    const iterable = this.popMemval()
-    const letters = this.iterate(astNode.right, iterable)
-    // An array is read again each round, so items added while the loop runs are visited too.
-    const itemAt = (index: number): JSValue | null => {
-        if (iterable.type === 'reference' && this.getHeapObject(iterable.ref).type === 'array') {
-            const length = this.readProperty(iterable, 'length')
-            return index < this.toNumber(length) ? this.readProperty(iterable, String(index)) : null
-        }
-        return letters[index] ?? null
-    }
+    const items = this.openIteration(astNode.right, this.popMemval(), 'the loop')
     const hasOwnVariables = astNode.left.type === 'VariableDeclaration' && astNode.left.kind !== 'var'
 
     yield* this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
         hoistLoopHead.call(this, astNode.left)
     }, function* () {
         for (let index = 0; ; index++) {
-            const item = itemAt(index)
+            const item = items.next()
             if (!item) break
             if (index > 0 && hasOwnVariables) this.renewCurrentScope()
-            yield* bindLoopHead.call(this, astNode.left, item, inner)
-            if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
+            let outcome: 'break' | 'next'
+            try {
+                yield* bindLoopHead.call(this, astNode.left, item, inner)
+                outcome = yield* runLoopBody.call(this, astNode.body, inner, labels)
+            } catch (bubbleUp) {
+                // The loop is left early, so the iterator is told that no more items are needed.
+                leaveIteration.call(this, items, bubbleUp)
+                throw bubbleUp
+            }
+            if (outcome === 'break') {
+                items.close()
+                break
+            }
         }
     })
 
@@ -796,8 +824,8 @@ execHandlers["ObjectExpression"] = function* (astNode, options) {
 }
 
 execHandlers["FunctionExpression"] = function* (astNode, options) {
-    if (astNode.async || astNode.generator) {
-        throw new Error("This code uses async or generator functions, which the simulator can't run yet.")
+    if (astNode.async) {
+        throw new Error("This code uses async functions, which the simulator can't run yet.")
     }
     this.addEvaluatingStep(astNode)
     this.pushMemval(this.createFunction(astNode, options.strict))
@@ -1033,5 +1061,22 @@ execHandlers["ClassDeclaration"] = function* (astNode, options) {
 execHandlers["ClassExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
     this.pushMemval(yield* defineClass.call(this, astNode, options))
+    this.addEvaluatedStep(astNode)
+}
+
+// yield value, in a generator function: the call pauses here and hands the value to the code
+// that woke it. yield* items hands out every item of another generator or list that way.
+execHandlers["YieldExpression"] = function* (astNode, options) {
+    this.addEvaluatingStep(astNode)
+    if (astNode.argument) {
+        yield* this.traverseExec(astNode.argument, options)
+    } else {
+        this.pushMemval(JS_VALUE_UNDEFINED)
+    }
+    if (astNode.delegate) {
+        yield* delegateYield.call(this, astNode)
+    } else {
+        yield* pauseAtYield.call(this, astNode)
+    }
     this.addEvaluatedStep(astNode)
 }

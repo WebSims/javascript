@@ -1,6 +1,8 @@
 import Simulator, { primitive } from '@/core/simulator'
 import { CollectionKind, HEAP_OBJECT_TYPE, JSValue, JSValueReference } from '@/core/types'
 import { BuiltinFunction, BuiltinObject, Native, NativeCall, UNDEFINED, arg, isNullish } from '@/core/native'
+import { createIterator } from '@/core/iteration'
+import { ITERATOR_METHOD } from '@/core/keys'
 
 // Map, Set, WeakMap and WeakSet. A Map keeps a value under a key of any type, where an object
 // only takes texts. A Set keeps each value once. Their entries live in the object's `properties`
@@ -39,7 +41,7 @@ const construct = (kind: CollectionKind): Native => function (call) {
     // Another Map or Set is read entry by entry, without making a pair for each one.
     const entries: [JSValue, JSValue][] = from?.type === HEAP_OBJECT_TYPE.OBJECT && from.kind && isKeyed(from.kind) === isKeyed(kind)
         ? this.getEntries((source as JSValueReference).ref)
-        : this.iterate(call.node, source).map(item => {
+        : this.iterate(call.node, source, name).map(item => {
             if (!isKeyed(kind)) return [item, item]
             if (item.type !== 'reference') return this.throwError(call.node, 'TypeError', `Iterator value ${this.toString(item)} is not an entry object`)
             return [this.readProperty(item, '0'), this.readProperty(item, '1')]
@@ -93,14 +95,21 @@ const methods = (kind: CollectionKind): Record<string, Native> => {
         }
         return UNDEFINED
     }
-    // keys(), values() and entries() give a list here. In JavaScript they give an iterator,
-    // which for...of, [...spread] and Array.from read the same way.
-    natives[`${name}.keys`] = function (call) { return this.createArray(this.getEntries(self(this, call, 'keys').ref).map(([key]) => key)) }
-    natives[`${name}.values`] = function (call) { return this.createArray(this.getEntries(self(this, call, 'values').ref).map(([, value]) => value)) }
-    natives[`${name}.entries`] = function (call) {
-        const pairs = this.getEntries(self(this, call, 'entries').ref).map(pair => this.createArray(pair))
-        return this.createArray(pairs)
+    // keys(), values() and entries() give an iterator. It reads the Map or Set again for each
+    // item, so an entry added on the way is visited too.
+    const iterator = (method: string, pick: (simulator: Simulator, entry: [JSValue, JSValue]) => JSValue): Native => function (call) {
+        const target = self(this, call, method)
+        let index = 0
+        return createIterator.call(this, () => {
+            const entries = this.getEntries(target.ref)
+            return index < entries.length ? pick(this, entries[index++]) : null
+        })
     }
+    natives[`${name}.keys`] = iterator('keys', (_, [key]) => key)
+    natives[`${name}.values`] = iterator('values', (_, [, value]) => value)
+    natives[`${name}.entries`] = iterator('entries', (simulator, pair) => simulator.createArray(pair))
+    // What a for...of loop and [...spread] ask for: a Map gives [key, value] pairs, a Set its values.
+    natives[`${name}.${ITERATOR_METHOD}`] = kind === 'map' ? natives[`${name}.entries`] : natives[`${name}.values`]
     return natives
 }
 
@@ -113,7 +122,7 @@ export const COLLECTION_NATIVES: Record<string, Native> = Object.assign(
 
 const methodNames = (kind: CollectionKind) => Object.keys(COLLECTION_NATIVES)
     .filter(key => key.startsWith(`${COLLECTION_NAMES[kind]}.prototype.`))
-    .map(key => key.slice(key.lastIndexOf('.') + 1))
+    .map(key => key.slice(`${COLLECTION_NAMES[kind]}.prototype.`.length))
 
 export const COLLECTION_BUILTINS: { objects: BuiltinObject[], functions: BuiltinFunction[], constructors: string[] } = {
     objects: KINDS.map(kind => ({ name: `${COLLECTION_NAMES[kind]}.prototype`, methods: methodNames(kind), getters: isWeak(kind) ? [] : ['size'] })),
