@@ -14,6 +14,18 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.10.0 (2026-12-19)
+
+Four new examples present the new object features to beginners: Getters and Setters, Private Fields, Map and Set, and Frozen Objects. The examples menu scrolls on short screens.
+
+### New
+
+- **examples:** add getters and setters, private fields, map and set, frozen objects (4439e7d)
+
+### Fixes
+
+- **menu:** let the examples list scroll on short screens (c68800a)
+
 ## 2.9.0 (2026-12-19)
 
 The simulator now runs getters and setters, #private fields and methods, static blocks, Symbol, Map and Set, and Object.freeze and its relatives. A getter or a setter opens its own card, private and read-only properties are marked on the object, and the Class Definition example is on.
