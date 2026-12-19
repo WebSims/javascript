@@ -79,3 +79,23 @@ describe('WeakMap and WeakSet', () => {
         ['made from a list', 'const k = {}\nconst w = new WeakMap([[k, "v"]])\nconst s = new WeakSet([k])\nlet a = w.get(k), b = s.has(k)', ['a', 'b']],
     ])('%s', (_, code, names) => expectSameAsNode(code, names))
 })
+
+describe('Map and Set with iterators and generators', () => {
+    it.each([
+        ['keys() gives an iterator, asked one item at a time', 'const m = new Map([["a", 1], ["b", 2]])\nconst it = m.keys()\nconst first = it.next(), second = it.next(), third = it.next()\nlet t = typeof it.next, same = it[Symbol.iterator]() === it', ['first', 'second', 'third', 't', 'same']],
+        ['a Map and a Set have Symbol.iterator', 'const m = new Map([["a", 1]]), s = new Set([7])\nconst a = m[Symbol.iterator]().next(), b = s[Symbol.iterator]().next()\nlet c = typeof m[Symbol.iterator], d = Symbol.iterator in s', ['a', 'b', 'c', 'd']],
+        ['an entry added while the loop runs is visited', 'const s = new Set([1])\nconst out = []\nfor (const v of s) { out.push(v); if (v < 3) s.add(v + 1) }', ['out']],
+        ['a pattern takes the first entries of a Map', 'const m = new Map([["a", 1], ["b", 2], ["c", 3]])\nconst [first, [key, value]] = m', ['first', 'key', 'value']],
+        ['a Map made from a generator', 'function* pairs() { yield ["a", 1]; yield ["b", 2] }\nconst m = new Map(pairs())\nlet n = m.size, b = m.get("b")', ['n', 'b', 'm']],
+        ['a Set made from a generator', 'function* numbers() { yield 1; yield 1; yield 2 }\nconst s = new Set(numbers())\nlet n = s.size', ['n', 's']],
+        ['a generator that goes through a Map', 'const m = new Map([["a", 1], ["b", 2]])\nfunction* doubled() { for (const [key, value] of m) yield key + value * 2 }\nconst out = [...doubled()]', ['out']],
+        ['yield* over a Set', 'function* all() { yield* new Set([1, 2]); yield 3 }\nconst out = [...all()]', ['out']],
+        ['a class with a generator under Symbol.iterator', 'class Bag {\n  items = ["a", "b"];\n  *[Symbol.iterator]() { for (const item of this.items) yield item }\n}\nconst out = [...new Bag()]\nconst s = new Set(new Bag())\nlet n = s.size', ['out', 'n']],
+        ['a class with a generator method and a #private list', 'class Queue {\n  #items = [1, 2, 3];\n  *each() { yield* this.#items }\n  static *twice(n) { yield n; yield n }\n}\nconst a = [...new Queue().each()], b = [...Queue.twice(5)]', ['a', 'b']],
+        ['an object with a getter for its iterator items', 'const box = {\n  list: [1, 2],\n  get [Symbol.iterator]() { return () => this.list[Symbol.iterator]() }\n}\nconst out = [...box]', ['out']],
+        ['a program symbol as a key next to Symbol.iterator', 'const id = Symbol("id")\nconst o = { [id]: 1, *[Symbol.iterator]() { yield this[id] } }\nconst out = [...o]\nlet keys = Object.keys(o).length, symbols = Object.getOwnPropertySymbols(o).length', ['out', 'keys', 'symbols']],
+        ['a Set from a number is an error', 'new Set(5)', []],
+        ['a Map from an object is an error', 'new Map({})', []],
+        ['Object.fromEntries from a number is an error', 'Object.fromEntries(5)', []],
+    ])('%s', (_, code, names) => expectSameAsNode(code, names))
+})
