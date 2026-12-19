@@ -80,12 +80,34 @@ const toRows = (ref: number, object: HeapObject, step: ExecStep, numbers: KeptNu
 
 const ITEM_TYPES = { map: 'map', set: 'set', weakmap: 'map', weakset: 'set' } as const
 
-export const collectObjects = (step: ExecStep, numbers: KeptNumbers): HeapItem[] => {
+// The code that made a promise, in a word or two: `new Promise`, `then()`, `greet()`.
+const describeOrigin = (origin: ESTree.Node | undefined, src: (node: ESTree.Node) => string) => {
+    if (origin?.type === 'NewExpression') return 'new Promise'
+    if (origin?.type !== 'CallExpression') return undefined
+    const callee = origin.callee
+    if (callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier') {
+        const isStatic = callee.object.type === 'Identifier' && callee.object.name === 'Promise'
+        return `${isStatic ? 'Promise.' : ''}${callee.property.name}()`
+    }
+    return `${src(callee)}()`
+}
+
+export const collectObjects = (step: ExecStep, numbers: KeptNumbers, src: (node: ESTree.Node) => string): HeapItem[] => {
     const { heap } = step.memorySnapshot
     return Object.entries(heap)
         .filter(([, object]) => object.type !== 'function' && !object.builtin && !writtenObject(object) && !object.made)
         .map(([refText, object]) => {
             const ref = Number(refText)
+            if (object.promise) {
+                // A promise shows what became of it, not keys. It changes once: when it gets its value.
+                const state = object.promise
+                const entries: ObjectEntry[] = state.status === 'pending' ? [] : [{
+                    key: state.status === 'fulfilled' ? 'value' : 'error',
+                    ...showValue(state.value, step.memorySnapshot, numbers),
+                    changed: step.settled === ref,
+                }]
+                return { ref, type: 'promise' as const, status: state.status, from: describeOrigin(object.origin, src), entries }
+            }
             const item: HeapItem = {
                 ref,
                 type: object.type === 'object' && object.kind ? ITEM_TYPES[object.kind] : object.type as 'object' | 'array',
@@ -107,6 +129,7 @@ export const getReadScope = (step: ExecStep) => {
 // How many rows an object takes beside the main program, or 0 when it is not drawn there.
 export const countRows = (object: HeapObject) => {
     if (object.type === 'function' || object.builtin || writtenObject(object) || object.made) return 0
+    if (object.promise) return 1
     if (object.type === 'array') return Math.max(1, object.elements.length)
     if (object.type === 'object' && object.kind) return Math.max(1, Object.keys(object.properties).filter(isEntryKey).length)
     return Math.max(1, listRowKeys(object).length)

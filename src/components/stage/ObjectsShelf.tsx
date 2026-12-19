@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { EyeOff, Lock, Shapes, Snowflake } from 'lucide-react'
+import { Check, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
 import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
@@ -63,14 +63,68 @@ const Entry: React.FC<EntryProps> = ({ entry, isFresh }) => {
     )
 }
 
+// What became of a promise, as a word, a color and a sign: three ways to say the same thing.
+const PROMISE_LOOKS: Record<NonNullable<HeapItem['status']>, { className: string, Icon: LucideIcon }> = {
+    pending: { className: 'bg-slate-100 text-slate-600', Icon: Hourglass },
+    fulfilled: { className: 'bg-emerald-50 text-emerald-900', Icon: Check },
+    rejected: { className: 'bg-rose-50 text-rose-900', Icon: X },
+}
+
+type PromiseSlotProps = {
+    object: HeapItem
+    status: NonNullable<HeapItem['status']>
+    // true when the promise got its value or its error in this step
+    isFresh: boolean
+}
+
+// The one slot of a promise: whether it is pending, fulfilled or rejected, and the value or the
+// error it ended with.
+const PromiseSlot: React.FC<PromiseSlotProps> = ({ object, status, isFresh }) => {
+    const valueRef = useRef<HTMLSpanElement>(null)
+    const { className, Icon } = PROMISE_LOOKS[status]
+    const entry: ObjectEntry | undefined = object.entries[0]
+
+    useFilmParts(film => {
+        if (!isFresh) return
+        film.add(
+            valueRef.current,
+            [{ opacity: 0, transform: 'scale(0.5)' }, { opacity: 1, transform: 'scale(1)' }],
+            { duration: TIMING.pop, easing: 'ease-out' },
+        )
+    })
+
+    return (
+        <div
+            data-promise={status}
+            className={cn('flex items-center justify-between gap-2 rounded-lg pl-2 pr-1', entry?.changed ? 'bg-amber-100 text-amber-950 ring-2 ring-amber-400' : className)}
+            style={{ height: SHELF.row - 6 }}
+        >
+            <span className='flex shrink-0 items-center gap-1 text-xs font-semibold'>
+                <Icon aria-hidden='true' className='h-3.5 w-3.5' strokeWidth={3} />
+                {status}
+            </span>
+            {entry ? (
+                <span ref={valueRef} className='shrink-0'>
+                    <Token value={entry} isNow={entry.changed} className={cn('block leading-5', fitValue(entry, MAX_VALUE_LENGTH).length > 5 || entry.ref !== undefined ? 'text-xs' : 'text-sm')}>
+                        <TokenText value={entry} text={fitValue(entry, MAX_VALUE_LENGTH)} />
+                    </Token>
+                </span>
+            ) : (
+                <span className='pr-1 text-xs text-slate-400'>no value yet</span>
+            )}
+        </div>
+    )
+}
+
 type ObjectCardProps = {
     object: HeapItem
     // The same object one step earlier. undefined when it was not there yet, null when nothing moves.
     before: HeapItem | null | undefined
 }
 
-// One object or array. Its badge is its identity: every value that points to this object
-// carries the same badge. Its entries are slots with a name, like the variables in memory.
+// One object, array or promise. Its badge is its identity: every value that points to this
+// object carries the same badge. Its entries are slots with a name, like the variables in
+// memory. A promise has one slot, for the value or the error it ends with, empty while it waits.
 const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
     const cardRef = useRef<HTMLDivElement>(null)
     const { color } = getObjectBadge(object.ref)
@@ -89,6 +143,7 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
             <div className='flex items-center gap-1.5 text-sm font-bold text-slate-800' style={{ height: SHELF.title }}>
                 <ObjectBadge objectRef={object.ref} className='h-4 w-4' />
                 {object.type}
+                {object.from && <span className='min-w-0 truncate font-code text-[11px] font-medium text-slate-500' title={object.from}>{object.from}</span>}
                 {object.locked && (
                     <span className='ml-auto flex items-center gap-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800'>
                         <Snowflake aria-hidden='true' className='h-3 w-3' />
@@ -96,24 +151,27 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
                     </span>
                 )}
             </div>
-            {object.entries.length === 0 && <span className='text-sm text-slate-400'>empty</span>}
-            <ul className='flex flex-col gap-1.5'>
-                {object.entries.map(entry => {
-                    const old = before?.entries.find(item => (item.id ?? item.key) === (entry.id ?? entry.key))
-                    return (
-                        <Entry
-                            key={entry.id ?? entry.key}
-                            entry={entry}
-                            isFresh={!!before && (!old || old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)}
-                        />
-                    )
-                })}
-            </ul>
+            {object.status && <PromiseSlot object={object} status={object.status} isFresh={!!before && before.status !== object.status} />}
+            {!object.status && object.entries.length === 0 && <span className='text-sm text-slate-400'>empty</span>}
+            {!object.status && (
+                <ul className='flex flex-col gap-1.5'>
+                    {object.entries.map(entry => {
+                        const old = before?.entries.find(item => (item.id ?? item.key) === (entry.id ?? entry.key))
+                        return (
+                            <Entry
+                                key={entry.id ?? entry.key}
+                                entry={entry}
+                                isFresh={!!before && (!old || old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)}
+                            />
+                        )
+                    })}
+                </ul>
+            )}
         </div>
     )
 }
 
-// Objects and arrays stand on the canvas in one column, apart from the calls, because every call
+// Objects, arrays and promises stand on the canvas in one column, apart from the calls, because every call
 // can reach them. A variable does not hold one: it holds a link, drawn with the object's badge.
 const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style }) => (
     <section aria-label='Objects' data-zone='' className='absolute left-0 top-0 origin-top-left' style={{ ...style, width: SHELF.width }}>

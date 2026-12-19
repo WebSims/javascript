@@ -63,6 +63,13 @@ interface BaseObject {
     // set on objects JavaScript itself provides, like 'Math' or 'Array.prototype.push'.
     // They live at negative refs and the views leave them out.
     builtin?: string
+    // set on a promise: whether it has its value yet
+    promise?: PromiseState
+    // set on a promise: the code that made it, like the call of then or of an async function
+    origin?: ESTree.Node
+    // other values this object keeps alive, which are not its properties: the callbacks that
+    // wait for a promise, the promise a resolve function belongs to
+    holds?: JSValue[]
     // a regular expression like /\d+/g: what it looks for, and where its next search starts
     regex?: RegExpSlot
     // a Date: its moment, in milliseconds since the start of 1970. NaN for a date that is not valid.
@@ -124,6 +131,48 @@ export interface FunctionObject extends BaseObject {
 export type HeapObject = Object | ArrayObject | FunctionObject
 
 export type Heap = Record<HeapRef, HeapObject>
+
+// ----- Promises and queues -----
+// A promise stands for a value that comes later. It is pending until it gets that value
+// (fulfilled) or an error (rejected). After that it never changes again.
+export type PromiseState =
+    | { status: 'pending' }
+    | { status: 'fulfilled' | 'rejected', value: JSValue }
+
+// Something that waits to run later, in a queue.
+export type QueuedJob = {
+    id: number
+    // then, catch, finally: a callback given to a promise. await: the rest of an async function.
+    // timeout, interval: the callback of a timer. microtask: a function given to queueMicrotask.
+    // pass: nobody's callback, the value or the error only moves on to the next promise.
+    // thenable: a promise that was given another promise asks that one for its value.
+    kind: 'then' | 'catch' | 'finally' | 'await' | 'timeout' | 'interval' | 'microtask' | 'pass' | 'thenable'
+    // where in the code it was set up: the call of then or setTimeout, the await
+    node: ESTree.Node
+    // how the promise it waited for ended, and with what
+    status?: 'fulfilled' | 'rejected'
+    value?: JSValue
+    // the function of the program that will run
+    fn?: JSValueReference
+    // await: the promise of the async call that goes on (the id of its paused call)
+    promise?: HeapRef
+    // a timer: what its callback is given, the wait that was asked for and the time it runs at,
+    // both in milliseconds of the simulator's clock
+    args?: JSValue[]
+    delay?: number
+    time?: number
+}
+
+// What waits to run, at a step. Both lists are in the order they will run.
+export type Queues = {
+    // the microtask queue: promise jobs. They all run before the next timer.
+    jobs: QueuedJob[]
+    timers: QueuedJob[]
+    // what the event loop took from a queue and runs now. Left out while the main program runs.
+    running?: QueuedJob
+    // the simulator's time in milliseconds. It jumps to the time of the next timer when nothing else is left to run.
+    clock: number
+}
 
 // ----- Scope -----
 export type ScopeType = "global" | "function" | "block"
@@ -285,6 +334,10 @@ export const EXEC_STEP_TYPE = {
     PAUSE: 'pause',
     RESUME: 'resume',
     SCRIPT_EXECUTED: 'script_executed',
+    // a job that waited in a queue starts to run
+    JOB: 'job',
+    // a promise gets its value or its error, or starts to wait for another promise
+    SETTLE: 'settle',
 } as const
 export type ExecStepType =
     | 'script_execution'
@@ -299,6 +352,8 @@ export type ExecStepType =
     | 'pause'
     | 'resume'
     | 'script_executed'
+    | 'job'
+    | 'settle'
 
 // Represents a single step in the code execution simulation
 export type ExecStep = {
@@ -320,6 +375,8 @@ export type ExecStep = {
         // objects; heap[ref] also finds the built-ins (at negative refs).
         heap: Heap
         memval: Memval[] // TODO: MemValNew
+        // What waits to run later: promise jobs and timers.
+        queues: Queues
     }
     memoryChange: MemoryChange // Description of the memory effect of this step
     memvalChanges: MemvalChange[] // The memvals that were added or removed in this step
@@ -341,6 +398,10 @@ export type ExecStep = {
     // on the 'function_call' step of a function that no code calls by name, like the next() a
     // for...of loop calls: that name
     calledAs?: string
+    // on a 'job' step: the job that starts. It is no longer in the queue.
+    job?: QueuedJob
+    // on a 'settle' step: the promise it is about
+    settled?: HeapRef
 }
 
 export type TraverseASTOptions = {

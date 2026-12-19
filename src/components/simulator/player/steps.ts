@@ -75,6 +75,16 @@ const STEP_CONFIG: Record<ExecStepType, StepConfigItem> = {
         className: 'bg-indigo-100',
         tooltip: 'Call Resumed',
     },
+    [EXEC_STEP_TYPE.JOB]: {
+        tag: 'Q',
+        className: 'bg-teal-100',
+        tooltip: 'Queued Job Starts',
+    },
+    [EXEC_STEP_TYPE.SETTLE]: {
+        tag: 'P',
+        className: 'bg-teal-100',
+        tooltip: 'Promise Settled',
+    },
     [EXEC_STEP_TYPE.SCRIPT_EXECUTED]: {
         tag: 'S',
         className: 'bg-white',

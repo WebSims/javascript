@@ -13,7 +13,7 @@ Live: https://websims-js.pages.dev
 - **Code mode.** An editor on the left, the same code as named parts on the right, and a cheat sheet of what each part is called. Point at one and the other two show the same part.
 - **Lessons.** A beginner path of 8 short lessons at `/learn`, from variables to a function that calls itself. A coach plays a program, stops, and asks what happens next. Right answers give points and a streak.
 - **A voice.** Every step and every lesson line can be read out loud. The voice is Kokoro, run in the browser, after a one-time download of about 90 MB.
-- **Examples.** Short programs in the menu, from math to closures and recursion.
+- **Examples.** Short programs in the menu, from math to closures, recursion, promises and async/await.
 - **Its own engine.** The code runs in a small JavaScript engine written for this project, so every step and every change to memory is recorded. Tests compare its results with Node.
 
 ## Where it is going
@@ -80,7 +80,7 @@ const views = createStepViews(steps, code)
 
 | Folder | What is in it |
 | --- | --- |
-| `src/core` | The engine. `index.ts` is its way in, `types.ts` holds its types. Inside: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`, and `stepViews/` and `runTree.ts`, which shape steps for the screen. |
+| `src/core` | The engine. `index.ts` is its way in, `types.ts` holds its types. Inside: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`, `promises.ts` (promises, async functions, timers and the event loop), and `stepViews/` and `runTree.ts`, which shape steps for the screen. |
 | `src/components/stage` | Run mode: canvas, cards, memory, flights, camera, sound |
 | `src/components/code-view` | Code drawn as parts, one component per kind of part |
 | `src/components/code-editor` | The Monaco editor |

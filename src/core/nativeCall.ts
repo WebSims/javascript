@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import type Simulator from '@/core/simulator'
-import { JS_VALUE_UNDEFINED, JSValue, PrimitiveValue } from '@/core/types'
+import { JS_VALUE_UNDEFINED, JSValue, JSValueReference, PrimitiveValue } from '@/core/types'
 
 // What every built-in function is given when it is called, and the small helpers they share.
 
@@ -11,6 +11,8 @@ export type NativeCall = {
     node: ESTree.Node
     // called with `new`
     isNew: boolean
+    // the built-in function that is called
+    callee?: JSValueReference
 }
 
 export type Native = (this: Simulator, call: NativeCall) => JSValue

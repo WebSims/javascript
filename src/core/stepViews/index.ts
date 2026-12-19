@@ -9,6 +9,7 @@ import { collectObjects, countRows, getChangedCells, getReadScope, groupScopesBy
 import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
 import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/core/stepViews/readLines'
+import { readJob, readSettle, viewQueues } from '@/core/stepViews/readQueues'
 import { readPause, readResume } from '@/core/stepViews/readPauses'
 
 // Turns the engine's steps into what the stage shows at each step:
@@ -66,6 +67,8 @@ const READERS: Record<ExecStepType, Reader> = {
     pause: readPause,
     resume: readResume,
     script_executed: readScriptEnd,
+    job: readJob,
+    settle: readSettle,
 }
 
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
@@ -304,10 +307,11 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             layers: reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null)),
             leaving: note.leaving,
             flights: note.flights,
-            objects: collectObjects(step, numbers),
+            objects: collectObjects(step, numbers, src),
             output,
             kept,
             paused,
+            queues: usesQueues ? viewQueues(tools, step, steps[step.index - 1], reading) : null,
         }
     }
 
@@ -319,6 +323,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const keptCells = new Map<number, number>()
     const keys: { index: number, reading: Reading }[] = []
     let maxScopeIndex = 0
+    let usesQueues = false
 
     // The variables a scope holds, counted once: a snapshot shares a scope until it changes.
     const cellCounts = new WeakMap<Scope, number>()
@@ -339,7 +344,9 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         if (rows === undefined) {
             rows = countRows(object)
             rowCounts.set(object, rows)
-            if (rows > 0) {
+            if (object.promise) {
+                if (object.promise.status !== 'pending') types.add(getValueType(object.promise.value, heap))
+            } else if (rows > 0) {
                 // What its rows show: items, entries, or properties. A getter or setter shows as a function.
                 const isCollection = object.type === 'object' && object.kind
                 const values = object.type === 'array' ? object.elements
@@ -352,7 +359,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         return rows
     }
 
-    const reading: Reading = { frames: [], nextFrameId: 0, pendingCall: null, printed: 0, paused: new Map() }
+    const reading: Reading = { frames: [], nextFrameId: 0, pendingCall: null, printed: 0, paused: new Map(), asyncCalls: new Map(), closedAsync: null }
     seen = types
     for (const step of steps) {
         const before = steps[step.index - 1]
@@ -363,7 +370,13 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
 
         const depthBefore = reading.frames.length
         const closing = reading.frames[depthBefore - 1]
-        const { scopes, heap, ended } = step.memorySnapshot
+        const { scopes, heap, ended, queues } = step.memorySnapshot
+
+        // Something waits to run later: the stage lists the queues, with the values the jobs will get.
+        if (before && queues !== before.memorySnapshot.queues) {
+            usesQueues = true
+            for (const job of queues.jobs) if (job.value) types.add(getValueType(job.value, heap))
+        }
 
         // A scope ended and is kept: it belongs to the call that ran until now, which may need
         // more room for it.
@@ -528,7 +541,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         return layer
     }
 
-    return { length: steps.length, at, tree, lastOf, types, maxScopeIndex, shelfLoads }
+    return { length: steps.length, at, tree, lastOf, types, maxScopeIndex, usesQueues, shelfLoads }
 }
 
 // A run with no steps.

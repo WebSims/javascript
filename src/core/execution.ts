@@ -370,6 +370,7 @@ execHandlers["DoWhileStatement"] = function* (astNode, options) {
 // for (const item of items): one round per item of an array, per letter of a text, or per
 // item an iterator hands out.
 execHandlers["ForOfStatement"] = function* (astNode, options) {
+    if (astNode.await) throw new Error("This code uses for await, which the simulator can't run yet.")
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
@@ -836,20 +837,26 @@ execHandlers["ObjectExpression"] = function* (astNode, options) {
 }
 
 execHandlers["FunctionExpression"] = function* (astNode, options) {
-    if (astNode.async) {
-        throw new Error("This code uses async functions, which the simulator can't run yet.")
-    }
     this.addEvaluatingStep(astNode)
     this.pushMemval(this.createFunction(astNode, options.strict))
     this.addEvaluatedStep(astNode)
 }
 
 execHandlers["ArrowFunctionExpression"] = function* (astNode, options) {
-    if (astNode.async) {
-        throw new Error("This code uses async functions, which the simulator can't run yet.")
-    }
     this.addEvaluatingStep(astNode)
     this.pushMemval(this.createFunction(astNode, options.strict))
+    this.addEvaluatedStep(astNode)
+}
+
+// await promise: the function stops here until the promise has its value. The code that called
+// it goes on meanwhile. Whoever runs the function's body sends the value (or the error) in.
+execHandlers["AwaitExpression"] = function* (astNode, options) {
+    this.addEvaluatingStep(astNode)
+    yield* this.traverseExec(astNode.argument, options)
+    const sent = yield { kind: 'await', value: this.popMemval(), node: astNode }
+    this.pushMemval(sent.value)
+    // A rejected promise throws its error here, where a try around the await can catch it.
+    if (sent.kind === 'throw') this.addThrownStep(astNode)
     this.addEvaluatedStep(astNode)
 }
 

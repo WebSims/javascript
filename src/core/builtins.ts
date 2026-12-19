@@ -1,4 +1,5 @@
 import Simulator, { primitive } from '@/core/simulator'
+import { PROMISE_NATIVES } from '@/core/promises'
 import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JSValue, JSValueReference } from '@/core/types'
 import { Native, NativeCall, UNDEFINED, arg, isUndefined, runOwn, toRaw } from '@/core/nativeCall'
 import { REGEXP_NATIVES } from '@/core/regexp'
@@ -707,6 +708,9 @@ export const NATIVES: Record<string, Native> = {
         const messageText = isUndefined(message) ? '' : this.toString(message)
         return primitive(nameText && messageText ? `${nameText}: ${messageText}` : nameText || messageText)
     },
+
+    /* promises and timers */
+    ...PROMISE_NATIVES,
 }
 
 // The methods NATIVES has for an object: methodsOf('Math') finds 'Math.max' and gives 'max'.
@@ -739,6 +743,7 @@ export const BUILTIN_OBJECTS: BuiltinObject[] = [
     { name: 'JSON', methods: ['stringify', 'parse'] },
     ...SYMBOL_BUILTINS.objects,
     ...COLLECTION_BUILTINS.objects,
+    { name: 'Promise.prototype', methods: ['then', 'catch', 'finally'] },
 ]
 
 // Built-in functions code can call by name. Some also hold other functions, like Number.isInteger.
@@ -778,9 +783,15 @@ export const BUILTIN_FUNCTIONS: BuiltinFunction[] = [
     { name: 'URIError', prototype: 'URIError.prototype' },
     ...SYMBOL_BUILTINS.functions,
     ...COLLECTION_BUILTINS.functions,
+    { name: 'Promise', methods: ['resolve', 'reject', 'all', 'allSettled', 'race', 'any'], prototype: 'Promise.prototype' },
+    { name: 'setTimeout' },
+    { name: 'setInterval' },
+    { name: 'clearTimeout' },
+    { name: 'clearInterval' },
+    { name: 'queueMicrotask' },
 ]
 
 export const ERROR_TYPES = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'EvalError', 'URIError']
 
 // Built-in functions that also work with `new`.
-export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'RegExp', 'Date', ...COLLECTION_BUILTINS.constructors]
+export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'RegExp', 'Date', 'Promise', ...COLLECTION_BUILTINS.constructors]

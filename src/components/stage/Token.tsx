@@ -38,7 +38,7 @@ export const KeptBadge: React.FC<KeptBadgeProps> = ({ kept, className }) => (
     <Backpack aria-hidden='true' className={cn('h-[0.95em] w-[0.95em] shrink-0', className)} color={getKeptColor(kept)} strokeWidth={2.5} />
 )
 
-const isObjectLink = (value: Shown) => (value.type === 'object' || value.type === 'array') && value.ref !== undefined
+const isObjectLink = (value: Shown) => (value.type === 'object' || value.type === 'array' || value.type === 'promise') && value.ref !== undefined
 
 const SHAPE_CLASSES: Record<TokenShape, string> = {
     pill: 'rounded-full px-[0.55em]',

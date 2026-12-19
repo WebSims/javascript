@@ -1,4 +1,4 @@
-import { Heap, JSValue, Paused, Scope } from '@/core/types'
+import { Heap, JSValue, Paused, Queues, Scope } from '@/core/types'
 
 // A scope ends when its call or block is over. Its variables stay alive for as long as the
 // program can still reach a function that was written inside it: that function can read and
@@ -13,11 +13,13 @@ export type ReachableMemory = {
     paused?: Record<number, Paused>
     heap: Heap
     memval: JSValue[]
+    // what waits to run later: a callback in a queue can still be reached
+    queues?: Queues
 }
 
 // The ids of the ended scopes that can still be reached: from the scopes that run, from the
 // values being worked on, and from `others`, through every object and function on the way.
-export const findKeptScopes = ({ scopes, ended, paused, heap, memval }: ReachableMemory, others: JSValue[] = []): Set<number> => {
+export const findKeptScopes = ({ scopes, ended, paused, heap, memval, queues }: ReachableMemory, others: JSValue[] = []): Set<number> => {
     const kept = new Set<number>()
     const seen = new Set<number>()
     const refs: number[] = []
@@ -50,6 +52,12 @@ export const findKeptScopes = ({ scopes, ended, paused, heap, memval }: Reachabl
     }
     memval.forEach(visitValue)
     others.forEach(visitValue)
+    for (const job of [...queues?.jobs ?? [], ...queues?.timers ?? [], ...queues?.running ? [queues.running] : []]) {
+        visitValue(job.fn)
+        visitValue(job.value)
+        job.args?.forEach(visitValue)
+        if (job.promise !== undefined) visitRef(job.promise)
+    }
     for (const call of Object.values(paused ?? {})) {
         for (const scope of call.scopes) {
             visitVariables(scope)
@@ -69,6 +77,7 @@ export const findKeptScopes = ({ scopes, ended, paused, heap, memval }: Reachabl
             if (set !== undefined) visitRef(set)
         }
         if (typeof object.proto === 'number') visitRef(object.proto)
+        object.holds?.forEach(visitValue)
         if (object.type === 'array') object.elements.forEach(visitValue)
         if (object.type === 'function') {
             visitEnded(object.scopeId)

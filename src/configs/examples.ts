@@ -156,6 +156,27 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'event-loop',
+        title: 'Event Loop: What Runs First',
+        description: 'Plain lines, a promise and a timer: see the order they run in, and the queues they wait in',
+        category: 'advanced',
+        active: true
+    },
+    {
+        id: 'promise',
+        title: 'Promise: a Value That Comes Later',
+        description: 'A promise that gets its value after two seconds, and the functions that wait for it',
+        category: 'advanced',
+        active: true
+    },
+    {
+        id: 'async-await',
+        title: 'Async and Await: Making Tea',
+        description: 'A function that pauses at await until a promise has its value, while the other code goes on',
+        category: 'advanced',
+        active: true
+    },
+    {
         id: 'getter-setter',
         title: 'Getters and Setters',
         description: 'A property that runs a function when you read it or give it a value',

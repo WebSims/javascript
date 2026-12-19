@@ -5,7 +5,8 @@ import { findScopeIndexOf } from '@/core/stepViews/memory'
 import { describeBinary, describeNative } from '@/core/stepViews/words'
 import { Reader, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
-import { readYielded } from '@/core/stepViews/readPauses'
+import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
+import { readNative } from '@/core/stepViews/readQueues'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -87,6 +88,8 @@ export const readEvaluating: Reader = (tools, moment) => {
         note.sentence = `Read the value ${src(expression)}.`
     } else if (expression.type === 'CallExpression') {
         note.sentence = `Get ready to call ${src(expression.callee)}.`
+    } else if (expression.type === 'AwaitExpression') {
+        note.sentence = `An await: work out ${src(expression.argument)} first, then wait for it.`
     } else if (expression.type === 'TaggedTemplateExpression') {
         note.sentence = `Get ready to call ${src(expression.tag)} with the pieces of the text.`
     } else if (expression.type === 'YieldExpression') {
@@ -108,6 +111,10 @@ export const readEvaluated: Reader = (tools, moment) => {
     const expression = node as ESTree.Expression
     if (expression.type === 'YieldExpression') {
         readYielded(tools, moment)
+        return
+    }
+    if (expression.type === 'AwaitExpression') {
+        readAwaited(tools, moment)
         return
     }
     const member = members.get(step.node as ESTree.Node)
@@ -134,7 +141,7 @@ export const readEvaluated: Reader = (tools, moment) => {
         const line = entry ? formatPrint(entry.values, heap) : ''
         note.sentence = line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.'
     } else if (step.nativeCall) {
-        note.sentence = describeNative(step.nativeCall, before, valueText) ?? `${before} is ${valueText}.`
+        if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? `${before} is ${valueText}.`
     } else if (builtIn) {
         const what = isFunction ? 'a function built into JavaScript' : 'built into JavaScript'
         note.sentence = `${src(expression)} is ${what}.`
@@ -245,6 +252,8 @@ export const readExecuted: Reader = (tools, moment) => {
         const error = change.type === 'create_heap_object' ? change.value.properties : null
         if (statement.type === 'ThrowStatement') {
             note.sentence = 'The error is thrown. The code stops here and looks for a catch.'
+        } else if ((statement as ESTree.Node).type === 'AwaitExpression' && change.type !== 'create_heap_object') {
+            note.sentence = 'The promise was rejected, so the await throws its error here. The code stops here and looks for a catch.'
         } else if (frame.pauseId !== undefined && change.type !== 'create_heap_object') {
             note.sentence = 'The error arrives where the generator paused. The code stops here and looks for a catch.'
         } else if (error?.name?.type === 'primitive' && error.message?.type === 'primitive') {

@@ -364,16 +364,21 @@ export const uniteRects = (rects: Rect[]): Rect => {
     }
 }
 
-export type Margins = { x: number, top: number, bottom: number }
+// `right` is more room kept free at the right side only, for a list that stands there.
+export type Margins = { x: number, top: number, bottom: number, right?: number }
+
+// How wide the free part of the screen is.
+export const getFreeWidth = (stage: Size, margins: Margins) => Math.max(1, stage.width - 2 * margins.x - (margins.right ?? 0))
 
 // The camera that shows all of `rect`, as big as the screen and `maxZoom` allow.
 export const fitCamera = (rect: Rect, stage: Size, margins: Margins, maxZoom: number): Camera => {
-    const width = Math.max(1, stage.width - 2 * margins.x)
+    const width = getFreeWidth(stage, margins)
     const height = Math.max(1, stage.height - margins.top - margins.bottom)
     const zoom = Math.min(width / rect.width, height / rect.height, maxZoom)
     // The free part of the screen is not in its middle when the margins differ.
     const shift = (margins.top - margins.bottom) / 2
-    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 - shift / zoom, zoom }
+    const side = (margins.right ?? 0) / 2
+    return { x: rect.x + rect.width / 2 + side / zoom, y: rect.y + rect.height / 2 - shift / zoom, zoom }
 }
 
 // The camera on its way from one view to another. It zooms around one fixed point of the screen,
