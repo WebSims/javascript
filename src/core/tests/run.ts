@@ -21,17 +21,21 @@ const holdsSame = (a: object, b: object, skip?: string[]) => {
         if (!Object.prototype.hasOwnProperty.call(one, key)) continue
         count++
         if (skip?.includes(key)) continue
-        if (one[key] !== other[key] || !Object.prototype.hasOwnProperty.call(other, key)) return false
+        // Object.is: a date that is not valid holds NaN, which is the same value in both.
+        if (!Object.is(one[key], other[key]) || !Object.prototype.hasOwnProperty.call(other, key)) return false
     }
     for (const key in other) if (Object.prototype.hasOwnProperty.call(other, key)) count--
     return count === 0
 }
 
+const SCOPE_PARTS = ['variables']
+const OBJECT_PARTS = ['properties', 'elements']
+
 const isSameScope = (copy: Scope, scope: Scope) =>
-    holdsSame(copy, scope, ['variables']) && holdsSame(copy.variables, scope.variables)
+    holdsSame(copy, scope, SCOPE_PARTS) && holdsSame(copy.variables, scope.variables)
 
 const isSameObject = (copy: HeapObject, object: HeapObject) =>
-    holdsSame(copy, object, ['properties', 'elements'])
+    holdsSame(copy, object, OBJECT_PARTS)
     && holdsSame(copy.properties, object.properties)
     && (copy.type !== 'array' || object.type !== 'array' || holdsSame(copy.elements, object.elements))
 
@@ -206,6 +210,8 @@ const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain =
     if (seen.includes(value.ref)) return '[Circular]'
     const object = heap[value.ref]
     if (object.type === 'function') return '[Function]'
+    if (object.regex) return { regex: `/${object.regex.source}/${object.regex.flags}`, lastIndex: object.regex.lastIndex }
+    if (object.date !== undefined) return { date: object.date }
     const inner = [...seen, value.ref]
     if (object.type === 'array') return object.elements.map(element => engineToPlain(element, heap, inner))
     if (object.kind) {
@@ -224,26 +230,27 @@ const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain =
         }))
 }
 
-// A value made in the other world of vm.runInNewContext is not an instance of this world's Map.
-const kindOf = (value: object) => Object.prototype.toString.call(value).slice(8, -1).toLowerCase()
-
 const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {
     if (typeof value === 'function') return '[Function]'
     if (typeof value === 'symbol') return value.toString()
     if (typeof value !== 'object' || value === null) return value
     if (seen.includes(value)) return '[Circular]'
+    // A regular expression and a date are compared by what they hold, not by their properties.
+    const kind = Object.prototype.toString.call(value)
+    if (kind === '[object RegExp]') return { regex: String(value), lastIndex: (value as RegExp).lastIndex }
+    if (kind === '[object Date]') return { date: (value as Date).getTime() }
     // The engine keeps an error's name and message on the error itself, where beginners can see them.
-    if (Object.prototype.toString.call(value) === '[object Error]') {
+    if (kind === '[object Error]') {
         const error = value as Error
         return { name: error.name, message: error.message, ...nodeToPlain({ ...error }, seen) as object }
     }
     const inner = [...seen, value]
     if (Array.isArray(value)) return [...value].map(item => nodeToPlain(item, inner))
-    const kind = kindOf(value)
-    if (kind === 'map') return { '[map]': [...value as Map<unknown, unknown>].map(([key, item]) => [nodeToPlain(key, inner), nodeToPlain(item, inner)]) }
-    if (kind === 'set') return { '[set]': [...value as Set<unknown>].map(item => nodeToPlain(item, inner)) }
+    if (kind === '[object Map]') return { '[map]': [...value as Map<unknown, unknown>].map(([key, item]) => [nodeToPlain(key, inner), nodeToPlain(item, inner)]) }
+    if (kind === '[object Set]') return { '[set]': [...value as Set<unknown>].map(item => nodeToPlain(item, inner)) }
     // What a WeakMap or WeakSet holds cannot be listed.
-    if (kind === 'weakmap' || kind === 'weakset') return { [`[${kind}]`]: [] }
+    if (kind === '[object WeakMap]') return { '[weakmap]': [] }
+    if (kind === '[object WeakSet]') return { '[weakset]': [] }
     return Object.fromEntries(Object.keys(value).map(key => {
         const description = Object.getOwnPropertyDescriptor(value, key)
         if (description && !('value' in description)) return [key, accessorText(Boolean(description.get), Boolean(description.set))]
@@ -311,7 +318,8 @@ const nodeOutcome = (code: string, names: string[] = []): Outcome => {
         logs.push([type, ...values.map(value => nodeToPlain(value))])
     }]))
     try {
-        const values = vm.runInNewContext(`${code}\n;[${names.join(', ')}]`, { console }, { timeout: 2000 }) as unknown[]
+        // structuredClone comes from the browser or Node, not from JavaScript itself: a new context lacks it.
+        const values = vm.runInNewContext(`${code}\n;[${names.join(', ')}]`, { console, structuredClone }, { timeout: 2000 }) as unknown[]
         return { logs, values: [...values].map(value => nodeToPlain(value)) }
     } catch (error) {
         return { error: describeNodeError(error), logs }

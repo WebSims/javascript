@@ -75,6 +75,11 @@ export const findKeptScopes = ({ scopes, ended, paused, heap, memval }: Reachabl
             if (object.homeObject !== undefined) visitRef(object.homeObject)
             // the #private methods a class gives to each object it makes
             for (const member of object.members ?? []) if (member.kind !== 'field') visitRef(member.fn)
+            if (object.bound) {
+                visitRef(object.bound.target)
+                visitValue(object.bound.thisValue)
+                object.bound.args.forEach(visitValue)
+            }
         }
     }
     return kept

@@ -126,3 +126,23 @@ export function hoistLoopHead(this: Simulator, head: ESTree.VariableDeclaration 
     const type = head.kind === 'const' ? DECLARATION_TYPE.CONST : DECLARATION_TYPE.LET
     getDeclaredNames(head).forEach(name => this.newDeclaration(name, JS_VALUE_TDZ, type, this.getLastScopeIndex()))
 }
+
+const argumentsUse = new WeakMap<ESTree.Function, boolean>()
+
+// Whether the code of a function reads `arguments`, the list of every value it was called with.
+// A function written inside it (not an arrow function) has its own, so it is not looked into.
+export const usesArguments = (fn: ESTree.Function): boolean => {
+    const known = argumentsUse.get(fn)
+    if (known !== undefined) return known
+    const visit = (node: unknown): boolean => {
+        if (!node || typeof node !== 'object') return false
+        if (Array.isArray(node)) return node.some(visit)
+        const { type, name } = node as { type?: string, name?: string }
+        if (type === 'Identifier') return name === 'arguments'
+        if (type === 'FunctionDeclaration' || type === 'FunctionExpression') return false
+        return Object.entries(node).some(([key, child]) => key !== 'loc' && key !== 'range' && key !== 'parent' && visit(child))
+    }
+    const uses = visit(fn.params) || visit(fn.body)
+    argumentsUse.set(fn, uses)
+    return uses
+}

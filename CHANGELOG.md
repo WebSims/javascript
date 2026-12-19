@@ -16,19 +16,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 ## 2.11.0 (2026-12-19)
 
-The simulator now runs getters and setters, #private fields and methods, static blocks, Symbol, Map and Set, and Object.freeze and its relatives. A getter or a setter opens its own card, and private and read-only properties are marked on the object. Maps and sets work with loops, spread and generators. Five examples present it: Class Definition, Getters and Setters, Private Fields, Map and Set, and Frozen Objects.
+The simulator now runs regular expressions, dates, tagged templates and many more built-in functions. Six new examples present them: Regular Expressions, Dates, Bubble Sort, Same Object or a Copy?, this and bind, and Tagged Templates.
 
 ### New
 
-- **engine:** run getters, setters, private members, symbols, maps and sets (2a7d4a8)
-- **stage:** show getter and setter calls, private fields, frozen objects, maps and sets (15bf369)
-- **examples:** turn on the class example (b970dc6)
-- **examples:** add getters and setters, private fields, map and set, frozen objects (4439e7d)
-
-### Fixes
-
-- **menu:** let the examples list scroll on short screens (c68800a)
-- **engine:** word the error like node when a built-in gets a value it cannot go through (30e29f9)
+- **engine:** run regular expressions, dates, tagged templates and many more built-ins (d700e31)
+- **stage:** show regular expressions and dates as values, and a tagged template as a call (05decad)
+- **examples:** add regex, dates, bubble sort, copies, bind and tagged template examples (b020eb5)
 
 ## 2.10.1 (2026-12-19)
 

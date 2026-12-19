@@ -34,7 +34,7 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         title: 'Class Definition',
         description: 'A blueprint for objects, with methods, getters and a child class',
         category: 'classes',
-        active: true
+        active: false
     },
     {
         id: 'for-loop',
@@ -111,6 +111,48 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         title: 'Module Pattern',
         description: 'A counter that keeps its number hidden inside a function',
         category: 'functions',
+        active: true
+    },
+    {
+        id: 'bubble-sort',
+        title: 'Bubble Sort: Swap in Place',
+        description: 'Two items of a list change places in one line, until the list is in order',
+        category: 'basics',
+        active: true
+    },
+    {
+        id: 'copies',
+        title: 'Same Object or a Copy?',
+        description: 'Two names for one object, a copy one level deep, a copy all the way down, and a frozen object',
+        category: 'basics',
+        active: true
+    },
+    {
+        id: 'bind',
+        title: 'this and bind',
+        description: 'A method taken off its object forgets who this is, and bind ties it back',
+        category: 'functions',
+        active: true
+    },
+    {
+        id: 'tagged-template',
+        title: 'Tagged Templates',
+        description: 'A function that gets the pieces of a text and the values between them',
+        category: 'functions',
+        active: true
+    },
+    {
+        id: 'regex',
+        title: 'Regular Expressions',
+        description: 'Patterns that find, check and replace parts of a text',
+        category: 'advanced',
+        active: true
+    },
+    {
+        id: 'dates',
+        title: 'Dates',
+        description: 'Days between two dates, and a date that moves into the next month',
+        category: 'advanced',
         active: true
     },
     {

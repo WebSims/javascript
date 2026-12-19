@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
 import { ExecStep, HeapObject, JSValue, Scope } from '@/core/types'
 import type { HeapItem, MemoryCell, ObjectEntry } from '@/core/stepViews/types'
-import { KeptNumbers, Memory, accessorWords, formatShort, isBuiltin, isTdz, listRowKeys, showValue } from '@/core/stepViews/values'
+import { KeptNumbers, Memory, accessorWords, formatShort, isBuiltin, isTdz, isWritten, listRowKeys, showValue, writtenObject } from '@/core/stepViews/values'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, keyLabel } from '@/core/keys'
 
 // Memory at a step: scopes by layer, the cells that changed and the objects.
@@ -46,7 +46,7 @@ export const getChangedCells = (step: ExecStep) => {
 export const toCell = (name: string, value: JSValue, scope: number, memory: Memory, numbers: KeptNumbers, changed: boolean, read: boolean): MemoryCell => {
     if (isTdz(value)) return { name, value: '', type: 'empty', changed, read, scope }
     const { text, type, keeps } = showValue(value, memory, numbers)
-    const ref = value.type === 'reference' && !isBuiltin(value, memory.heap) && !memory.heap[value.ref]?.made ? value.ref : undefined
+    const ref = value.type === 'reference' && !isBuiltin(value, memory.heap) && !isWritten(value, memory.heap) && !memory.heap[value.ref]?.made ? value.ref : undefined
     return { name, value: text, type, ref, keeps, changed, read, scope }
 }
 
@@ -83,7 +83,7 @@ const ITEM_TYPES = { map: 'map', set: 'set', weakmap: 'map', weakset: 'set' } as
 export const collectObjects = (step: ExecStep, numbers: KeptNumbers): HeapItem[] => {
     const { heap } = step.memorySnapshot
     return Object.entries(heap)
-        .filter(([, object]) => object.type !== 'function' && !object.builtin && !object.made)
+        .filter(([, object]) => object.type !== 'function' && !object.builtin && !writtenObject(object) && !object.made)
         .map(([refText, object]) => {
             const ref = Number(refText)
             const item: HeapItem = {
@@ -106,7 +106,7 @@ export const getReadScope = (step: ExecStep) => {
 
 // How many rows an object takes beside the main program, or 0 when it is not drawn there.
 export const countRows = (object: HeapObject) => {
-    if (object.type === 'function' || object.builtin || object.made) return 0
+    if (object.type === 'function' || object.builtin || writtenObject(object) || object.made) return 0
     if (object.type === 'array') return Math.max(1, object.elements.length)
     if (object.type === 'object' && object.kind) return Math.max(1, Object.keys(object.properties).filter(isEntryKey).length)
     return Math.max(1, listRowKeys(object).length)
