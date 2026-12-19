@@ -104,7 +104,32 @@ const freezeSnapshot = (snapshot: Memory) => {
 // report leaves a snapshot stale, and a part still shared with the engine changes afterwards.
 // So every snapshot is compared with memory itself and then made read-only. Every program the
 // tests run goes through here.
+//
+// It also checks that every part of the code it was asked to run did run. Code runs in generators
+// (see Run in core/types.ts), and `this.traverseExec(node, options)` without `yield*` before it
+// makes a run that never starts: the part is skipped without a word.
 class CheckedSimulator extends Simulator {
+    private made = 0
+    private started = 0
+
+    traverseExec(...args: Parameters<Simulator['traverseExec']>) {
+        const run = super.traverseExec(...args)
+        const count = () => { this.started++ }
+        this.made++
+        return (function* () {
+            count()
+            return yield* run
+        })()
+    }
+
+    run() {
+        const steps = super.run()
+        if (this.made !== this.started) {
+            throw new Error(`${this.made - this.started} part(s) of the code never ran. Is there a traverseExec(…) without yield* before it?`)
+        }
+        return steps
+    }
+
     createMemorySnapshot() {
         const snapshot = super.createMemorySnapshot()
         checkSnapshot(snapshot, { scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval })

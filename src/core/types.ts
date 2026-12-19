@@ -243,7 +243,27 @@ export type TraverseASTOptions = {
     labels?: string[]
 }
 
-export type NodeHandler<T extends ESTree.Node> = (this: Simulator, node: T, options: TraverseASTOptions) => void
+// ----- Pausing -----
+// The code of a function body can stop in the middle and go on later: at `await`, at `yield`.
+// So everything that runs code inside a body is a generator of the simulator's own (not of the
+// simulated program): it pauses with `const sent = yield pause` and whoever runs the body sends
+// what it goes on with. A pause never crosses a call: the function that pauses is the one whose
+// code holds the await or the yield.
+
+// What a body hands over when it pauses: what it waits for (await) or gives out (yield).
+export type Pause = { kind: 'await' | 'yield', value: JSValue }
+
+// What a body is sent when it goes on from the place it paused: a value to work on with, an
+// error to throw there, or an answer to return from there.
+export type Resume = { kind: 'value' | 'throw' | 'return', value: JSValue }
+
+// Code that runs inside a function body. Inside it, run other such code with `yield*`:
+// `yield* this.traverseExec(node, options)`. Without `yield*` that code does not run at all.
+export type Run<T = void> = Generator<Pause, T, Resume>
+
+// Runs one kind of node. Every handler is a generator (`function*`), also one that runs no
+// other code: whoever runs it does so with `yield*`.
+export type NodeHandler<T extends ESTree.Node> = (this: Simulator, node: T, options: TraverseASTOptions) => Run
 
 export type NodeHandlerMap = {
     [K in ESTree.Node['type']]: NodeHandler<Extract<ESTree.Node, { type: K }>>
@@ -257,8 +277,7 @@ export type CoerceHandlerMap = {
     'toUint32': (this: Simulator, jsValue: JSValue) => number,
     'toPrimitive': (this: Simulator, jsValue: JSValue) => PrimitiveValue,
     'binaryOperator': (this: Simulator, operator: ESTree.BinaryOperator, left: JSValue, right: JSValue) => JSValuePrimitive,
-    'logicalOperator': (this: Simulator, operator: ESTree.LogicalOperator, left: JSValue, getRightValue: () => JSValue) => JSValue,
-    'assignmentOperator': (this: Simulator, operator: ESTree.AssignmentOperator, left: JSValue, getRightValue: () => JSValue) => JSValue,
+    'needsRightSide': (this: Simulator, operator: ESTree.LogicalOperator, left: JSValue) => boolean,
     'updateOperator': (this: Simulator, operator: ESTree.UpdateOperator, operand: JSValue, isPrefix: boolean) => { newValue: JSValue, returnValue: JSValue },
     'unaryOperator': (this: Simulator, operator: ESTree.UnaryOperator, operand: JSValue) => JSValue,
 }
