@@ -16,8 +16,6 @@ type PartBox = Box & {
     label: string
     // the cheat sheet entry that explains the part, which gives the box its color
     id: string | null
-    // where the name tag goes, counted from the top of the box
-    tagTop: number
 }
 
 type CodeViewProps = {
@@ -41,14 +39,6 @@ type CodeViewProps = {
 
 // Layout effects only run in a browser; tests draw the view on the server.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
-
-// The height of the name tag on a ring, and how far it reaches down into the line of its part.
-// The letters of a line start lower than that, and the rest of the tag lies in the gap above
-// the part, so the tag covers no letter. A part with no box of its own starts at the top of
-// its letters, not of its line.
-const TAG_HEIGHT = 14
-const TAG_DIP = 4
-const TAG_DIP_INLINE = 1
 
 const NO_PARTS: PartRef[] = []
 
@@ -80,7 +70,6 @@ const measureBox = (element: HTMLElement | null, frame: HTMLElement): PartBox | 
         height: rect.height + roomY * 2,
         label: part.label,
         id: part.id,
-        tagTop: roomY + (getComputedStyle(element).display === 'inline' ? TAG_DIP_INLINE : TAG_DIP) - TAG_HEIGHT,
     }
 }
 
@@ -107,12 +96,10 @@ const findNode = (root: RangedNode, type: string | undefined, range: number[]): 
     return null
 }
 
-// The name of a part, on the top edge of its ring.
+// The name of a part: a badge just above the top left of its ring. It is low enough to fit in
+// the gap between two rows, so it covers neither its ring nor the row above.
 const Tag: React.FC<{ box: PartBox }> = ({ box }) => (
-    <span
-        className={cn('absolute left-0 whitespace-nowrap rounded-md px-1.5 font-sans text-[11px] font-medium text-white shadow-xs transition-colors duration-200', getTone(box.id).tag)}
-        style={{ top: box.tagTop, height: TAG_HEIGHT, lineHeight: `${TAG_HEIGHT}px` }}
-    >
+    <span className={cn('absolute bottom-full left-0 mb-px h-[13px] whitespace-nowrap rounded-[5px] px-1.5 font-sans text-[11px] font-medium leading-[13px] text-white shadow-xs transition-colors duration-200', getTone(box.id).tag)}>
         {box.label}
     </span>
 )

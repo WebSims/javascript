@@ -7,7 +7,6 @@ import { useResponsive } from '@/hooks/useResponsive'
 import CodeView from '@/components/code-view/CodeView'
 import { PartInfo, findPartAt, isUnder, readMarked, readPart } from '@/components/code-view/marks'
 import { RangedNode } from '@/components/code-view/source'
-import { getTone } from '@/components/code-view/tones'
 import { cn } from '@/lib/utils'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
@@ -88,13 +87,12 @@ const CodeArea: React.FC = () => {
                 {picked ? (
                     <button
                         type='button'
-                        key={`${picked.type}-${picked.range[0]}:${picked.range[1]}`}
                         onClick={() => setPick(null)}
                         title='Let go (Esc)'
-                        className={cn('flex min-w-0 items-center gap-1 rounded-md py-0.5 pl-2 pr-1 text-xs font-medium text-white animate-in fade-in zoom-in-90 duration-200', getTone(picked.id).tag)}
+                        className='flex min-w-0 items-center gap-1 rounded-md py-0.5 pl-2 pr-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700 animate-in fade-in duration-200'
                     >
-                        <span className='truncate'>{picked.label}</span>
-                        <XIcon aria-label='Let go' className='h-3.5 w-3.5 flex-none opacity-80' />
+                        <span className='truncate'>Let go of the kept part</span>
+                        <XIcon aria-hidden='true' className='h-3.5 w-3.5 flex-none' />
                     </button>
                 ) : (
                     <p className='flex min-w-0 items-center gap-1.5 text-xs text-slate-400'>
@@ -116,7 +114,7 @@ const CodeArea: React.FC = () => {
                             code={shown.code}
                             node={shown.program}
                             picked={picked}
-                            isPickedNamed={!isDesktop}
+                            isPickedNamed
                             marked={marked}
                             onHover={handleHover}
                             onPick={handlePick}

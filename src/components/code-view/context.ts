@@ -54,7 +54,7 @@ export const LOOKS: Record<Look, string> = {
 // it, so two rings never lie on each other. A statement's ring stays inside the gap to the
 // next row.
 export const RING_ROOMS: Record<Look, [number, number]> = {
-    statement: [6, 4],
+    statement: [6, 2],
     expression: [0, 0],
     call: [0, 0],
     leaf: [0, 0],

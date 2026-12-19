@@ -16,9 +16,9 @@ const Body: React.FC<BodyProps> = ({ range, statements }) => {
     const rows = toBodyRows(code, range, statements)
 
     return (
-        <span className='flex flex-col items-start gap-2.5'>
+        <span className='flex flex-col items-start gap-3.5'>
             {rows.map((row, index) => {
-                if (row.kind === 'blank') return <span key={`blank-${index}`} aria-hidden='true' className='h-1' />
+                if (row.kind === 'blank') return <span key={`blank-${index}`} aria-hidden='true' className='-my-1 h-1' />
                 if (row.kind === 'comment') return <span key={`comment-${index}`} className={INK.comment}>{row.text}</span>
                 return (
                     <span key={keyOf(row.node.range)} className='flex max-w-full items-start gap-3'>
