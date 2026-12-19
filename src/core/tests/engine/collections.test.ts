@@ -99,3 +99,16 @@ describe('Map and Set with iterators and generators', () => {
         ['Object.fromEntries from a number is an error', 'Object.fromEntries(5)', []],
     ])('%s', (_, code, names) => expectSameAsNode(code, names))
 })
+
+describe('Map, Set and frozen objects with dates, regular expressions and bound functions', () => {
+    it.each([
+        ['a date and a regular expression as keys of a Map', 'const day = new Date(2024, 0, 5), word = /a+/g\nconst m = new Map([[day, "day"], [word, "word"]])\nlet a = m.get(day), b = m.get(word), c = m.get(new Date(2024, 0, 5)), n = m.size', ['a', 'b', 'c', 'n']],
+        ['the words of a text, each once', 'const words = new Set("the cat and the hat".match(/\\w+/g))\nconst list = [...words]\nlet n = words.size', ['list', 'n']],
+        ['a frozen object in strict mode is an error', '"use strict"\nconst point = Object.freeze({ x: 1 })\npoint.x = 2', []],
+        ['a new property on a frozen object in strict mode is an error', '"use strict"\nconst point = Object.freeze({ x: 1 })\npoint.y = 2', []],
+        ['a frozen array cannot change', 'const list = Object.freeze([3, 1, 2])\nlet a, b\ntry { list.push(4) } catch (e) { a = e.message }\ntry { list.sort() } catch (e) { b = e.message }\nlet f = Object.isFrozen(list)', ['a', 'b', 'f', 'list']],
+        ['a bound method keeps this for a getter and a #private field', 'class Counter {\n  #count = 0\n  get count() { return this.#count }\n  add() { this.#count++; return this.count }\n}\nconst c = new Counter()\nconst add = c.add.bind(c)\nadd()\nlet r = add(), n = add.name', ['r', 'n']],
+        ['a tagged template gets frozen texts', 'function tag(texts) { return Object.isFrozen(texts) && Object.isFrozen(texts.raw) }\nlet f = tag`a${1}b`', ['f']],
+        ['a copy of a Map and a Set', 'const m = new Map([["a", { n: 1 }]]), s = new Set([1, 2])\nconst m2 = structuredClone(m), s2 = structuredClone(s)\nlet same = m2.get("a") === m.get("a"), n = m2.get("a").n, size = s2.size', ['same', 'n', 'size']],
+    ])('%s', (_, code, names) => expectSameAsNode(code, names))
+})
