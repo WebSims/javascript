@@ -117,6 +117,9 @@ export const readHoisting: Reader = (tools, moment) => {
     }
 }
 
+// The built-ins that take the function they call as their second value: text.replace(/a/, fn).
+const FUNCTION_SECOND = ['Array.from', 'Object.groupBy', 'replace', 'replaceAll']
+
 // A function is called: who is called, and with what, is kept until its scope opens.
 export const readCall: Reader = (tools, moment) => {
     const { code, src } = tools
@@ -128,16 +131,17 @@ export const readCall: Reader = (tools, moment) => {
     const fnObject = fnRef?.type === 'reference' ? heap[fnRef.ref] : undefined
     const fnNode = fnObject?.type === 'function' ? fnObject.node as ESTree.Function & RangedNode : undefined
     const ownName = fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : undefined
-    const callNode = node as unknown as ESTree.CallExpression | ESTree.NewExpression
-    const callee = callNode.callee
+    const callNode = node as unknown as ESTree.CallExpression | ESTree.NewExpression | ESTree.TaggedTemplateExpression
+    // tag`a${x}b` calls tag: the template stands for the pieces of text, then come the values in it.
+    const callee = callNode.type === 'TaggedTemplateExpression' ? callNode.tag : callNode.callee
     const calledBy = step.calledBy
-    const argNodes = callNode.arguments as RangedNode[]
+    const argNodes = (callNode.type === 'TaggedTemplateExpression' ? [callNode.quasi, ...callNode.quasi.expressions] : callNode.arguments) as RangedNode[]
     let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
     let argRanges = argNodes.map(argument => argument.range)
     let name = ownName ?? 'function'
     if (calledBy) {
         // A built-in like map calls the function once per item. Show only the values it takes.
-        const fnArgument = argNodes[calledBy === 'Array.from' ? 1 : 0] as ESTree.Node | undefined
+        const fnArgument = argNodes[FUNCTION_SECOND.includes(calledBy) ? 1 : 0] as ESTree.Node | undefined
         if (!ownName && fnArgument?.type === 'Identifier') name = fnArgument.name
         if (fnNode && !fnNode.params.some(param => param.type === 'RestElement')) args = args.slice(0, fnNode.params.length)
         argRanges = []

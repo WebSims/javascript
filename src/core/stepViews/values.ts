@@ -1,9 +1,29 @@
-import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
+import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/core/types'
 import type { Shown, ValueType } from '@/core/stepViews/types'
 
 // Values, as text and by type.
 
 export const isTdz = (value: JSValue) => value.type === 'primitive' && value.value === 'not_initialized'
+
+const pad = (value: number) => String(value).padStart(2, '0')
+
+// A date the way a person writes it: 2024-03-10, with the time when it is not midnight.
+const formatDate = (time: number) => {
+    if (Number.isNaN(time)) return 'Invalid Date'
+    const date = new Date(time)
+    const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    const seconds = date.getSeconds() || date.getMilliseconds() ? `:${pad(date.getSeconds())}` : ''
+    const clock = date.getHours() || date.getMinutes() || seconds ? ` ${pad(date.getHours())}:${pad(date.getMinutes())}${seconds}` : ''
+    return `Date ${day}${clock}`
+}
+
+// An object that is one value to the reader, like a regular expression or a date: it is shown
+// by its text, where it is used, and not as an object with properties.
+export const writtenObject = (object: HeapObject | undefined): string | undefined => {
+    if (object?.regex) return `/${object.regex.source}/${object.regex.flags}`
+    if (object?.date !== undefined) return formatDate(object.date)
+    return undefined
+}
 
 export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): string => {
     if (!value) return 'undefined'
@@ -12,12 +32,15 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): 
         if (typeof raw === 'string') return JSON.stringify(raw)
         if (raw === null) return 'null'
         if (raw === undefined) return 'undefined'
+        if (typeof raw === 'bigint') return `${raw}n`
         return String(raw)
     }
     const object = heap[value.ref]
     if (!object) return '…'
     if (object.type === 'function') return object.classNode ? 'class' : 'function'
     if (object.builtin) return object.builtin
+    const written = writtenObject(object)
+    if (written) return written
     if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
     if (object.type === 'array') {
         return `[${object.elements.map(element => formatValue(element, heap, depth + 1)).join(', ')}]`
@@ -37,6 +60,7 @@ export const formatShort = (value: JSValue | undefined, heap: Heap) => {
     if (value?.type === 'reference') {
         const object = heap[value.ref]
         if (object?.builtin && object.type !== 'function') return object.builtin
+        if (writtenObject(object)) return formatValue(value, heap)
         if (object?.type === 'array') return 'array'
         if (object?.type === 'object') return 'object'
     }
@@ -54,6 +78,10 @@ export const isClassValue = (value: JSValue | undefined, heap: Heap) => {
 // Part of JavaScript itself, like console, Math or a class's prototype: not drawn as the program's own.
 export const isBuiltin = (value: JSValue | undefined, heap: Heap) =>
     value?.type === 'reference' && Boolean(heap[value.ref]?.builtin)
+
+// A regular expression or a date: see writtenObject.
+export const isWritten = (value: JSValue | undefined, heap: Heap) =>
+    value?.type === 'reference' && writtenObject(heap[value.ref]) !== undefined
 
 export const getValueType = (value: JSValue | undefined, heap: Heap): ValueType => {
     if (!value) return 'undefined'
@@ -84,7 +112,7 @@ export const showValue = (value: JSValue | undefined, { heap, ended }: Memory, n
     const shown: Shown = { text: formatShort(value, heap), type }
     if (value?.type !== 'reference') return shown
     const object = heap[value.ref]
-    if (type !== 'function' && !isBuiltin(value, heap)) shown.ref = value.ref
+    if (type !== 'function' && !isBuiltin(value, heap) && !isWritten(value, heap)) shown.ref = value.ref
     if (object?.type === 'function') {
         // The nearest scope around the function's code that has ended and holds a variable.
         let scope: Scope | undefined = ended[object.scopeId]

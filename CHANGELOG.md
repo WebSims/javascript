@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.8.0 (2026-12-19)
+
+The engine now runs regular expressions (`/\d+/g`, `match`, `replace`, `split`, `test`, `exec`), dates (`new Date()`), tagged templates and `arguments`. It also knows many more built-ins, like `Object.freeze`, `bind`, `structuredClone`, `toSorted` and the rest of `Math`, and a swap like `[a[i], a[j]] = [a[j], a[i]]` works.
+
+### New
+
+- **engine:** run regular expressions, dates, tagged templates and many more built-ins (d700e31)
+- **stage:** show regular expressions and dates as values, and a tagged template as a call (05decad)
+
 ## 2.7.3 (2026-12-19)
 
 The name badge of a part sits just above the top left of its ring and covers no code. A part you keep with a click now wears its badge too, so its name stays beside it.

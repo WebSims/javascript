@@ -1,0 +1,44 @@
+import * as ESTree from 'estree'
+import type Simulator from '@/core/simulator'
+import { JS_VALUE_UNDEFINED, JSValue, PrimitiveValue } from '@/core/types'
+
+// What every built-in function is given when it is called, and the small helpers they share.
+
+export type NativeCall = {
+    args: JSValue[]
+    thisValue: JSValue
+    // the call in the code, for the steps of functions it calls and for errors
+    node: ESTree.Node
+    // called with `new`
+    isNew: boolean
+}
+
+export type Native = (this: Simulator, call: NativeCall) => JSValue
+
+export const UNDEFINED = JS_VALUE_UNDEFINED
+
+export const arg = (call: NativeCall, position: number): JSValue => call.args[position] ?? UNDEFINED
+
+export const isUndefined = (value: JSValue) => value.type === 'primitive' && value.value === undefined
+
+// JavaScript's own value for a primitive, so its own methods can run on it.
+export function toRaw(this: Simulator, value: JSValue): PrimitiveValue {
+    return value.type === 'primitive' ? value.value : this.toString(value)
+}
+
+// The errors JavaScript's own code throws, by name. An error of the simulator itself has
+// another name and is never taken for one of the program's.
+const OWN_ERRORS = ['TypeError', 'RangeError', 'SyntaxError', 'URIError']
+
+// Runs a piece of JavaScript's own code for a built-in. When that throws, the program gets the
+// same error, where it can catch it. Functions of the program must not run in here.
+export const runOwn = <T>(simulator: Simulator, node: ESTree.Node, run: () => T): T => {
+    try {
+        return run()
+    } catch (error) {
+        if (error instanceof Error && OWN_ERRORS.includes(error.name)) {
+            return simulator.throwError(node, error.name, error.message)
+        }
+        throw error
+    }
+}

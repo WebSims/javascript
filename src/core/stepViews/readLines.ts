@@ -73,6 +73,8 @@ export const readEvaluating: Reader = (tools, moment) => {
         note.sentence = `Read the value ${src(expression)}.`
     } else if (expression.type === 'CallExpression') {
         note.sentence = `Get ready to call ${src(expression.callee)}.`
+    } else if (expression.type === 'TaggedTemplateExpression') {
+        note.sentence = `Get ready to call ${src(expression.tag)} with the pieces of the text.`
     } else {
         note.sentence = `Work out ${renderWithSubs(code, node.range, frame.subs.values())}.`
     }
@@ -84,7 +86,8 @@ export const readEvaluated: Reader = (tools, moment) => {
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const expression = node as ESTree.Expression
     // A call already shows its answer, put there when its layer closed.
-    if (expression.type === 'CallExpression') frame.subs.delete(rangeKey(node.range))
+    const isCall = expression.type === 'CallExpression' || expression.type === 'TaggedTemplateExpression'
+    if (isCall) frame.subs.delete(rangeKey(node.range))
     const before = renderWithSubs(code, node.range, frame.subs.values())
     const isFunction = isFunctionValue(value, heap)
     const builtIn = isBuiltin(value, heap)
@@ -93,7 +96,7 @@ export const readEvaluated: Reader = (tools, moment) => {
     // Plain values stay as written. An assignment stays too: only its right side turns into a value.
     // console.log(…) stays too: what it prints goes to the screen, not into the code.
     const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint
-    if (!staysAsCode && ((!isFunction && !builtIn) || expression.type === 'CallExpression' || expression.type === 'NewExpression')) {
+    if (!staysAsCode && ((!isFunction && !builtIn) || isCall || expression.type === 'NewExpression')) {
         setSub(frame, node.range, show(value, memory))
     }
 
@@ -137,7 +140,7 @@ export const readEvaluated: Reader = (tools, moment) => {
         const isIfTest = root?.type === 'IfStatement' && rangeKey((root.test as RangedNode).range) === rangeKey(node.range)
         note.sentence = describeBinary(expression.operator, left, right, valueText)
         if (isIfTest) note.sentence += valueText === 'true' ? ' Run the code inside the if.' : ' Skip the code inside the if.'
-    } else if (expression.type === 'CallExpression') {
+    } else if (isCall) {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
     } else if (expression.type === 'AssignmentExpression') {
         note.sentence = `${src(expression.left)} now holds ${valueText}.`

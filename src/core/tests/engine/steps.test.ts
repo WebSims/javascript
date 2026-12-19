@@ -182,7 +182,7 @@ describe('errors in the steps', () => {
 
     it('names a part of JavaScript it cannot run yet', () => {
         expect(() => runEngine('async function f() {}\nlet p = (async () => 1)()')).toThrow("can't run yet")
-        expect(() => runEngine('let r = /ab+c/')).toThrow('regular expression')
+        expect(() => runEngine('with (Math) { max(1, 2) }')).toThrow("can't run yet")
     })
 })
 

@@ -1,5 +1,6 @@
 import * as ESTree from "estree"
 import Simulator from "@/core/simulator"
+import { formatRegExp } from "@/core/regexp"
 import { JSValue, HEAP_OBJECT_TYPE, PrimitiveValue, CoerceHandlerMap, JSValuePrimitive, JSValueReference, JS_VALUE_UNDEFINED } from "@/core/types"
 
 /**
@@ -43,7 +44,7 @@ coerceHandlers['toNumber'] = function (jsValue: JSValue): number {
     if (jsValue.type === "primitive") {
         numberResult = Number(jsValue.value)
     } else {
-        const primitiveValue = this.toPrimitive(jsValue)
+        const primitiveValue = this.toPrimitive(jsValue, 'number')
         numberResult = Number(primitiveValue)
     }
 
@@ -64,10 +65,13 @@ coerceHandlers['toUint32'] = function (jsValue: JSValue): number {
  * Abstract operation: ToPrimitive
  * Converts an object to a primitive value
  */
-coerceHandlers['toPrimitive'] = function (jsValue: JSValue): PrimitiveValue {
+coerceHandlers['toPrimitive'] = function (jsValue: JSValue, hint?: 'number'): PrimitiveValue {
     if (jsValue.type === "primitive") {
         return jsValue.value
     }
+    // A date is a number where numbers are worked with (a - b, a < b), and a text elsewhere.
+    const date = this.getHeapObject(jsValue.ref).date
+    if (hint === 'number' && date !== undefined) return date
     return objectToText(this, jsValue.ref, [])
 }
 
@@ -85,9 +89,10 @@ const objectToText = (simulator: Simulator, ref: number, seen: number[]): string
     if (heapObj.type === HEAP_OBJECT_TYPE.FUNCTION) {
         if (heapObj.classNode) return `class ${heapObj.classNode.id?.name ?? ''} { [code] }`
         if (heapObj.native) return `function ${heapObj.native.split('.').pop()}() { [native code] }`
-        const name = heapObj.node && 'id' in heapObj.node && heapObj.node.id ? heapObj.node.id.name : ''
-        return `function ${name}() { [code] }`
+        return `function ${simulator.getFunctionName(heapObj)}() { [code] }`
     }
+    if (heapObj.regex) return formatRegExp(heapObj.regex)
+    if (heapObj.date !== undefined) return new Date(heapObj.date).toString()
     // An error reads as "TypeError: message".
     if (simulator.isError({ type: 'reference', ref })) return simulator.describeThrown({ type: 'reference', ref })
     return "[object Object]"
@@ -148,8 +153,9 @@ coerceHandlers['binaryOperator'] = function (
         }
     }
 
-    const a = this.toPrimitive(left) as Operand
-    const b = this.toPrimitive(right) as Operand
+    const hint = operator === '+' ? undefined : 'number'
+    const a = this.toPrimitive(left, hint) as Operand
+    const b = this.toPrimitive(right, hint) as Operand
     switch (operator) {
         case "+": return result(a + b)
         case "-": return result(a - b)
@@ -235,6 +241,11 @@ coerceHandlers['updateOperator'] = function (
     operand: JSValue,
     isPrefix: boolean
 ): { newValue: JSValue, returnValue: JSValue } {
+    // 5n++ stays a bigint.
+    if (operand.type === 'primitive' && typeof operand.value === 'bigint') {
+        const newValue = { type: "primitive", value: operator === '++' ? operand.value + 1n : operand.value - 1n } as const
+        return { newValue, returnValue: isPrefix ? newValue : operand }
+    }
     const operandNum = this.toNumber(operand)
 
     switch (operator) {
@@ -263,6 +274,7 @@ coerceHandlers['unaryOperator'] = function (
             return { type: 'primitive', value: +operandNum }
         }
         case '-': {
+            if (operand.type === 'primitive' && typeof operand.value === 'bigint') return { type: 'primitive', value: -operand.value }
             const operandNum = this.toNumber(operand)
             return { type: 'primitive', value: -operandNum }
         }
