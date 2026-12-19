@@ -104,7 +104,7 @@ const DesktopMenu: React.FC = () => {
                         Examples
                     </NavigationMenuTrigger>
                     <NavigationMenuContent>
-                        <div className="grid w-[800px] grid-cols-2 gap-10 p-6">
+                        <div className="grid max-h-[calc(100vh-5rem)] w-[800px] grid-cols-2 gap-10 overflow-y-auto p-6">
                             {Object.entries(groupedExamples).map(([category, examples]) => {
                                 const IconComponent = categoryIcons[category as keyof typeof categoryIcons]
                                 return (
