@@ -93,6 +93,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'generator',
+        title: 'Generator: a Countdown',
+        description: 'A function that pauses at every yield and goes on when it is asked for the next value',
+        category: 'functions',
+        active: true
+    },
+    {
         id: 'module-pattern',
         title: 'Module Pattern',
         description: 'A counter that keeps its number hidden inside a function',
