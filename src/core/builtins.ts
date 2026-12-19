@@ -2,6 +2,8 @@ import * as ESTree from 'estree'
 import Simulator, { primitive } from '@/core/simulator'
 import { PROMISE_NATIVES } from '@/core/promises'
 import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JS_VALUE_UNDEFINED, JSValue, JSValueReference, PrimitiveValue } from '@/core/types'
+import { createIterator } from '@/core/iteration'
+import { ITERATOR_KEY, ITERATOR_METHOD } from '@/core/keys'
 
 // What JavaScript provides before any code runs: console, Math, the methods of arrays and texts,
 // and a few global functions. Each built-in function is a function object in the heap whose
@@ -147,6 +149,29 @@ function flatten(this: Simulator, items: JSValue[], depth: number): JSValue[] {
     })
 }
 
+// list.values(), list.keys() and list.entries(): an iterator over the array as it is when each
+// item is asked for.
+const arrayIterator = (kind: 'values' | 'keys' | 'entries'): Native => function (call) {
+    const array = thisArray.call(this, call, kind)
+    let index = 0
+    return createIterator.call(this, () => {
+        if (index >= array.elements.length) return null
+        const position = index++
+        if (kind === 'keys') return primitive(position)
+        const item = array.elements[position] ?? UNDEFINED
+        return kind === 'values' ? item : this.createArray([primitive(position), item])
+    })
+}
+
+// next(), return() and throw() of an iterator or generator of JavaScript's own: each asks it
+// for a step and gives the answer back as an object, { value, done }.
+const iteratorMethod = (name: 'next' | 'return' | 'throw'): Native => function (call) {
+    const ask = call.thisValue.type === 'reference' ? this.getNativeIterator(call.thisValue.ref)?.[name] : undefined
+    if (!ask) return this.throwError(call.node, 'TypeError', `${name} can only be used on ${name === 'next' ? 'an iterator' : 'a generator'}`)
+    const step = ask(call.node, arg(call, 0))
+    return this.createObject({ value: step.value, done: primitive(step.done) })
+}
+
 function makeError(this: Simulator, call: NativeCall, name: string): JSValue {
     const message = arg(call, 0)
     return this.createError(name, isUndefined(message) ? '' : this.toString(message))
@@ -215,9 +240,11 @@ export const NATIVES: Record<string, Native> = {
     'Array.of': function (call) { return this.createArray([...call.args]) },
     'Array.from': function (call) {
         const source = arg(call, 0)
-        const items = source.type === 'reference' && this.getHeapObject(source.ref).type !== HEAP_OBJECT_TYPE.ARRAY
+        // Something with a length and numbered items, but no iterator, is read by position.
+        const isArrayLike = source.type === 'reference' && !this.isCallable(this.readProperty(source, ITERATOR_KEY))
+        const items = isArrayLike
             ? Array.from({ length: this.toNumber(this.readProperty(source, 'length')) || 0 }, (_, index) => this.readProperty(source, String(index)))
-            : this.iterate(call.node, source)
+            : this.iterate(call.node, source, 'Array.from')
         const fn = arg(call, 1)
         if (this.isCallable(fn)) {
             return this.createArray(items.map((item, index) => this.callValue(call.node, fn, [item, primitive(index)], UNDEFINED, 'Array.from')))
@@ -416,6 +443,25 @@ export const NATIVES: Record<string, Native> = {
         return total
     },
 
+    'Array.prototype.values': arrayIterator('values'),
+    'Array.prototype.keys': arrayIterator('keys'),
+    'Array.prototype.entries': arrayIterator('entries'),
+    [`Array.prototype.${ITERATOR_METHOD}`]: arrayIterator('values'),
+
+    /* iterators */
+    [`String.prototype.${ITERATOR_METHOD}`]: function (call) {
+        const letters = [...this.toString(call.thisValue)]
+        let index = 0
+        return createIterator.call(this, () => index < letters.length ? primitive(letters[index++]) : null)
+    },
+    'Iterator.prototype.next': iteratorMethod('next'),
+    'Generator.prototype.next': iteratorMethod('next'),
+    'Generator.prototype.return': iteratorMethod('return'),
+    'Generator.prototype.throw': iteratorMethod('throw'),
+    [`Generator.prototype.${ITERATOR_METHOD}`]: function (call) { return call.thisValue },
+    // An iterator is its own iterator, so a for...of loop can go through it.
+    [`Iterator.prototype.${ITERATOR_METHOD}`]: function (call) { return call.thisValue },
+
     /* objects */
     'Object.keys': function (call) { return this.createArray(this.getKeys(arg(call, 0)).map(key => primitive(key))) },
     'Object.values': function (call) {
@@ -439,7 +485,7 @@ export const NATIVES: Record<string, Native> = {
     },
     'Object.fromEntries': function (call) {
         const properties: Record<string, JSValue> = {}
-        for (const pair of this.iterate(call.node, arg(call, 0))) {
+        for (const pair of this.iterate(call.node, arg(call, 0), 'Object.fromEntries')) {
             properties[this.toPropertyKey(this.readProperty(pair, '0'))] = this.readProperty(pair, '1')
         }
         return this.createObject(properties)
@@ -510,6 +556,9 @@ export const BUILTIN_OBJECTS: { name: string, methods: string[], values?: Record
     { name: 'Number.prototype', methods: ['toFixed', 'toPrecision', 'toString'] },
     { name: 'Boolean.prototype', methods: ['toString'] },
     { name: 'Error.prototype', methods: ['toString'], values: { name: 'Error', message: '' } },
+    { name: 'Iterator.prototype', methods: ['next', ITERATOR_METHOD] },
+    { name: 'Generator.prototype', methods: ['next', 'return', 'throw', ITERATOR_METHOD] },
+    { name: 'Symbol', methods: [], values: { iterator: Symbol.iterator } },
     { name: 'console', methods: ['log', 'info', 'warn', 'error', 'debug'] },
     {
         name: 'Math',

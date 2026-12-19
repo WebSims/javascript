@@ -34,7 +34,7 @@ export default defineConfig([
         selector: [
           'ExpressionStatement > CallExpression[callee.property.name=/^(traverseExec|runStatements|runBlock|runInScope|runBody|bindPattern|bindParameters)$/]',
           // the generator helpers of execution.ts, called as helper.call(this, …)
-          'ExpressionStatement > CallExpression[callee.property.name="call"][callee.object.name=/^(evaluateKey|evaluateMember|evaluateArguments|runLoopBody|bindLoopHead|callSuper|defineClass)$/]',
+          'ExpressionStatement > CallExpression[callee.property.name="call"][callee.object.name=/^(evaluateKey|evaluateMember|evaluateArguments|runLoopBody|bindLoopHead|callSuper|defineClass|pauseAtYield|delegateYield)$/]',
         ].join(', '),
         message: 'This only makes the run, it does not run it. Write `yield*` before it, or wrap it in `this.runToEnd(…)` where the code cannot pause.',
       }],

@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import Simulator, { PausedCall, primitive } from '@/core/simulator'
+import Simulator, { primitive } from '@/core/simulator'
 import type { Native, NativeCall } from '@/core/builtins'
 import {
     BUBBLE_UP_TYPE,
@@ -91,8 +91,8 @@ type AsyncCall = {
     // where the call sits on the stacks while it runs
     scopeIndex: number
     memvalHeight: number
-    // set while the call is off the stacks, waiting
-    paused: PausedCall | null
+    // the call is off the stacks, waiting
+    isPaused: boolean
     // the code that called it has its promise: the call runs from the queue now
     handedOver: boolean
 }
@@ -357,12 +357,13 @@ export function callAsync(this: Simulator, node: ESTree.Node, run: Run<BubbleUp 
         run,
         scopeIndex: this.getLastScopeIndex() + 1,
         memvalHeight,
-        paused: null,
+        isPaused: false,
         handedOver: false,
     }
     driveAsync.call(this, call)
     call.handedOver = true
-    this.pushMemval(toReference(call.promise))
+    // A call that paused has left its promise on memval already (pauseAsync).
+    if (!call.isPaused) this.pushMemval(toReference(call.promise))
 }
 
 // Runs an async call on, from its start or from the await it paused at, until it pauses again
@@ -408,21 +409,20 @@ function pauseAsync(this: Simulator, call: AsyncCall, pause: Pause) {
         // `await 5` waits too: the rest of the function goes to the queue with the value as it is.
         queueReaction.call(this, reaction, 'fulfilled', value)
     }
-    call.paused = this.pauseCall(call.scopeIndex, call.memvalHeight)
-    this.noteExtra({ paused: { id: call.promise, kind: 'async' } })
-    this.addStep(node, EXEC_STEP_TYPE.PAUSE)
+    call.isPaused = true
+    // The first time, the code that called the function gets its promise as the answer. Later
+    // nobody waits for an answer: the event loop goes on to the next job.
+    this.addPauseStep(node, call.promise, 'async', 'await', call.scopeIndex, call.memvalHeight, toReference(call.promise))
+    if (call.handedOver) this.popMemval()
 }
 
 // The promise an async call waited for has its value: the call comes back on the stacks and
 // runs on from its await.
 function resumeAsync(this: Simulator, call: AsyncCall, node: ESTree.Node, sent: Resume) {
-    if (!call.paused) return
-    const place = this.resumeCall(call.paused)
-    call.paused = null
+    const place = this.addResumeStep(node, call.promise, sent.kind, false)
+    call.isPaused = false
     call.scopeIndex = place.scopeIndex
     call.memvalHeight = place.memvalHeight
-    this.noteExtra({ paused: { id: call.promise, kind: 'async' } })
-    this.addStep(node, EXEC_STEP_TYPE.RESUME)
     driveAsync.call(this, call, sent)
 }
 

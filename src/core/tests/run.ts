@@ -3,6 +3,7 @@ import { expect } from 'vitest'
 import { parseCode } from '@/core'
 import Simulator, { Limits } from '@/core/simulator'
 import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/core/types'
+import { isSymbolKey } from '@/core/keys'
 
 type Memory = ExecStep['memorySnapshot']
 
@@ -48,6 +49,19 @@ const checkSnapshot = (snapshot: Memory, memory: Memory) => {
         if (copy === scope || copy.variables === scope.variables) fail(`ended scope ${id} is the engine's own, not a copy`)
         if (!isSameScope(copy, scope)) fail(`ended scope ${id}`)
     }
+    const pausedIds = Object.keys(memory.paused)
+    if (Object.keys(snapshot.paused).length !== pausedIds.length) fail('the number of paused calls')
+    for (const id of pausedIds) {
+        const call = memory.paused[Number(id)]
+        const copy = snapshot.paused[Number(id)]
+        if (!copy) fail(`paused call ${id} is missing`)
+        if (copy === call || copy.scopes === call.scopes || copy.memval === call.memval) fail(`paused call ${id} is the engine's own, not a copy`)
+        if (copy.kind !== call.kind || copy.scopes.length !== call.scopes.length || !holdsSame(copy.memval, call.memval)) fail(`paused call ${id}`)
+        call.scopes.forEach((scope, index) => {
+            if (copy.scopes[index] === scope || copy.scopes[index].variables === scope.variables) fail(`scope ${index} of paused call ${id} is the engine's own, not a copy`)
+            if (!isSameScope(copy.scopes[index], scope)) fail(`scope ${index} of paused call ${id}`)
+        })
+    }
     if (snapshot.memval === memory.memval) fail('memval is the engine\'s own, not a copy')
     if (!holdsSame(snapshot.memval, memory.memval)) fail('memval')
     for (const ref in memory.heap) {
@@ -84,6 +98,18 @@ const freezeSnapshot = (snapshot: Memory) => {
             Object.freeze(scope)
             freezeValues(scope.variables)
             Object.values(scope.variables).forEach(variable => Object.freeze(variable.value))
+        }
+    }
+    if (!Object.isFrozen(snapshot.paused)) {
+        for (const call of Object.values(Object.freeze(snapshot.paused))) {
+            Object.freeze(call)
+            freezeValues(call.memval)
+            for (const scope of Object.freeze(call.scopes)) {
+                if (Object.isFrozen(scope)) continue
+                Object.freeze(scope)
+                freezeValues(scope.variables)
+                Object.values(scope.variables).forEach(variable => Object.freeze(variable.value))
+            }
         }
     }
     freezeValues(snapshot.memval)
@@ -132,7 +158,7 @@ class CheckedSimulator extends Simulator {
 
     createMemorySnapshot() {
         const snapshot = super.createMemorySnapshot()
-        checkSnapshot(snapshot, { scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval, queues: snapshot.queues })
+        checkSnapshot(snapshot, { scopes: this.scopes, ended: this.ended, paused: this.paused, heap: this.heap, memval: this.memval, queues: snapshot.queues })
         freezeSnapshot(snapshot)
         return snapshot
     }
@@ -154,7 +180,8 @@ const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain =
     if (object.type === 'function') return '[Function]'
     const inner = [...seen, value.ref]
     if (object.type === 'array') return object.elements.map(element => engineToPlain(element, heap, inner))
-    return Object.fromEntries(Object.entries(object.properties).map(([key, item]) => [key, engineToPlain(item, heap, inner)]))
+    // A method under a symbol, like [Symbol.iterator], is not one of the keys Node lists.
+    return Object.fromEntries(Object.entries(object.properties).filter(([key]) => !isSymbolKey(key)).map(([key, item]) => [key, engineToPlain(item, heap, inner)]))
 }
 
 const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {

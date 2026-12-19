@@ -6,7 +6,7 @@ export const JS_VALUE_TDZ = { type: "primitive", value: "not_initialized" } as c
 export const JS_VALUE_UNDEFINED = { type: "primitive", value: undefined } as const
 export const JS_VALUE_NAN = { type: "primitive", value: NaN } as const
 
-export type PrimitiveValue = ESTree.Literal["value"]
+export type PrimitiveValue = ESTree.Literal["value"] | symbol
 export type HeapRef = number
 
 export type JSValuePrimitive = { type: "primitive"; value: PrimitiveValue }
@@ -35,6 +35,9 @@ interface BaseObject {
     // other values this object keeps alive, which are not its properties: the callbacks that
     // wait for a promise, the promise a resolve function belongs to
     holds?: JSValue[]
+    // set on an iterator or a generator of JavaScript's own, which a call like list.entries()
+    // or a generator function gives. The views show it by this word, not as an object with keys.
+    made?: 'iterator' | 'generator'
 }
 
 interface Object extends BaseObject {
@@ -196,6 +199,37 @@ export type MemoryChange =
         kind: ScopeKind
         scopeIndex: number // Index in the memorySnapshot.scopes array
     }
+    | {
+        // A call pauses: its scopes leave memorySnapshot.scopes for memorySnapshot.paused[id]
+        type: "pause_call"
+        id: number
+        kind: PausedKind
+        // where it pauses: before its first line, at a yield, at an await
+        at: 'start' | 'yield' | 'await'
+    }
+    | {
+        // A paused call goes on: its scopes are back on top of memorySnapshot.scopes
+        type: "resume_call"
+        id: number
+        kind: PausedKind
+        // what it goes on with: a value, an error thrown where it paused, or an answer to return from there
+        how: Resume['kind']
+        // true the first time, when it starts from its first line
+        isStart: boolean
+    }
+
+// ----- Paused calls -----
+// A call that has paused in the middle and can go on later: a generator between two next()
+// calls, a function that waits at an await.
+export type PausedKind = 'generator' | 'async'
+
+export type Paused = {
+    kind: PausedKind
+    // its scopes as they were on the stack, the function's own first
+    scopes: Scope[]
+    // the values of the line it paused in
+    memval: Memval[]
+}
 
 // ----- Memval -----
 export type Memval = JSValue
@@ -232,14 +266,13 @@ export const EXEC_STEP_TYPE = {
     EXECUTED: 'executed',
     EVALUATING: 'evaluating',
     EVALUATED: 'evaluated',
+    PAUSE: 'pause',
+    RESUME: 'resume',
     SCRIPT_EXECUTED: 'script_executed',
     // a job that waited in a queue starts to run
     JOB: 'job',
     // a promise gets its value or its error, or starts to wait for another promise
     SETTLE: 'settle',
-    // a call leaves the stack to wait, and comes back to go on
-    PAUSE: 'pause',
-    RESUME: 'resume',
 } as const
 export type ExecStepType =
     | 'script_execution'
@@ -251,11 +284,11 @@ export type ExecStepType =
     | 'executed'
     | 'evaluating'
     | 'evaluated'
+    | 'pause'
+    | 'resume'
     | 'script_executed'
     | 'job'
     | 'settle'
-    | 'pause'
-    | 'resume'
 
 // Represents a single step in the code execution simulation
 export type ExecStep = {
@@ -270,6 +303,9 @@ export type ExecStep = {
         // The scopes that have ended while a function written in them could still be reached,
         // by id: that function can still read and change their variables (a closure).
         ended: Record<number, Scope>
+        // The calls that have paused and can go on later, each under a number of its own (for
+        // a generator, the ref of its generator object). Their scopes are not in `scopes`.
+        paused: Record<number, Paused>
         // The heap storing shared objects/arrays/functions. Its own keys are the program's
         // objects; heap[ref] also finds the built-ins (at negative refs).
         heap: Heap
@@ -291,12 +327,13 @@ export type ExecStep = {
     // on the 'function_call' step of a function that a built-in calls, like the one given to
     // list.map(): that built-in
     calledBy?: string
+    // on the 'function_call' step of a function that no code calls by name, like the next() a
+    // for...of loop calls: that name
+    calledAs?: string
     // on a 'job' step: the job that starts. It is no longer in the queue.
     job?: QueuedJob
     // on a 'settle' step: the promise it is about
     settled?: HeapRef
-    // on a 'pause' and a 'resume' step: the call that leaves the stack or comes back
-    paused?: { id: number, kind: 'async' }
 }
 
 export type TraverseASTOptions = {
@@ -315,7 +352,7 @@ export type TraverseASTOptions = {
 // code holds the await or the yield.
 
 // What a body hands over when it pauses: what it waits for (await) or gives out (yield).
-// `node` is the code that pauses.
+// `node` is the code that pauses, for the step.
 export type Pause = { kind: 'await' | 'yield', value: JSValue, node?: ESTree.Node }
 
 // What a body is sent when it goes on from the place it paused: a value to work on with, an

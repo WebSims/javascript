@@ -9,6 +9,8 @@ import { collectObjects, countRows, getChangedCells, getReadScope, groupScopesBy
 import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
 import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/core/stepViews/readLines'
+import { readJob, readSettle } from '@/core/stepViews/readQueues'
+import { readPause, readResume } from '@/core/stepViews/readPauses'
 
 // Turns the engine's steps into what the stage shows at each step:
 // one layer per running part of the code (the main program, then one per function call),
@@ -49,6 +51,7 @@ const createKeeper = <T>(size: number) => {
 }
 
 const NO_KEPT = new Map<number, KeptMemory>()
+const NO_PAUSED = new Map<number, Layer>()
 
 // Who reads each kind of step.
 const READERS: Record<ExecStepType, Reader> = {
@@ -61,7 +64,11 @@ const READERS: Record<ExecStepType, Reader> = {
     evaluating: readEvaluating,
     evaluated: readEvaluated,
     executed: readExecuted,
+    pause: readPause,
+    resume: readResume,
     script_executed: readScriptEnd,
+    job: readJob,
+    settle: readSettle,
 }
 
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
@@ -151,10 +158,12 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const layerIndex = groupScopesByLayer(step.memorySnapshot.scopes).findIndex(group => group.some(item => item.scopeIndex === scopeIndex))
         return frames[layerIndex]?.id
     }
-    // Where a kept variable lives, for a sentence.
-    const keptPlace = (owner: number, frames: FrameState[]) => {
+    // Where a variable lives that is not in a scope on the stack, for a sentence: in memory kept
+    // from a scope that ended, or in the memory of a call that has paused.
+    const keptPlace = (owner: number, { frames, paused }: Reading) => {
         const running = frames.find(frame => frame.id === owner)
         if (running) return running === frames[frames.length - 1] ? 'the memory kept here' : `${nameOf(running)}'s kept memory`
+        for (const frame of paused.values()) if (frame.id === owner) return `the memory of ${frame.title}, which is paused`
         return `the memory kept from ${calls.get(owner)?.title ?? 'an earlier call'}`
     }
     const setSub = (frame: FrameState, range: [number, number], shown: Shown) => {
@@ -234,9 +243,19 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         return note
     }
 
+    // A call that has paused, as it stands at a step: its code as it was, its memory as it is now.
+    const toPausedLayer = (pauseId: number, frame: FrameState, step: ExecStep, readScope: number): Layer => {
+        const call = calls.get(frame.id)
+        const depth = call?.depth ?? 1
+        const groups: ReturnType<typeof groupScopesByLayer> = []
+        groups[depth] = (step.memorySnapshot.paused[pauseId]?.scopes ?? []).map(scope => ({ scope, scopeIndex: call?.scopeIndex ?? depth }))
+        return toLayer(frame, depth, false, step, groups, readScope, null)
+    }
+
     // The view of a step, from the reading right after that step.
     let output: string[] = []
     const lastKept = new Map<number, { text: string, memory: KeptMemory }>()
+    const lastPaused = new Map<number, { text: string, layer: Layer }>()
     const toView = (reading: Reading, step: ExecStep, note: StepNote): StepView => {
         const groups = groupScopesByLayer(step.memorySnapshot.scopes)
         const readScope = getReadScope(step)
@@ -266,6 +285,21 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                 }
             }
         }
+        let paused = NO_PAUSED
+        if (reading.paused.size > 0) {
+            paused = new Map()
+            for (const [pauseId, frame] of reading.paused) {
+                const layer = toPausedLayer(pauseId, frame, step, readScope)
+                // The same look as at the step before is the very same thing, so its card is not drawn again.
+                const text = JSON.stringify(layer)
+                const last = lastPaused.get(frame.id)
+                if (last?.text === text) paused.set(frame.id, last.layer)
+                else {
+                    lastPaused.set(frame.id, { text, layer })
+                    paused.set(frame.id, layer)
+                }
+            }
+        }
         return {
             index: step.index,
             sentence: note.sentence,
@@ -275,6 +309,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             objects: collectObjects(step, numbers),
             output,
             kept,
+            paused,
         }
     }
 
@@ -314,7 +349,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         return rows
     }
 
-    const reading: Reading = { frames: [], nextFrameId: 0, pendingCall: null, printed: 0 }
+    const reading: Reading = { frames: [], nextFrameId: 0, pendingCall: null, printed: 0, paused: new Map() }
     seen = types
     for (const step of steps) {
         const before = steps[step.index - 1]
@@ -344,8 +379,15 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         for (const entry of step.consoleAdded ?? []) printed.push(formatPrint(entry.values, heap))
         if (step.scopeIndex > maxScopeIndex) maxScopeIndex = step.scopeIndex
 
-        // A call opened or closed.
-        if (frames.length > depthBefore) {
+        // A call paused or was woken up: it is still the same call.
+        if (step.memoryChange.type === 'pause_call') {
+            const call = calls.get(closing.id)
+            if (call) (call.pauses ??= []).push(step.index)
+            // Its memory is off the stack: a function made in it still finds its variables there.
+            for (const scope of step.memorySnapshot.paused[step.memoryChange.id]?.scopes ?? []) owners.set(scope.id, closing.id)
+        } else if (step.type === 'resume') {
+            // nothing new to note
+        } else if (frames.length > depthBefore) {
             const frame = frames[frames.length - 1]
             const parent = frames[frames.length - 2]
             const depth = frames.length - 1
@@ -410,8 +452,8 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
     }
     seen = null
-    // What is still open at the end ran until the last step.
-    for (const frame of reading.frames) {
+    // What is still open or paused at the end ran until the last step.
+    for (const frame of [...reading.frames, ...reading.paused.values()]) {
         const call = calls.get(frame.id)
         if (!call) continue
         call.lastStep = steps.length - 1
@@ -467,7 +509,16 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const state = readUpTo(call.lastStep, { index: key.index, reading: copyReading(key.reading) })
         const note = read(state, step, steps[call.lastStep - 1], false)
         const depth = state.frames.findIndex(frame => frame.id === id)
-        if (depth < 0) return undefined
+        if (depth < 0) {
+            // A call that was still paused when the run ended.
+            for (const [pauseId, frame] of state.paused) {
+                if (frame.id !== id) continue
+                const layer = toPausedLayer(pauseId, frame, step, getReadScope(step))
+                lasts.set(id, layer)
+                return layer
+            }
+            return undefined
+        }
         const isTop = depth === state.frames.length - 1
         const layer = toLayer(state.frames[depth], depth, isTop, step, groupScopesByLayer(step.memorySnapshot.scopes), getReadScope(step), isTop ? note.focusOverride : null)
         lasts.set(id, layer)

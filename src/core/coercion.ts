@@ -90,6 +90,8 @@ const objectToText = (simulator: Simulator, ref: number, seen: number[]): string
     }
     // An error reads as "TypeError: message".
     if (simulator.isError({ type: 'reference', ref })) return simulator.describeThrown({ type: 'reference', ref })
+    if (heapObj.made === 'generator') return '[object Generator]'
+    if (heapObj.made === 'iterator') return '[object Array Iterator]'
     return "[object Object]"
 }
 
