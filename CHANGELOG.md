@@ -14,6 +14,17 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.10.0 (2026-12-19)
+
+The simulator now runs generator functions: a call pauses at every yield, keeps its memory on its card and goes on when it is asked for the next value. Loops, spread and destructuring work with anything that can hand out items one by one.
+
+### New
+
+- **engine:** add the iterator protocol with Symbol.iterator (dd7e8c7)
+- **engine:** add generator functions with yield and yield* (447957a)
+- **examples:** add a generator countdown example (f41fbb6)
+- **stage:** show a paused generator call on its card (2bc2624)
+
 ## 2.7.3 (2026-12-19)
 
 The name badge of a part sits just above the top left of its ring and covers no code. A part you keep with a click now wears its badge too, so its name stays beside it.

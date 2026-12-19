@@ -17,7 +17,8 @@ export type Call = {
     // the first and the last step at which the call is running or waiting
     firstStep: number
     lastStep: number
-    // for a call that pauses in between, like a generator's: the steps at which it paused
+    // For a call that pauses in between, like a generator's: the steps at which it paused. A
+    // call that is still paused when the run ends has the last step of the run as its last.
     pauses?: number[]
     // the most variables it ever holds
     cellCount: number
