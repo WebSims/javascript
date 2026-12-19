@@ -38,6 +38,33 @@ export const findHeads = (program: ESTree.Node) => {
     return heads
 }
 
+// What a function written inside an object or a class is: a method, a getter or a setter, and its name.
+// `start` is where it is written: its function starts later, at the `(` after the name.
+export type Member = { kind: 'method' | 'get' | 'set', name: string, start: number }
+
+export const findMembers = (program: ESTree.Node, code: string) => {
+    const members = new Map<ESTree.Node, Member>()
+    const visit = (node: unknown) => {
+        if (!node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(visit)
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        const isMember = (item.type === 'Property' && (item.method || item.kind !== 'init')) || (item.type === 'MethodDefinition' && item.kind !== 'constructor')
+        if (isMember) {
+            const kind = item.kind === 'get' || item.kind === 'set' ? item.kind : 'method'
+            members.set(item.value as ESTree.Node, { kind, name: squash(code.slice(...(item.key as RangedNode).range)), start: (item as RangedNode).range[0] })
+        }
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+        }
+    }
+    visit(program)
+    return members
+}
+
 export const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 export const rangeKey = (range: [number, number]) => `${range[0]}:${range[1]}`

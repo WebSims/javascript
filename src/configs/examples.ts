@@ -34,7 +34,7 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         title: 'Class Definition',
         description: 'A blueprint for objects, with methods, getters and a child class',
         category: 'classes',
-        active: false
+        active: true
     },
     {
         id: 'for-loop',

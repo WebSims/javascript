@@ -1,7 +1,8 @@
 import * as ESTree from 'estree'
 import { ExecStep, HeapObject, JSValue, Scope } from '@/core/types'
 import type { HeapItem, MemoryCell, ObjectEntry } from '@/core/stepViews/types'
-import { KeptNumbers, Memory, isBuiltin, isTdz, showValue } from '@/core/stepViews/values'
+import { KeptNumbers, Memory, accessorWords, formatShort, isBuiltin, isTdz, listRowKeys, showValue } from '@/core/stepViews/values'
+import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, keyLabel } from '@/core/keys'
 
 // Memory at a step: scopes by layer, the cells that changed and the objects.
 
@@ -49,22 +50,49 @@ export const toCell = (name: string, value: JSValue, scope: number, memory: Memo
     return { name, value: text, type, ref, keeps, changed, read, scope }
 }
 
+// The rows of one object, as the stage draws it. A property that is a getter or setter shows
+// that in place of a value. A Map shows its keys and values, a Set its values.
+const toRows = (ref: number, object: HeapObject, step: ExecStep, numbers: KeptNumbers): ObjectEntry[] => {
+    const change = step.memoryChange
+    const changedKey = change.type === 'write_property' && change.ref === ref ? String(change.property) : null
+    const show = (value: JSValue) => showValue(value, step.memorySnapshot, numbers)
+    if (object.type === 'array') {
+        return object.elements.map((element, index) => ({ key: String(index), ...show(element), changed: changedKey === String(index) }))
+    }
+    if (object.type === 'object' && object.kind) {
+        return Object.keys(object.properties).filter(isEntryKey).map(id => {
+            const key = object.properties[id]
+            const value = object.properties[ENTRY_VALUE + id.slice(ENTRY_KEY.length)]
+            return { id, key: value ? formatShort(key, step.memorySnapshot.heap) : '', ...show(value ?? key), changed: changedKey === id }
+        })
+    }
+    const isFrozen = object.locked === 'frozen'
+    return listRowKeys(object).map(id => {
+        const flags = object.flags?.[id]
+        const entry: ObjectEntry = flags?.accessor
+            ? { id, key: keyLabel(id), text: accessorWords(flags, 'getter', 'setter', ' + '), type: 'function', accessor: accessorWords(flags, 'get', 'set', ' ') as ObjectEntry['accessor'], changed: changedKey === id }
+            : { id, key: keyLabel(id), ...show(object.properties[id]), changed: changedKey === id }
+        if (isPrivateKey(id)) entry.isPrivate = true
+        if (isFrozen || flags?.readonly) entry.isReadonly = true
+        return entry
+    })
+}
+
+const ITEM_TYPES = { map: 'map', set: 'set', weakmap: 'map', weakset: 'set' } as const
+
 export const collectObjects = (step: ExecStep, numbers: KeptNumbers): HeapItem[] => {
     const { heap } = step.memorySnapshot
-    const change = step.memoryChange
     return Object.entries(heap)
         .filter(([, object]) => object.type !== 'function' && !object.builtin)
         .map(([refText, object]) => {
             const ref = Number(refText)
-            const toEntry = (key: string, value: JSValue): ObjectEntry => ({
-                key,
-                ...showValue(value, step.memorySnapshot, numbers),
-                changed: change.type === 'write_property' && change.ref === ref && String(change.property) === key,
-            })
-            if (object.type === 'array') {
-                return { ref, type: 'array' as const, entries: object.elements.map((element, index) => toEntry(String(index), element)) }
+            const item: HeapItem = {
+                ref,
+                type: object.type === 'object' && object.kind ? ITEM_TYPES[object.kind] : object.type as 'object' | 'array',
+                entries: toRows(ref, object, step, numbers),
             }
-            return { ref, type: 'object' as const, entries: Object.entries(object.properties).map(([key, value]) => toEntry(key, value)) }
+            if (object.locked) item.locked = object.locked
+            return item
         })
 }
 
@@ -79,5 +107,7 @@ export const getReadScope = (step: ExecStep) => {
 // How many rows an object takes beside the main program, or 0 when it is not drawn there.
 export const countRows = (object: HeapObject) => {
     if (object.type === 'function' || object.builtin) return 0
-    return Math.max(1, object.type === 'array' ? object.elements.length : Object.keys(object.properties).length)
+    if (object.type === 'array') return Math.max(1, object.elements.length)
+    if (object.type === 'object' && object.kind) return Math.max(1, Object.keys(object.properties).filter(isEntryKey).length)
+    return Math.max(1, listRowKeys(object).length)
 }

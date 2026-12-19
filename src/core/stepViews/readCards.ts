@@ -28,7 +28,7 @@ export const readScriptStart: Reader = (tools, moment) => {
 
 // A scope opens: the card of a call, or a block inside a card.
 export const readScopeOpening: Reader = (_, moment) => {
-    const { reading, frames, frame, step, node, note } = moment
+    const { reading, frames, frame, step, node, heap, note } = moment
     const change = step.memoryChange
     if (change.type !== 'push_scope') return
     if (change.kind === 'program') {
@@ -51,14 +51,25 @@ export const readScopeOpening: Reader = (_, moment) => {
             waitingAt: null,
             argRanges: call.argRanges,
             calledBy: call.calledBy,
+            accessor: call.accessor,
+            keepsCode: call.keepsCode,
         })
-        note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
+        note.sentence = call.accessor === 'set'
+            ? `A new card opens for the setter, ${call.title}. ${nameOf(caller, true)} waits until it is done.`
+            : call.accessor === 'get'
+                ? `A new card opens for the getter, ${call.title}. ${nameOf(caller, true)} waits for its answer.`
+                : `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
     } else if (change.kind === 'loop') {
         note.sentence = 'Start the loop.'
     } else if (change.kind === 'catch') {
         note.sentence = 'Go into the catch block.'
     } else if (node.type === 'ClassBody') {
-        note.sentence = 'Set up the fields of the new object.'
+        // The scope of a class's own (static) parts has the class as `this`.
+        note.sentence = isFunctionValue(change.scope.thisValue, heap)
+            ? 'Set up what the class keeps for itself: its static parts.'
+            : 'Set up the fields of the new object.'
+    } else if (node.type === 'StaticBlock') {
+        note.sentence = 'Go inside the static { } block. It runs once, now that the class is made.'
     } else {
         note.sentence = 'Go inside the { } block.'
     }
@@ -119,7 +130,7 @@ export const readHoisting: Reader = (tools, moment) => {
 
 // A function is called: who is called, and with what, is kept until its scope opens.
 export const readCall: Reader = (tools, moment) => {
-    const { code, src } = tools
+    const { code, members, src } = tools
     const { reading, step, frame, node, heap, note } = moment
     const memval = step.memorySnapshot.memval
     const fnRef = memval[memval.length - 1]
@@ -128,9 +139,40 @@ export const readCall: Reader = (tools, moment) => {
     const fnObject = fnRef?.type === 'reference' ? heap[fnRef.ref] : undefined
     const fnNode = fnObject?.type === 'function' ? fnObject.node as ESTree.Function & RangedNode : undefined
     const ownName = fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : undefined
+    const calledBy = step.calledBy
+    // The head of a method starts at its name, before the `(` where its function starts.
+    const headerStart = fnNode ? members.get(fnNode)?.start ?? fnNode.range[0] : 0
+    if (step.accessor) {
+        // A getter or a setter: reading or writing a property runs a function.
+        const { kind, name: property } = step.accessor
+        const site = node as unknown as ESTree.Node
+        const written = kind === 'set' ? formatShort(memval[memval.length - 3], heap) : ''
+        const title = kind === 'get' ? `get ${property}()` : `set ${property}(${written})`
+        const assigned = site.type === 'AssignmentExpression' && site.operator === '=' ? [(site.right as RangedNode).range] : []
+        reading.pendingCall = {
+            title,
+            params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
+            args: kind === 'set' ? [written] : [],
+            argRanges: calledBy ? [] : assigned,
+            codeRange: fnNode ? [lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
+            headerRange: fnNode ? [headerStart, (fnNode.body as RangedNode).range[0] - 1] : null,
+            callRange: node.range,
+            calledBy,
+            accessor: kind,
+            keepsCode: kind === 'set' || site.type !== 'MemberExpression',
+        }
+        const waits = `${nameOf(frame, true)} waits ${kind === 'get' ? 'for the answer' : 'until it is done'}.`
+        if (calledBy) {
+            note.sentence = `${calledBy} ${kind === 'get' ? 'reads' : 'writes to'} ${property}. That runs the ${kind === 'get' ? 'getter' : 'setter'} ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
+        } else if (kind === 'get') {
+            note.sentence = `${property} is a getter: reading it runs a function that works out the value. ${waits}`
+        } else {
+            note.sentence = `${property} is a setter: writing to it runs a function that gets the new value, ${written}. ${waits}`
+        }
+        return
+    }
     const callNode = node as unknown as ESTree.CallExpression | ESTree.NewExpression
     const callee = callNode.callee
-    const calledBy = step.calledBy
     const argNodes = callNode.arguments as RangedNode[]
     let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
     let argRanges = argNodes.map(argument => argument.range)
@@ -156,6 +198,8 @@ export const readCall: Reader = (tools, moment) => {
         } else {
             name = method
         }
+    } else if (callee.type === 'MemberExpression' && (callee.property.type as string) === 'PrivateIdentifier') {
+        name = src(callee.property)
     }
     const title = `${name}(${args.join(', ')})`
 
@@ -165,7 +209,7 @@ export const readCall: Reader = (tools, moment) => {
         args,
         argRanges,
         codeRange: fnNode ? [calledBy ? fnNode.range[0] : lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
-        headerRange: fnNode ? [fnNode.range[0], (fnNode.body as RangedNode).range[0] - 1] : null,
+        headerRange: fnNode ? [headerStart, (fnNode.body as RangedNode).range[0] - 1] : null,
         callRange: node.range,
         calledBy,
     }
@@ -197,7 +241,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         }
         frames.pop()
         note.focusOverride = caller.waitingAt
-        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy) {
+        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy && !finished.keepsCode) {
             // The answer takes the place of the call right away.
             setSub(caller, caller.waitingAt, show(value, memory))
             if (finished.resultRange) {
@@ -212,7 +256,9 @@ export const readScopeClosing: Reader = (tools, moment) => {
         caller.status = 'running'
         caller.waitingAt = null
         caller.waitingFor = undefined
-        if (finished.calledBy) {
+        if (finished.accessor === 'set') {
+            note.sentence = `The ${finished.title} card is finished. A setter gives no answer back.`
+        } else if (finished.calledBy) {
             note.sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
         } else {
             note.sentence = step.bubbleUp === 'return'
@@ -222,7 +268,10 @@ export const readScopeClosing: Reader = (tools, moment) => {
     } else if (change.kind === 'loop') {
         note.sentence = 'The loop is finished.'
     } else if (node.type === 'ClassBody') {
-        note.sentence = 'The fields are set.'
+        const closedScope = before?.memorySnapshot.scopes[change.scopeIndex]
+        note.sentence = isFunctionValue(closedScope?.thisValue, heap) ? 'The static parts of the class are set.' : 'The fields are set.'
+    } else if (node.type === 'StaticBlock') {
+        note.sentence = 'Leave the static { } block.'
     } else {
         note.sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : 'Leave the { } block.'
     }

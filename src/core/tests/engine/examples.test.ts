@@ -10,7 +10,7 @@ import { expectSameAsNode } from '@/core/tests/run'
 const EXAMPLES_DIR = path.resolve(__dirname, '../../../examples')
 
 // Examples that use parts of JavaScript the engine cannot run yet.
-const NOT_YET = ['class']
+const NOT_YET: string[] = []
 
 const topLevelNames = (code: string) => parseCode(code).body.flatMap(statement => {
     if (statement.type === 'VariableDeclaration') return statement.declarations.flatMap(item => getPatternNames(item.id))

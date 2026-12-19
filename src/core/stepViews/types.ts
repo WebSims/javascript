@@ -3,7 +3,7 @@ import type { RunTree } from '@/core/runTree'
 // What the stage is given for each step: layers, memory, values that move and one sentence.
 
 // What a value is, in JavaScript's own words. The stage draws every value by its type.
-export type ValueType = 'number' | 'string' | 'boolean' | 'undefined' | 'null' | 'function' | 'object' | 'array'
+export type ValueType = 'number' | 'string' | 'boolean' | 'undefined' | 'null' | 'symbol' | 'function' | 'object' | 'array'
 
 // A value as the stage shows it: its text, its type and, for an object or an array, which one it is.
 export type Shown = {
@@ -88,15 +88,31 @@ export type Flight = Shown & {
     to: Anchor
 }
 
+// One row of an object: a property, an item of an array, an entry of a Map or a Set.
 export type ObjectEntry = Shown & {
+    // the name as the code writes it: `name`, `#count`, `[Symbol(id)]`, or the key of a Map entry.
+    // Empty for a value of a Set, which has no name.
     key: string
     changed: boolean
+    // what tells this row apart from the others of its object, where `key` may not
+    id?: string
+    // The property is a getter and/or a setter: reading or writing it runs a function.
+    accessor?: 'get' | 'set' | 'get set'
+    // a #private field: only the code of its class can use it
+    isPrivate?: boolean
+    // the value cannot be changed
+    isReadonly?: boolean
 }
+
+// What kind of thing an object is. A WeakMap shows as a 'map' and a WeakSet as a 'set'.
+export type HeapItemType = 'object' | 'array' | 'map' | 'set'
 
 export type HeapItem = {
     ref: number
-    type: 'object' | 'array'
+    type: HeapItemType
     entries: ObjectEntry[]
+    // Set when the object is closed for changes, by Object.freeze and the like.
+    locked?: 'closed' | 'sealed' | 'frozen'
 }
 
 export type StepView = {

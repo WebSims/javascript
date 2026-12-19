@@ -73,3 +73,10 @@ class Student extends Person {
         return this.grade;
     }
 }
+
+const ana = new Student("Ana", 12, 7);
+const greeting = ana.greet();
+const info = ana.info;
+ana.info = "Sam 13";
+const shout = ana.getUpperName();
+const total = Person.count;

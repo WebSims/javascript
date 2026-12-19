@@ -2,8 +2,9 @@ import * as ESTree from 'estree'
 import { formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findScopeIndexOf } from '@/core/stepViews/memory'
-import { describeBinary } from '@/core/stepViews/words'
+import { describeBinary, describeNative } from '@/core/stepViews/words'
 import { Reader, nameOf } from '@/core/stepViews/reading'
+import { keyLabel } from '@/core/keys'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -50,17 +51,29 @@ export const readExecuting: Reader = (tools, moment) => {
         note.sentence = `Next: make the class ${statement.id?.name ?? ''}.`
     } else if ((statement as ESTree.Node).type === 'PropertyDefinition') {
         const field = statement as unknown as ESTree.PropertyDefinition
-        note.sentence = `Next: give the new object its field ${src(field.key)}.`
+        note.sentence = field.static
+            ? `Next: give the class itself the field ${src(field.key)}. It is static: the class holds it, not its objects.`
+            : `Next: give the new object its field ${src(field.key)}.${field.key.type === 'PrivateIdentifier' ? ' The # makes it private: only code inside the class can use it.' : ''}`
     } else {
         note.sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
     }
 }
 
+const MEMBER_WORDS = { method: 'method', get: 'getter', set: 'setter' }
+
+// What a method, a getter or a setter is, said once where it is made.
+const MEMBER_MEANINGS = {
+    method: 'a function that belongs to the object',
+    get: 'a function that runs when the code reads this property',
+    set: 'a function that runs when the code gives this property a value',
+}
+
 // A part of the line is about to be worked out.
 export const readEvaluating: Reader = (tools, moment) => {
-    const { code, heads, src } = tools
+    const { code, heads, members, src } = tools
     const { step, node, frame, note } = moment
     const expression = node as ESTree.Expression
+    const member = members.get(step.node as ESTree.Node)
     // Back to the head of a loop: its test is the line the computer is on now.
     const head = heads.get(step.node as ESTree.Node)
     if (head && frame.root !== head) {
@@ -73,6 +86,8 @@ export const readEvaluating: Reader = (tools, moment) => {
         note.sentence = `Read the value ${src(expression)}.`
     } else if (expression.type === 'CallExpression') {
         note.sentence = `Get ready to call ${src(expression.callee)}.`
+    } else if (member) {
+        note.sentence = `Read the ${MEMBER_WORDS[member.kind]} ${member.name}.`
     } else {
         note.sentence = `Work out ${renderWithSubs(code, node.range, frame.subs.values())}.`
     }
@@ -80,11 +95,15 @@ export const readEvaluating: Reader = (tools, moment) => {
 
 // A part of the line has its value: the value takes its place in the code.
 export const readEvaluated: Reader = (tools, moment) => {
-    const { code, src, show, setSub, findOwner, keptPlace } = tools
+    const { code, members, src, show, setSub, findOwner, keptPlace } = tools
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const expression = node as ESTree.Expression
+    const member = members.get(step.node as ESTree.Node)
+    // A getter ran for this read, or a setter for this write.
+    const gotten = step.accessor?.kind === 'get' && expression.type === 'MemberExpression'
+    const wasSet = step.accessor?.kind === 'set' && (expression.type === 'AssignmentExpression' || expression.type === 'UpdateExpression')
     // A call already shows its answer, put there when its layer closed.
-    if (expression.type === 'CallExpression') frame.subs.delete(rangeKey(node.range))
+    if (expression.type === 'CallExpression' || gotten) frame.subs.delete(rangeKey(node.range))
     const before = renderWithSubs(code, node.range, frame.subs.values())
     const isFunction = isFunctionValue(value, heap)
     const builtIn = isBuiltin(value, heap)
@@ -102,7 +121,7 @@ export const readEvaluated: Reader = (tools, moment) => {
         const line = entry ? formatPrint(entry.values, heap) : ''
         note.sentence = line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.'
     } else if (step.nativeCall) {
-        note.sentence = `${before} is ${valueText}.`
+        note.sentence = describeNative(step.nativeCall, before, valueText) ?? `${before} is ${valueText}.`
     } else if (builtIn) {
         const what = isFunction ? 'a function built into JavaScript' : 'built into JavaScript'
         note.sentence = `${src(expression)} is ${what}.`
@@ -137,8 +156,18 @@ export const readEvaluated: Reader = (tools, moment) => {
         const isIfTest = root?.type === 'IfStatement' && rangeKey((root.test as RangedNode).range) === rangeKey(node.range)
         note.sentence = describeBinary(expression.operator, left, right, valueText)
         if (isIfTest) note.sentence += valueText === 'true' ? ' Run the code inside the if.' : ' Skip the code inside the if.'
-    } else if (expression.type === 'CallExpression') {
+    } else if (expression.type === 'CallExpression' || gotten) {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
+    } else if (wasSet) {
+        note.sentence = `Back in ${nameOf(frame)}: the setter ${step.accessor?.name} did the work for ${src(expression)}.`
+    } else if (member) {
+        note.sentence = `${member.name} is a ${MEMBER_WORDS[member.kind]}: ${MEMBER_MEANINGS[member.kind]}.`
+    } else if (expression.type === 'AssignmentExpression' && expression.left.type === 'MemberExpression' && step.memoryChange.type === 'none' && !step.bubbleUp) {
+        // The write did nothing: the object is frozen, or the property is read-only.
+        const target = frame.subs.get(rangeKey((expression.left.object as RangedNode).range))
+        const locked = target?.ref !== undefined ? heap[target.ref]?.locked : undefined
+        const why = locked === 'frozen' ? 'the object is frozen' : locked ? 'the object takes no new properties' : 'this property cannot be changed'
+        note.sentence = `Nothing changes: ${why}, so JavaScript skips ${src(expression)}.`
     } else if (expression.type === 'AssignmentExpression') {
         note.sentence = `${src(expression.left)} now holds ${valueText}.`
         const change = step.memoryChange
@@ -197,14 +226,14 @@ export const readExecuted: Reader = (tools, moment) => {
     } else if (statement.type === 'ClassDeclaration') {
         note.sentence = `The class ${statement.id?.name ?? ''} is ready.`
     } else if ((statement as ESTree.Node).type === 'PropertyDefinition' && step.memoryChange.type === 'write_property') {
-        note.sentence = `${String(step.memoryChange.property)} is set to ${formatValue(step.memoryChange.value, heap)}.`
+        note.sentence = `${keyLabel(String(step.memoryChange.property))} is set to ${formatValue(step.memoryChange.value, heap)}.`
     } else if (step.bubbleUp === 'throw') {
         const change = step.memoryChange
         const error = change.type === 'create_heap_object' ? change.value.properties : null
         if (statement.type === 'ThrowStatement') {
             note.sentence = 'The error is thrown. The code stops here and looks for a catch.'
         } else if (error?.name?.type === 'primitive' && error.message?.type === 'primitive') {
-            note.sentence = `${error.name.value}: ${error.message.value} The code stops here.`
+            note.sentence = `${String(error.name.value)}: ${String(error.message.value)} The code stops here.`
         } else {
             note.sentence = 'Something went wrong here, so this part of the code stops.'
         }

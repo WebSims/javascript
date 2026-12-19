@@ -2,7 +2,7 @@ import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
 import { Memory } from '@/core/stepViews/values'
-import { RangedNode } from '@/core/stepViews/code'
+import { Member, RangedNode } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
@@ -25,6 +25,10 @@ export type FrameState = {
     argRanges: [number, number][]
     // The built-in that called this function, like 'map': its answer goes back there, not into the code.
     calledBy?: string
+    // A getter or a setter: the code never calls it by name, a read or a write of a property does.
+    accessor?: 'get' | 'set'
+    // The answer does not take the place of the code that made the call (a setter, a read with no place of its own).
+    keepsCode?: boolean
 }
 
 export type PendingCall = {
@@ -36,6 +40,8 @@ export type PendingCall = {
     headerRange: [number, number] | null
     callRange: [number, number]
     calledBy?: string
+    accessor?: 'get' | 'set'
+    keepsCode?: boolean
 }
 
 // What the reader knows after a step, and needs to read the next one.
@@ -95,6 +101,8 @@ export type Tools = {
     code: string
     // the head of each loop, by the nodes that run when a round starts again
     heads: Map<ESTree.Node, ESTree.Node>
+    // the functions written as a method, a getter or a setter
+    members: Map<ESTree.Node, Member>
     // the numbers of the kept scopes, in the order they ended
     numbers: Map<number, number>
     // the code of a node, on one line

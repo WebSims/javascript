@@ -30,12 +30,16 @@ import {
     FunctionObject,
     ConsoleEntry,
     Heap,
+    Run,
+    PropertyFlags,
+    CollectionKind,
 } from "@/core/types"
 import { execHandlers } from './execution'
 import { hoistDeclarations } from './hoisting'
 import { coerceHandlers } from './coercion'
-import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
+import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, COLLECTION_NAMES, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
+import { ENTRY_KEY, ENTRY_VALUE, WELL_KNOWN_KEYS, isSpecialKey, isSymbolKey, keyLabel, privateKey, symbolKey } from './keys'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
 // A run this long also takes a few hundred megabytes: every step stays, to step back to.
@@ -89,6 +93,9 @@ const NO_MEMVAL_CHANGES = Object.freeze([]) as unknown as MemvalChange[]
 
 export const primitive = (value: PrimitiveValue): JSValuePrimitive => ({ type: 'primitive', value })
 
+// A built-in as a sentence names it when it calls a function: 'forEach', 'Object.values'.
+const shortNative = (name: string) => name.includes('.prototype.') ? name.slice(name.lastIndexOf('.') + 1) : name
+
 // A name for an expression in error messages, like real JavaScript: `user.name is not a function`.
 export const describeNode = (node: ESTree.Node): string => {
     switch (node.type) {
@@ -104,6 +111,12 @@ export const describeNode = (node: ESTree.Node): string => {
         case 'ChainExpression': return describeNode(node.expression)
         default: return '(intermediate value)'
     }
+}
+
+// A call that was taken off the stacks while it waits: see pauseCall.
+export type PausedCall = {
+    scopes: Scope[]
+    memval: Memval[]
 }
 
 class Simulator {
@@ -142,7 +155,7 @@ class Simulator {
     private stepMemoryChange: MemoryChange
     private stepMemvalChanges: MemvalChange[]
     // what the next step also tells the views
-    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'consoleAdded'> | null
+    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'consoleAdded' | 'accessor'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
     private globals: Record<string, JSValue>
@@ -150,6 +163,15 @@ class Simulator {
     private prototypes: Record<string, HeapRef>
     // the function each running function scope belongs to, for `super`
     private scopeFunctions: Record<number, HeapRef>
+    // the class whose code runs in a scope: there its #private names can be used
+    private scopeClasses: Record<number, HeapRef>
+    // the built-in that runs now, and the call of it in the code: what it reads or calls happens there
+    private nativeSite: { node: ESTree.Node, name: string } | null
+    // the symbols used as the name of a property, and the key each one got
+    private symbolKeys: Map<symbol, string>
+    private symbolsByKey: Map<string, symbol>
+    // the symbols made with Symbol.for(name), by name
+    symbolRegistry: Map<string, symbol>
     private declarations: Declaration[]
     private execHandlers: NodeHandlerMap
     // the value of the last throw, until a catch takes it
@@ -193,6 +215,11 @@ class Simulator {
         this.globals = {}
         this.prototypes = {}
         this.scopeFunctions = {}
+        this.scopeClasses = {}
+        this.nativeSite = null
+        this.symbolKeys = new Map(WELL_KNOWN_KEYS)
+        this.symbolsByKey = new Map([...WELL_KNOWN_KEYS].map(([symbol, key]) => [key, symbol]))
+        this.symbolRegistry = new Map()
         this.declarations = []
         this.execHandlers = execHandlers
         this.thrownValue = JS_VALUE_UNDEFINED
@@ -213,15 +240,23 @@ class Simulator {
             const ref = define({ type: HEAP_OBJECT_TYPE.FUNCTION, node: null, scopeId: -1, strict: true, native: name, builtin: name, properties: {} })
             return { type: 'reference', ref }
         }
-        const fill = (ref: HeapRef, owner: string, methods: string[] = [], values: Record<string, PrimitiveValue> = {}) => {
-            const properties = this.heap[ref].properties
+        const fill = (ref: HeapRef, owner: string, methods: string[] = [], values: Record<string, PrimitiveValue> = {}, getters: string[] = []) => {
+            const object = this.heap[ref]
+            const properties = object.properties
             for (const method of methods) properties[method] = nativeFunction(`${owner}.${method}`)
             for (const [key, value] of Object.entries(values)) properties[key] = primitive(value)
+            // A property that runs a built-in function when it is read, like the size of a Map.
+            for (const key of getters) {
+                const flags: PropertyFlags = { accessor: true, hidden: true, get: nativeFunction(`get ${owner}.${key}`).ref }
+                if (NATIVES[`set ${owner}.${key}`]) flags.set = nativeFunction(`set ${owner}.${key}`).ref
+                properties[key] = JS_VALUE_UNDEFINED
+                object.flags = { ...object.flags, [key]: flags }
+            }
         }
 
-        for (const { name, methods, values } of BUILTIN_OBJECTS) {
+        for (const { name, methods, values, getters } of BUILTIN_OBJECTS) {
             const ref = define({ type: HEAP_OBJECT_TYPE.OBJECT, properties: {}, builtin: name })
-            fill(ref, name, methods, values)
+            fill(ref, name, methods, values, getters)
             if (name.endsWith('.prototype')) this.prototypes[name] = ref
             else this.globals[name] = { type: 'reference', ref }
         }
@@ -258,11 +293,11 @@ class Simulator {
         this.addScriptExecutionStep(program)
         let bubbleUp: BubbleUp | undefined
         try {
-            this.runInScope(program, SCOPE_KIND.PROGRAM, null, () => {
+            this.runToEnd(this.runInScope(program, SCOPE_KIND.PROGRAM, null, () => {
                 hoistDeclarations.call(this, program.body, { isFunctionScope: true, strict })
-            }, () => {
-                this.runStatements(program.body, { strict })
-            })
+            }, function* () {
+                yield* this.runStatements(program.body, { strict })
+            }))
         } catch (error) {
             if (error !== BUBBLE_UP_TYPE.THROW) throw error
             // Nothing caught the error, so the program stops here and the console shows it.
@@ -474,13 +509,17 @@ class Simulator {
 
     // Opens a scope, sets up its names, runs the code in it and closes it again, also when the code
     // leaves early (return, break, an error). The main program's scope stays open.
-    runInScope(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, hoist: () => void, run: () => void, thisValue?: JSValue) {
+    // `hoist` and `run` are given this simulator as `this`. Each can be a plain function, or a
+    // generator when it runs code that can pause.
+    *runInScope(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, hoist: (this: Simulator) => Run | void, run: (this: Simulator) => Run | void, thisValue?: JSValue): Run {
         this.lastScopeIndex++
         this.addPushScopeStep(astNode, kind, parentId, thisValue)
         try {
-            hoist()
+            const hoisting = hoist.call(this)
+            if (hoisting) yield* hoisting
             this.addHoistingStep(astNode)
-            run()
+            const running = run.call(this)
+            if (running) yield* running
         } catch (bubbleUp) {
             if (kind !== SCOPE_KIND.PROGRAM && isBubbleUp(bubbleUp)) this.addPopScopeStep(astNode, kind, bubbleUp)
             throw bubbleUp
@@ -537,7 +576,7 @@ class Simulator {
         elements?: JSValue[],
         node?: ESTree.Function,
         strict?: boolean,
-        proto?: HeapRef,
+        proto?: HeapRef | null,
     }): HeapObject {
         let object: HeapObject
         const commonProperties = properties || {}
@@ -559,9 +598,11 @@ class Simulator {
     }
 
     // A function written at this point of the code. It remembers the scope it is written in.
-    createFunction(node: ESTree.Function, strict = false, homeObject?: HeapRef): JSValueReference {
+    // `memberOf` is the class a method, getter or setter is written in.
+    createFunction(node: ESTree.Function, strict = false, homeObject?: HeapRef, memberOf?: HeapRef): JSValueReference {
         const fn = this.createHeapObject({ node, strict: strict || this.hasUseStrict(node.body.type === 'BlockStatement' ? node.body.body : []) }) as FunctionObject
         if (homeObject !== undefined) fn.homeObject = homeObject
+        if (memberOf !== undefined) fn.memberOf = memberOf
         return { type: 'reference', ref: this.lastRef }
     }
 
@@ -579,6 +620,8 @@ class Simulator {
         const prototype = this.createObject({ constructor: fnRef })
         this.heap[prototype.ref].builtin = `${name}.prototype`
         fn.properties.prototype = prototype
+        fn.flags = { ...fn.flags, prototype: { hidden: true } }
+        this.heap[prototype.ref].flags = { constructor: { hidden: true } }
         this.touchObject(prototype.ref)
         this.touchObject(fnRef.ref)
         return prototype
@@ -586,9 +629,10 @@ class Simulator {
 
     // A class: a function object whose code is its constructor (if it has one). Its methods go on
     // its prototype object, and static ones on the class itself.
-    createClass(classNode: ESTree.Class, parent: JSValueReference | null): JSValueReference {
+    // `extendsNull`: written as `class A extends null`, so its prototype takes nothing from Object.
+    createClass(classNode: ESTree.Class, parent: JSValueReference | null, extendsNull = false): JSValueReference {
         const parentPrototype = parent ? this.readProperty(parent, 'prototype') : null
-        const prototype = this.createObject({}, parentPrototype?.type === 'reference' ? parentPrototype.ref : undefined)
+        const prototype = this.createObject({}, extendsNull ? null : parentPrototype?.type === 'reference' ? parentPrototype.ref : undefined)
         this.heap[prototype.ref].builtin = `${classNode.id?.name ?? 'class'}.prototype`
         const constructor = classNode.body.body.find((member): member is ESTree.MethodDefinition => member.type === 'MethodDefinition' && member.kind === 'constructor')
         const classObject: FunctionObject = {
@@ -599,7 +643,11 @@ class Simulator {
             strict: true,
             homeObject: prototype.ref,
             properties: { prototype },
+            flags: { prototype: { hidden: true, readonly: true, fixed: true } },
         }
+        const privateNames = classNode.body.body.flatMap(member => 'key' in member && member.key.type === 'PrivateIdentifier' ? [member.key.name] : [])
+        if (privateNames.length) classObject.privateNames = privateNames
+        if (extendsNull) classObject.extendsNull = true
         if (parent) classObject.proto = parent.ref
         this.noteCapture(this.getCurrentScope())
         this.heap[++this.lastRef] = classObject
@@ -607,6 +655,7 @@ class Simulator {
         this.stepMemoryChange = { type: "create_heap_object", ref: this.lastRef, value: classObject }
         const classRef: JSValueReference = { type: 'reference', ref: this.lastRef }
         Object.assign(this.heap[prototype.ref].properties, { constructor: classRef })
+        this.heap[prototype.ref].flags = { constructor: { hidden: true } }
         this.touchObject(prototype.ref)
         return classRef
     }
@@ -616,7 +665,7 @@ class Simulator {
         return { type: 'reference', ref: this.lastRef }
     }
 
-    createObject(properties: Record<string, JSValue>, proto?: HeapRef): JSValueReference {
+    createObject(properties: Record<string, JSValue>, proto?: HeapRef | null): JSValueReference {
         this.createHeapObject({ properties, proto })
         return { type: 'reference', ref: this.lastRef }
     }
@@ -657,7 +706,22 @@ class Simulator {
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return undefined
         const inner = [...seen, value.ref]
         if (object.type === HEAP_OBJECT_TYPE.ARRAY) return object.elements.map(item => this.toRaw(item, inner))
-        return Object.fromEntries(Object.entries(object.properties).map(([key, item]) => [key, this.toRaw(item, inner)]))
+        // A getter runs, so its answer is written out like any other value.
+        return Object.fromEntries(this.getKeys(value).map(key => [key, this.toRaw(this.readProperty(value, key), inner)]))
+    }
+
+    // An object as error messages name it: #<Person> for one made by the class Person.
+    describeObject(value: JSValue): string {
+        if (value.type !== 'reference') return this.toString(value)
+        const object = this.heap[value.ref]
+        if (object.type === HEAP_OBJECT_TYPE.ARRAY) return '[object Array]'
+        const maker = this.readPlain(value, 'constructor')
+        const fn = maker?.type === 'reference' ? this.heap[maker.ref] : undefined
+        let name = 'Object'
+        if (fn?.type === HEAP_OBJECT_TYPE.FUNCTION) {
+            name = fn.native ?? fn.classNode?.id?.name ?? (fn.node && 'id' in fn.node && fn.node.id ? fn.node.id.name : 'Object')
+        }
+        return `#<${name}>`
     }
 
     // JavaScript's own data as values: arrays and objects are made in the heap.
@@ -665,7 +729,7 @@ class Simulator {
         if (Array.isArray(raw)) return this.createArray(raw.map(item => this.fromRaw(item)))
         if (raw !== null && typeof raw === 'object') {
             const properties: Record<string, JSValue> = {}
-            for (const [key, item] of Object.entries(raw)) properties[key] = this.fromRaw(item)
+            for (const [key, item] of Object.entries(raw)) if (key !== '__proto__') properties[key] = this.fromRaw(item)
             return this.createObject(properties)
         }
         return primitive(raw as PrimitiveValue)
@@ -776,13 +840,19 @@ class Simulator {
             if (type === 'string') return this.prototypes['String.prototype']
             if (type === 'number') return this.prototypes['Number.prototype']
             if (type === 'boolean') return this.prototypes['Boolean.prototype']
+            if (type === 'symbol') return this.prototypes['Symbol.prototype'] ?? null
             return null
         }
         const object = this.heap[value.ref]
         if (object.proto !== undefined) return object.proto
         if (object.type === HEAP_OBJECT_TYPE.ARRAY) return this.prototypes['Array.prototype']
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return this.prototypes['Function.prototype']
+        if (object.type === HEAP_OBJECT_TYPE.OBJECT && object.kind) return this.prototypes[`${COLLECTION_NAMES[object.kind]}.prototype`]
         return this.prototypes['Object.prototype']
+    }
+
+    getPrototypeByName(name: string): HeapRef {
+        return this.prototypes[name]
     }
 
     // Whether `value` has its own property `key` (not one it takes from its prototype).
@@ -795,9 +865,60 @@ class Simulator {
         return hasOwn(heapObj.properties, key)
     }
 
+    // The flags of an own property, when it is not a plain one.
+    getFlags(ref: HeapRef, key: string): PropertyFlags | undefined {
+        return this.heap[ref].flags?.[key]
+    }
+
+    // Gives an own property its flags, or makes it a plain property again.
+    setFlags(ref: HeapRef, key: string, flags: PropertyFlags | undefined) {
+        const object = this.heap[ref]
+        const isPlain = !flags || Object.keys(flags).length === 0
+        if (isPlain && !object.flags?.[key]) return
+        const all = { ...object.flags }
+        if (isPlain) delete all[key]
+        else all[key] = flags
+        object.flags = Object.keys(all).length ? all : undefined
+        if (!object.flags) delete object.flags
+        this.touchObject(ref)
+    }
+
+    // Makes `key` a getter or a setter of an object: `fn` runs when the property is read or written.
+    defineAccessor(ref: HeapRef, key: string, kind: 'get' | 'set', fn: HeapRef, hidden = false) {
+        const old = this.getFlags(ref, key)
+        const flags: PropertyFlags = old?.accessor ? { ...old, [kind]: fn } : { accessor: true, [kind]: fn }
+        if (hidden) flags.hidden = true
+        // The property keeps its place among the others. Its value comes from the getter.
+        this.heap[ref].properties[key] = JS_VALUE_UNDEFINED
+        this.setFlags(ref, key, flags)
+        this.touchObject(ref)
+    }
+
+    // The object that holds the property `key` for `value`: the value itself, or the first of its prototypes that has it.
+    private findHolder(value: JSValue, key: string): HeapRef | null {
+        let ref = value.type === 'reference' ? value.ref : this.getPrototypeRef(value)
+        while (ref !== null) {
+            if (hasOwn(this.heap[ref].properties, key)) return ref
+            ref = this.getPrototypeRef({ type: 'reference', ref })
+        }
+        return null
+    }
+
+    // Reads a property as it is kept, without running a getter.
+    private readPlain(value: JSValue, key: string): JSValue | undefined {
+        const holder = this.findHolder(value, key)
+        return holder === null ? undefined : this.heap[holder].properties[key]
+    }
+
     // Reads a property of any value: its own, or else one from its prototypes, like list.push.
-    // A property that is not there is undefined.
-    readProperty(value: JSValue, key: string): JSValue {
+    // A property that is not there is undefined. A getter runs, with `receiver` as its `this`:
+    // `node` is where in the code the read happens, for the steps of that call.
+    readProperty(value: JSValue, key: string, node?: ESTree.Node, receiver: JSValue = value): JSValue {
+        // object.__proto__ is the object it takes its missing properties from.
+        if (key === '__proto__') {
+            const proto = this.getPrototypeRef(value)
+            return proto === null ? primitive(value.type === 'reference' ? null : undefined) : { type: 'reference', ref: proto }
+        }
         if (value.type === 'primitive' && typeof value.value === 'string') {
             if (key === 'length') return primitive(value.value.length)
             if (this.isArrayIndex(key) && Number(key) < value.value.length) return primitive(value.value[Number(key)])
@@ -808,18 +929,61 @@ class Simulator {
                 if (key === 'length') return primitive(heapObj.elements.length)
                 if (this.isArrayIndex(key)) return heapObj.elements[Number(key)] ?? JS_VALUE_UNDEFINED
             }
-            if (hasOwn(heapObj.properties, key)) return heapObj.properties[key]
+            if (hasOwn(heapObj.properties, key)) return this.readOwn(value.ref, key, node, receiver)
             if (key === 'prototype' && heapObj.type === HEAP_OBJECT_TYPE.FUNCTION && !heapObj.native && this.isConstructor(value)) {
                 return this.createFunctionPrototype(value)
             }
         }
         let proto = this.getPrototypeRef(value)
         while (proto !== null) {
-            const object: HeapObject = this.heap[proto]
-            if (hasOwn(object.properties, key)) return object.properties[key]
+            if (hasOwn(this.heap[proto].properties, key)) return this.readOwn(proto, key, node, receiver)
             proto = this.getPrototypeRef({ type: 'reference', ref: proto })
         }
         return JS_VALUE_UNDEFINED
+    }
+
+    private readOwn(holder: HeapRef, key: string, node: ESTree.Node | undefined, receiver: JSValue): JSValue {
+        const object = this.heap[holder]
+        const flags = object.flags?.[key]
+        if (!flags?.accessor) return object.properties[key]
+        if (flags.get === undefined) return JS_VALUE_UNDEFINED
+        return this.callAccessor('get', key, flags.get, receiver, [], node)
+    }
+
+    // Runs a getter or a setter. A built-in one runs without steps of its own. One the program
+    // wrote is a call like any other, made at `node`, or by the built-in that runs now.
+    callAccessor(kind: 'get' | 'set', key: string, fnRef: HeapRef, receiver: JSValue, args: JSValue[], node?: ESTree.Node): JSValue {
+        const fn: JSValueReference = { type: 'reference', ref: fnRef }
+        const lastStep = this.steps[this.steps.length - 1]
+        const site = node ?? this.nativeSite?.node ?? lastStep.node as ESTree.Node
+        if ((this.heap[fnRef] as FunctionObject).native) return this.callNative(site, fn, args, receiver, false)
+        const accessor = { kind, name: keyLabel(key) }
+        this.noteExtra({ accessor })
+        const answer = this.callValue(site, fn, args, receiver, node || !this.nativeSite ? undefined : shortNative(this.nativeSite.name))
+        // The step that ends the read or write says that a getter or setter ran for it.
+        this.noteExtra({ accessor })
+        return answer
+    }
+
+    // Changes the object that `ref` takes its missing properties from.
+    setPrototype(ref: HeapRef, proto: HeapRef | null) {
+        this.heap[ref].proto = proto
+        this.touchObject(ref)
+    }
+
+    // A value as Object.prototype.toString names it: [object Array], [object Map], [object Object].
+    describeReceiver(value: JSValue): string {
+        if (value.type === 'primitive') {
+            if (value.value === undefined) return '[object Undefined]'
+            if (value.value === null) return '[object Null]'
+            const type = typeof value.value
+            return `[object ${type[0].toUpperCase()}${type.slice(1)}]`
+        }
+        const object = this.heap[value.ref]
+        if (object.type === HEAP_OBJECT_TYPE.ARRAY) return '[object Array]'
+        if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return '[object Function]'
+        if (object.kind) return `[object ${COLLECTION_NAMES[object.kind]}]`
+        return this.isError(value) ? '[object Error]' : '[object Object]'
     }
 
     // Whether `prototype` is on the chain of prototypes of `value`, as instanceof checks.
@@ -833,8 +997,12 @@ class Simulator {
         return false
     }
 
+    // Puts a value in an object, whatever was there. Code that changes a property with `=`
+    // goes through setProperty, which asks the object first.
     writeProperty(ref: number, property: string, value: JSValue) {
         const heapObj = this.heap[ref]
+        // No property is kept under this name: it would change the record that holds the others.
+        if (property === '__proto__') return
         if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && this.isArrayIndex(property)) {
             const index = Number(property)
             while (heapObj.elements.length < index) heapObj.elements.push(JS_VALUE_UNDEFINED)
@@ -850,25 +1018,236 @@ class Simulator {
         this.stepMemoryChange = { type: "write_property", ref, property, value }
     }
 
+    // Changes a property the way `=` does. A setter on the object or on one of its prototypes
+    // runs in place of the write. A read-only property, or a new property on an object that
+    // takes no new ones, stays as it is: in strict mode that is an error, elsewhere nothing happens.
+    setProperty(target: JSValue, key: string, value: JSValue, node: ESTree.Node, strict: boolean) {
+        const fail = (message: string) => {
+            if (strict) this.throwError(node, 'TypeError', message)
+        }
+        if (key === '__proto__') {
+            // object.__proto__ = base: only an object or null can take that place.
+            if (target.type !== 'reference' || (value.type !== 'reference' && value.value !== null)) return
+            if (this.heap[target.ref].locked) return fail(`${this.describeObject(target)} is not extensible`)
+            this.setPrototype(target.ref, value.type === 'reference' ? value.ref : null)
+            return
+        }
+        const holder = this.findHolder(target, key)
+        const isOwn = target.type === 'reference' && holder === target.ref
+        if (holder !== null) {
+            const flags = this.heap[holder].flags?.[key]
+            if (flags?.accessor) {
+                if (flags.set === undefined) return fail(`Cannot set property ${keyLabel(key)} of ${this.describeObject(target)} which has only a getter`)
+                this.callAccessor('set', key, flags.set, target, [value], node)
+                return
+            }
+            if (flags?.readonly) return fail(`Cannot assign to read only property '${keyLabel(key)}' of object '${this.describeObject(target)}'`)
+        }
+        // A property of a text or a number cannot be changed.
+        if (target.type !== 'reference') return
+        const object = this.heap[target.ref]
+        const has = isOwn || this.hasOwnKey(target, key)
+        if (has && object.locked === 'frozen') return fail(`Cannot assign to read only property '${keyLabel(key)}' of object '${this.describeObject(target)}'`)
+        if (!has && object.locked) return fail(`Cannot add property ${keyLabel(key)}, object is not extensible`)
+        this.writeProperty(target.ref, key, value)
+    }
+
     deleteProperty(ref: number, property: string) {
         const heapObj = this.heap[ref]
         if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && this.isArrayIndex(property)) {
             if (Number(property) < heapObj.elements.length) heapObj.elements[Number(property)] = JS_VALUE_UNDEFINED
         } else {
             delete heapObj.properties[property]
+            this.setFlags(ref, property, undefined)
         }
         this.touchObject(ref)
         this.stepMemoryChange = { type: "delete_property", ref, property }
     }
 
-    // The keys a for...in loop visits: array indexes first, then the other properties.
-    getKeys(value: JSValue): string[] {
+    // Removes a property the way `delete` does, and says whether it is gone. A property that is
+    // fixed, or one of a sealed or frozen object, stays: in strict mode that is an error.
+    removeProperty(target: JSValueReference, key: string, node: ESTree.Node, strict: boolean): boolean {
+        if (!this.hasOwnKey(target, key)) return true
+        const object = this.heap[target.ref]
+        const isLength = object.type === HEAP_OBJECT_TYPE.ARRAY && key === 'length'
+        if (isLength || object.flags?.[key]?.fixed || object.locked === 'sealed' || object.locked === 'frozen') {
+            if (strict) this.throwError(node, 'TypeError', `Cannot delete property '${keyLabel(key)}' of ${this.describeObject(target)}`)
+            return false
+        }
+        this.deleteProperty(target.ref, key)
+        return true
+    }
+
+    // Closes an object for changes: see Locked. An object never opens again.
+    lockObject(ref: HeapRef, locked: 'closed' | 'sealed' | 'frozen') {
+        const order = ['closed', 'sealed', 'frozen']
+        const object = this.heap[ref]
+        if (order.indexOf(locked) <= order.indexOf(object.locked ?? '')) return
+        object.locked = locked
+        this.touchObject(ref)
+    }
+
+    // The names of an object's own properties, in the order JavaScript lists them: array
+    // indexes first, then the others. Properties named by a symbol and #private ones are left
+    // out, and so are hidden ones (see PropertyFlags) unless `withHidden`.
+    getOwnKeys(value: JSValue, withHidden = false): string[] {
         if (value.type === 'primitive') {
-            return typeof value.value === 'string' ? [...value.value].map((_, index) => String(index)) : []
+            if (typeof value.value !== 'string') return []
+            const indexes = Array.from({ length: value.value.length }, (_, index) => String(index))
+            return withHidden ? [...indexes, 'length'] : indexes
         }
         const heapObj = this.heap[value.ref]
         const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.map((_, index) => String(index)) : []
-        return [...indexes, ...Object.keys(heapObj.properties)]
+        const flags = heapObj.flags
+        const names = Object.keys(heapObj.properties).filter(key => !isSpecialKey(key) && (withHidden || !flags?.[key]?.hidden))
+        if (withHidden && heapObj.type === HEAP_OBJECT_TYPE.ARRAY) names.unshift('length')
+        return [...indexes, ...names]
+    }
+
+    // The keys a for...in loop visits, and Object.keys lists.
+    getKeys(value: JSValue): string[] {
+        return this.getOwnKeys(value)
+    }
+
+    // The keys of the own properties that are named by a symbol.
+    getSymbolKeys(value: JSValue, withHidden = false): string[] {
+        if (value.type !== 'reference') return []
+        const { properties, flags } = this.heap[value.ref]
+        return Object.keys(properties).filter(key => isSymbolKey(key) && (withHidden || !flags?.[key]?.hidden))
+    }
+
+    // What `{ ...object }` and Object.assign copy: the listed properties, and the ones named by a symbol.
+    getCopiedKeys(value: JSValue): string[] {
+        return [...this.getKeys(value), ...this.getSymbolKeys(value)]
+    }
+
+    /* Symbols */
+    // The key a symbol has as the name of a property. Every symbol gets its own.
+    getSymbolKey(symbol: symbol): string {
+        let key = this.symbolKeys.get(symbol)
+        if (!key) {
+            key = symbolKey(this.symbolKeys.size, symbol.description)
+            this.symbolKeys.set(symbol, key)
+            this.symbolsByKey.set(key, symbol)
+        }
+        return key
+    }
+
+    getSymbolOfKey(key: string): symbol | undefined {
+        return this.symbolsByKey.get(key)
+    }
+
+    /* Maps and Sets */
+    // The key under which a Map or a Set keeps an entry: by what the value is, as they compare keys.
+    getEntryId(value: JSValue): string {
+        if (value.type === 'reference') return `r${value.ref}`
+        const raw = value.value
+        if (typeof raw === 'symbol') return `y${this.getSymbolKey(raw)}`
+        if (typeof raw === 'number') return `n${raw === 0 ? 0 : raw}`
+        return `${(typeof raw)[0]}${String(raw)}`
+    }
+
+    // The entries of a Map (key and value) or a Set (the value twice), in the order they were added.
+    getEntries(ref: HeapRef): [JSValue, JSValue][] {
+        const { properties } = this.heap[ref]
+        const entries: [JSValue, JSValue][] = []
+        for (const key in properties) {
+            if (!key.startsWith(ENTRY_KEY)) continue
+            entries.push([properties[key], properties[ENTRY_VALUE + key.slice(ENTRY_KEY.length)] ?? properties[key]])
+        }
+        return entries
+    }
+
+    // A new Map, Set, WeakMap or WeakSet, or an object that becomes one (class Stack extends Map).
+    createCollection(kind: CollectionKind, target?: JSValueReference): JSValueReference {
+        const made = target ?? this.createObject({})
+        const object = this.heap[made.ref]
+        if (object.type === HEAP_OBJECT_TYPE.OBJECT) object.kind = kind
+        this.touchObject(made.ref)
+        return made
+    }
+
+    hasEntry(ref: HeapRef, key: JSValue): boolean {
+        return hasOwn(this.heap[ref].properties, ENTRY_KEY + this.getEntryId(key))
+    }
+
+    getEntry(ref: HeapRef, key: JSValue): JSValue | undefined {
+        const id = this.getEntryId(key)
+        return hasOwn(this.heap[ref].properties, ENTRY_VALUE + id) ? this.heap[ref].properties[ENTRY_VALUE + id] : undefined
+    }
+
+    // Puts an entry in a Map (a key and its value) or a Set (the value alone). An entry that is
+    // there already keeps its place.
+    setEntry(ref: HeapRef, key: JSValue, value?: JSValue) {
+        const id = this.getEntryId(key)
+        const { properties } = this.heap[ref]
+        // -0 is kept as 0, as Map and Set do.
+        properties[ENTRY_KEY + id] = key.type === 'primitive' && key.value === 0 ? primitive(0) : key
+        if (value) properties[ENTRY_VALUE + id] = value
+        this.touchObject(ref)
+        this.stepMemoryChange = { type: "write_property", ref, property: ENTRY_KEY + id, value: value ?? key }
+    }
+
+    // Takes an entry out, and says whether it was there.
+    deleteEntry(ref: HeapRef, key: JSValue): boolean {
+        const id = this.getEntryId(key)
+        const { properties } = this.heap[ref]
+        if (!hasOwn(properties, ENTRY_KEY + id)) return false
+        delete properties[ENTRY_KEY + id]
+        delete properties[ENTRY_VALUE + id]
+        this.touchObject(ref)
+        this.stepMemoryChange = { type: "delete_property", ref, property: ENTRY_KEY + id }
+        return true
+    }
+
+    /* #private names */
+    // The class whose #name is meant here: the nearest class around this code that declares it.
+    resolvePrivate(name: string): HeapRef {
+        let scope: Scope | undefined = this.getCurrentScope()
+        while (scope) {
+            const classRef = this.scopeClasses[scope.id]
+            if (classRef !== undefined && (this.heap[classRef] as FunctionObject).privateNames?.includes(name)) return classRef
+            scope = scope.parentId === null ? undefined : this.scopesById[scope.parentId]
+        }
+        throw new Error(`#${name} can only be used inside the class that declares it.`)
+    }
+
+    // Says that the code of a scope belongs to a class, so it can use the class's #private names.
+    noteClassScope(classRef: HeapRef) {
+        this.scopeClasses[this.getCurrentScope().id] = classRef
+    }
+
+    // Whether an object has the #private name, as `#name in object` asks.
+    hasPrivate(object: JSValue, name: string): boolean {
+        return object.type === 'reference' && hasOwn(this.heap[object.ref].properties, privateKey(this.resolvePrivate(name), name))
+    }
+
+    // Reads this.#name. Only an object made by the class has it.
+    readPrivate(object: JSValue, name: string, node: ESTree.Node): JSValue {
+        const key = privateKey(this.resolvePrivate(name), name)
+        if (object.type !== 'reference' || !hasOwn(this.heap[object.ref].properties, key)) {
+            return this.throwError(node, 'TypeError', `Cannot read private member #${name} from an object whose class did not declare it`)
+        }
+        const flags = this.heap[object.ref].flags?.[key]
+        if (!flags?.accessor) return this.heap[object.ref].properties[key]
+        if (flags.get === undefined) return this.throwError(node, 'TypeError', `'#${name}' was defined without a getter`)
+        return this.callAccessor('get', key, flags.get, object, [], node)
+    }
+
+    // Changes this.#name. A frozen object can still change its #private fields.
+    writePrivate(object: JSValue, name: string, value: JSValue, node: ESTree.Node) {
+        const key = privateKey(this.resolvePrivate(name), name)
+        if (object.type !== 'reference' || !hasOwn(this.heap[object.ref].properties, key)) {
+            return this.throwError(node, 'TypeError', `Cannot write private member #${name} to an object whose class did not declare it`)
+        }
+        const flags = this.heap[object.ref].flags?.[key]
+        if (flags?.accessor) {
+            if (flags.set === undefined) return this.throwError(node, 'TypeError', `'#${name}' was defined without a setter`)
+            this.callAccessor('set', key, flags.set, object, [value], node)
+            return
+        }
+        if (flags?.readonly) return this.throwError(node, 'TypeError', `Private method '#${name}' is not writable`)
+        this.writeProperty(object.ref, key, value)
     }
 
     // The class a running constructor or method belongs to, and the object `super` starts from.
@@ -916,29 +1295,66 @@ class Simulator {
     }
 
     /* Traverse */
-    traverseExec(astNode: ESTree.Node, options: TraverseASTOptions) {
+    // The run of a part of the code. It does nothing until it is run: `yield* this.traverseExec(…)`
+    // inside code that can pause, `this.runToEnd(this.traverseExec(…))` where it cannot.
+    traverseExec(astNode: ESTree.Node, options: TraverseASTOptions): Run {
         const handler = this.execHandlers[astNode.type] as NodeHandler<typeof astNode> | undefined
         if (!handler) {
             throw new Error(`This code uses ${astNode.type}, which the simulator can't run yet.`)
         }
-        handler.call(this, astNode, options)
+        return handler.call(this, astNode, options)
     }
 
-    runStatements(statements: (ESTree.Statement | ESTree.Directive | ESTree.ModuleDeclaration)[], options: TraverseASTOptions) {
+    *runStatements(statements: (ESTree.Statement | ESTree.Directive | ESTree.ModuleDeclaration)[], options: TraverseASTOptions): Run {
         for (const statement of statements) {
             // Functions are made before the code runs, when the scope opens.
             if (statement.type === "FunctionDeclaration") continue
-            this.traverseExec(statement, options)
+            yield* this.traverseExec(statement, options)
         }
     }
 
     // Runs a block of code in its own scope.
-    runBlock(block: ESTree.BlockStatement, options: TraverseASTOptions, kind: ScopeKind = SCOPE_KIND.BLOCK) {
-        this.runInScope(block, kind, this.getCurrentScope().id, () => {
+    *runBlock(block: ESTree.BlockStatement, options: TraverseASTOptions, kind: ScopeKind = SCOPE_KIND.BLOCK): Run {
+        yield* this.runInScope(block, kind, this.getCurrentScope().id, () => {
             hoistDeclarations.call(this, block.body, { isFunctionScope: false, strict: Boolean(options.strict) })
-        }, () => {
-            this.runStatements(block.body, options)
+        }, function* () {
+            yield* this.runStatements(block.body, options)
         })
+    }
+
+    /* Pausing */
+    // Runs code that cannot pause to its end and gives back its answer: the main program, the
+    // body of a plain function, the value of a class field.
+    runToEnd<T>(run: Run<T>): T {
+        const result = run.next()
+        if (!result.done) {
+            throw new Error(`This code uses ${result.value.kind} in a place where the simulator can't pause yet.`)
+        }
+        return result.value
+    }
+
+    // Takes a running call off the stacks, to go on with it later: its scopes, from the one at
+    // `scopeIndex` up, and the values it was working on, from `memvalHeight` up. The code that
+    // called it runs on. No step is made here.
+    pauseCall(scopeIndex: number, memvalHeight: number): PausedCall {
+        const scopes = this.scopes.splice(scopeIndex)
+        this.scopesChanged = true
+        this.lastScopeIndex = scopeIndex - 1
+        const memval: Memval[] = []
+        while (this.memval.length > memvalHeight) memval.unshift(this.popMemval())
+        return { scopes, memval }
+    }
+
+    // Puts a paused call back on top of the stacks, as it was. Says where it sits now, which
+    // can be another place than before: the index of its first scope and the height of memval
+    // under its values. No step is made here.
+    resumeCall({ scopes, memval }: PausedCall): { scopeIndex: number, memvalHeight: number } {
+        const place = { scopeIndex: this.scopes.length, memvalHeight: this.memval.length }
+        this.scopes.push(...scopes)
+        this.scopesChanged = true
+        this.lastScopeIndex = this.scopes.length - 1
+        for (const value of memval) this.pushMemval(value)
+        return place
     }
 
     // Calls any function, the program's own or a built-in one, and gives back its answer.
@@ -953,7 +1369,19 @@ class Simulator {
 
     callNative(callNode: ESTree.Node, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue, isNew: boolean): JSValue {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
-        return NATIVES[fn.native as string].call(this, { args, thisValue, node: callNode, isNew })
+        const outer = this.nativeSite
+        this.nativeSite = { node: callNode, name: fn.native as string }
+        try {
+            return NATIVES[fn.native as string].call(this, { args, thisValue, node: callNode, isNew })
+        } finally {
+            this.nativeSite = outer
+        }
+    }
+
+    // A class that extends null has no class to set its objects up, so `new` on it fails.
+    throwNullSuper(callNode: ESTree.Node, fn: FunctionObject): never {
+        const name = fn.classNode?.id?.name
+        return this.throwError(callNode, 'TypeError', name ? `Super constructor null of ${name} is not a constructor` : 'Super constructor null of anonymous class')
     }
 
     throwClassCall(callNode: ESTree.Node, fn: FunctionObject): never {
@@ -976,22 +1404,39 @@ class Simulator {
         this.addStep(callNode, EXEC_STEP_TYPE.FUNCTION_CALL)
         this.popMemval()
 
+        // A plain function runs to its end before the code that called it goes on. Its code
+        // runs on its own, not as a part of the built-in that called it.
+        const nativeSite = this.nativeSite
+        this.nativeSite = null
+        try {
+            return this.runToEnd(this.runBody(node, fnRef, thisValue, beforeBody))
+        } finally {
+            this.nativeSite = nativeSite
+        }
+    }
+
+    // The run of a function's code in a scope of its own, from its parameters to its answer,
+    // which it leaves on top of memval. Says 'return' when the answer came from a return statement.
+    *runBody(node: ESTree.Function, fnRef: JSValueReference, thisValue: JSValue, beforeBody?: () => void): Run<BubbleUp | undefined> {
+        const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         const body = node.body
         const options: TraverseASTOptions = { strict: fn.strict }
         const isArrow = node.type === 'ArrowFunctionExpression'
         try {
-            this.runInScope(body, SCOPE_KIND.FUNCTION, fn.scopeId, () => {
+            yield* this.runInScope(body, SCOPE_KIND.FUNCTION, fn.scopeId, function* () {
                 if (!isArrow) this.scopeFunctions[this.getCurrentScope().id] = fnRef.ref
-                this.bindParameters(node, fnRef, options)
+                const ownClass = fn.classNode ? fnRef.ref : fn.memberOf
+                if (ownClass !== undefined) this.noteClassScope(ownClass)
+                yield* this.bindParameters(node, fnRef, options)
                 if (body.type === 'BlockStatement') {
                     hoistDeclarations.call(this, body.body, { isFunctionScope: true, strict: fn.strict })
                 }
-            }, () => {
+            }, function* () {
                 beforeBody?.()
                 if (body.type === 'BlockStatement') {
-                    this.runStatements(body.body, options)
+                    yield* this.runStatements(body.body, options)
                 } else {
-                    this.traverseExec(body, options)
+                    yield* this.traverseExec(body, options)
                 }
             }, isArrow ? undefined : thisValue)
             if (body.type === 'BlockStatement') {
@@ -1030,8 +1475,12 @@ class Simulator {
             // class MyError extends Error: the built-in part gives the object its message.
             const made = this.callNative(callNode, fnRef, args, instance, true)
             if (made.type === 'reference') {
-                for (const key of this.getKeys(made)) {
-                    if (key !== 'name') this.writeProperty(instance.ref, key, this.readProperty(made, key))
+                const source = this.heap[made.ref]
+                // class Stack extends Map: the new object is a Map too, with the entries it was given.
+                const target = this.heap[instance.ref]
+                if (source.type === HEAP_OBJECT_TYPE.OBJECT && source.kind && target.type === HEAP_OBJECT_TYPE.OBJECT) target.kind = source.kind
+                for (const key of Object.keys(source.properties)) {
+                    if (key !== 'name') this.writeProperty(instance.ref, key, source.properties[key])
                 }
             }
             return instance
@@ -1043,46 +1492,67 @@ class Simulator {
             return bubbleUp === BUBBLE_UP_TYPE.RETURN && answer.type === 'reference' ? answer : instance
         }
         // A class without a constructor: the class it extends sets the object up first.
+        if (fn.extendsNull) this.throwNullSuper(callNode, fn)
         if (parent) this.initializeInstance(callNode, parent, instance, args)
-        this.runFieldInitializers(fn, instance)
+        this.runFieldInitializers(fnRef, instance)
         return instance
     }
 
-    // The fields of a class, like `count = 0`, set on a new object. Runs where `this` is the object.
+    // What a class gives a new object before the code of its constructor runs: first its
+    // #private methods, then its fields like `count = 0`, in the order they are written.
+    // Runs where `this` is the object.
     initializeFields(fn: FunctionObject, instance: JSValueReference) {
-        for (const member of fn.classNode?.body.body ?? []) {
-            if (member.type !== 'PropertyDefinition' || member.static) continue
-            const key = this.getMemberKey(member)
-            this.addExecutingStep(member)
+        this.installPrivateMethods(fn, instance)
+        for (const member of fn.members ?? []) {
+            if (member.kind !== 'field') continue
+            this.addExecutingStep(member.node)
             let value: JSValue = JS_VALUE_UNDEFINED
-            if (member.value) {
-                this.traverseExec(member.value, { strict: true })
+            if (member.node.value) {
+                // The value of a field cannot pause: JavaScript allows no await or yield there.
+                this.runToEnd(this.traverseExec(member.node.value, { strict: true }))
                 value = this.popMemval()
             }
-            this.writeProperty(instance.ref, key, value)
-            this.addExecutedStep(member)
+            this.writeProperty(instance.ref, member.key, value)
+            this.addExecutedStep(member.node)
         }
+    }
+
+    // The #private methods, getters and setters of a class belong to each object it makes.
+    // They are there from the start, without a step: nothing a beginner sees changes.
+    private installPrivateMethods(fn: FunctionObject, instance: JSValueReference) {
+        const change = this.stepMemoryChange
+        for (const member of fn.members ?? []) {
+            if (member.kind === 'field') continue
+            if (member.kind === 'method') {
+                this.writeProperty(instance.ref, member.key, { type: 'reference', ref: member.fn })
+                this.setFlags(instance.ref, member.key, { readonly: true })
+            } else {
+                this.defineAccessor(instance.ref, member.key, member.kind, member.fn)
+            }
+        }
+        this.stepMemoryChange = change
     }
 
     // Sets up the fields of a class without a constructor, in a scope of their own where `this`
     // is the new object.
-    runFieldInitializers(fn: FunctionObject, instance: JSValueReference) {
+    runFieldInitializers(fnRef: JSValueReference, instance: JSValueReference) {
+        const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         const classNode = fn.classNode
-        if (!classNode || !classNode.body.body.some(member => member.type === 'PropertyDefinition' && !member.static)) return
-        this.runInScope(classNode.body, SCOPE_KIND.BLOCK, fn.scopeId, () => { }, () => this.initializeFields(fn, instance), instance)
+        if (!classNode || !fn.members?.some(member => member.kind === 'field')) {
+            this.installPrivateMethods(fn, instance)
+            return
+        }
+        this.runToEnd(this.runInScope(classNode.body, SCOPE_KIND.BLOCK, fn.scopeId, () => this.noteClassScope(fnRef.ref), () => this.initializeFields(fn, instance), instance))
     }
 
-    // The name of a method or field, like `greet` in greet() { … }.
-    getMemberKey(member: ESTree.MethodDefinition | ESTree.PropertyDefinition): string {
-        if (member.computed || member.key.type === 'PrivateIdentifier') {
-            throw new Error(`This code uses ${member.computed ? 'a computed class member name' : '#private names'}, which the simulator can't run yet.`)
-        }
+    // The name of a method or field that is written out, like `greet` in greet() { … }.
+    getMemberKey(member: ESTree.MethodDefinition | ESTree.PropertyDefinition | ESTree.Property): string {
         if (member.key.type === 'Identifier') return member.key.name
         return String((member.key as ESTree.Literal).value)
     }
 
     // Takes the arguments off memval and gives each parameter its value.
-    bindParameters(node: ESTree.Function, fnRef: JSValueReference, options: TraverseASTOptions) {
+    *bindParameters(node: ESTree.Function, fnRef: JSValueReference, options: TraverseASTOptions): Run {
         const count = this.popMemval()
         const args: JSValue[] = []
         const total = count.type === 'primitive' && typeof count.value === 'number' ? count.value : 0
@@ -1092,14 +1562,14 @@ class Simulator {
         if (node.type === 'FunctionExpression' && node.id) {
             this.newDeclaration(node.id.name, fnRef, DECLARATION_TYPE.FUNCTION, this.lastScopeIndex)
         }
-        node.params.forEach((param, position) => {
+        for (const [position, param] of node.params.entries()) {
             if (param.type === 'RestElement') {
                 this.createHeapObject({ elements: args.slice(position) })
-                this.bindPattern(param.argument, { type: 'reference', ref: this.lastRef }, options, this.declareParameter)
-                return
+                yield* this.bindPattern(param.argument, { type: 'reference', ref: this.lastRef }, options, this.declareParameter)
+                continue
             }
-            this.bindPattern(param, args[position] ?? JS_VALUE_UNDEFINED, options, this.declareParameter)
-        })
+            yield* this.bindPattern(param, args[position] ?? JS_VALUE_UNDEFINED, options, this.declareParameter)
+        }
     }
 
     declareParameter = (name: string, value: JSValue) => {
@@ -1107,7 +1577,7 @@ class Simulator {
     }
 
     // Gives every name in a pattern its part of `value`: `x`, `x = 1`, `[a, b]`, `{ name, age }`.
-    bindPattern(pattern: ESTree.Pattern, value: JSValue, options: TraverseASTOptions, bind: (name: string, value: JSValue) => void) {
+    *bindPattern(pattern: ESTree.Pattern, value: JSValue, options: TraverseASTOptions, bind: (name: string, value: JSValue) => void): Run {
         switch (pattern.type) {
             case 'Identifier':
                 bind(pattern.name, value)
@@ -1115,23 +1585,23 @@ class Simulator {
             case 'AssignmentPattern': {
                 let actual = value
                 if (value.type === 'primitive' && value.value === undefined) {
-                    this.traverseExec(pattern.right, options)
+                    yield* this.traverseExec(pattern.right, options)
                     actual = this.popMemval()
                 }
-                this.bindPattern(pattern.left, actual, options, bind)
+                yield* this.bindPattern(pattern.left, actual, options, bind)
                 return
             }
             case 'ArrayPattern': {
                 const items = this.iterate(pattern, value)
-                pattern.elements.forEach((element, position) => {
-                    if (!element) return
+                for (const [position, element] of pattern.elements.entries()) {
+                    if (!element) continue
                     if (element.type === 'RestElement') {
                         this.createHeapObject({ elements: items.slice(position) })
-                        this.bindPattern(element.argument, { type: 'reference', ref: this.lastRef }, options, bind)
-                        return
+                        yield* this.bindPattern(element.argument, { type: 'reference', ref: this.lastRef }, options, bind)
+                        break
                     }
-                    this.bindPattern(element, items[position] ?? JS_VALUE_UNDEFINED, options, bind)
-                })
+                    yield* this.bindPattern(element, items[position] ?? JS_VALUE_UNDEFINED, options, bind)
+                }
                 return
             }
             case 'ObjectPattern': {
@@ -1145,21 +1615,21 @@ class Simulator {
                     if (property.type === 'RestElement') {
                         const rest: Record<string, JSValue> = {}
                         for (const key of this.getKeys(value)) {
-                            if (!used.includes(key)) rest[key] = this.readProperty(value, key)
+                            if (!used.includes(key)) rest[key] = this.readProperty(value, key, property)
                         }
                         this.createHeapObject({ properties: rest })
-                        this.bindPattern(property.argument, { type: 'reference', ref: this.lastRef }, options, bind)
+                        yield* this.bindPattern(property.argument, { type: 'reference', ref: this.lastRef }, options, bind)
                         continue
                     }
                     let key: string
                     if (property.computed) {
-                        this.traverseExec(property.key, options)
+                        yield* this.traverseExec(property.key, options)
                         key = this.toPropertyKey(this.popMemval())
                     } else {
                         key = property.key.type === 'Identifier' ? property.key.name : String((property.key as ESTree.Literal).value)
                     }
                     used.push(key)
-                    this.bindPattern(property.value, this.readProperty(value, key), options, bind)
+                    yield* this.bindPattern(property.value, this.readProperty(value, key, property), options, bind)
                 }
                 return
             }
@@ -1176,6 +1646,9 @@ class Simulator {
         if (value.type === 'reference') {
             const object = this.heap[value.ref]
             if (object.type === HEAP_OBJECT_TYPE.ARRAY) return [...object.elements]
+            // A Set gives its values. A Map gives a [key, value] pair for each entry.
+            if (object.type === HEAP_OBJECT_TYPE.OBJECT && object.kind === 'set') return this.getEntries(value.ref).map(([item]) => item)
+            if (object.type === HEAP_OBJECT_TYPE.OBJECT && object.kind === 'map') return this.getEntries(value.ref).map(pair => this.createArray(pair))
         }
         return this.throwError(node, 'TypeError', `${node.type === 'ArrayPattern' ? this.toString(value) : describeNode(node)} is not iterable`)
     }
@@ -1189,7 +1662,9 @@ class Simulator {
         return false
     }
 
+    // The key of a property named by `value`: its text, or for a symbol the key of that symbol.
     toPropertyKey(value: JSValue): string {
+        if (value.type === 'primitive' && typeof value.value === 'symbol') return this.getSymbolKey(value.value)
         return this.toString(value)
     }
 
@@ -1215,11 +1690,8 @@ class Simulator {
     binaryOperatorHandler(operator: ESTree.BinaryOperator, left: JSValue, right: JSValue): JSValuePrimitive {
         return coerceHandlers.binaryOperator.call(this, operator, left, right)
     }
-    logicalOperatorHandler(operator: ESTree.LogicalOperator, left: JSValue, getRightValue: () => JSValue): JSValue {
-        return coerceHandlers.logicalOperator.call(this, operator, left, getRightValue)
-    }
-    assignmentOperatorHandler(operator: ESTree.AssignmentOperator, left: JSValue, getRightValue: () => JSValue): JSValue {
-        return coerceHandlers.assignmentOperator.call(this, operator, left, getRightValue)
+    needsRightSide(operator: ESTree.LogicalOperator, left: JSValue): boolean {
+        return coerceHandlers.needsRightSide.call(this, operator, left)
     }
     updateOperatorHandler(operator: ESTree.UpdateOperator, operand: JSValue, isPrefix: boolean): { newValue: JSValue, returnValue: JSValue } {
         return coerceHandlers.updateOperator.call(this, operator, operand, isPrefix)
