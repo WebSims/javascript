@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.7.3 (2026-12-19)
+
+The name badge of a part sits just above the top left of its ring and covers no code. A part you keep with a click now wears its badge too, so its name stays beside it.
+
+### Fixes
+
+- **code-mode:** put the name badge above its ring, also on a kept part (d0c4487)
+
 ## 2.7.2 (2026-12-18)
 
 Code mode has more room: the ring around a hovered or picked part no longer covers the words beside it or the rows above and below, and its name tag no longer hides the row above.
