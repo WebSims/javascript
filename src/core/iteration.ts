@@ -73,9 +73,11 @@ export function openIterator(this: Simulator, node: ESTree.Node, value: JSValue,
     const method = isNullish(value) ? JS_VALUE_UNDEFINED : this.readProperty(value, ITERATOR_KEY)
     if (!this.isCallable(method)) {
         // JavaScript words this error by who asks.
-        const what = calledBy === 'yield*' ? this.describeValue(value)
+        // A built-in that asks, like new Set(5), words it as yield* does.
+        const byName = !calledBy.startsWith('the ')
+        const what = byName ? this.describeValue(value)
             : node.type === 'ArrayPattern' ? this.toString(value) : describeNode(node)
-        return this.throwError(node, 'TypeError', `${what} is not iterable${calledBy === 'yield*' ? ' (cannot read property Symbol(Symbol.iterator))' : ''}`)
+        return this.throwError(node, 'TypeError', `${what} is not iterable${byName ? ' (cannot read property Symbol(Symbol.iterator))' : ''}`)
     }
     if (value.type === 'reference' && (this.getHeapObject(method.ref) as FunctionObject).native === ARRAY_ITEMS) {
         const array = this.getHeapObject(value.ref)
