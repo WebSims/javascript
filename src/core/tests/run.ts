@@ -251,14 +251,62 @@ const engineOutcome = (code: string, names: string[] = []): Outcome => {
     }
 }
 
+// A timer that waits on the clock of nodeOutcome.
+type NodeTimer = {
+    id: number
+    fn: (...args: unknown[]) => void
+    args: unknown[]
+    delay: number
+    time: number
+    repeats: boolean
+    cleared: boolean
+}
+
 // What real JavaScript (Node) ends with.
+// The code runs in a context of its own, with its own microtask queue: Node empties that queue
+// each time code in the context is over, so promise jobs run in Node's own order. Timers wait on
+// a clock that jumps, like the engine's: the next one runs when nothing else is left, and two
+// with the same time run in the order they were set. A wait under 1 ms counts as 1 ms, as in Node.
 const nodeOutcome = (code: string, names: string[] = []): Outcome => {
     const logs: Plain[][] = []
     const console = Object.fromEntries(PRINTS.map(type => [type, (...values: unknown[]) => {
         logs.push([type, ...values.map(value => nodeToPlain(value))])
     }]))
+    const timers: NodeTimer[] = []
+    let clock = 0
+    let lastId = 0
+    let running: NodeTimer | null = null
+    const insert = (timer: NodeTimer) => {
+        let position = timers.length
+        while (position > 0 && timers[position - 1].time > timer.time) position--
+        timers.splice(position, 0, timer)
+    }
+    const set = (repeats: boolean) => (fn: NodeTimer['fn'], wait?: unknown, ...args: unknown[]) => {
+        const delay = Math.max(1, Number(wait) > 0 ? Number(wait) : 0)
+        insert({ id: ++lastId, fn, args, delay, time: clock + delay, repeats, cleared: false })
+        return lastId
+    }
+    const clear = (id: unknown) => {
+        const position = timers.findIndex(timer => timer.id === id)
+        if (position >= 0) timers.splice(position, 1)
+        if (running && running.id === id) running.cleared = true
+    }
+    const sandbox: Record<string, unknown> = { console, setTimeout: set(false), setInterval: set(true), clearTimeout: clear, clearInterval: clear }
+    const context = vm.createContext(sandbox, { microtaskMode: 'afterEvaluate' })
+    // queueMicrotask is Node's own, not the language's: a new context has none.
+    vm.runInContext('globalThis.queueMicrotask = fn => { Promise.resolve().then(fn) }', context)
     try {
-        const values = vm.runInNewContext(`${code}\n;[${names.join(', ')}]`, { console }, { timeout: 2000 }) as unknown[]
+        vm.runInContext(code, context, { timeout: 2000 })
+        while (timers.length > 0) {
+            const timer = timers.shift() as NodeTimer
+            clock = Math.max(clock, timer.time)
+            running = timer
+            sandbox.fireTimer = () => timer.fn(...timer.args)
+            vm.runInContext('fireTimer()', context, { timeout: 2000 })
+            running = null
+            if (timer.repeats && !timer.cleared) insert({ ...timer, time: clock + timer.delay })
+        }
+        const values = vm.runInContext(`[${names.join(', ')}]`, context) as unknown[]
         return { logs, values: [...values].map(value => nodeToPlain(value)) }
     } catch (error) {
         return { error: describeNodeError(error), logs }

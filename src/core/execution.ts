@@ -349,6 +349,7 @@ execHandlers["DoWhileStatement"] = function* (astNode, options) {
 // for (const item of items): one round per item of an array, per letter of a text, or per
 // item an iterator hands out.
 execHandlers["ForOfStatement"] = function* (astNode, options) {
+    if (astNode.await) throw new Error("This code uses for await, which the simulator can't run yet.")
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
