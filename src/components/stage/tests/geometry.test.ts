@@ -230,6 +230,15 @@ describe('the camera', () => {
         expect(camera.y).toBeLessThan(185)
     })
 
+    it('keeps the right side of the screen free for a list that stands there', () => {
+        const rect = { x: 0, y: 0, width: 700, height: 100 }
+        const camera = fitCamera(rect, stage, { ...margins, right: 260 }, 10)
+        expect(camera.zoom).toBeCloseTo((1400 - 40 - 260) / 700)
+        // The rect is shown left of the middle of the screen: its right edge ends where the list starts.
+        const rightEdge = stage.width / 2 + (rect.width - camera.x) * camera.zoom
+        expect(rightEdge).toBeCloseTo(1400 - 20 - 260)
+    })
+
     it('never zooms in further than allowed', () => {
         expect(fitCamera({ x: 0, y: 0, width: 10, height: 10 }, stage, margins, 1.5).zoom).toBe(1.5)
     })

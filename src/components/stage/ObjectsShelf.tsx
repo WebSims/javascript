@@ -58,35 +58,54 @@ const Entry: React.FC<EntryProps> = ({ entry, isFresh }) => {
 
 // What became of a promise, as a word, a color and a sign: three ways to say the same thing.
 const PROMISE_LOOKS: Record<NonNullable<HeapItem['status']>, { className: string, Icon: LucideIcon }> = {
-    pending: { className: 'bg-amber-100 text-amber-900', Icon: Hourglass },
-    fulfilled: { className: 'bg-emerald-100 text-emerald-900', Icon: Check },
-    rejected: { className: 'bg-rose-100 text-rose-900', Icon: X },
+    pending: { className: 'bg-slate-100 text-slate-600', Icon: Hourglass },
+    fulfilled: { className: 'bg-emerald-50 text-emerald-900', Icon: Check },
+    rejected: { className: 'bg-rose-50 text-rose-900', Icon: X },
 }
 
-type PromiseStatusProps = {
+type PromiseSlotProps = {
+    object: HeapItem
     status: NonNullable<HeapItem['status']>
     // true when the promise got its value or its error in this step
     isFresh: boolean
 }
 
-const PromiseStatus: React.FC<PromiseStatusProps> = ({ status, isFresh }) => {
-    const chipRef = useRef<HTMLSpanElement>(null)
+// The one slot of a promise: whether it is pending, fulfilled or rejected, and the value or the
+// error it ended with.
+const PromiseSlot: React.FC<PromiseSlotProps> = ({ object, status, isFresh }) => {
+    const valueRef = useRef<HTMLSpanElement>(null)
     const { className, Icon } = PROMISE_LOOKS[status]
+    const entry: ObjectEntry | undefined = object.entries[0]
 
     useFilmParts(film => {
         if (!isFresh) return
         film.add(
-            chipRef.current,
+            valueRef.current,
             [{ opacity: 0, transform: 'scale(0.5)' }, { opacity: 1, transform: 'scale(1)' }],
             { duration: TIMING.pop, easing: 'ease-out' },
         )
     })
 
     return (
-        <span ref={chipRef} data-promise={status} className={cn('ml-auto flex items-center gap-1 rounded-full py-0.5 pl-1.5 pr-2 text-[11px] font-semibold leading-4', className)}>
-            <Icon aria-hidden='true' className='h-3 w-3' strokeWidth={3} />
-            {status}
-        </span>
+        <div
+            data-promise={status}
+            className={cn('flex items-center justify-between gap-2 rounded-lg pl-2 pr-1', entry?.changed ? 'bg-amber-100 text-amber-950 ring-2 ring-amber-400' : className)}
+            style={{ height: SHELF.row - 6 }}
+        >
+            <span className='flex shrink-0 items-center gap-1 text-xs font-semibold'>
+                <Icon aria-hidden='true' className='h-3.5 w-3.5' strokeWidth={3} />
+                {status}
+            </span>
+            {entry ? (
+                <span ref={valueRef} className='shrink-0'>
+                    <Token value={entry} isNow={entry.changed} className={cn('block leading-5', fitValue(entry, MAX_VALUE_LENGTH).length > 5 || entry.ref !== undefined ? 'text-xs' : 'text-sm')}>
+                        <TokenText value={entry} text={fitValue(entry, MAX_VALUE_LENGTH)} />
+                    </Token>
+                </span>
+            ) : (
+                <span className='pr-1 text-xs text-slate-400'>no value yet</span>
+            )}
+        </div>
     )
 }
 
@@ -117,22 +136,24 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
             <div className='flex items-center gap-1.5 text-sm font-bold text-slate-800' style={{ height: SHELF.title }}>
                 <ObjectBadge objectRef={object.ref} className='h-4 w-4' />
                 {object.type}
-                {object.from && <span className='min-w-0 truncate text-[10px] font-medium text-slate-400' title={object.from}>{object.from}</span>}
-                {object.status && <PromiseStatus status={object.status} isFresh={!!before && before.status !== object.status} />}
+                {object.from && <span className='min-w-0 truncate font-code text-[11px] font-medium text-slate-500' title={object.from}>{object.from}</span>}
             </div>
-            {object.entries.length === 0 && <span className='text-sm text-slate-400'>{object.status ? 'no value yet' : 'empty'}</span>}
-            <ul className='flex flex-col gap-1.5'>
-                {object.entries.map(entry => {
-                    const old = before?.entries.find(item => item.key === entry.key)
-                    return (
-                        <Entry
-                            key={entry.key}
-                            entry={entry}
-                            isFresh={!!before && (!old || old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)}
-                        />
-                    )
-                })}
-            </ul>
+            {object.status && <PromiseSlot object={object} status={object.status} isFresh={!!before && before.status !== object.status} />}
+            {!object.status && object.entries.length === 0 && <span className='text-sm text-slate-400'>empty</span>}
+            {!object.status && (
+                <ul className='flex flex-col gap-1.5'>
+                    {object.entries.map(entry => {
+                        const old = before?.entries.find(item => item.key === entry.key)
+                        return (
+                            <Entry
+                                key={entry.key}
+                                entry={entry}
+                                isFresh={!!before && (!old || old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)}
+                            />
+                        )
+                    })}
+                </ul>
+            )}
         </div>
     )
 }

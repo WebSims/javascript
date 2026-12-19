@@ -1,0 +1,214 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { StepView, createStepViews } from '@/core/stepViews'
+import { getCallAt } from '@/core/runTree'
+import { runEngine } from '@/core/tests/run'
+
+// Code that runs later, as the run view shows it: promises among the objects, the queues of
+// the event loop, an async call that leaves the stack at an await, and a sentence for each step.
+
+const read = (code: string) => {
+    const steps = runEngine(code)
+    const run = createStepViews(steps, code)
+    const views = steps.map((_, index) => run.at(index) as StepView)
+    const findStep = (start: string, from = 0) => {
+        const view = views.slice(from).find(item => item.sentence.startsWith(start))
+        if (!view) throw new Error(`No step says: ${start}`)
+        return view
+    }
+    return { steps, run, views, findStep }
+}
+
+const GREET = `const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+async function greet(name) {
+  console.log('Hello')
+  await sleep(1000)
+  return 'Bye ' + name
+}
+greet('Ana').then(text => console.log(text))
+console.log('end')
+`
+
+describe('the views of an async function', () => {
+    const { run, views, findStep } = read(GREET)
+    const greet = [...run.tree.calls.values()].find(call => call.title === 'greet("Ana")')
+    if (!greet) throw new Error('No call of greet')
+
+    it('takes the card off the stack at the await, and gives the caller a promise', () => {
+        const view = findStep('greet("Ana") pauses at this await.')
+        expect(view.sentence).toBe('greet("Ana") pauses at this await. The promise it waits for is still pending. Its card leaves the stack and keeps its memory. The main program gets a promise for its answer and goes on.')
+        expect(view.layers.map(layer => layer.title)).toEqual(['Main program'])
+        expect(view.paused.get(greet.id)?.status).toBe('paused')
+        expect(view.layers[0].subs.map(sub => sub.type)).toEqual(['promise'])
+        expect(greet.pauses).toEqual([view.index])
+    })
+
+    it('lists the timer while it waits, with the time it is due at', () => {
+        const view = findStep('A timer is set: resolve will run when 1000 ms have passed.')
+        expect(view.queues).toEqual({
+            jobs: [],
+            timers: [{ id: 1, label: 'setTimeout: resolve', time: 1000, isNew: true }],
+            clock: 0,
+            running: 'main',
+        })
+        expect(views[view.index + 1].queues?.timers[0].isNew).toBe(false)
+    })
+
+    it('says when the event loop takes over, and moves the clock to the timer', () => {
+        const view = findStep('The main program has no more lines to run.')
+        expect(view.sentence).toBe('The main program has no more lines to run. Now the event loop takes over: it runs what waits, one at a time. The microtask queue is empty, so the clock jumps to 1000 ms: a timer of setTimeout is due. It calls resolve().')
+        expect(view.queues?.clock).toBe(1000)
+        expect(view.queues?.running).toMatchObject({ label: 'setTimeout: resolve' })
+        expect(view.queues?.timers).toEqual([])
+    })
+
+    it('puts the rest of the function in the microtask queue when its promise is fulfilled', () => {
+        const view = findStep('The promise made by new Promise is fulfilled with undefined.')
+        expect(view.sentence).toBe('The promise made by new Promise is fulfilled with undefined. The rest of greet("Ana") waited for it and goes to the microtask queue.')
+        expect(view.queues?.jobs.map(job => [job.label, job.isNew])).toEqual([['rest of greet("Ana")', true]])
+        expect(view.objects.map(object => [object.type, object.from, object.status])).toEqual([
+            ['promise', 'greet()', 'pending'],
+            ['promise', 'new Promise', 'fulfilled'],
+            ['promise', 'then()', 'pending'],
+        ])
+        expect(view.objects[1].entries).toMatchObject([{ key: 'value', text: 'undefined', changed: true }])
+    })
+
+    it('brings the card back when its turn comes, and the await gets the value', () => {
+        const view = findStep('Next from the microtask queue: the rest of greet("Ana").')
+        expect(view.sentence).toBe('Next from the microtask queue: the rest of greet("Ana"). The promise it waited for is fulfilled: it comes back on the stack and goes on right after its await.')
+        expect(view.layers.map(layer => `${layer.title} ${layer.status}`)).toEqual(['Main program waiting', 'greet("Ana") running'])
+        expect(view.paused.size).toBe(0)
+        expect(views[view.index + 1].sentence).toBe('The await becomes undefined: the value the promise was fulfilled with.')
+    })
+
+    it('sends the answer of the function into its promise, and the callback of then to the queue', () => {
+        const closed = findStep('The greet("Ana") card is finished.')
+        expect(closed.sentence).toBe('The greet("Ana") card is finished. Its answer, "Bye Ana", does not go back to a line of code: it goes into the promise of greet("Ana").')
+        expect(closed.flights).toEqual([])
+        expect(views[closed.index + 1].sentence).toBe('The promise of greet("Ana") is fulfilled with "Bye Ana". The function given to then waited for it and goes to the microtask queue.')
+        expect(views[closed.index + 2].sentence).toBe('Next from the microtask queue: the function given to then. It gets "Bye Ana", the value of the promise it waited for.')
+        expect(views[closed.index + 3].sentence).toBe('The event loop calls function("Bye Ana").')
+        expect(getCallAt(run, views[closed.index + 3], greet.id)?.status).toBe('done')
+    })
+
+    it('ends with nothing left to run', () => {
+        const last = views[views.length - 1]
+        expect(last.queues).toEqual({ jobs: [], timers: [], clock: 1000, running: null })
+        expect(last.output).toEqual(['Hello', 'end', 'Bye Ana'])
+        expect(run.types.has('promise')).toBe(true)
+        expect(run.usesQueues).toBe(true)
+    })
+})
+
+describe('the views of promises', () => {
+    it('shows no queues for a program in which nothing waits', () => {
+        const { run, views } = read('const a = 1\nconsole.log(a)\n')
+        expect(run.usesQueues).toBe(false)
+        expect(views.every(view => view.queues === null)).toBe(true)
+    })
+
+    it('says what then, catch and finally do with a promise that is rejected', () => {
+        const { views, findStep } = read(`const p = new Promise((resolve, reject) => {
+  reject(new Error('no luck'))
+  resolve(1)
+})
+p.then(value => value * 2)
+  .catch(error => 'saved: ' + error.message)
+  .finally(() => console.log('done'))
+`)
+        findStep('The promise made by new Promise is rejected with Error: no luck. Nothing waits for it.')
+        findStep('This promise was settled before, so resolve changes nothing.')
+        findStep('p now holds a promise rejected with Error: no luck.')
+        findStep('The promise is rejected already, and then got no function for that: a job that only passes it on goes to the microtask queue.')
+        findStep('catch keeps the function for later: it runs only if the promise is rejected.')
+        findStep('finally keeps the function for later: it runs when the promise is done, fulfilled or rejected.')
+        findStep('The promise that then gave back is rejected with Error: no luck. The function given to catch waited for it and goes to the microtask queue.')
+        findStep('Next from the microtask queue: the function given to catch. It gets the error of the promise it waited for, Error: no luck.')
+        findStep('The function(object) card is finished. Its answer, "saved: no luck", goes into the promise that catch gave back.')
+        findStep('The function() card is finished. finally does not use its answer: it passes on what the promise had.')
+        findStep('The promise that finally gave back is fulfilled with "saved: no luck". Nothing waits for it.')
+        // JavaScript's own promises, which finally makes on the way, are not among the objects.
+        const promises = views[views.length - 1].objects.filter(object => object.type === 'promise')
+        expect(promises.map(object => object.from)).toEqual(['new Promise', 'then()', 'catch()', 'finally()'])
+        const rejected = promises[0]
+        expect(rejected.status).toBe('rejected')
+        expect(rejected.entries).toMatchObject([{ key: 'error', type: 'object' }])
+    })
+
+    it('says that an await waits a turn, and where its error goes', () => {
+        const { findStep } = read(`async function load(id) {
+  if (id < 0) throw new Error('bad id')
+  const a = await 5
+  return a + id
+}
+async function main() {
+  try {
+    await load(-1)
+  } catch (error) {
+    console.log(error.message)
+  }
+  await load(1)
+}
+main()
+`)
+        findStep('A new card opens for main(). It is an async function: it runs like any other call until its first await.')
+        findStep('An error ends load(-1). It does not go to the code that called it: it goes into the promise of load(-1).')
+        findStep('The promise of load(-1) is rejected with Error: bad id. Nothing waits for it.')
+        findStep('main() pauses at this await. The promise is done already, but an await always waits a turn: the rest of main() goes to the microtask queue.')
+        findStep('The main program has no more lines to run. Now the event loop takes over: it runs what waits, one at a time. Next from the microtask queue: the rest of main(). The promise it waited for was rejected: main() comes back on the stack, and its await throws the error.')
+        findStep('The promise was rejected, so the await throws its error here.')
+        findStep('load(1) pauses at this await. An await always waits a turn, even for a value that is ready: the rest of load(1) goes to the microtask queue.')
+        findStep('main() pauses at this await again. The promise it waits for is still pending. Its card leaves the stack and keeps its memory. The event loop goes on with what waits next.')
+        findStep('The await becomes 5.')
+    })
+
+    it('says what timers do, in the order of the clock', () => {
+        const { views, findStep } = read(`let count = 0
+const id = setInterval(function tick() {
+  count++
+  if (count === 2) clearInterval(id)
+}, 100)
+setTimeout(console.log, 150, 'between')
+queueMicrotask(() => console.log('micro'))
+`)
+        const set = findStep('A timer is set: tick will run every 100 ms, until clearInterval stops it.')
+        expect(views[set.index].queues?.timers.map(timer => timer.label)).toEqual(['setInterval: tick'])
+        findStep('() => console.log(\'micro\') goes to the microtask queue. It runs as soon as the code that runs now is over, before any timer.')
+        findStep('The main program has no more lines to run. Now the event loop takes over: it runs what waits, one at a time. Next from the microtask queue: the function given to queueMicrotask')
+        findStep('The microtask queue is empty, so the clock jumps to 100 ms: a timer of setInterval is due. Its function, tick, runs now.')
+        findStep('The event loop calls tick().')
+        findStep('The tick() card is finished. Nothing uses its answer.')
+        findStep('The microtask queue is empty, so the clock jumps to 150 ms: a timer of setTimeout is due. It calls console.log("between"). It prints between.')
+        findStep('The timer is stopped: its function will not run again.')
+        expect(views[views.length - 1].output).toEqual(['micro', 'between'])
+    })
+
+    it('says what stops the program when nothing catches a rejected promise', () => {
+        const { views } = read("Promise.reject(new Error('lost'))\nconsole.log('still runs')\n")
+        expect(views[views.length - 1].sentence).toBe('The program stopped: a promise was rejected with Error: lost, and nothing caught it.')
+    })
+
+    it('prints a promise the way Node does', () => {
+        const { views } = read(`const waiting = new Promise(() => {})
+console.log(Promise.resolve(1), waiting)
+const failed = Promise.reject('no')
+failed.catch(() => {})
+console.log(failed)
+`)
+        expect(views[views.length - 1].output).toEqual(['Promise { 1 } Promise { <pending> }', 'Promise { <rejected> "no" }'])
+    })
+})
+
+// Every step of every program with code that runs later says something, in words of its own.
+describe('the sentences of the async examples', () => {
+    const EXAMPLES_DIR = path.resolve(__dirname, '../../examples')
+    it.each(['event-loop', 'promise', 'async-await'])('%s', name => {
+        const { views } = read(fs.readFileSync(path.join(EXAMPLES_DIR, name, 'main.js'), 'utf8'))
+        for (const view of views) {
+            expect(view.sentence).not.toBe('')
+            expect(view.sentence).not.toMatch(/\{\}|\bobject\.then\b|generator|yield/)
+        }
+    })
+})

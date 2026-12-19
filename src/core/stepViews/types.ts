@@ -103,7 +103,7 @@ export type HeapItem = {
     entries: ObjectEntry[]
     // set on a promise: whether it has its value yet
     status?: 'pending' | 'fulfilled' | 'rejected'
-    // set on a promise: the code that made it, in a word or two, like `then()` or `new Promise`
+    // set on a promise: the code that made it, in a word or two, like `then()`, `greet()` or `new Promise`
     from?: string
 }
 

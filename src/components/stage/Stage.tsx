@@ -28,8 +28,9 @@ const NARROW_BELOW = 640
 const MARGINS = {
     wide: { x: 28, top: 56, bottom: 24 },
     narrow: { x: 10, top: 42, bottom: 60 },
-    // with the list of what waits to run at the right side
+    // with the list of what waits to run: at the right side, or under the key on a narrow screen
     roomy: { x: 28, top: 56, bottom: 24, right: QUEUE_PANEL_WIDTH },
+    narrowRoomy: { x: 10, top: 84, bottom: 60 },
 }
 // From this width on, the camera keeps the right side free for that list.
 const ROOMY_FROM = 900
@@ -79,7 +80,7 @@ const Stage: React.FC = () => {
     // wide screen. The camera keeps that side free when the screen is wide enough for both.
     const hasQueues = stepViews.usesQueues
     const keepsSideFree = hasQueues && stageSize.width >= ROOMY_FROM
-    const margins = isNarrow ? MARGINS.narrow : keepsSideFree ? MARGINS.roomy : MARGINS.wide
+    const margins = isNarrow ? (hasQueues ? MARGINS.narrowRoomy : MARGINS.narrow) : keepsSideFree ? MARGINS.roomy : MARGINS.wide
     const canvas = useCanvas(isNarrow)
 
     const [shown, setShown] = useState<Shown>({ views: stepViews, step: index, film: null, sight: NO_SIGHT, origin: MAIN_ORIGIN })
