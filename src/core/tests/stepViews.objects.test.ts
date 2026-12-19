@@ -198,3 +198,23 @@ describe('step views of frozen objects, symbols, maps and sets', () => {
         expect(last.sentence).toBe('Done! key is Symbol(id), user is { [Symbol(id)]: 1 }.')
     })
 })
+
+describe('step views where features meet', () => {
+    it('shows an await on an object with its own then method', () => {
+        const code = "async function main() {\n  const value = await { then(resolve) { resolve('from then') } }\n  console.log(value)\n}\nmain()"
+        expect(lastOf(code).output).toEqual(['from then'])
+    })
+
+    it('shows a Map that is filled in a loop over a Set', () => {
+        const code = 'const names = new Set(["Ana", "Sam"])\nconst sizes = new Map()\nfor (const name of names) sizes.set(name, name.length)'
+        const objects = lastOf(code).objects
+        expect(objects.map(item => item.type)).toEqual(['array', 'set', 'map'])
+        expect(objects[2].entries.map(entry => [entry.key, entry.text])).toEqual([['"Ana"', '3'], ['"Sam"', '3']])
+    })
+
+    it('shows the texts of a tagged template as a frozen list', () => {
+        const code = 'function tag(texts) { return texts }\nconst texts = tag`a${1}b`'
+        const list = lastOf(code).objects.find(item => item.type === 'array')
+        expect(list?.locked).toBe('frozen')
+    })
+})

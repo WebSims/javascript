@@ -182,7 +182,7 @@ export const readCall: Reader = (tools, moment) => {
     const { calledAs } = step
     const writtenArgs = callNode.type === 'TaggedTemplateExpression' ? [callNode.quasi, ...callNode.quasi.expressions] : callNode.arguments
     // A call that no code writes, like the next() of a for...of loop, has no arguments in the code.
-    const argNodes = (calledAs ? [] : writtenArgs) as RangedNode[]
+    const argNodes = (calledAs ? [] : writtenArgs ?? []) as RangedNode[]
     let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => {
         // A built-in function is shown by its name, like the resolve that new Promise hands over.
         const given = item.type === 'reference' ? heap[item.ref] : undefined
