@@ -25,6 +25,9 @@ export type FrameState = {
     argRanges: [number, number][]
     // The built-in that called this function, like 'map': its answer goes back there, not into the code.
     calledBy?: string
+    // Set on a call that can pause, like a generator's: the number its memory is kept under
+    // while it is paused (memorySnapshot.paused).
+    pauseId?: number
 }
 
 export type PendingCall = {
@@ -45,11 +48,16 @@ export type Reading = {
     pendingCall: PendingCall | null
     // how many lines the program has printed
     printed: number
+    // the cards of the calls that have paused, by the number their memory is kept under
+    paused: Map<number, FrameState>
 }
+
+const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs) })
 
 export const copyReading = (reading: Reading): Reading => ({
     ...reading,
-    frames: reading.frames.map(frame => ({ ...frame, subs: new Map(frame.subs) })),
+    frames: reading.frames.map(copyFrame),
+    paused: new Map([...reading.paused].map(([id, frame]) => [id, copyFrame(frame)])),
 })
 
 // What one step does: in words, and as values that move.
@@ -106,8 +114,8 @@ export type Tools = {
     noteType: (type: ValueType) => void
     // the call whose memory holds a scope: one that runs, or the one that left the scope behind
     findOwner: (frames: FrameState[], step: ExecStep, scopeIndex: number, scopeId: number | undefined) => number | undefined
-    // where a kept variable lives, for a sentence
-    keptPlace: (owner: number, frames: FrameState[]) => string
+    // where a variable lives that is not in a scope on the stack, for a sentence
+    keptPlace: (owner: number, reading: Reading) => string
     findKept: (memory: Memory) => Kept | null
     toLayer: (frame: FrameState, depth: number, isTop: boolean, step: ExecStep, groups: ReturnType<typeof groupScopesByLayer>, readScope: number, focusOverride: [number, number] | null) => Layer
 }

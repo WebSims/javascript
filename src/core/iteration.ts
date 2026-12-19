@@ -1,23 +1,13 @@
 import * as ESTree from 'estree'
 import Simulator, { describeNode, primitive } from '@/core/simulator'
 import { FunctionObject, HEAP_OBJECT_TYPE, JS_VALUE_UNDEFINED, JSValue, JSValueReference } from '@/core/types'
+import { ITERATOR_KEY, ITERATOR_METHOD } from '@/core/keys'
 
 // How JavaScript goes through the items of something, one at a time (the iterator protocol).
 // A for...of loop, `...spread` and a `[a, b]` pattern all ask the value for an iterator, by
 // calling its method [Symbol.iterator], and then call next() on that iterator until it says
 // `done`. Arrays and texts have such a method built in, a generator is its own iterator, and
 // the program can write its own.
-
-// The method that makes an iterator, as code writes its name, and as the key it is kept under
-// in an object's properties. A key that starts with '\u0000' is not a text key: for...in and
-// Object.keys skip it.
-export const ITERATOR_METHOD = '[Symbol.iterator]'
-export const ITERATOR_KEY = '\u0000@w:Symbol.iterator'
-
-export const isSymbolKey = (key: string) => key.charCodeAt(0) === 0
-
-// A key as the cards and sentences show it.
-export const keyLabel = (key: string) => key === ITERATOR_KEY ? ITERATOR_METHOD : key
 
 // The built-in method that goes through an array's items. A loop over an array that still has
 // it needs no iterator object: it reads the items by their position.
@@ -28,12 +18,13 @@ export type IteratorStep = { done: boolean, value: JSValue }
 
 // An iterator JavaScript itself provides: of an array, of a text, a generator. Its state is kept
 // here and not in the heap, so going through it makes no `{ value, done }` object per item.
+// `node` is the code that asks, `calledBy` who asks when no code writes the call (see openIterator).
 export type NativeIterator = {
     // `sent` is what next(value) was called with: only a generator uses it
-    next: (node: ESTree.Node, sent: JSValue) => IteratorStep
+    next: (node: ESTree.Node, sent: JSValue, calledBy?: string) => IteratorStep
     // stops it early, as a `break` in a for...of loop does. Only a generator has something to do then.
-    return?: (node: ESTree.Node, value: JSValue) => IteratorStep
-    throw?: (node: ESTree.Node, error: JSValue) => IteratorStep
+    return?: (node: ESTree.Node, value: JSValue, calledBy?: string) => IteratorStep
+    throw?: (node: ESTree.Node, error: JSValue, calledBy?: string) => IteratorStep
 }
 
 // Going through the items of one value.
@@ -44,7 +35,7 @@ export type Iteration = {
     close: () => void
 }
 
-const NOTHING_TO_CLOSE = () => { }
+const DONE: IteratorStep = { done: true, value: JS_VALUE_UNDEFINED }
 
 const isNullish = (value: JSValue) => value.type === 'primitive' && (value.value === undefined || value.value === null)
 
@@ -62,32 +53,36 @@ export function createIterator(this: Simulator, next: () => JSValue | null): JSV
 }
 
 // Calls a method of an iterator the program wrote, like next(). The views show the call under that name.
-function callMethod(this: Simulator, node: ESTree.Node, method: JSValueReference, name: string, target: JSValue, calledBy: string): JSValue {
+function callMethod(this: Simulator, node: ESTree.Node, method: JSValueReference, name: string, target: JSValue, calledBy: string, args: JSValue[] = []): JSValue {
     const fn = this.getHeapObject(method.ref) as FunctionObject
     if (!fn.native && !fn.classNode) this.noteCalledAs(name)
-    return this.callValue(node, method, [], target, calledBy)
+    return this.callValue(node, method, args, target, calledBy)
 }
 
-// Starts going through `value`: the letters of a text, the items of an array, or whatever the
-// iterator of the value hands out. `node` is the code that asks, for errors and for the steps
-// of the methods it calls. `calledBy` says who asks, like 'the loop', for the views.
-export function openIteration(this: Simulator, node: ESTree.Node, value: JSValue, calledBy: string): Iteration {
+// The iterator of `value`, with one way to ask it whoever made it: JavaScript itself (the
+// letters of a text, the items of an array, a generator) or the program (an object with a
+// next() method). `node` is the code that asks, for errors and for the steps of the methods it
+// calls. `calledBy` says who asks, like 'the loop', for the views.
+export function openIterator(this: Simulator, node: ESTree.Node, value: JSValue, calledBy: string): NativeIterator {
     if (value.type === 'primitive' && typeof value.value === 'string') {
         const letters = [...value.value]
         let index = 0
-        return { next: () => index < letters.length ? primitive(letters[index++]) : null, close: NOTHING_TO_CLOSE }
+        return { next: () => index < letters.length ? { done: false, value: primitive(letters[index++]) } : DONE }
     }
 
     const method = isNullish(value) ? JS_VALUE_UNDEFINED : this.readProperty(value, ITERATOR_KEY)
     if (!this.isCallable(method)) {
-        return this.throwError(node, 'TypeError', `${node.type === 'ArrayPattern' ? this.toString(value) : describeNode(node)} is not iterable`)
+        // JavaScript words this error by who asks.
+        const what = calledBy === 'yield*' ? this.describeValue(value)
+            : node.type === 'ArrayPattern' ? this.toString(value) : describeNode(node)
+        return this.throwError(node, 'TypeError', `${what} is not iterable${calledBy === 'yield*' ? ' (cannot read property Symbol(Symbol.iterator))' : ''}`)
     }
     if (value.type === 'reference' && (this.getHeapObject(method.ref) as FunctionObject).native === ARRAY_ITEMS) {
         const array = this.getHeapObject(value.ref)
         if (array.type === HEAP_OBJECT_TYPE.ARRAY) {
             // The array is read again for each item, so items added on the way are visited too.
             let index = 0
-            return { next: () => index < array.elements.length ? array.elements[index++] : null, close: NOTHING_TO_CLOSE }
+            return { next: () => index < array.elements.length ? { done: false, value: array.elements[index++] } : DONE }
         }
     }
 
@@ -96,32 +91,46 @@ export function openIteration(this: Simulator, node: ESTree.Node, value: JSValue
         return this.throwError(node, 'TypeError', 'Result of the Symbol.iterator method is not an object')
     }
     const native = this.getNativeIterator(iterator.ref)
-    if (native) {
-        return {
-            next: () => {
-                const step = native.next(node, JS_VALUE_UNDEFINED)
-                return step.done ? null : step.value
-            },
-            close: () => { native.return?.(node, JS_VALUE_UNDEFINED) },
-        }
-    }
+    if (native) return native
 
+    // An iterator the program wrote: its methods are called like any function, and each answer
+    // is an object with `done` and `value`.
+    const toStep = (at: ESTree.Node, answer: JSValue): IteratorStep => {
+        if (answer.type !== 'reference') {
+            return this.throwError(at, 'TypeError', `Iterator result ${this.toString(answer)} is not an object`)
+        }
+        return { done: this.toBoolean(this.readProperty(answer, 'done')), value: this.readProperty(answer, 'value') }
+    }
+    // Only yield* passes a value on: a loop calls next() with nothing.
+    const argsOf = (value: JSValue, by?: string) => by === 'yield*' ? [value] : []
     const nextMethod = this.readProperty(iterator, 'next')
+    const optional = (name: 'return' | 'throw'): NativeIterator['return'] => {
+        const found = this.readProperty(iterator, name)
+        if (!this.isCallable(found)) return undefined
+        return (at, value, by = calledBy) => toStep(at, callMethod.call(this, at, found, name, iterator, by, argsOf(value, by)))
+    }
+    return {
+        next: (at, sent, by = calledBy) => {
+            if (!this.isCallable(nextMethod)) {
+                return this.throwError(at, 'TypeError', `${this.describeValue(nextMethod)} is not a function`)
+            }
+            return toStep(at, callMethod.call(this, at, nextMethod, 'next', iterator, by, argsOf(sent, by)))
+        },
+        // looked up when it is needed, as JavaScript does
+        get return() { return optional('return') },
+        get throw() { return optional('throw') },
+    }
+}
+
+// Starts going through `value`, for code that only wants the items: a loop, a spread, a pattern.
+export function openIteration(this: Simulator, node: ESTree.Node, value: JSValue, calledBy: string): Iteration {
+    const iterator = openIterator.call(this, node, value, calledBy)
     return {
         next: () => {
-            if (!this.isCallable(nextMethod)) {
-                return this.throwError(node, 'TypeError', `${this.describeValue(nextMethod)} is not a function`)
-            }
-            const step = callMethod.call(this, node, nextMethod, 'next', iterator, calledBy)
-            if (step.type !== 'reference') {
-                return this.throwError(node, 'TypeError', `Iterator result ${this.toString(step)} is not an object`)
-            }
-            return this.toBoolean(this.readProperty(step, 'done')) ? null : this.readProperty(step, 'value')
+            const step = iterator.next(node, JS_VALUE_UNDEFINED, calledBy)
+            return step.done ? null : step.value
         },
-        close: () => {
-            const stop = this.readProperty(iterator, 'return')
-            if (this.isCallable(stop)) callMethod.call(this, node, stop, 'return', iterator, calledBy)
-        },
+        close: () => { iterator.return?.(node, JS_VALUE_UNDEFINED, calledBy) },
     }
 }
 

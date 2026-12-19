@@ -206,7 +206,9 @@ export const readScopeClosing: Reader = (tools, moment) => {
         }
         frames.pop()
         note.focusOverride = caller.waitingAt
-        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy) {
+        // A generator's last answer goes back inside { value, done }, in the next step.
+        const isPausable = finished.pauseId !== undefined
+        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy && !isPausable) {
             // The answer takes the place of the call right away.
             setSub(caller, caller.waitingAt, show(value, memory))
             if (finished.resultRange) {
@@ -221,7 +223,12 @@ export const readScopeClosing: Reader = (tools, moment) => {
         caller.status = 'running'
         caller.waitingAt = null
         caller.waitingFor = undefined
-        if (finished.calledBy) {
+        if (isPausable) {
+            const answer = finished.result ?? valueText
+            note.sentence = step.bubbleUp === 'throw'
+                ? `The ${finished.title} card is finished: the error ends this generator.`
+                : `The ${finished.title} card is finished: this generator has nothing more to hand over.${answer === 'undefined' ? '' : ` Its last answer is ${answer}.`}`
+        } else if (finished.calledBy) {
             note.sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
         } else {
             note.sentence = step.bubbleUp === 'return'

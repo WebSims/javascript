@@ -3,6 +3,7 @@ import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, FunctionObject, JSValue, 
 import Simulator, { SHORT_CIRCUIT, describeNode, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
 import type { Iteration } from '@/core/iteration'
+import { delegateYield, pauseAtYield } from '@/core/generators'
 
 // How each kind of node runs. Every handler is a generator, so the code of a function body can
 // pause in the middle and go on later (see Run in core/types.ts). Inside a handler, other code
@@ -781,8 +782,8 @@ execHandlers["ObjectExpression"] = function* (astNode, options) {
 }
 
 execHandlers["FunctionExpression"] = function* (astNode, options) {
-    if (astNode.async || astNode.generator) {
-        throw new Error("This code uses async or generator functions, which the simulator can't run yet.")
+    if (astNode.async) {
+        throw new Error("This code uses async functions, which the simulator can't run yet.")
     }
     this.addEvaluatingStep(astNode)
     this.pushMemval(this.createFunction(astNode, options.strict))
@@ -973,5 +974,22 @@ execHandlers["ClassDeclaration"] = function* (astNode, options) {
 execHandlers["ClassExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
     this.pushMemval(yield* defineClass.call(this, astNode, options))
+    this.addEvaluatedStep(astNode)
+}
+
+// yield value, in a generator function: the call pauses here and hands the value to the code
+// that woke it. yield* items hands out every item of another generator or list that way.
+execHandlers["YieldExpression"] = function* (astNode, options) {
+    this.addEvaluatingStep(astNode)
+    if (astNode.argument) {
+        yield* this.traverseExec(astNode.argument, options)
+    } else {
+        this.pushMemval(JS_VALUE_UNDEFINED)
+    }
+    if (astNode.delegate) {
+        yield* delegateYield.call(this, astNode)
+    } else {
+        yield* pauseAtYield.call(this, astNode)
+    }
     this.addEvaluatedStep(astNode)
 }
