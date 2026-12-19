@@ -48,7 +48,7 @@ const Empty: React.FC = () => <p className='px-2 text-xs text-slate-400'>empty</
 
 const describeRunning = (running: QueuesView['running']) => {
     if (running === 'main') return 'the main program'
-    if (running === null) return 'nothing: all is done'
+    if (running === null) return 'nothing left'
     return running.label
 }
 
