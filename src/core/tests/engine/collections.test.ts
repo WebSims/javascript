@@ -112,3 +112,14 @@ describe('Map, Set and frozen objects with dates, regular expressions and bound 
         ['a copy of a Map and a Set', 'const m = new Map([["a", { n: 1 }]]), s = new Set([1, 2])\nconst m2 = structuredClone(m), s2 = structuredClone(s)\nlet same = m2.get("a") === m.get("a"), n = m2.get("a").n, size = s2.size', ['same', 'n', 'size']],
     ])('%s', (_, code, names) => expectSameAsNode(code, names))
 })
+
+describe('Classes, Map and Set with promises and async functions', () => {
+    it.each([
+        ['an async method reads a #private field after an await', 'class Shop {\n  #stock = 2\n  async buy() { await null; this.#stock--; return this.#stock }\n  get stock() { return this.#stock }\n}\nconst shop = new Shop()\nlet left\nshop.buy().then(n => { left = n; console.log(n, shop.stock) })\nconsole.log(shop.stock)', ['left']],
+        ['a getter that gives a promise', 'const box = { get later() { return Promise.resolve(7) } }\nlet got\nbox.later.then(v => { got = v; console.log(v) })', ['got']],
+        ['Promise.all over a Set', 'const jobs = new Set([Promise.resolve(1), 2, Promise.resolve(3)])\nlet out\nPromise.all(jobs).then(values => { out = values; console.log(values) })', ['out']],
+        ['a Map filled by async code', 'const seen = new Map()\nasync function visit(name) { await null; seen.set(name, (seen.get(name) ?? 0) + 1) }\nvisit("a")\nvisit("b")\nvisit("a").then(() => console.log(seen.size, seen.get("a")))', ['seen']],
+        ['a setter that runs inside a timer', 'const log = []\nconst o = { set value(v) { log.push(v) } }\nsetTimeout(() => { o.value = 2; console.log(log) }, 0)\no.value = 1', ['log']],
+        ['a static async method', 'class Api {\n  static #calls = 0\n  static async load() { Api.#calls++; await null; return Api.#calls }\n}\nApi.load()\nApi.load().then(n => console.log(n))', []],
+    ])('%s', (_, code, names) => expectSameAsNode(code, names))
+})
