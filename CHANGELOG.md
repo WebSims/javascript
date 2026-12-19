@@ -14,6 +14,16 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.12.0 (2026-12-19)
+
+The simulator now runs promises, async functions with await, setTimeout and setInterval, and shows the event loop: what runs now, the microtask queue, the timers and the clock. Three new examples present them: Event Loop, Promise, and Async and Await.
+
+### New
+
+- **engine:** add promises, async functions, timers and the event loop (00b3a42)
+- **run-view:** add step sentences for promises, timers, jobs and await (72af705)
+- **stage:** show promises, the event loop's queues and async examples (610c715)
+
 ## 2.11.0 (2026-12-19)
 
 The simulator now runs regular expressions, dates, tagged templates and many more built-in functions. Six new examples present them: Regular Expressions, Dates, Bubble Sort, Same Object or a Copy?, this and bind, and Tagged Templates.
