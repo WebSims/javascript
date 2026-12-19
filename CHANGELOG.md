@@ -14,6 +14,24 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.13.0 (2026-12-19)
+
+The simulator now runs getters and setters, #private fields and methods, static parts and class fields, Symbol, Map and Set, and Object.freeze, and shows each one on the stage. The Class example is on, and four new examples present them: Getters and Setters, Private Fields, Map and Set, and Frozen Objects.
+
+### New
+
+- **engine:** run getters, setters, private members, symbols, maps and sets (2a7d4a8)
+- **stage:** show getter and setter calls, private fields, frozen objects, maps and sets (15bf369)
+- **examples:** turn on the class example (b970dc6)
+- **examples:** add getters and setters, private fields, map and set, frozen objects (4439e7d)
+
+### Fixes
+
+- **menu:** let the examples list scroll on short screens (c68800a)
+- **engine:** word the error like node when a built-in gets a value it cannot go through (30e29f9)
+- **engine:** name methods after their property, copy maps and sets with structuredClone (ce9c597)
+- **run-view:** keep the views working when await calls an object's then method (4429bbb)
+
 ## 2.12.0 (2026-12-19)
 
 The simulator now runs promises, async functions with await, setTimeout and setInterval, and shows the event loop: what runs now, the microtask queue, the timers and the clock. Three new examples present them: Event Loop, Promise, and Async and Await.
