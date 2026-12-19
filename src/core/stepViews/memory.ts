@@ -2,6 +2,7 @@ import * as ESTree from 'estree'
 import { ExecStep, HeapObject, JSValue, Scope } from '@/core/types'
 import type { HeapItem, MemoryCell, ObjectEntry } from '@/core/stepViews/types'
 import { KeptNumbers, Memory, isBuiltin, isTdz, showValue } from '@/core/stepViews/values'
+import { keyLabel } from '@/core/iteration'
 
 // Memory at a step: scopes by layer, the cells that changed and the objects.
 
@@ -64,7 +65,7 @@ export const collectObjects = (step: ExecStep, numbers: KeptNumbers): HeapItem[]
             if (object.type === 'array') {
                 return { ref, type: 'array' as const, entries: object.elements.map((element, index) => toEntry(String(index), element)) }
             }
-            return { ref, type: 'object' as const, entries: Object.entries(object.properties).map(([key, value]) => toEntry(key, value)) }
+            return { ref, type: 'object' as const, entries: Object.entries(object.properties).map(([key, value]) => ({ ...toEntry(key, value), key: keyLabel(key) })) }
         })
 }
 

@@ -130,12 +130,15 @@ export const readCall: Reader = (tools, moment) => {
     const ownName = fnNode && 'id' in fnNode && fnNode.id ? fnNode.id.name : undefined
     const callNode = node as unknown as ESTree.CallExpression | ESTree.NewExpression
     const callee = callNode.callee
-    const calledBy = step.calledBy
-    const argNodes = callNode.arguments as RangedNode[]
+    const { calledBy, calledAs } = step
+    // A call that no code writes, like the next() of a for...of loop, has no arguments in the code.
+    const argNodes = (calledAs ? [] : callNode.arguments) as RangedNode[]
     let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
     let argRanges = argNodes.map(argument => argument.range)
     let name = ownName ?? 'function'
-    if (calledBy) {
+    if (calledAs) {
+        name = calledAs
+    } else if (calledBy) {
         // A built-in like map calls the function once per item. Show only the values it takes.
         const fnArgument = argNodes[calledBy === 'Array.from' ? 1 : 0] as ESTree.Node | undefined
         if (!ownName && fnArgument?.type === 'Identifier') name = fnArgument.name
@@ -169,9 +172,15 @@ export const readCall: Reader = (tools, moment) => {
         callRange: node.range,
         calledBy,
     }
-    note.sentence = calledBy
-        ? `${calledBy} calls ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
-        : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
+    if (calledAs && calledBy) {
+        const asker = calledBy[0].toUpperCase() + calledBy.slice(1)
+        const ask = calledAs === 'next' ? 'asks for the next item' : calledAs === 'return' ? 'needs no more items' : 'asks for an iterator'
+        note.sentence = `${asker} ${ask}: it calls ${title}. ${nameOf(frame, true)} waits for the answer.`
+    } else {
+        note.sentence = calledBy
+            ? `${calledBy} calls ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
+            : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
+    }
 }
 
 // A scope closes: the card of a call that is over, or a block.

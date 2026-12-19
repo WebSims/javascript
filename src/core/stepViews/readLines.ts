@@ -204,7 +204,7 @@ export const readExecuted: Reader = (tools, moment) => {
         if (statement.type === 'ThrowStatement') {
             note.sentence = 'The error is thrown. The code stops here and looks for a catch.'
         } else if (error?.name?.type === 'primitive' && error.message?.type === 'primitive') {
-            note.sentence = `${error.name.value}: ${error.message.value} The code stops here.`
+            note.sentence = `${String(error.name.value)}: ${String(error.message.value)} The code stops here.`
         } else {
             note.sentence = 'Something went wrong here, so this part of the code stops.'
         }

@@ -6,7 +6,7 @@ export const JS_VALUE_TDZ = { type: "primitive", value: "not_initialized" } as c
 export const JS_VALUE_UNDEFINED = { type: "primitive", value: undefined } as const
 export const JS_VALUE_NAN = { type: "primitive", value: NaN } as const
 
-export type PrimitiveValue = ESTree.Literal["value"]
+export type PrimitiveValue = ESTree.Literal["value"] | symbol
 export type HeapRef = number
 
 export type JSValuePrimitive = { type: "primitive"; value: PrimitiveValue }
@@ -233,6 +233,9 @@ export type ExecStep = {
     // on the 'function_call' step of a function that a built-in calls, like the one given to
     // list.map(): that built-in
     calledBy?: string
+    // on the 'function_call' step of a function that no code calls by name, like the next() a
+    // for...of loop calls: that name
+    calledAs?: string
 }
 
 export type TraverseASTOptions = {

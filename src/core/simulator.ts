@@ -37,6 +37,7 @@ import { hoistDeclarations } from './hoisting'
 import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
+import { ITERATOR_KEY, ITERATOR_METHOD, Iteration, NativeIterator, collectItems, isSymbolKey, openIteration } from './iteration'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
 // A run this long also takes a few hundred megabytes: every step stays, to step back to.
@@ -149,7 +150,7 @@ class Simulator {
     private stepMemoryChange: MemoryChange
     private stepMemvalChanges: MemvalChange[]
     // what the next step also tells the views
-    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'consoleAdded'> | null
+    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
     private globals: Record<string, JSValue>
@@ -159,6 +160,8 @@ class Simulator {
     private scopeFunctions: Record<number, HeapRef>
     private declarations: Declaration[]
     private execHandlers: NodeHandlerMap
+    // the iterators JavaScript itself provides, by the ref of their object: see iteration.ts
+    private iterators: Map<HeapRef, NativeIterator>
     // the value of the last throw, until a catch takes it
     thrownValue: JSValue
     // the label of the last break or continue, or null when it has none
@@ -202,6 +205,7 @@ class Simulator {
         this.scopeFunctions = {}
         this.declarations = []
         this.execHandlers = execHandlers
+        this.iterators = new Map()
         this.thrownValue = JS_VALUE_UNDEFINED
         this.jumpLabel = null
         this.installBuiltins()
@@ -222,7 +226,7 @@ class Simulator {
         }
         const fill = (ref: HeapRef, owner: string, methods: string[] = [], values: Record<string, PrimitiveValue> = {}) => {
             const properties = this.heap[ref].properties
-            for (const method of methods) properties[method] = nativeFunction(`${owner}.${method}`)
+            for (const method of methods) properties[method === ITERATOR_METHOD ? ITERATOR_KEY : method] = nativeFunction(`${owner}.${method}`)
             for (const [key, value] of Object.entries(values)) properties[key] = primitive(value)
         }
 
@@ -668,7 +672,7 @@ class Simulator {
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return undefined
         const inner = [...seen, value.ref]
         if (object.type === HEAP_OBJECT_TYPE.ARRAY) return object.elements.map(item => this.toRaw(item, inner))
-        return Object.fromEntries(Object.entries(object.properties).map(([key, item]) => [key, this.toRaw(item, inner)]))
+        return Object.fromEntries(this.getKeys(value).map(key => [key, this.toRaw(object.properties[key], inner)]))
     }
 
     // JavaScript's own data as values: arrays and objects are made in the heap.
@@ -746,6 +750,12 @@ class Simulator {
     // Remembers where the name read in this step was found, for the views.
     noteLookup(name: string, scopeIndex: number, scopeId: number) {
         this.noteExtra({ lookup: { name, scopeIndex, scopeId } })
+    }
+
+    // Remembers the name a function is called by when no code writes the call, like the
+    // next() a for...of loop calls. Only for a function with code: its call is the next step.
+    noteCalledAs(name: string) {
+        this.noteExtra({ calledAs: name })
     }
 
     // Remembers which built-in function the call in the next step ran.
@@ -879,7 +889,8 @@ class Simulator {
         }
         const heapObj = this.heap[value.ref]
         const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.map((_, index) => String(index)) : []
-        return [...indexes, ...Object.keys(heapObj.properties)]
+        // A method under a symbol, like [Symbol.iterator], is not one of the keys.
+        return [...indexes, ...Object.keys(heapObj.properties).filter(key => !isSymbolKey(key))]
     }
 
     // The class a running constructor or method belongs to, and the object `super` starts from.
@@ -1179,7 +1190,10 @@ class Simulator {
                 return
             }
             case 'ArrayPattern': {
-                const items = this.iterate(pattern, value)
+                // Only as many items as the pattern has names are taken, so a generator that
+                // never ends can fill one.
+                const takesAll = pattern.elements.some(element => element?.type === 'RestElement')
+                const items = this.iterate(pattern, value, 'the pattern', takesAll ? Infinity : pattern.elements.length)
                 for (const [position, element] of pattern.elements.entries()) {
                     if (!element) continue
                     if (element.type === 'RestElement') {
@@ -1225,16 +1239,29 @@ class Simulator {
         }
     }
 
-    // The items a for...of loop or a [a, b] pattern goes through: the elements of an array, the letters of a text.
-    iterate(node: ESTree.Node, value: JSValue): JSValue[] {
-        if (value.type === 'primitive' && typeof value.value === 'string') {
-            return [...value.value].map(letter => primitive(letter))
-        }
-        if (value.type === 'reference') {
-            const object = this.heap[value.ref]
-            if (object.type === HEAP_OBJECT_TYPE.ARRAY) return [...object.elements]
-        }
-        return this.throwError(node, 'TypeError', `${node.type === 'ArrayPattern' ? this.toString(value) : describeNode(node)} is not iterable`)
+    /* Iteration */
+    // Starts going through the items of a value, one at a time: see iteration.ts.
+    openIteration(node: ESTree.Node, value: JSValue, calledBy: string): Iteration {
+        return openIteration.call(this, node, value, calledBy)
+    }
+
+    // The items of an array, the letters of a text or what an iterator hands out, as a list:
+    // all of them, or the first `limit`. `calledBy` says who asks, for the views.
+    iterate(node: ESTree.Node, value: JSValue, calledBy = 'the spread', limit = Infinity): JSValue[] {
+        return collectItems.call(this, node, value, calledBy, limit)
+    }
+
+    // An iterator object of JavaScript's own. What it does is kept beside the heap, by its ref.
+    // The views name it by `label` and do not draw it as one of the program's objects.
+    createNativeIterator(prototype: string, label: string, iterator: NativeIterator): JSValueReference {
+        const object = this.createObject({}, this.prototypes[prototype])
+        this.heap[object.ref].builtin = label
+        this.iterators.set(object.ref, iterator)
+        return object
+    }
+
+    getNativeIterator(ref: HeapRef): NativeIterator | undefined {
+        return this.iterators.get(ref)
     }
 
     /* Helper Functions */
@@ -1247,6 +1274,7 @@ class Simulator {
     }
 
     toPropertyKey(value: JSValue): string {
+        if (value.type === 'primitive' && value.value === Symbol.iterator) return ITERATOR_KEY
         return this.toString(value)
     }
 

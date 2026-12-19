@@ -1,5 +1,6 @@
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Shown, ValueType } from '@/core/stepViews/types'
+import { keyLabel } from '@/core/iteration'
 
 // Values, as text and by type.
 
@@ -24,7 +25,7 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): 
     }
     const entries = Object.entries(object.properties)
     if (entries.length === 0) return '{}'
-    return `{ ${entries.map(([key, item]) => `${key}: ${formatValue(item, heap, depth + 1)}`).join(', ')} }`
+    return `{ ${entries.map(([key, item]) => `${keyLabel(key)}: ${formatValue(item, heap, depth + 1)}`).join(', ')} }`
 }
 
 // A printed line: texts as they are, other values as they look in code.

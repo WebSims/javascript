@@ -3,6 +3,7 @@ import { expect } from 'vitest'
 import { parseCode } from '@/core'
 import Simulator, { Limits } from '@/core/simulator'
 import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/core/types'
+import { isSymbolKey } from '@/core/iteration'
 
 type Memory = ExecStep['memorySnapshot']
 
@@ -154,7 +155,8 @@ const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain =
     if (object.type === 'function') return '[Function]'
     const inner = [...seen, value.ref]
     if (object.type === 'array') return object.elements.map(element => engineToPlain(element, heap, inner))
-    return Object.fromEntries(Object.entries(object.properties).map(([key, item]) => [key, engineToPlain(item, heap, inner)]))
+    // A method under a symbol, like [Symbol.iterator], is not one of the keys Node lists.
+    return Object.fromEntries(Object.entries(object.properties).filter(([key]) => !isSymbolKey(key)).map(([key, item]) => [key, engineToPlain(item, heap, inner)]))
 }
 
 const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {
