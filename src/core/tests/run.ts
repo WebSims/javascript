@@ -3,6 +3,7 @@ import { expect } from 'vitest'
 import { parseCode } from '@/core'
 import Simulator, { Limits } from '@/core/simulator'
 import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/core/types'
+import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isSpecialKey } from '@/core/keys'
 
 type Memory = ExecStep['memorySnapshot']
 
@@ -10,17 +11,27 @@ const fail = (what: string): never => {
     throw new Error(`A memory snapshot is wrong: ${what}. Does the engine say so when it changes this (touchScope, touchObject)?`)
 }
 
-// Whether two lists or records hold the very same values under the same keys.
-const holdsSame = (a: object, b: object) => {
-    const keys = Object.keys(a)
-    return keys.length === Object.keys(b).length && keys.every(key => (a as Record<string, unknown>)[key] === (b as Record<string, unknown>)[key])
+// Whether two lists or records hold the very same values under the same keys. `skip` names keys
+// that are compared apart. Written as plain loops: this runs for every object at every step.
+const holdsSame = (a: object, b: object, skip?: string[]) => {
+    const one = a as Record<string, unknown>
+    const other = b as Record<string, unknown>
+    let count = 0
+    for (const key in one) {
+        if (!Object.prototype.hasOwnProperty.call(one, key)) continue
+        count++
+        if (skip?.includes(key)) continue
+        if (one[key] !== other[key] || !Object.prototype.hasOwnProperty.call(other, key)) return false
+    }
+    for (const key in other) if (Object.prototype.hasOwnProperty.call(other, key)) count--
+    return count === 0
 }
 
 const isSameScope = (copy: Scope, scope: Scope) =>
-    holdsSame({ ...copy, variables: null }, { ...scope, variables: null }) && holdsSame(copy.variables, scope.variables)
+    holdsSame(copy, scope, ['variables']) && holdsSame(copy.variables, scope.variables)
 
 const isSameObject = (copy: HeapObject, object: HeapObject) =>
-    holdsSame({ ...copy, properties: null, elements: null }, { ...object, properties: null, elements: null })
+    holdsSame(copy, object, ['properties', 'elements'])
     && holdsSame(copy.properties, object.properties)
     && (copy.type !== 'array' || object.type !== 'array' || holdsSame(copy.elements, object.elements))
 
@@ -32,7 +43,10 @@ const countRefs = (heap: Heap) => {
 }
 
 // A snapshot has to say what memory holds right now, in copies of its own.
-const checkSnapshot = (snapshot: Memory, memory: Memory) => {
+// `withBuiltins`: also compare what JavaScript itself provides (console, Math, the prototypes).
+// There are a few hundred of those and programs seldom change them, so they are compared when
+// the snapshot got a new heap, every so many steps, and at the end of the run: not at every step.
+const checkSnapshot = (snapshot: Memory, memory: Memory, withBuiltins: boolean) => {
     if (snapshot.scopes.length !== memory.scopes.length) fail('the number of scopes')
     memory.scopes.forEach((scope, index) => {
         const copy = snapshot.scopes[index]
@@ -52,14 +66,18 @@ const checkSnapshot = (snapshot: Memory, memory: Memory) => {
     if (!holdsSame(snapshot.memval, memory.memval)) fail('memval')
     for (const ref in memory.heap) {
         const object = memory.heap[ref]
+        if (object.builtin && !withBuiltins) continue
         const copy = snapshot.heap[ref]
         if (!copy) fail(`object ${ref} is missing`)
         if (copy === object || copy.properties === object.properties) fail(`object ${ref} is the engine's own, not a copy`)
         if (copy.type === 'array' && object.type === 'array' && copy.elements === object.elements) fail(`the items of object ${ref} are the engine's own, not a copy`)
         if (!isSameObject(copy, object)) fail(`object ${ref}${object.builtin ? ` (${object.builtin})` : ''}`)
     }
-    if (countRefs(snapshot.heap) !== countRefs(memory.heap)) fail('the number of objects')
+    if (withBuiltins && countRefs(snapshot.heap) !== countRefs(memory.heap)) fail('the number of objects')
 }
+
+// How many steps go by, at most, between two looks at the built-ins.
+const BUILTIN_CHECK_GAP = 64
 
 // Makes a snapshot read-only, down to its values: a later write to any part of it fails right
 // where it happens. Parts shared with an earlier snapshot are frozen already.
@@ -111,6 +129,8 @@ const freezeSnapshot = (snapshot: Memory) => {
 class CheckedSimulator extends Simulator {
     private made = 0
     private started = 0
+    private checkedHeap: Heap | null = null
+    private sinceBuiltins = 0
 
     traverseExec(...args: Parameters<Simulator['traverseExec']>) {
         const run = super.traverseExec(...args)
@@ -124,6 +144,8 @@ class CheckedSimulator extends Simulator {
 
     run() {
         const steps = super.run()
+        this.checkedHeap = null
+        this.createMemorySnapshot()
         if (this.made !== this.started) {
             throw new Error(`${this.made - this.started} part(s) of the code never ran. Is there a traverseExec(…) without yield* before it?`)
         }
@@ -132,7 +154,10 @@ class CheckedSimulator extends Simulator {
 
     createMemorySnapshot() {
         const snapshot = super.createMemorySnapshot()
-        checkSnapshot(snapshot, { scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval })
+        const withBuiltins = snapshot.heap !== this.checkedHeap || ++this.sinceBuiltins >= BUILTIN_CHECK_GAP
+        if (withBuiltins) this.sinceBuiltins = 0
+        this.checkedHeap = snapshot.heap
+        checkSnapshot(snapshot, { scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval }, withBuiltins)
         freezeSnapshot(snapshot)
         return snapshot
     }
@@ -147,18 +172,39 @@ export const runEngine = (code: string, limits?: Partial<Limits>): ExecStep[] =>
 // arrays and objects are copied, functions become '[Function]', a loop back becomes '[Circular]'.
 type Plain = unknown
 
+// A getter or setter is written as Node's console writes it. A property that for...in skips,
+// one named by a symbol and a #private one are left out. A Map or Set is written as its entries.
+const accessorText = (hasGetter: boolean, hasSetter: boolean) => hasGetter && hasSetter ? '[Getter/Setter]' : hasGetter ? '[Getter]' : '[Setter]'
+
 const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain => {
-    if (value.type === 'primitive') return value.value
+    if (value.type === 'primitive') return typeof value.value === 'symbol' ? value.value.toString() : value.value
     if (seen.includes(value.ref)) return '[Circular]'
     const object = heap[value.ref]
     if (object.type === 'function') return '[Function]'
     const inner = [...seen, value.ref]
     if (object.type === 'array') return object.elements.map(element => engineToPlain(element, heap, inner))
-    return Object.fromEntries(Object.entries(object.properties).map(([key, item]) => [key, engineToPlain(item, heap, inner)]))
+    if (object.kind) {
+        const entries = Object.keys(object.properties).filter(isEntryKey).map(key => {
+            const item = engineToPlain(object.properties[key], heap, inner)
+            const paired = object.properties[ENTRY_VALUE + key.slice(ENTRY_KEY.length)]
+            return paired ? [item, engineToPlain(paired, heap, inner)] : item
+        })
+        return { [`[${object.kind}]`]: entries }
+    }
+    return Object.fromEntries(Object.entries(object.properties)
+        .filter(([key]) => !isSpecialKey(key) && !object.flags?.[key]?.hidden)
+        .map(([key, item]) => {
+            const flags = object.flags?.[key]
+            return [key, flags?.accessor ? accessorText(flags.get !== undefined, flags.set !== undefined) : engineToPlain(item, heap, inner)]
+        }))
 }
+
+// A value made in the other world of vm.runInNewContext is not an instance of this world's Map.
+const kindOf = (value: object) => Object.prototype.toString.call(value).slice(8, -1).toLowerCase()
 
 const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {
     if (typeof value === 'function') return '[Function]'
+    if (typeof value === 'symbol') return value.toString()
     if (typeof value !== 'object' || value === null) return value
     if (seen.includes(value)) return '[Circular]'
     // The engine keeps an error's name and message on the error itself, where beginners can see them.
@@ -168,7 +214,16 @@ const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {
     }
     const inner = [...seen, value]
     if (Array.isArray(value)) return [...value].map(item => nodeToPlain(item, inner))
-    return Object.fromEntries(Object.keys(value).map(key => [key, nodeToPlain((value as Record<string, unknown>)[key], inner)]))
+    const kind = kindOf(value)
+    if (kind === 'map') return { '[map]': [...value as Map<unknown, unknown>].map(([key, item]) => [nodeToPlain(key, inner), nodeToPlain(item, inner)]) }
+    if (kind === 'set') return { '[set]': [...value as Set<unknown>].map(item => nodeToPlain(item, inner)) }
+    // What a WeakMap or WeakSet holds cannot be listed.
+    if (kind === 'weakmap' || kind === 'weakset') return { [`[${kind}]`]: [] }
+    return Object.fromEntries(Object.keys(value).map(key => {
+        const description = Object.getOwnPropertyDescriptor(value, key)
+        if (description && !('value' in description)) return [key, accessorText(Boolean(description.get), Boolean(description.set))]
+        return [key, nodeToPlain((value as Record<string, unknown>)[key], inner)]
+    }))
 }
 
 // How an error that nobody caught is reported: `TypeError: x is not a function`, or the thrown value.
