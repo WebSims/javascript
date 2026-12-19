@@ -36,7 +36,7 @@ export const readPause: Reader = (tools, moment) => {
         const handed = expression.type === 'YieldExpression' && expression.argument && !expression.delegate ? (expression.argument as RangedNode).range : node.range
         frame.waitingAt = node.range
         // The value goes from the yield to the code that asked for it.
-        if (caller && answersAt && !frame.calledBy) {
+        if (caller && answersAt) {
             note.flights.push({
                 kind: 'answer',
                 ...show(value, memory),
@@ -68,6 +68,8 @@ export const readResume: Reader = (tools, moment) => {
     caller.waitingAt = node.range
     caller.waitingFor = woken.title
     woken.status = 'running'
+    // It goes on from where it paused: that place stays marked for this step.
+    note.focusOverride = woken.waitingAt
     woken.waitingAt = null
     woken.calledBy = step.calledBy
     frames.push(woken)

@@ -110,6 +110,8 @@ export const getKind = (node: ESTree.Node, role?: Role): Kind => {
             return { label: 'Several values in a row' }
         case 'SpreadElement':
             return { label: 'Spread the items (...)' }
+        case 'YieldExpression':
+            return { label: node.delegate ? 'Hand over every item of another one (yield*)' : 'Pause and hand over a value (yield)' }
         case 'ThisExpression':
             return { label: 'The object this runs for (this)' }
         case 'AssignmentPattern':
@@ -129,7 +131,7 @@ export const getKind = (node: ESTree.Node, role?: Role): Kind => {
                 : { label: 'Make a variable', cheatSheetId: 'st-dec-var' }
         }
         case 'FunctionDeclaration':
-            return { label: 'Make a function', cheatSheetId: 'st-dec-func' }
+            return { label: node.generator ? 'Make a generator function (function*)' : 'Make a function', cheatSheetId: 'st-dec-func' }
         case 'ReturnStatement':
             return { label: 'Give back an answer (return)', cheatSheetId: 'st-flow-return' }
         case 'IfStatement':
