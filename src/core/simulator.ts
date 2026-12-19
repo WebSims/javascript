@@ -1095,6 +1095,7 @@ class Simulator {
         this.popMemval()
 
         // A generator function does not run its code now: it gives a generator to run it with.
+        if (node.generator && node.async) throw new Error("This code uses async generators, which the simulator can't run yet.")
         if (node.generator) return startGenerator.call(this, node, fnRef, thisValue, args.length)
         // A plain function runs to its end before the code that called it goes on.
         return this.runToEnd(this.runBody(node, fnRef, thisValue, beforeBody))
