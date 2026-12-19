@@ -807,6 +807,10 @@ execHandlers["ObjectExpression"] = function* (astNode, options) {
         const { key, value, property } = entry
         const isMember = property.method || property.kind !== 'init'
         if (isMember && value.type === 'reference') members.push(value.ref)
+        // A function written here without a name takes the name of its property: `get area` for a getter.
+        if (isMember || UNNAMED.includes(property.value.type)) {
+            this.nameFunction(value, `${property.kind === 'init' ? '' : `${property.kind} `}${keyLabel(key)}`)
+        }
         if (property.kind === 'get' || property.kind === 'set') {
             // get area() { … }: the property runs this function when it is read (or written, for set).
             if (value.type !== 'reference') continue
@@ -1057,6 +1061,7 @@ function* defineClass(this: Simulator, astNode: ESTree.Class, options: TraverseA
         const isPrivate = member.key.type === 'PrivateIdentifier'
         const home = member.static ? classRef : prototype
         const fn = this.createFunction(member.value, true, home.ref, classRef.ref)
+        this.nameFunction(fn, `${member.kind === 'method' ? '' : `${member.kind} `}${keyLabel(key)}`)
         if (isPrivate && !member.static) {
             // A #private method belongs to each object the class makes, not to the prototype.
             members.push({ kind: member.kind, key, fn: fn.ref })

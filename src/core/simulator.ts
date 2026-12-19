@@ -741,8 +741,19 @@ class Simulator {
             made.elements = object.elements.map(item => this.cloneDeep(node, item, copies))
         }
         // An error keeps its name and message, a date and a regular expression only what they are.
+        // What is named by a symbol or a #private name is not copied.
         if (!object.regex && object.date === undefined) {
-            for (const key of Object.keys(object.properties)) made.properties[key] = this.cloneDeep(node, object.properties[key], copies)
+            for (const key of Object.keys(object.properties)) {
+                if (!isSpecialKey(key)) made.properties[key] = this.cloneDeep(node, object.properties[key], copies)
+            }
+        }
+        // A Map or a Set is copied entry by entry.
+        if (object.type === HEAP_OBJECT_TYPE.OBJECT && object.kind) {
+            const kind = object.kind
+            this.createCollection(kind, copy)
+            for (const [key, item] of this.getEntries(value.ref)) {
+                this.setEntry(copy.ref, this.cloneDeep(node, key, copies), kind === 'map' ? this.cloneDeep(node, item, copies) : undefined)
+            }
         }
         this.touchObject(copy.ref)
         return copy
