@@ -98,6 +98,34 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         description: 'A counter that keeps its number hidden inside a function',
         category: 'functions',
         active: true
+    },
+    {
+        id: 'getter-setter',
+        title: 'Getters and Setters',
+        description: 'A property that runs a function when you read it or give it a value',
+        category: 'classes',
+        active: true
+    },
+    {
+        id: 'private-field',
+        title: 'Private Fields',
+        description: 'A value with a # that only the code inside its class can touch',
+        category: 'classes',
+        active: true
+    },
+    {
+        id: 'map-set',
+        title: 'Map and Set',
+        description: 'A set keeps each value once, a map keeps a value for each key',
+        category: 'advanced',
+        active: true
+    },
+    {
+        id: 'frozen-object',
+        title: 'Frozen Objects',
+        description: 'An object that can no longer change after Object.freeze',
+        category: 'advanced',
+        active: true
     }
 ]
 
