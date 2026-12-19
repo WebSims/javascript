@@ -30,6 +30,10 @@ import {
     FunctionObject,
     ConsoleEntry,
     Heap,
+    Run,
+    Paused,
+    PausedKind,
+    Resume,
 } from "@/core/types"
 import { execHandlers } from './execution'
 import { hoistDeclarations, usesArguments } from './hoisting'
@@ -37,6 +41,9 @@ import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
 import { readRegExpProperty } from './regexp'
+import { Iteration, NativeIterator, collectItems, openIteration } from './iteration'
+import { ITERATOR_KEY, ITERATOR_METHOD, isSymbolKey } from './keys'
+import { startGenerator } from './generators'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
 // A run this long also takes a few hundred megabytes: every step stays, to step back to.
@@ -107,6 +114,12 @@ export const describeNode = (node: ESTree.Node): string => {
     }
 }
 
+// A call that was taken off the stacks while it waits: see pauseCall.
+export type PausedCall = {
+    scopes: Scope[]
+    memval: Memval[]
+}
+
 class Simulator {
     private ast: ESTree.Program
     private limits: Limits
@@ -120,6 +133,10 @@ class Simulator {
     protected ended: Record<number, Scope>
     private endedCount: number
     private endedChanged: boolean
+    // the calls that have paused and can go on later, by their number: see addPauseStep
+    protected paused: Record<number, Paused>
+    private pausedScopes: Set<Scope>
+    private pausedChanged: boolean
     // the scopes a function was written in, and the scopes around those
     private captured: Set<number>
     protected heap: Record<number, HeapObject>
@@ -143,7 +160,7 @@ class Simulator {
     private stepMemoryChange: MemoryChange
     private stepMemvalChanges: MemvalChange[]
     // what the next step also tells the views
-    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'consoleAdded'> | null
+    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
     private globals: Record<string, JSValue>
@@ -153,6 +170,8 @@ class Simulator {
     private scopeFunctions: Record<number, HeapRef>
     private declarations: Declaration[]
     private execHandlers: NodeHandlerMap
+    // the iterators JavaScript itself provides, by the ref of their object: see iteration.ts
+    private iterators: Map<HeapRef, NativeIterator>
     // the value of the last throw, until a catch takes it
     thrownValue: JSValue
     // the label of the last break or continue, or null when it has none
@@ -172,6 +191,9 @@ class Simulator {
         this.ended = {}
         this.endedCount = 0
         this.endedChanged = false
+        this.paused = {}
+        this.pausedScopes = new Set()
+        this.pausedChanged = false
         this.captured = new Set()
         this.heap = {}
         this.memval = []
@@ -196,6 +218,7 @@ class Simulator {
         this.scopeFunctions = {}
         this.declarations = []
         this.execHandlers = execHandlers
+        this.iterators = new Map()
         this.thrownValue = JS_VALUE_UNDEFINED
         this.jumpLabel = null
         this.installBuiltins()
@@ -216,7 +239,7 @@ class Simulator {
         }
         const fill = (ref: HeapRef, owner: string, methods: string[] = [], values: Record<string, PrimitiveValue> = {}) => {
             const properties = this.heap[ref].properties
-            for (const method of methods) properties[method] = nativeFunction(`${owner}.${method}`)
+            for (const method of methods) properties[method === ITERATOR_METHOD ? ITERATOR_KEY : method] = nativeFunction(`${owner}.${method}`)
             for (const [key, value] of Object.entries(values)) properties[key] = primitive(value)
         }
 
@@ -259,11 +282,11 @@ class Simulator {
         this.addScriptExecutionStep(program)
         let bubbleUp: BubbleUp | undefined
         try {
-            this.runInScope(program, SCOPE_KIND.PROGRAM, null, () => {
+            this.runToEnd(this.runInScope(program, SCOPE_KIND.PROGRAM, null, () => {
                 hoistDeclarations.call(this, program.body, { isFunctionScope: true, strict })
-            }, () => {
-                this.runStatements(program.body, { strict })
-            })
+            }, function* () {
+                yield* this.runStatements(program.body, { strict })
+            }))
         } catch (error) {
             if (error !== BUBBLE_UP_TYPE.THROW) throw error
             // Nothing caught the error, so the program stops here and the console shows it.
@@ -284,18 +307,21 @@ class Simulator {
     createMemorySnapshot(): ExecStep["memorySnapshot"] {
         const last = this.snapshot
         const heapChanged = this.changedRefs.size > 0
-        if (last && !this.scopesChanged && !this.endedChanged && !heapChanged && !this.memvalChanged) return last
+        if (last && !this.scopesChanged && !this.endedChanged && !this.pausedChanged && !heapChanged && !this.memvalChanged) return last
         this.snapshot = {
             scopes: last && !this.scopesChanged ? last.scopes : this.scopes.map(scope => this.getScopeCopy(scope)),
             ended: last && !this.endedChanged ? last.ended : this.copyEndedScopes(),
+            paused: last && !this.pausedChanged ? last.paused : this.copyPausedCalls(),
             heap: last && !heapChanged ? last.heap : this.copyChangedObjects(last?.heap),
             memval: last && !this.memvalChanged ? last.memval : [...this.memval],
         }
         if (this.snapshot.scopes !== last?.scopes) this.keptValues += this.scopes.length
         if (this.snapshot.memval !== last?.memval) this.keptValues += this.memval.length
         if (this.snapshot.ended !== last?.ended) this.keptValues += this.endedCount
+        if (this.snapshot.paused !== last?.paused) this.keptValues += this.pausedScopes.size
         this.scopesChanged = false
         this.endedChanged = false
+        this.pausedChanged = false
         this.changedRefs.clear()
         this.memvalChanged = false
         return this.snapshot
@@ -318,6 +344,15 @@ class Simulator {
         return ended
     }
 
+    private copyPausedCalls(): Record<number, Paused> {
+        const paused: Record<number, Paused> = {}
+        for (const id in this.paused) {
+            const { kind, scopes, memval } = this.paused[id]
+            paused[id] = { kind, scopes: scopes.map(scope => this.getScopeCopy(scope)), memval: [...memval] }
+        }
+        return paused
+    }
+
     // A heap for a snapshot: the objects of the heap before it, with fresh copies of the ones that
     // changed. It holds the program's own objects, and the built-ins the program changed. The
     // other built-ins are behind it (its prototype), so heap[ref] finds them without a copy.
@@ -338,6 +373,7 @@ class Simulator {
     touchScope(scope: Scope) {
         this.scopeCopies.delete(scope)
         if (this.ended[scope.id] === scope) this.endedChanged = true
+        else if (this.pausedScopes.has(scope)) this.pausedChanged = true
         else this.scopesChanged = true
     }
 
@@ -465,6 +501,11 @@ class Simulator {
         return this.scopes.indexOf(scope)
     }
 
+    // How many scopes are running now.
+    getScopeCount(): number {
+        return this.scopes.length
+    }
+
     newScope(type: ScopeType, parentId: number | null): Scope {
         const scope: Scope = { id: ++this.lastScopeId, parentId, type, variables: {} }
         this.scopes.push(scope)
@@ -475,13 +516,17 @@ class Simulator {
 
     // Opens a scope, sets up its names, runs the code in it and closes it again, also when the code
     // leaves early (return, break, an error). The main program's scope stays open.
-    runInScope(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, hoist: () => void, run: () => void, thisValue?: JSValue) {
+    // `hoist` and `run` are given this simulator as `this`. Each can be a plain function, or a
+    // generator when it runs code that can pause.
+    *runInScope(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, hoist: (this: Simulator) => Run | void, run: (this: Simulator) => Run | void, thisValue?: JSValue): Run {
         this.lastScopeIndex++
         this.addPushScopeStep(astNode, kind, parentId, thisValue)
         try {
-            hoist()
+            const hoisting = hoist.call(this)
+            if (hoisting) yield* hoisting
             this.addHoistingStep(astNode)
-            run()
+            const running = run.call(this)
+            if (running) yield* running
         } catch (bubbleUp) {
             if (kind !== SCOPE_KIND.PROGRAM && isBubbleUp(bubbleUp)) this.addPopScopeStep(astNode, kind, bubbleUp)
             throw bubbleUp
@@ -515,7 +560,7 @@ class Simulator {
     private endScope(scope: Scope) {
         if (!this.captured.has(scope.id)) return
         this.ended[scope.id] = scope
-        const kept = findKeptScopes({ scopes: this.scopes, ended: this.ended, heap: this.heap, memval: this.memval }, [this.thrownValue])
+        const kept = findKeptScopes({ scopes: this.scopes, ended: this.ended, paused: this.paused, heap: this.heap, memval: this.memval }, [this.thrownValue])
         if (!kept.has(scope.id)) {
             delete this.ended[scope.id]
             return
@@ -703,7 +748,7 @@ class Simulator {
         if (object.date !== undefined) return new Date(object.date)
         const inner = [...seen, value.ref]
         if (object.type === HEAP_OBJECT_TYPE.ARRAY) return object.elements.map(item => this.toRaw(item, inner))
-        return Object.fromEntries(Object.entries(object.properties).map(([key, item]) => [key, this.toRaw(item, inner)]))
+        return Object.fromEntries(this.getKeys(value).map(key => [key, this.toRaw(object.properties[key], inner)]))
     }
 
     // JavaScript's own data as values: arrays and objects are made in the heap.
@@ -781,6 +826,12 @@ class Simulator {
     // Remembers where the name read in this step was found, for the views.
     noteLookup(name: string, scopeIndex: number, scopeId: number) {
         this.noteExtra({ lookup: { name, scopeIndex, scopeId } })
+    }
+
+    // Remembers the name a function is called by when no code writes the call, like the
+    // next() a for...of loop calls. Only for a function with code: its call is the next step.
+    noteCalledAs(name: string) {
+        this.noteExtra({ calledAs: name })
     }
 
     // Remembers which built-in function the call in the next step ran.
@@ -990,7 +1041,8 @@ class Simulator {
         }
         const heapObj = this.heap[value.ref]
         const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.map((_, index) => String(index)) : []
-        return [...indexes, ...Object.keys(heapObj.properties)]
+        // A method under a symbol, like [Symbol.iterator], is not one of the keys.
+        return [...indexes, ...Object.keys(heapObj.properties).filter(key => !isSymbolKey(key))]
     }
 
     // The class a running constructor or method belongs to, and the object `super` starts from.
@@ -1038,29 +1090,95 @@ class Simulator {
     }
 
     /* Traverse */
-    traverseExec(astNode: ESTree.Node, options: TraverseASTOptions) {
+    // The run of a part of the code. It does nothing until it is run: `yield* this.traverseExec(…)`
+    // inside code that can pause, `this.runToEnd(this.traverseExec(…))` where it cannot.
+    traverseExec(astNode: ESTree.Node, options: TraverseASTOptions): Run {
         const handler = this.execHandlers[astNode.type] as NodeHandler<typeof astNode> | undefined
         if (!handler) {
             throw new Error(`This code uses ${astNode.type}, which the simulator can't run yet.`)
         }
-        handler.call(this, astNode, options)
+        return handler.call(this, astNode, options)
     }
 
-    runStatements(statements: (ESTree.Statement | ESTree.Directive | ESTree.ModuleDeclaration)[], options: TraverseASTOptions) {
+    *runStatements(statements: (ESTree.Statement | ESTree.Directive | ESTree.ModuleDeclaration)[], options: TraverseASTOptions): Run {
         for (const statement of statements) {
             // Functions are made before the code runs, when the scope opens.
             if (statement.type === "FunctionDeclaration") continue
-            this.traverseExec(statement, options)
+            yield* this.traverseExec(statement, options)
         }
     }
 
     // Runs a block of code in its own scope.
-    runBlock(block: ESTree.BlockStatement, options: TraverseASTOptions, kind: ScopeKind = SCOPE_KIND.BLOCK) {
-        this.runInScope(block, kind, this.getCurrentScope().id, () => {
+    *runBlock(block: ESTree.BlockStatement, options: TraverseASTOptions, kind: ScopeKind = SCOPE_KIND.BLOCK): Run {
+        yield* this.runInScope(block, kind, this.getCurrentScope().id, () => {
             hoistDeclarations.call(this, block.body, { isFunctionScope: false, strict: Boolean(options.strict) })
-        }, () => {
-            this.runStatements(block.body, options)
+        }, function* () {
+            yield* this.runStatements(block.body, options)
         })
+    }
+
+    /* Pausing */
+    // Runs code that cannot pause to its end and gives back its answer: the main program, the
+    // body of a plain function, the value of a class field.
+    runToEnd<T>(run: Run<T>): T {
+        const result = run.next()
+        if (!result.done) {
+            throw new Error(`This code uses ${result.value.kind} in a place where the simulator can't pause yet.`)
+        }
+        return result.value
+    }
+
+    // Takes a running call off the stacks, to go on with it later: its scopes, from the one at
+    // `scopeIndex` up, and the values it was working on, from `memvalHeight` up. The code that
+    // called it runs on. No step is made here.
+    pauseCall(scopeIndex: number, memvalHeight: number): PausedCall {
+        const scopes = this.scopes.splice(scopeIndex)
+        this.scopesChanged = true
+        this.lastScopeIndex = scopeIndex - 1
+        const memval: Memval[] = []
+        while (this.memval.length > memvalHeight) memval.unshift(this.popMemval())
+        return { scopes, memval }
+    }
+
+    // Puts a paused call back on top of the stacks, as it was. Says where it sits now, which
+    // can be another place than before: the index of its first scope and the height of memval
+    // under its values. No step is made here.
+    resumeCall({ scopes, memval }: PausedCall): { scopeIndex: number, memvalHeight: number } {
+        const place = { scopeIndex: this.scopes.length, memvalHeight: this.memval.length }
+        this.scopes.push(...scopes)
+        this.scopesChanged = true
+        this.lastScopeIndex = this.scopes.length - 1
+        for (const value of memval) this.pushMemval(value)
+        return place
+    }
+
+    // Pauses the call that runs on top and says so in a step: the call leaves the stacks
+    // (pauseCall) and stays in memory under `id`, a number of its own, until addResumeStep puts
+    // it back. `scopeIndex` and `memvalHeight` say where the call sits. `value` is what it hands
+    // to the code that goes on: it is on top of memval in the step, and left there.
+    addPauseStep(astNode: ESTree.BaseNode, id: number, kind: PausedKind, at: 'start' | 'yield' | 'await', scopeIndex: number, memvalHeight: number, value: JSValue) {
+        const { scopes, memval } = this.pauseCall(scopeIndex, memvalHeight)
+        this.paused[id] = { kind, scopes, memval }
+        scopes.forEach(scope => this.pausedScopes.add(scope))
+        this.pausedChanged = true
+        this.pushMemval(value)
+        this.stepMemoryChange = { type: "pause_call", id, kind, at }
+        this.addStep(astNode, EXEC_STEP_TYPE.PAUSE)
+    }
+
+    // Puts the paused call `id` back on top of the stacks and says so in a step. `how` is what
+    // it goes on with. `calledBy` names who wakes it when no code writes the call, like the
+    // loop of a for...of. Gives back where the call sits now.
+    addResumeStep(astNode: ESTree.BaseNode, id: number, how: Resume['kind'], isStart: boolean, calledBy?: string): { scopeIndex: number, memvalHeight: number } {
+        const { kind, scopes, memval } = this.paused[id]
+        delete this.paused[id]
+        scopes.forEach(scope => this.pausedScopes.delete(scope))
+        this.pausedChanged = true
+        const place = this.resumeCall({ scopes, memval })
+        if (calledBy) this.noteExtra({ calledBy })
+        this.stepMemoryChange = { type: "resume_call", id, kind, how, isStart }
+        this.addStep(astNode, EXEC_STEP_TYPE.RESUME)
+        return place
     }
 
     // Calls any function, the program's own or a built-in one, and gives back its answer.
@@ -1099,22 +1217,35 @@ class Simulator {
         this.addStep(callNode, EXEC_STEP_TYPE.FUNCTION_CALL)
         this.popMemval()
 
+        // A generator function does not run its code now: it gives a generator to run it with.
+        if (node.generator && node.async) throw new Error("This code uses async generators, which the simulator can't run yet.")
+        if (node.generator) return startGenerator.call(this, node, fnRef, thisValue, args.length)
+        // A plain function runs to its end before the code that called it goes on.
+        return this.runToEnd(this.runBody(node, fnRef, thisValue, beforeBody))
+    }
+
+    // The run of a function's code in a scope of its own, from its parameters to its answer,
+    // which it leaves on top of memval. Says 'return' when the answer came from a return statement.
+    // `beforeBody` runs once the parameters are set, as a plain function or as a generator.
+    *runBody(node: ESTree.Function, fnRef: JSValueReference, thisValue: JSValue, beforeBody?: (this: Simulator) => Run | void): Run<BubbleUp | undefined> {
+        const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         const body = node.body
         const options: TraverseASTOptions = { strict: fn.strict }
         const isArrow = node.type === 'ArrowFunctionExpression'
         try {
-            this.runInScope(body, SCOPE_KIND.FUNCTION, fn.scopeId, () => {
+            yield* this.runInScope(body, SCOPE_KIND.FUNCTION, fn.scopeId, function* () {
                 if (!isArrow) this.scopeFunctions[this.getCurrentScope().id] = fnRef.ref
-                this.bindParameters(node, fnRef, options)
+                yield* this.bindParameters(node, fnRef, options)
                 if (body.type === 'BlockStatement') {
                     hoistDeclarations.call(this, body.body, { isFunctionScope: true, strict: fn.strict })
                 }
-            }, () => {
-                beforeBody?.()
+            }, function* () {
+                const before = beforeBody?.call(this)
+                if (before) yield* before
                 if (body.type === 'BlockStatement') {
-                    this.runStatements(body.body, options)
+                    yield* this.runStatements(body.body, options)
                 } else {
-                    this.traverseExec(body, options)
+                    yield* this.traverseExec(body, options)
                 }
             }, isArrow ? undefined : thisValue)
             if (body.type === 'BlockStatement') {
@@ -1134,7 +1265,7 @@ class Simulator {
         if (fn.bound) return this.isConstructor({ type: 'reference', ref: fn.bound.target })
         if (fn.native) return CONSTRUCTORS.includes(fn.native)
         if (fn.classNode) return true
-        return fn.node?.type !== 'ArrowFunctionExpression' && fn.homeObject === undefined
+        return fn.node?.type !== 'ArrowFunctionExpression' && !fn.node?.generator && fn.homeObject === undefined
     }
 
     // new F(args): makes a new object that takes its methods from F.prototype, lets F set it up,
@@ -1181,7 +1312,8 @@ class Simulator {
             this.addExecutingStep(member)
             let value: JSValue = JS_VALUE_UNDEFINED
             if (member.value) {
-                this.traverseExec(member.value, { strict: true })
+                // The value of a field cannot pause: JavaScript allows no await or yield there.
+                this.runToEnd(this.traverseExec(member.value, { strict: true }))
                 value = this.popMemval()
             }
             this.writeProperty(instance.ref, key, value)
@@ -1194,7 +1326,7 @@ class Simulator {
     runFieldInitializers(fn: FunctionObject, instance: JSValueReference) {
         const classNode = fn.classNode
         if (!classNode || !classNode.body.body.some(member => member.type === 'PropertyDefinition' && !member.static)) return
-        this.runInScope(classNode.body, SCOPE_KIND.BLOCK, fn.scopeId, () => { }, () => this.initializeFields(fn, instance), instance)
+        this.runToEnd(this.runInScope(classNode.body, SCOPE_KIND.BLOCK, fn.scopeId, () => { }, () => this.initializeFields(fn, instance), instance))
     }
 
     // The name of a method or field, like `greet` in greet() { … }.
@@ -1207,7 +1339,7 @@ class Simulator {
     }
 
     // Takes the arguments off memval and gives each parameter its value.
-    bindParameters(node: ESTree.Function, fnRef: JSValueReference, options: TraverseASTOptions) {
+    *bindParameters(node: ESTree.Function, fnRef: JSValueReference, options: TraverseASTOptions): Run {
         const count = this.popMemval()
         const args: JSValue[] = []
         const total = count.type === 'primitive' && typeof count.value === 'number' ? count.value : 0
@@ -1221,14 +1353,14 @@ class Simulator {
         if (node.type !== 'ArrowFunctionExpression' && usesArguments(node)) {
             this.newDeclaration('arguments', this.createArray([...args]), DECLARATION_TYPE.VAR, this.lastScopeIndex)
         }
-        node.params.forEach((param, position) => {
+        for (const [position, param] of node.params.entries()) {
             if (param.type === 'RestElement') {
                 this.createHeapObject({ elements: args.slice(position) })
-                this.bindPattern(param.argument, { type: 'reference', ref: this.lastRef }, options, this.declareParameter)
-                return
+                yield* this.bindPattern(param.argument, { type: 'reference', ref: this.lastRef }, options, this.declareParameter)
+                continue
             }
-            this.bindPattern(param, args[position] ?? JS_VALUE_UNDEFINED, options, this.declareParameter)
-        })
+            yield* this.bindPattern(param, args[position] ?? JS_VALUE_UNDEFINED, options, this.declareParameter)
+        }
     }
 
     declareParameter = (name: string, value: JSValue) => {
@@ -1236,7 +1368,7 @@ class Simulator {
     }
 
     // Gives every name in a pattern its part of `value`: `x`, `x = 1`, `[a, b]`, `{ name, age }`.
-    bindPattern(pattern: ESTree.Pattern, value: JSValue, options: TraverseASTOptions, bind: (name: string, value: JSValue) => void) {
+    *bindPattern(pattern: ESTree.Pattern, value: JSValue, options: TraverseASTOptions, bind: (name: string, value: JSValue) => void): Run {
         switch (pattern.type) {
             case 'Identifier':
                 bind(pattern.name, value)
@@ -1244,23 +1376,26 @@ class Simulator {
             case 'AssignmentPattern': {
                 let actual = value
                 if (value.type === 'primitive' && value.value === undefined) {
-                    this.traverseExec(pattern.right, options)
+                    yield* this.traverseExec(pattern.right, options)
                     actual = this.popMemval()
                 }
-                this.bindPattern(pattern.left, actual, options, bind)
+                yield* this.bindPattern(pattern.left, actual, options, bind)
                 return
             }
             case 'ArrayPattern': {
-                const items = this.iterate(pattern, value)
-                pattern.elements.forEach((element, position) => {
-                    if (!element) return
+                // Only as many items as the pattern has names are taken, so a generator that
+                // never ends can fill one.
+                const takesAll = pattern.elements.some(element => element?.type === 'RestElement')
+                const items = this.iterate(pattern, value, 'the pattern', takesAll ? Infinity : pattern.elements.length)
+                for (const [position, element] of pattern.elements.entries()) {
+                    if (!element) continue
                     if (element.type === 'RestElement') {
                         this.createHeapObject({ elements: items.slice(position) })
-                        this.bindPattern(element.argument, { type: 'reference', ref: this.lastRef }, options, bind)
-                        return
+                        yield* this.bindPattern(element.argument, { type: 'reference', ref: this.lastRef }, options, bind)
+                        break
                     }
-                    this.bindPattern(element, items[position] ?? JS_VALUE_UNDEFINED, options, bind)
-                })
+                    yield* this.bindPattern(element, items[position] ?? JS_VALUE_UNDEFINED, options, bind)
+                }
                 return
             }
             case 'ObjectPattern': {
@@ -1277,27 +1412,27 @@ class Simulator {
                             if (!used.includes(key)) rest[key] = this.readProperty(value, key)
                         }
                         this.createHeapObject({ properties: rest })
-                        this.bindPattern(property.argument, { type: 'reference', ref: this.lastRef }, options, bind)
+                        yield* this.bindPattern(property.argument, { type: 'reference', ref: this.lastRef }, options, bind)
                         continue
                     }
                     let key: string
                     if (property.computed) {
-                        this.traverseExec(property.key, options)
+                        yield* this.traverseExec(property.key, options)
                         key = this.toPropertyKey(this.popMemval())
                     } else {
                         key = property.key.type === 'Identifier' ? property.key.name : String((property.key as ESTree.Literal).value)
                     }
                     used.push(key)
-                    this.bindPattern(property.value, this.readProperty(value, key), options, bind)
+                    yield* this.bindPattern(property.value, this.readProperty(value, key), options, bind)
                 }
                 return
             }
             case 'MemberExpression': {
                 // [list[i], list[j]] = [list[j], list[i]]: the value goes into a property.
-                this.traverseExec(pattern.object as ESTree.Expression, options)
+                yield* this.traverseExec(pattern.object as ESTree.Expression, options)
                 let key: string
                 if (pattern.computed) {
-                    this.traverseExec(pattern.property as ESTree.Expression, options)
+                    yield* this.traverseExec(pattern.property as ESTree.Expression, options)
                     key = this.toPropertyKey(this.popMemval())
                 } else {
                     key = (pattern.property as ESTree.Identifier).name
@@ -1314,16 +1449,29 @@ class Simulator {
         }
     }
 
-    // The items a for...of loop or a [a, b] pattern goes through: the elements of an array, the letters of a text.
-    iterate(node: ESTree.Node, value: JSValue): JSValue[] {
-        if (value.type === 'primitive' && typeof value.value === 'string') {
-            return [...value.value].map(letter => primitive(letter))
-        }
-        if (value.type === 'reference') {
-            const object = this.heap[value.ref]
-            if (object.type === HEAP_OBJECT_TYPE.ARRAY) return [...object.elements]
-        }
-        return this.throwError(node, 'TypeError', `${node.type === 'ArrayPattern' ? this.toString(value) : describeNode(node)} is not iterable`)
+    /* Iteration */
+    // Starts going through the items of a value, one at a time: see iteration.ts.
+    openIteration(node: ESTree.Node, value: JSValue, calledBy: string): Iteration {
+        return openIteration.call(this, node, value, calledBy)
+    }
+
+    // The items of an array, the letters of a text or what an iterator hands out, as a list:
+    // all of them, or the first `limit`. `calledBy` says who asks, for the views.
+    iterate(node: ESTree.Node, value: JSValue, calledBy = 'the spread', limit = Infinity): JSValue[] {
+        return collectItems.call(this, node, value, calledBy, limit)
+    }
+
+    // An iterator object of JavaScript's own. What it does is kept beside the heap, by its ref.
+    // The views name it by `label` and do not draw it as an object with keys.
+    createNativeIterator(prototype: string, label: 'iterator' | 'generator', iterator: NativeIterator): JSValueReference {
+        const object = this.createObject({}, this.prototypes[prototype])
+        this.heap[object.ref].made = label
+        this.iterators.set(object.ref, iterator)
+        return object
+    }
+
+    getNativeIterator(ref: HeapRef): NativeIterator | undefined {
+        return this.iterators.get(ref)
     }
 
     /* Helper Functions */
@@ -1336,6 +1484,7 @@ class Simulator {
     }
 
     toPropertyKey(value: JSValue): string {
+        if (value.type === 'primitive' && value.value === Symbol.iterator) return ITERATOR_KEY
         return this.toString(value)
     }
 
@@ -1361,11 +1510,8 @@ class Simulator {
     binaryOperatorHandler(operator: ESTree.BinaryOperator, left: JSValue, right: JSValue): JSValuePrimitive {
         return coerceHandlers.binaryOperator.call(this, operator, left, right)
     }
-    logicalOperatorHandler(operator: ESTree.LogicalOperator, left: JSValue, getRightValue: () => JSValue): JSValue {
-        return coerceHandlers.logicalOperator.call(this, operator, left, getRightValue)
-    }
-    assignmentOperatorHandler(operator: ESTree.AssignmentOperator, left: JSValue, getRightValue: () => JSValue): JSValue {
-        return coerceHandlers.assignmentOperator.call(this, operator, left, getRightValue)
+    needsRightSide(operator: ESTree.LogicalOperator, left: JSValue): boolean {
+        return coerceHandlers.needsRightSide.call(this, operator, left)
     }
     updateOperatorHandler(operator: ESTree.UpdateOperator, operand: JSValue, isPrefix: boolean): { newValue: JSValue, returnValue: JSValue } {
         return coerceHandlers.updateOperator.call(this, operator, operand, isPrefix)

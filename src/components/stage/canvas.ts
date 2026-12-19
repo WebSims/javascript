@@ -194,21 +194,40 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
         return [{ x: card.x - pad, y: card.y - pad, width: cardSize.width * card.scale + 2 * pad, height: cardSize.height * card.scale + 2 * pad }]
     }
 
+    // Three lines of the card the camera follows, around the line that starts at `offset`.
+    // Long code shows a page of its lines: the page with the line in focus. So where a line
+    // stands is only known for the line in focus (`isFocus`).
+    const linesAt = (offset: number, isFocus = false): Rect => {
+        const lineCount = countLines(canvas.code, call.codeRange)
+        const lineIndex = countLines(canvas.code, [call.codeRange[0], offset]) - 1
+        if (lineCount > CODE.maxLines && !isFocus) return alone
+        // the first line of the page, as pageLines picks it
+        const page = CODE.maxLines - 2
+        const first = Math.max(0, Math.min(Math.floor(lineIndex / page) * page, lineCount - CODE.maxLines))
+        return {
+            ...alone,
+            y: place.y + (CARD.header + CARD.pad + CODE.padY + (lineIndex - first - 1) * metrics.line) * place.scale,
+            height: 3 * metrics.line * place.scale,
+        }
+    }
+
     // A call closes and its memory stays alive: that is where to look. The view holds the card
     // that closes and the line its answer goes back to, not all of the caller's card.
     const closing = view.leaving?.keptFor ? tree.calls.get(view.leaving.id) : undefined
     if (closing?.site) {
-        const lineCount = countLines(canvas.code, call.codeRange)
-        const lineIndex = countLines(canvas.code, [call.codeRange[0], closing.site[0]]) - 1
-        // Long code shows a page of its lines, so where a line stands is not known here.
-        const line = lineCount > CODE.maxLines ? alone : {
-            ...alone,
-            y: place.y + (CARD.header + CARD.pad + CODE.padY + (lineIndex - 1) * metrics.line) * place.scale,
-            height: 3 * metrics.line * place.scale,
-        }
         // The card that closes is the one to read, so it may be as big as the card the camera follows.
         const closingScale = canvas.places.get(closing.id)?.card.scale ?? place.scale
-        return fitCamera(uniteRects([line, ...rectOf(closing.id)]), stage, margins, MAX_CARD_SCALE / closingScale)
+        return fitCamera(uniteRects([linesAt(closing.site[0]), ...rectOf(closing.id)]), stage, margins, MAX_CARD_SCALE / closingScale)
+    }
+
+    // A call pauses: the view holds its card, with the yield it stopped at, and the line its
+    // value goes to. Not when the two are so far apart that neither could be read.
+    const earlier = view.paused.size > 0 ? views.at(index - 1) : undefined
+    const pausing = earlier && [...view.paused.keys()].find(id => !earlier.paused.has(id))
+    if (pausing !== undefined && layer?.focus) {
+        const pausedScale = canvas.places.get(pausing)?.card.scale ?? place.scale
+        const both = fitCamera(uniteRects([linesAt(layer.focus[0], true), ...rectOf(pausing)]), stage, margins, MAX_CARD_SCALE / pausedScale)
+        if (both.zoom >= fitCamera(alone, stage, margins, maxZoom).zoom * KEPT_VIEW_SHARE) return both
     }
 
     // A call that uses memory kept from a call that is over has that call in view too.

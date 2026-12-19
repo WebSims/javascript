@@ -31,9 +31,11 @@ const getBand = (code: string, layer: Layer, marks: Range[], metrics: Metrics) =
     }
 }
 
-// The mark on the part in focus. A call that gives its answer back marks nothing.
+// The mark on the part in focus. A call that gives its answer back marks nothing. A call that
+// has paused marks the yield it will go on from.
 const getMark = (layer: Layer) => {
     if (layer.status === 'returning') return null
+    if (layer.status === 'paused') return 'bg-indigo-200 text-indigo-950'
     return layer.status === 'waiting' ? 'bg-amber-200 text-amber-950' : 'bg-yellow-300'
 }
 
@@ -46,6 +48,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
     const { lines, hasLinesAbove, hasLinesBelow } = pageLines(toLines(code, pieces))
     const isReturning = layer.status === 'returning'
     const isWaiting = layer.status === 'waiting'
+    const isPaused = layer.status === 'paused'
     const band = getBand(code, layer, marks, metrics)
 
     // The band glides from the lines it marked one step ago.
@@ -84,7 +87,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
             <div
                 ref={bandRef}
                 aria-hidden='true'
-                className={cn('absolute left-1.5 right-1.5 rounded-lg transition-colors', isReturning ? 'bg-emerald-100' : isWaiting ? 'bg-amber-50' : 'bg-yellow-100')}
+                className={cn('absolute left-1.5 right-1.5 rounded-lg transition-colors', isReturning ? 'bg-emerald-100' : isPaused ? 'bg-indigo-50' : isWaiting ? 'bg-amber-50' : 'bg-yellow-100')}
                 style={band}
             />
             {/* More lines above or below: three dots in the column of the line numbers. */}

@@ -16,6 +16,7 @@ const TONES: Record<Layer['status'], CodeState['tone']> = {
     running: 'running',
     done: 'running',
     waiting: 'waiting',
+    paused: 'waiting',
     returning: 'returning',
 }
 

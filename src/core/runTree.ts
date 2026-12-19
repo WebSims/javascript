@@ -17,6 +17,9 @@ export type Call = {
     // the first and the last step at which the call is running or waiting
     firstStep: number
     lastStep: number
+    // For a call that pauses in between, like a generator's: the steps at which it paused. A
+    // call that is still paused when the run ends has the last step of the run as its last.
+    pauses?: number[]
     // the most variables it ever holds
     cellCount: number
     // the answer it gave back, once it has given one
@@ -73,6 +76,11 @@ const withKept = (finished: Layer, kept: KeptMemory): Layer => {
     return look
 }
 
+// The layer of a call while it is on the stack. Most calls are as deep on the stack as they are
+// in the tree. A call that paused can be woken up from anywhere, so it is looked for by its id.
+export const findLayer = (view: StepView, id: number): Layer | undefined =>
+    view.layers.find(layer => layer.id === id)
+
 // A call as the canvas shows it at a step: as it is now while it is on the stack, as it gives
 // its answer back while it closes, and as it ended once it has finished. undefined for a call
 // that has not been made yet.
@@ -80,9 +88,10 @@ export const getCallAt = (views: StepViews, view: StepView, id: number): Layer |
     const call = views.tree.calls.get(id)
     if (!call || call.firstStep > view.index) return undefined
     if (view.leaving?.id === id) return view.leaving
-    // A call on the stack is as deep on it as it is in the tree.
-    const live = view.layers[call.depth]
-    if (live?.id === id) return live
+    const live = findLayer(view, id)
+    if (live) return live
+    const paused = view.paused.get(id)
+    if (paused) return paused
     const last = views.lastOf(id)
     if (!last) return undefined
     const kept = view.kept.get(id)
@@ -96,20 +105,27 @@ const getRunningCall = (views: StepViews, index: number): Call | undefined => {
     return top && views.tree.calls.get(top.id)
 }
 
-// The step after `index` for a viewer who skips calls: a call that the next step makes plays as
-// one step, up to the step at which it gives its answer back. Without a call, it is the next step.
+// The step at which a call that runs at `index` leaves the stack again: the next step at which
+// it pauses, or else the step at which it gives its answer back.
+const getLeaveStep = (call: Call, index: number) =>
+    call.pauses?.find(step => step > index) ?? call.lastStep + 1
+
+// The step after `index` for a viewer who skips calls: a call that the next step makes or wakes
+// up plays as one step, up to the step at which it gives its answer back or pauses. Without a
+// call, it is the next step.
 export const getStepOver = (views: StepViews, index: number): number => {
     const last = views.length - 1
-    const running = getRunningCall(views, index)
-    const next = getRunningCall(views, index + 1)
-    if (!running || !next || next.depth <= running.depth) return Math.min(index + 1, last)
-    return Math.min(next.lastStep + 1, last)
+    const before = views.at(index)?.layers
+    const after = views.at(index + 1)?.layers
+    const next = after && views.tree.calls.get(after[after.length - 1]?.id)
+    if (!before || !after || !next || after.length <= before.length) return Math.min(index + 1, last)
+    return Math.min(getLeaveStep(next, index), last)
 }
 
-// The step at which the call that runs at `index` gives its answer back to its caller. The main
-// program has no caller: it runs to its last step.
+// The step at which the call that runs at `index` gives its answer back to its caller, or
+// pauses. The main program has no caller: it runs to its last step.
 export const getStepOut = (views: StepViews, index: number): number => {
     const last = views.length - 1
     const running = getRunningCall(views, index)
-    return running ? Math.min(running.lastStep + 1, last) : Math.min(index + 1, last)
+    return running ? Math.min(getLeaveStep(running, index), last) : Math.min(index + 1, last)
 }

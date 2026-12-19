@@ -1,9 +1,14 @@
 import * as ESTree from 'estree'
-import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, FunctionObject, JSValue, JSValueReference, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, TraverseASTOptions } from "@/core/types"
+import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, FunctionObject, JSValue, JSValueReference, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, Run, TraverseASTOptions } from "@/core/types"
 import Simulator, { SHORT_CIRCUIT, describeNode, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
 import { createRegExp } from '@/core/regexp'
+import type { Iteration } from '@/core/iteration'
+import { delegateYield, pauseAtYield } from '@/core/generators'
 
+// How each kind of node runs. Every handler is a generator, so the code of a function body can
+// pause in the middle and go on later (see Run in core/types.ts). Inside a handler, other code
+// runs with `yield*`: `yield* this.traverseExec(node, options)`.
 export const execHandlers = {} as NodeHandlerMap
 
 // Names JavaScript always knows, unless the code declares its own.
@@ -21,11 +26,14 @@ const isNullish = (value: JSValue) => value.type === 'primitive' && (value.value
 const nullishName = (value: JSValue) => value.type === 'primitive' && value.value === null ? 'null' : 'undefined'
 
 /* Helpers shared by the handlers */
+// A helper that runs code is a generator, like the handlers: call it with
+// `yield* helper.call(this, …)`. Add its name to the rule in eslint.config.js, which then
+// catches a call without `yield*`.
 
 // The property name of `object.name` or `object[expression]`. A computed name is worked out here.
-function evaluateKey(this: Simulator, node: ESTree.MemberExpression, options: TraverseASTOptions): string {
+function* evaluateKey(this: Simulator, node: ESTree.MemberExpression, options: TraverseASTOptions): Run<string> {
     if (node.computed) {
-        this.traverseExec(node.property, options)
+        yield* this.traverseExec(node.property, options)
         return this.toPropertyKey(this.popMemval())
     }
     if (node.property.type !== 'Identifier') {
@@ -35,20 +43,20 @@ function evaluateKey(this: Simulator, node: ESTree.MemberExpression, options: Tr
 }
 
 // Reads `object.name`: leaves the value on memval and gives back the object, which a method call needs.
-function evaluateMember(this: Simulator, node: ESTree.MemberExpression, options: TraverseASTOptions): JSValue {
+function* evaluateMember(this: Simulator, node: ESTree.MemberExpression, options: TraverseASTOptions): Run<JSValue> {
     this.addEvaluatingStep(node)
     if (node.object.type === 'Super') {
         // super.greet: the method of the class this one extends, run on the same object.
         const target = this.getSuperTarget()
         if (!target) throw new Error("'super' can only be used inside a class.")
-        const key = evaluateKey.call(this, node, options)
+        const key = yield* evaluateKey.call(this, node, options)
         const parent = this.getPrototypeRef({ type: 'reference', ref: target.homeObject })
         const value = parent === null ? JS_VALUE_UNDEFINED : this.readProperty({ type: 'reference', ref: parent }, key)
         this.pushMemval(value)
         this.addEvaluatedStep(node)
         return this.lookupThis()
     }
-    this.traverseExec(node.object, options)
+    yield* this.traverseExec(node.object, options)
     const object = this.readMemval()
     if (node.optional && isNullish(object)) {
         this.popMemval()
@@ -56,7 +64,7 @@ function evaluateMember(this: Simulator, node: ESTree.MemberExpression, options:
         this.addEvaluatedStep(node)
         throw SHORT_CIRCUIT
     }
-    const key = evaluateKey.call(this, node, options)
+    const key = yield* evaluateKey.call(this, node, options)
     if (isNullish(object)) {
         this.popMemval()
         this.throwError(node, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${key}')`)
@@ -69,9 +77,9 @@ function evaluateMember(this: Simulator, node: ESTree.MemberExpression, options:
 }
 
 // Works out the arguments of a call, in order. `...items` spreads the items out.
-function evaluateArguments(this: Simulator, args: (ESTree.Expression | ESTree.SpreadElement)[], options: TraverseASTOptions): JSValue[] {
+function* evaluateArguments(this: Simulator, args: (ESTree.Expression | ESTree.SpreadElement)[], options: TraverseASTOptions): Run<JSValue[]> {
     for (const arg of args) {
-        this.traverseExec(arg.type === 'SpreadElement' ? arg.argument : arg, options)
+        yield* this.traverseExec(arg.type === 'SpreadElement' ? arg.argument : arg, options)
     }
     const values = args.map(() => this.popMemval()).reverse()
     return args.flatMap((arg, position) => arg.type === 'SpreadElement' ? this.iterate(arg.argument, values[position]) : [values[position]])
@@ -110,9 +118,9 @@ function isOwnJump(this: Simulator, labels: string[] | undefined) {
 }
 
 // Runs one round of a loop's body. Says whether the loop stops (break) or goes on.
-function runLoopBody(this: Simulator, body: ESTree.Statement, options: TraverseASTOptions, labels: string[] | undefined): 'break' | 'next' {
+function* runLoopBody(this: Simulator, body: ESTree.Statement, options: TraverseASTOptions, labels: string[] | undefined): Run<'break' | 'next'> {
     try {
-        this.traverseExec(body, options)
+        yield* this.traverseExec(body, options)
     } catch (bubbleUp) {
         if ((bubbleUp === BUBBLE_UP_TYPE.BREAK || bubbleUp === BUBBLE_UP_TYPE.CONTINUE) && isOwnJump.call(this, labels)) {
             this.jumpLabel = null
@@ -123,55 +131,78 @@ function runLoopBody(this: Simulator, body: ESTree.Statement, options: TraverseA
     return 'next'
 }
 
+// Tells an iterator that its loop is left early by a return, a jump or an error. What is on its
+// way out stays as it is: an error from the iterator itself does not take the place of the
+// error that left the loop.
+function leaveIteration(this: Simulator, items: Iteration, bubbleUp: unknown) {
+    if (bubbleUp !== BUBBLE_UP_TYPE.THROW) {
+        const { jumpLabel } = this
+        const answer = bubbleUp === BUBBLE_UP_TYPE.RETURN ? this.popMemval() : null
+        items.close()
+        if (answer) this.pushMemval(answer)
+        this.jumpLabel = jumpLabel
+        return
+    }
+    const { thrownValue } = this
+    const height = this.getMemvalHeight()
+    try {
+        items.close()
+    } catch (error) {
+        if (error !== BUBBLE_UP_TYPE.THROW) throw error
+        this.clearMemval(height)
+    }
+    this.thrownValue = thrownValue
+}
+
 // Gives the variable of a for...of or for...in loop the item of this round.
-function bindLoopHead(this: Simulator, left: ESTree.ForOfStatement['left'], item: JSValue, options: TraverseASTOptions) {
+function* bindLoopHead(this: Simulator, left: ESTree.ForOfStatement['left'], item: JSValue, options: TraverseASTOptions): Run {
     this.addExecutingStep(left)
     if (left.type === 'VariableDeclaration') {
-        this.bindPattern(left.declarations[0].id, item, options, (name, value) => this.writeVariable(name, value))
+        yield* this.bindPattern(left.declarations[0].id, item, options, (name, value) => this.writeVariable(name, value))
     } else if (left.type === 'MemberExpression') {
-        this.traverseExec(left.object, options)
+        yield* this.traverseExec(left.object, options)
         const object = this.popMemval()
-        const key = evaluateKey.call(this, left, options)
+        const key = yield* evaluateKey.call(this, left, options)
         if (object.type === 'reference') this.writeProperty(object.ref, key, item)
     } else {
-        this.bindPattern(left, item, options, (name, value) => assignVariable.call(this, left, name, value, options))
+        yield* this.bindPattern(left, item, options, (name, value) => assignVariable.call(this, left, name, value, options))
     }
     this.addExecutedStep(left)
 }
 
 /* Statements */
 
-execHandlers["BlockStatement"] = function (astNode, options) {
-    this.runBlock(astNode, options)
+execHandlers["BlockStatement"] = function* (astNode, options) {
+    yield* this.runBlock(astNode, options)
 }
 
-execHandlers["ExpressionStatement"] = function (astNode, options) {
+execHandlers["ExpressionStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
-    this.traverseExec(astNode.expression, options)
+    yield* this.traverseExec(astNode.expression, options)
     this.popMemval()
     this.addExecutedStep(astNode)
 }
 
-execHandlers["EmptyStatement"] = function (astNode) {
+execHandlers["EmptyStatement"] = function* (astNode) {
     this.addExecutingStep(astNode)
     this.addExecutedStep(astNode)
 }
 
-execHandlers["DebuggerStatement"] = function () {
+execHandlers["DebuggerStatement"] = function* () {
     // Nothing to do: there is no debugger to stop in.
 }
 
 // Made when its scope opens, before the code runs.
-execHandlers["FunctionDeclaration"] = function () { }
+execHandlers["FunctionDeclaration"] = function* () { }
 
-execHandlers["VariableDeclaration"] = function (astNode, options) {
+execHandlers["VariableDeclaration"] = function* (astNode, options) {
     for (const declarator of astNode.declarations) {
         this.addExecutingStep(astNode)
         if (declarator.init) {
-            this.traverseExec(declarator.init, options)
+            yield* this.traverseExec(declarator.init, options)
             const value = this.popMemval()
             if (declarator.id.type === 'Identifier' && UNNAMED.includes(declarator.init.type)) this.nameFunction(value, declarator.id.name)
-            this.bindPattern(declarator.id, value, options, (name, item) => {
+            yield* this.bindPattern(declarator.id, value, options, (name, item) => {
                 this.writeVariable(name, item)
                 this.addExecutedStep(astNode)
             })
@@ -185,10 +216,10 @@ execHandlers["VariableDeclaration"] = function (astNode, options) {
     }
 }
 
-execHandlers["ReturnStatement"] = function (astNode, options) {
+execHandlers["ReturnStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
     if (astNode.argument) {
-        this.traverseExec(astNode.argument, options)
+        yield* this.traverseExec(astNode.argument, options)
     } else {
         this.pushMemval(JS_VALUE_UNDEFINED)
     }
@@ -196,20 +227,20 @@ execHandlers["ReturnStatement"] = function (astNode, options) {
     throw BUBBLE_UP_TYPE.RETURN
 }
 
-execHandlers["ThrowStatement"] = function (astNode, options) {
+execHandlers["ThrowStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
-    this.traverseExec(astNode.argument, options)
+    yield* this.traverseExec(astNode.argument, options)
     this.addThrownStep(astNode)
 }
 
-execHandlers["TryStatement"] = function (astNode, options) {
+execHandlers["TryStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
     const height = this.getMemvalHeight()
     // how the try (or catch) part ended, when it did not reach its end
     let completion: unknown = null
 
     try {
-        this.traverseExec(astNode.block, options)
+        yield* this.traverseExec(astNode.block, options)
     } catch (bubbleUp) {
         if (bubbleUp === BUBBLE_UP_TYPE.THROW && astNode.handler) {
             const handler = astNode.handler
@@ -217,12 +248,12 @@ execHandlers["TryStatement"] = function (astNode, options) {
             this.clearMemval(height)
             this.pushMemval(this.thrownValue)
             try {
-                this.runInScope(handler.body, SCOPE_KIND.CATCH, this.getCurrentScope().id, () => {
+                yield* this.runInScope(handler.body, SCOPE_KIND.CATCH, this.getCurrentScope().id, function* () {
                     const error = this.popMemval()
-                    if (handler.param) this.bindPattern(handler.param, error, options, this.declareParameter)
+                    if (handler.param) yield* this.bindPattern(handler.param, error, options, this.declareParameter)
                     hoistDeclarations.call(this, handler.body.body, { isFunctionScope: false, strict: Boolean(options.strict) })
-                }, () => {
-                    this.runStatements(handler.body.body, options)
+                }, function* () {
+                    yield* this.runStatements(handler.body.body, options)
                 })
             } catch (catchBubbleUp) {
                 completion = catchBubbleUp
@@ -237,7 +268,7 @@ execHandlers["TryStatement"] = function (astNode, options) {
         // finally takes over from it.
         const answer = completion === BUBBLE_UP_TYPE.RETURN ? this.popMemval() : null
         const { thrownValue, jumpLabel } = this
-        this.traverseExec(astNode.finalizer, options)
+        yield* this.traverseExec(astNode.finalizer, options)
         if (answer) this.pushMemval(answer)
         this.thrownValue = thrownValue
         this.jumpLabel = jumpLabel
@@ -251,43 +282,43 @@ execHandlers["TryStatement"] = function (astNode, options) {
     this.addExecutedStep(astNode)
 }
 
-execHandlers["IfStatement"] = function (astNode, options) {
+execHandlers["IfStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
 
-    this.traverseExec(astNode.test, options)
+    yield* this.traverseExec(astNode.test, options)
     const evaluatedTest = this.popMemval()
     const testBool = this.toBoolean(evaluatedTest)
     if (testBool) {
-        this.traverseExec(astNode.consequent, options)
+        yield* this.traverseExec(astNode.consequent, options)
     } else if (astNode.alternate) {
-        this.traverseExec(astNode.alternate, options)
+        yield* this.traverseExec(astNode.alternate, options)
     }
 
     this.addExecutedStep(astNode)
 }
 
-execHandlers["ForStatement"] = function (astNode, options) {
+execHandlers["ForStatement"] = function* (astNode, options) {
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     const hasOwnVariables = astNode.init?.type === 'VariableDeclaration' && astNode.init.kind !== 'var'
     this.addExecutingStep(astNode)
 
-    this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
+    yield* this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
         hoistLoopHead.call(this, astNode.init)
-    }, () => {
+    }, function* () {
         if (astNode.init) {
-            this.traverseExec(astNode.init, inner)
+            yield* this.traverseExec(astNode.init, inner)
             if (astNode.init.type !== 'VariableDeclaration') this.popMemval()
         }
         while (true) {
             if (astNode.test) {
-                this.traverseExec(astNode.test, inner)
+                yield* this.traverseExec(astNode.test, inner)
                 if (!this.toBoolean(this.popMemval())) break
             }
-            if (runLoopBody.call(this, astNode.body, inner, labels) === 'break') break
+            if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
             if (hasOwnVariables) this.renewCurrentScope()
             if (astNode.update) {
-                this.traverseExec(astNode.update, inner)
+                yield* this.traverseExec(astNode.update, inner)
                 this.popMemval()
             }
         }
@@ -296,57 +327,60 @@ execHandlers["ForStatement"] = function (astNode, options) {
     this.addExecutedStep(astNode)
 }
 
-execHandlers["WhileStatement"] = function (astNode, options) {
+execHandlers["WhileStatement"] = function* (astNode, options) {
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
     while (true) {
-        this.traverseExec(astNode.test, inner)
+        yield* this.traverseExec(astNode.test, inner)
         if (!this.toBoolean(this.popMemval())) break
-        if (runLoopBody.call(this, astNode.body, inner, labels) === 'break') break
+        if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
     }
     this.addExecutedStep(astNode)
 }
 
-execHandlers["DoWhileStatement"] = function (astNode, options) {
+execHandlers["DoWhileStatement"] = function* (astNode, options) {
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
     while (true) {
-        if (runLoopBody.call(this, astNode.body, inner, labels) === 'break') break
-        this.traverseExec(astNode.test, inner)
+        if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
+        yield* this.traverseExec(astNode.test, inner)
         if (!this.toBoolean(this.popMemval())) break
     }
     this.addExecutedStep(astNode)
 }
 
-// for (const item of items): one round per item of an array, or per letter of a text.
-execHandlers["ForOfStatement"] = function (astNode, options) {
+// for (const item of items): one round per item of an array, per letter of a text, or per
+// item an iterator hands out.
+execHandlers["ForOfStatement"] = function* (astNode, options) {
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
-    this.traverseExec(astNode.right, inner)
-    const iterable = this.popMemval()
-    const letters = this.iterate(astNode.right, iterable)
-    // An array is read again each round, so items added while the loop runs are visited too.
-    const itemAt = (index: number): JSValue | null => {
-        if (iterable.type === 'reference') {
-            const length = this.readProperty(iterable, 'length')
-            return index < this.toNumber(length) ? this.readProperty(iterable, String(index)) : null
-        }
-        return letters[index] ?? null
-    }
+    yield* this.traverseExec(astNode.right, inner)
+    const items = this.openIteration(astNode.right, this.popMemval(), 'the loop')
     const hasOwnVariables = astNode.left.type === 'VariableDeclaration' && astNode.left.kind !== 'var'
 
-    this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
+    yield* this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
         hoistLoopHead.call(this, astNode.left)
-    }, () => {
+    }, function* () {
         for (let index = 0; ; index++) {
-            const item = itemAt(index)
+            const item = items.next()
             if (!item) break
             if (index > 0 && hasOwnVariables) this.renewCurrentScope()
-            bindLoopHead.call(this, astNode.left, item, inner)
-            if (runLoopBody.call(this, astNode.body, inner, labels) === 'break') break
+            let outcome: 'break' | 'next'
+            try {
+                yield* bindLoopHead.call(this, astNode.left, item, inner)
+                outcome = yield* runLoopBody.call(this, astNode.body, inner, labels)
+            } catch (bubbleUp) {
+                // The loop is left early, so the iterator is told that no more items are needed.
+                leaveIteration.call(this, items, bubbleUp)
+                throw bubbleUp
+            }
+            if (outcome === 'break') {
+                items.close()
+                break
+            }
         }
     })
 
@@ -354,36 +388,36 @@ execHandlers["ForOfStatement"] = function (astNode, options) {
 }
 
 // for (const key in object): one round per property name.
-execHandlers["ForInStatement"] = function (astNode, options) {
+execHandlers["ForInStatement"] = function* (astNode, options) {
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
-    this.traverseExec(astNode.right, inner)
+    yield* this.traverseExec(astNode.right, inner)
     const object = this.popMemval()
     const keys = isNullish(object) ? [] : this.getKeys(object)
     const hasOwnVariables = astNode.left.type === 'VariableDeclaration' && astNode.left.kind !== 'var'
 
-    this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
+    yield* this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
         hoistLoopHead.call(this, astNode.left)
-    }, () => {
+    }, function* () {
         for (const [index, key] of keys.entries()) {
             if (index > 0 && hasOwnVariables) this.renewCurrentScope()
-            bindLoopHead.call(this, astNode.left, primitive(key), inner)
-            if (runLoopBody.call(this, astNode.body, inner, labels) === 'break') break
+            yield* bindLoopHead.call(this, astNode.left, primitive(key), inner)
+            if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
         }
     })
 
     this.addExecutedStep(astNode)
 }
 
-execHandlers["BreakStatement"] = function (astNode) {
+execHandlers["BreakStatement"] = function* (astNode) {
     this.addExecutingStep(astNode)
     this.jumpLabel = astNode.label?.name ?? null
     this.addExecutedStep(astNode, BUBBLE_UP_TYPE.BREAK)
     throw BUBBLE_UP_TYPE.BREAK
 }
 
-execHandlers["ContinueStatement"] = function (astNode) {
+execHandlers["ContinueStatement"] = function* (astNode) {
     this.addExecutingStep(astNode)
     this.jumpLabel = astNode.label?.name ?? null
     this.addExecutedStep(astNode, BUBBLE_UP_TYPE.CONTINUE)
@@ -391,16 +425,16 @@ execHandlers["ContinueStatement"] = function (astNode) {
 }
 
 // name: statement. A loop takes the label as its own, for `break name` and `continue name`.
-execHandlers["LabeledStatement"] = function (astNode, options) {
+execHandlers["LabeledStatement"] = function* (astNode, options) {
     const label = astNode.label.name
     const body = astNode.body
     const isLoop = ['ForStatement', 'WhileStatement', 'DoWhileStatement', 'ForOfStatement', 'ForInStatement'].includes(body.type)
     if (isLoop) {
-        this.traverseExec(body, { ...options, labels: [...(options.labels ?? []), label] })
+        yield* this.traverseExec(body, { ...options, labels: [...(options.labels ?? []), label] })
         return
     }
     try {
-        this.traverseExec(body, { ...options, labels: undefined })
+        yield* this.traverseExec(body, { ...options, labels: undefined })
     } catch (bubbleUp) {
         if (bubbleUp === BUBBLE_UP_TYPE.BREAK && this.jumpLabel === label) {
             this.jumpLabel = null
@@ -410,20 +444,20 @@ execHandlers["LabeledStatement"] = function (astNode, options) {
     }
 }
 
-execHandlers["SwitchStatement"] = function (astNode, options) {
+execHandlers["SwitchStatement"] = function* (astNode, options) {
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
-    this.traverseExec(astNode.discriminant, inner)
+    yield* this.traverseExec(astNode.discriminant, inner)
     const value = this.popMemval()
     const statements = astNode.cases.flatMap(item => item.consequent)
 
-    this.runInScope(astNode, SCOPE_KIND.BLOCK, this.getCurrentScope().id, () => {
+    yield* this.runInScope(astNode, SCOPE_KIND.BLOCK, this.getCurrentScope().id, () => {
         hoistDeclarations.call(this, statements, { isFunctionScope: false, strict: Boolean(options.strict) })
-    }, () => {
+    }, function* () {
         let start = -1
         for (const [index, item] of astNode.cases.entries()) {
             if (!item.test) continue
-            this.traverseExec(item.test, inner)
+            yield* this.traverseExec(item.test, inner)
             if (this.binaryOperatorHandler('===', value, this.popMemval()).value === true) {
                 start = index
                 break
@@ -433,7 +467,7 @@ execHandlers["SwitchStatement"] = function (astNode, options) {
         if (start === -1) return
         try {
             // Without a break, the code goes on into the next cases.
-            for (const item of astNode.cases.slice(start)) this.runStatements(item.consequent, inner)
+            for (const item of astNode.cases.slice(start)) yield* this.runStatements(item.consequent, inner)
         } catch (bubbleUp) {
             if (bubbleUp === BUBBLE_UP_TYPE.BREAK && this.jumpLabel === null) return
             throw bubbleUp
@@ -445,7 +479,7 @@ execHandlers["SwitchStatement"] = function (astNode, options) {
 
 /* Expressions */
 
-execHandlers["Literal"] = function (astNode) {
+execHandlers["Literal"] = function* (astNode) {
     this.addEvaluatingStep(astNode)
     if ('regex' in astNode && astNode.regex) {
         // /\d+/g: a new regular expression object, each time the code gets here.
@@ -457,7 +491,7 @@ execHandlers["Literal"] = function (astNode) {
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["Identifier"] = function (astNode, options) {
+execHandlers["Identifier"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
 
     const found = this.lookupVariable(astNode.name)
@@ -479,25 +513,25 @@ execHandlers["Identifier"] = function (astNode, options) {
     this.throwError(astNode, 'ReferenceError', `${astNode.name} is not defined`)
 }
 
-execHandlers["TemplateLiteral"] = function (astNode, options) {
+execHandlers["TemplateLiteral"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
     let text = astNode.quasis[0].value.cooked ?? ''
-    astNode.expressions.forEach((expression, position) => {
-        this.traverseExec(expression, options)
+    for (const [position, expression] of astNode.expressions.entries()) {
+        yield* this.traverseExec(expression, options)
         text += this.toString(this.popMemval()) + (astNode.quasis[position + 1].value.cooked ?? '')
-    })
+    }
     this.pushMemval(primitive(text))
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["BinaryExpression"] = function (astNode, options) {
+execHandlers["BinaryExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
 
     if (astNode.left.type === 'PrivateIdentifier') {
         throw new Error("This code uses #private names, which the simulator can't run yet.")
     }
-    this.traverseExec(astNode.left, options)
-    this.traverseExec(astNode.right, options)
+    yield* this.traverseExec(astNode.left, options)
+    yield* this.traverseExec(astNode.right, options)
 
     const evaluatedRight = this.popMemval()
     const evaluatedLeft = this.popMemval()
@@ -512,33 +546,30 @@ execHandlers["BinaryExpression"] = function (astNode, options) {
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["LogicalExpression"] = function (astNode, options) {
+execHandlers["LogicalExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
 
-    this.traverseExec(astNode.left, options)
-    const evaluatedLeft = this.readMemval()
-    const result = this.logicalOperatorHandler(
-        astNode.operator,
-        evaluatedLeft,
-        () => {
-            this.traverseExec(astNode.right, options)
-            return this.popMemval()
-        }
-    )
+    yield* this.traverseExec(astNode.left, options)
+    // The left side decides whether the right side is worked out at all.
+    let result = this.readMemval()
+    if (this.needsRightSide(astNode.operator, result)) {
+        yield* this.traverseExec(astNode.right, options)
+        result = this.popMemval()
+    }
     this.popMemval()
     this.pushMemval(result)
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["UnaryExpression"] = function (astNode, options) {
+execHandlers["UnaryExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
     const argument = astNode.argument
 
     if (astNode.operator === 'delete') {
         if (argument.type === 'MemberExpression') {
-            this.traverseExec(argument.object, options)
+            yield* this.traverseExec(argument.object, options)
             const object = this.readMemval()
-            const key = evaluateKey.call(this, argument, options)
+            const key = yield* evaluateKey.call(this, argument, options)
             this.popMemval()
             if (isNullish(object)) {
                 this.throwError(astNode, 'TypeError', `Cannot convert undefined or null to object`)
@@ -552,27 +583,27 @@ execHandlers["UnaryExpression"] = function (astNode, options) {
             if (found && canDelete) this.deleteVariable(found.scope, argument.name)
             this.pushMemval(primitive(canDelete))
         } else {
-            this.traverseExec(argument, options)
+            yield* this.traverseExec(argument, options)
             this.popMemval()
             this.pushMemval(primitive(true))
         }
     } else {
         const isTypeOf = argument.type === 'Identifier' && astNode.operator === 'typeof'
-        this.traverseExec(argument, { ...options, typeof: isTypeOf })
+        yield* this.traverseExec(argument, { ...options, typeof: isTypeOf })
         const evaluatedValue = this.popMemval()
         this.pushMemval(this.unaryOperatorHandler(astNode.operator, evaluatedValue))
     }
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["UpdateExpression"] = function (astNode, options) {
+execHandlers["UpdateExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
     const argument = astNode.argument
 
     if (argument.type === "MemberExpression") {
-        this.traverseExec(argument.object, options)
+        yield* this.traverseExec(argument.object, options)
         const object = this.readMemval()
-        const key = evaluateKey.call(this, argument, options)
+        const key = yield* evaluateKey.call(this, argument, options)
         this.popMemval()
         if (isNullish(object)) {
             this.throwError(astNode, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${key}')`)
@@ -591,27 +622,35 @@ execHandlers["UpdateExpression"] = function (astNode, options) {
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["AssignmentExpression"] = function (astNode, options) {
+execHandlers["AssignmentExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
     const left = astNode.left
     const isPlain = astNode.operator === '='
     // `a ||= b`, `a &&= b` and `a ??= b` change nothing when they skip the right side.
     let usedRight = isPlain
-    const getRight = () => {
+    const getRight = function* (this: Simulator): Run<JSValue> {
         usedRight = true
-        this.traverseExec(astNode.right, options)
+        yield* this.traverseExec(astNode.right, options)
         return this.popMemval()
+    }
+    // The new value of `a += b` and the like, from the value a has now.
+    const combine = function* (this: Simulator, current: JSValue): Run<JSValue> {
+        const operator = astNode.operator.slice(0, -1)
+        if (operator === '||' || operator === '&&' || operator === '??') {
+            return this.needsRightSide(operator, current) ? yield* getRight.call(this) : current
+        }
+        return this.binaryOperatorHandler(operator as ESTree.BinaryOperator, current, yield* getRight.call(this))
     }
 
     if (left.type === "MemberExpression") {
-        this.traverseExec(left.object, options)
+        yield* this.traverseExec(left.object, options)
         const object = this.readMemval()
-        const key = evaluateKey.call(this, left, options)
+        const key = yield* evaluateKey.call(this, left, options)
         this.pushMemval(primitive(key))
 
         let value: JSValue
         if (isPlain) {
-            value = getRight()
+            value = yield* getRight.call(this)
             if (isNullish(object)) {
                 this.popMemval()
                 this.popMemval()
@@ -623,7 +662,7 @@ execHandlers["AssignmentExpression"] = function (astNode, options) {
                 this.popMemval()
                 this.throwError(astNode, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${key}')`)
             }
-            value = this.assignmentOperatorHandler(astNode.operator, this.readProperty(object, key), getRight)
+            value = yield* combine.call(this, this.readProperty(object, key))
         }
 
         this.popMemval()
@@ -646,8 +685,8 @@ execHandlers["AssignmentExpression"] = function (astNode, options) {
 
     if (left.type === 'Identifier') {
         const value = isPlain
-            ? getRight()
-            : this.assignmentOperatorHandler(astNode.operator, readForUpdate.call(this, astNode, left.name), getRight)
+            ? yield* getRight.call(this)
+            : yield* combine.call(this, readForUpdate.call(this, astNode, left.name))
         if (usedRight) assignVariable.call(this, astNode, left.name, value, options)
         this.pushMemval(value)
         this.addEvaluatedStep(astNode)
@@ -655,46 +694,46 @@ execHandlers["AssignmentExpression"] = function (astNode, options) {
     }
 
     // [a, b] = [b, a] or { name } = user
-    const value = getRight()
+    const value = yield* getRight.call(this)
     this.pushMemval(value)
-    this.bindPattern(left, value, options, (name, item) => assignVariable.call(this, astNode, name, item, options))
+    yield* this.bindPattern(left, value, options, (name, item) => assignVariable.call(this, astNode, name, item, options))
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["ConditionalExpression"] = function (astNode, options) {
+execHandlers["ConditionalExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
 
-    this.traverseExec(astNode.test, options)
+    yield* this.traverseExec(astNode.test, options)
 
     const evaluatedTest = this.popMemval()
     const testBool = this.toBoolean(evaluatedTest)
     if (testBool) {
-        this.traverseExec(astNode.consequent, options)
+        yield* this.traverseExec(astNode.consequent, options)
     } else {
-        this.traverseExec(astNode.alternate, options)
+        yield* this.traverseExec(astNode.alternate, options)
     }
 
     this.addEvaluatedStep(astNode)
 }
 
 // a, b, c: works out each one and keeps the last value.
-execHandlers["SequenceExpression"] = function (astNode, options) {
+execHandlers["SequenceExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
-    astNode.expressions.forEach((expression, position) => {
-        this.traverseExec(expression, options)
+    for (const [position, expression] of astNode.expressions.entries()) {
+        yield* this.traverseExec(expression, options)
         if (position < astNode.expressions.length - 1) this.popMemval()
-    })
+    }
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["ArrayExpression"] = function (astNode, options) {
+execHandlers["ArrayExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
 
     for (const element of astNode.elements) {
         if (!element) {
             this.pushMemval(JS_VALUE_UNDEFINED)
         } else {
-            this.traverseExec(element.type === 'SpreadElement' ? element.argument : element, options)
+            yield* this.traverseExec(element.type === 'SpreadElement' ? element.argument : element, options)
         }
     }
     const values = astNode.elements.map(() => this.popMemval()).reverse()
@@ -706,19 +745,19 @@ execHandlers["ArrayExpression"] = function (astNode, options) {
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["ObjectExpression"] = function (astNode, options) {
+execHandlers["ObjectExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
 
     for (const property of astNode.properties) {
         if (property.type === 'SpreadElement') {
-            this.traverseExec(property.argument, options)
+            yield* this.traverseExec(property.argument, options)
             continue
         }
         if (property.kind !== 'init') {
             throw new Error(`This code uses a ${property.kind}ter, which the simulator can't run yet.`)
         }
-        if (property.computed) this.traverseExec(property.key, options)
-        this.traverseExec(property.value, options)
+        if (property.computed) yield* this.traverseExec(property.key, options)
+        yield* this.traverseExec(property.value, options)
     }
 
     // Taken off memval last to first, then put in the object first to last.
@@ -759,16 +798,7 @@ execHandlers["ObjectExpression"] = function (astNode, options) {
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["FunctionExpression"] = function (astNode, options) {
-    if (astNode.async || astNode.generator) {
-        throw new Error("This code uses async or generator functions, which the simulator can't run yet.")
-    }
-    this.addEvaluatingStep(astNode)
-    this.pushMemval(this.createFunction(astNode, options.strict))
-    this.addEvaluatedStep(astNode)
-}
-
-execHandlers["ArrowFunctionExpression"] = function (astNode, options) {
+execHandlers["FunctionExpression"] = function* (astNode, options) {
     if (astNode.async) {
         throw new Error("This code uses async functions, which the simulator can't run yet.")
     }
@@ -777,15 +807,24 @@ execHandlers["ArrowFunctionExpression"] = function (astNode, options) {
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["MemberExpression"] = function (astNode, options) {
-    evaluateMember.call(this, astNode, options)
+execHandlers["ArrowFunctionExpression"] = function* (astNode, options) {
+    if (astNode.async) {
+        throw new Error("This code uses async functions, which the simulator can't run yet.")
+    }
+    this.addEvaluatingStep(astNode)
+    this.pushMemval(this.createFunction(astNode, options.strict))
+    this.addEvaluatedStep(astNode)
+}
+
+execHandlers["MemberExpression"] = function* (astNode, options) {
+    yield* evaluateMember.call(this, astNode, options)
 }
 
 // a?.b, a?.(): when a is null or undefined, the whole expression is undefined.
-execHandlers["ChainExpression"] = function (astNode, options) {
+execHandlers["ChainExpression"] = function* (astNode, options) {
     const height = this.getMemvalHeight()
     try {
-        this.traverseExec(astNode.expression, options)
+        yield* this.traverseExec(astNode.expression, options)
     } catch (signal) {
         if (signal !== SHORT_CIRCUIT) throw signal
         const value = this.popMemval()
@@ -795,20 +834,20 @@ execHandlers["ChainExpression"] = function (astNode, options) {
     }
 }
 
-execHandlers["CallExpression"] = function (astNode, options) {
+execHandlers["CallExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
     const callee = astNode.callee
     if (callee.type === 'Super') {
-        callSuper.call(this, astNode, options)
+        yield* callSuper.call(this, astNode, options)
         return
     }
 
     // A method call like user.greet() runs with `this` set to user.
     let thisValue: JSValue = JS_VALUE_UNDEFINED
     if (callee.type === 'MemberExpression') {
-        thisValue = evaluateMember.call(this, callee, options)
+        thisValue = yield* evaluateMember.call(this, callee, options)
     } else {
-        this.traverseExec(callee, options)
+        yield* this.traverseExec(callee, options)
     }
     if (astNode.optional && isNullish(this.readMemval())) {
         this.popMemval()
@@ -817,7 +856,7 @@ execHandlers["CallExpression"] = function (astNode, options) {
         throw SHORT_CIRCUIT
     }
 
-    const given = evaluateArguments.call(this, astNode.arguments, options)
+    const given = yield* evaluateArguments.call(this, astNode.arguments, options)
     const called = this.popMemval()
     if (!this.isCallable(called)) {
         this.throwError(astNode, 'TypeError', `${describeNode(callee)} is not a function`)
@@ -848,17 +887,17 @@ execHandlers["CallExpression"] = function (astNode, options) {
 }
 
 // tag`Hello ${name}!`: calls tag with the pieces of text first, then each value in between.
-execHandlers["TaggedTemplateExpression"] = function (astNode, options) {
+execHandlers["TaggedTemplateExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
     const tag = astNode.tag
     const { quasis, expressions } = astNode.quasi
     let thisValue: JSValue = JS_VALUE_UNDEFINED
     if (tag.type === 'MemberExpression') {
-        thisValue = evaluateMember.call(this, tag, options)
+        thisValue = yield* evaluateMember.call(this, tag, options)
     } else {
-        this.traverseExec(tag, options)
+        yield* this.traverseExec(tag, options)
     }
-    for (const expression of expressions) this.traverseExec(expression, options)
+    for (const expression of expressions) yield* this.traverseExec(expression, options)
     const values = expressions.map(() => this.popMemval()).reverse()
     const called = this.popMemval()
     if (!this.isCallable(called)) {
@@ -890,11 +929,11 @@ execHandlers["TaggedTemplateExpression"] = function (astNode, options) {
 
 // super(...) in a constructor: the class this one extends sets up the object first, then this
 // class's own fields are added.
-function callSuper(this: Simulator, astNode: ESTree.CallExpression, options: TraverseASTOptions) {
+function* callSuper(this: Simulator, astNode: ESTree.CallExpression, options: TraverseASTOptions): Run {
     const target = this.getSuperTarget()
     const parent = target?.fn.classNode && typeof target.fn.proto === 'number' ? { type: 'reference', ref: target.fn.proto } as const : null
     if (!target || !parent) throw new Error("'super()' can only be used in the constructor of a class that extends another.")
-    const args = evaluateArguments.call(this, astNode.arguments, options)
+    const args = yield* evaluateArguments.call(this, astNode.arguments, options)
     const instance = this.lookupThis()
     if (instance.type !== 'reference') throw new Error("'super()' needs the new object as this.")
     try {
@@ -909,10 +948,10 @@ function callSuper(this: Simulator, astNode: ESTree.CallExpression, options: Tra
 }
 
 // new Person("Ana"): a new object, set up by the class.
-execHandlers["NewExpression"] = function (astNode, options) {
+execHandlers["NewExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
-    this.traverseExec(astNode.callee as ESTree.Expression, options)
-    const args = evaluateArguments.call(this, astNode.arguments, options)
+    yield* this.traverseExec(astNode.callee as ESTree.Expression, options)
+    const args = yield* evaluateArguments.call(this, astNode.arguments, options)
     const fnValue = this.popMemval()
     if (!this.isConstructor(fnValue)) {
         this.throwError(astNode, 'TypeError', `${describeNode(astNode.callee)} is not a constructor`)
@@ -930,17 +969,17 @@ execHandlers["NewExpression"] = function (astNode, options) {
     this.addEvaluatedStep(astNode)
 }
 
-execHandlers["ThisExpression"] = function (astNode) {
+execHandlers["ThisExpression"] = function* (astNode) {
     this.addEvaluatingStep(astNode)
     this.pushMemval(this.lookupThis())
     this.addEvaluatedStep(astNode)
 }
 
 // Makes a class: its prototype with the methods, and the class itself with the static parts.
-function defineClass(this: Simulator, astNode: ESTree.Class, options: TraverseASTOptions): JSValueReference {
+function* defineClass(this: Simulator, astNode: ESTree.Class, options: TraverseASTOptions): Run<JSValueReference> {
     let parent: JSValueReference | null = null
     if (astNode.superClass) {
-        this.traverseExec(astNode.superClass, options)
+        yield* this.traverseExec(astNode.superClass, options)
         const value = this.popMemval()
         if (!this.isConstructor(value)) {
             this.throwError(astNode.superClass, 'TypeError', `Class extends value ${this.toString(value)} is not a constructor or null`)
@@ -971,12 +1010,12 @@ function defineClass(this: Simulator, astNode: ESTree.Class, options: TraverseAS
 
     // static count = 0: set on the class itself, with `this` as the class.
     if (statics.length) {
-        this.runInScope(astNode.body, SCOPE_KIND.BLOCK, this.getCurrentScope().id, () => { }, () => {
+        yield* this.runInScope(astNode.body, SCOPE_KIND.BLOCK, this.getCurrentScope().id, () => { }, () => {
             for (const member of statics) {
                 this.addExecutingStep(member)
                 let value: JSValue = JS_VALUE_UNDEFINED
                 if (member.value) {
-                    this.traverseExec(member.value, { ...options, strict: true })
+                    this.runToEnd(this.traverseExec(member.value, { ...options, strict: true }))
                     value = this.popMemval()
                 }
                 this.writeProperty(classRef.ref, this.getMemberKey(member), value)
@@ -987,15 +1026,32 @@ function defineClass(this: Simulator, astNode: ESTree.Class, options: TraverseAS
     return classRef
 }
 
-execHandlers["ClassDeclaration"] = function (astNode, options) {
+execHandlers["ClassDeclaration"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
-    const classRef = defineClass.call(this, astNode, options)
+    const classRef = yield* defineClass.call(this, astNode, options)
     if (astNode.id) this.writeVariable(astNode.id.name, classRef)
     this.addExecutedStep(astNode)
 }
 
-execHandlers["ClassExpression"] = function (astNode, options) {
+execHandlers["ClassExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
-    this.pushMemval(defineClass.call(this, astNode, options))
+    this.pushMemval(yield* defineClass.call(this, astNode, options))
+    this.addEvaluatedStep(astNode)
+}
+
+// yield value, in a generator function: the call pauses here and hands the value to the code
+// that woke it. yield* items hands out every item of another generator or list that way.
+execHandlers["YieldExpression"] = function* (astNode, options) {
+    this.addEvaluatingStep(astNode)
+    if (astNode.argument) {
+        yield* this.traverseExec(astNode.argument, options)
+    } else {
+        this.pushMemval(JS_VALUE_UNDEFINED)
+    }
+    if (astNode.delegate) {
+        yield* delegateYield.call(this, astNode)
+    } else {
+        yield* pauseAtYield.call(this, astNode)
+    }
     this.addEvaluatedStep(astNode)
 }

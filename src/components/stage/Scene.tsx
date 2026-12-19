@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
-import { getCallAt } from '@/core/runTree'
+import { findLayer, getCallAt } from '@/core/runTree'
 import { CARD, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, countLines, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeCall, routeThrow, routeWire } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
@@ -115,11 +115,17 @@ const canMovePaths = () => typeof CSS !== 'undefined' && CSS.supports('d', 'path
 const STILL: StageMotion = { film: null, land: 0, targets: [] }
 const NO_MARKS: Range[] = []
 
-// The caller's line stands on a card's tab for as long as the caller waits for that call.
-const isAwaited = (id: number, parentId: number, at: StepView) => {
-    const parent = at.layers.find(layer => layer.id === parentId)
-    return !!parent && parent.status === 'waiting' && at.layers[parent.depth + 1]?.id === id
+// The call that waits for the answer of a call: the one right under it on the stack. Its line
+// stands on the card's tab for as long as it waits. Mostly that is the call that made this one.
+// A call that paused can be woken up from anywhere, and then the one that woke it up waits.
+const getWaiter = (id: number, at: StepView): Layer | null => {
+    const position = at.layers.findIndex(layer => layer.id === id)
+    const under = position > 0 ? at.layers[position - 1] : null
+    return under && under.status === 'waiting' ? under : null
 }
+
+// A call is over once it is neither on the stack nor paused.
+const isOverAt = (id: number, at: StepView) => !findLayer(at, id) && !at.paused.has(id)
 
 // Everything that stands on the canvas: the calls made so far that the camera can see, the lines
 // between them, the objects with their wires, and the values that fly.
@@ -169,10 +175,14 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             active.add(flight.to.layerId)
         }
         // So can the memory that a call left behind for a function, when it is used or changes.
+        // And the card of a call that has paused, when its memory changes.
         for (const moment of start ? [view, start] : []) {
             const other = moment === view ? start : view
             moment.kept.forEach((kept, id) => {
                 if (other?.kept.get(id) !== kept) active.add(id)
+            })
+            moment.paused.forEach((layer, id) => {
+                if (other?.paused.get(id) !== layer) active.add(id)
             })
         }
         const shown = [...details]
@@ -204,8 +214,9 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         }
 
         return shown.flatMap(({ call, detail, place, size }): DrawnCall[] => {
-            const { id, parentId } = call
-            const live = view.layers[call.depth]?.id === id ? view.layers[call.depth] : null
+            const { id } = call
+            // as it is now, while it is on the stack or paused
+            const live = findLayer(view, id) ?? view.paused.get(id) ?? null
             const { height } = size
             const color = colors(call.scopeIndex)
             if (detail !== 'card') {
@@ -216,17 +227,17 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             }
             const layer = getCallAt(views, view, id)
             if (!layer) return []
-            const caller = parentId !== null && isAwaited(id, parentId, view) ? view.layers[call.depth - 1] : null
+            const caller = getWaiter(id, view)
             const isOver = !live
-            const hadCaller = !!start && parentId !== null && isAwaited(id, parentId, start)
-            const wasOver = !!start && call.firstStep <= start.index && start.layers[call.depth]?.id !== id
+            const hadCaller = !!start && !!getWaiter(id, start)
+            const wasOver = !!start && call.firstStep <= start.index && isOverAt(id, start)
             return [{
                 id,
                 far: null,
                 card: {
                     layer,
                     // A call that is over only has a look one step earlier when it has a part in this step.
-                    previous: start?.layers.find(item => item.id === id)
+                    previous: (start && (findLayer(start, id) ?? start.paused.get(id)))
                         ?? (start && isOver && active.has(id) && call.firstStep <= start.index ? getCallAt(views, start, id) ?? null : null),
                     marks: marksOf(id),
                     caller: caller ? { layer: caller, marks: marksOf(caller.id), color: colors(caller.scopeIndex) } : null,
@@ -245,10 +256,6 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
     // Every call that is drawn and has a line to its caller.
     const pairs = useMemo(() => {
         const cards = new Set(drawn.flatMap(item => item.card ? [item.id] : []))
-        const isOver = (id: number) => {
-            const call = tree.calls.get(id)
-            return !call || view.layers[call.depth]?.id !== id
-        }
         return shown.flatMap(({ call, place, size }): Pair[] => {
             const { id, parentId } = call
             const callerPlace = parentId !== null ? places.get(parentId)?.card : undefined
@@ -262,11 +269,11 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 callerPlace,
                 // as tall as the caller's card is drawn now
                 callerSize: { width: callerSize.width, height: heightOf(parentId, callerSize) },
-                isBack: cards.has(id) && isOver(id),
-                isCallerBack: cards.has(parentId) && isOver(parentId),
+                isBack: cards.has(id) && isOverAt(id, view),
+                isCallerBack: cards.has(parentId) && isOverAt(parentId, view),
             }]
         })
-    }, [shown, drawn, view, tree, places, sizes, heightOf])
+    }, [shown, drawn, view, places, sizes, heightOf])
 
     // Reads positions from the cards once they are laid out, and adds the scene's own movements
     // to the film: a new call's card opening, the values that fly, and a line that follows the
@@ -409,7 +416,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         // A function call opens: its card grows out of the call in the caller's code, down to its own place.
         if (film && start && fresh) {
             openedRef.current = film
-            const known = new Set(start.layers.map(layer => layer.id))
+            // A call that wakes up has its card already.
+            const known = new Set([...start.layers.map(layer => layer.id), ...start.paused.keys()])
             view.layers.filter(layer => layer.depth > 0 && !known.has(layer.id)).forEach(layer => {
                 const caller = view.layers[layer.depth - 1]
                 const card = cardOf(layer.id)
@@ -462,7 +470,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const card = cards.get(id)
         const hasTab = !!card?.caller
         const isNew = !!start && start.index < call.firstStep
-        const hadTab = !!card && !!start && isAwaited(id, parentId, start)
+        const hadTab = !!card && !!start && !!getWaiter(id, start)
         return [{
             id,
             from,
@@ -471,7 +479,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             hasTab,
             color: colors(call.scopeIndex).backgroundColor,
             width: 5 * place.scale,
-            isOver: view.layers[call.depth]?.id !== id,
+            isOver: isOverAt(id, view),
             stem: top !== null && cards.has(parentId) ? { top, span, scale: callerPlace.scale } : null,
             was: start && active.has(id) && (isNew || hadTab !== hasTab) ? { isNew, hadTab } : null,
         }]

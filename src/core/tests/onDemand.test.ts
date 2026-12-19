@@ -28,6 +28,8 @@ const programs: [string, string][] = [
     ['an error through calls', 'function check(value) {\n  if (value > 2) {\n    throw new Error("too big")\n  }\n  return value\n}\nfunction run(value) {\n  let checked = check(value)\n  return checked + 1\n}\nlet answer\ntry {\n  run(1)\n  run(5)\n} catch (error) {\n  answer = error.message\n} finally {\n  answer = answer + "!"\n}\n'],
     ['an error nobody catches', 'function fail() {\n  let local = 1\n  undefinedName()\n}\nlet before = true\nfail()\nlet after = true\n'],
     ['closures and blocks', 'function makeCounter() {\n  let count = 0\n  return function () {\n    count = count + 1\n    return count\n  }\n}\nconst next = makeCounter()\nlet a = next()\n{\n  let inner = "x"\n  let b = next()\n}\nlet text = `a is ${a}`\nlet nothing\nlet yes = a > 0 && true\n'],
+    ['generators that pause', 'function* count() {\n  let n = 1\n  while (n < 3) {\n    yield n\n    n++\n  }\n}\nfunction take(it) {\n  return it.next().value\n}\nconst it = count()\nconst a = take(it)\nfor (const x of it) {\n  console.log(x)\n}\nconst never = count()\nnever.next()\n'],
+    ['generators inside generators', 'function* inner() {\n  yield 1\n  return "end"\n}\nfunction* outer() {\n  const got = yield* inner()\n  const sent = yield got\n  try {\n    yield sent\n  } finally {\n    console.log("cleanup")\n  }\n}\nconst it = outer()\nconst list = [it.next().value, it.next().value, it.next("hi").value]\nconst last = it.return(9)\nconst bag = {\n  items: ["a", "b"],\n  *[Symbol.iterator]() {\n    for (const item of this.items) yield item\n  }\n}\nconst [first, ...rest] = bag\nfunction* bank() {\n  let total = 0\n  yield n => { total += n }\n  yield total\n}\nconst money = bank()\nconst add = money.next().value\nadd(5)\nconst total = money.next().value\n'],
     ['classes', 'class Animal {\n  constructor(name) {\n    this.name = name\n  }\n  speak() {\n    return this.name + " speaks"\n  }\n}\nclass Dog extends Animal {\n  speak() {\n    return super.speak() + " woof"\n  }\n}\nconst dog = new Dog("Rex")\nconst said = dog.speak()\n'],
 ]
 
@@ -62,7 +64,21 @@ const treeOf = (views: StepView[]) => {
             if (parent) calls.get(parent.id)?.children.push(layer.id)
             else if (rootId === null) rootId = layer.id
         })
+        // A call that pauses leaves the stack: the step is kept.
+        const before = views[view.index - 1]
+        for (const id of view.paused.keys()) {
+            const call = calls.get(id)
+            if (call && !before?.paused.has(id)) call.pauses = [...call.pauses ?? [], view.index]
+        }
     }
+    // A call that is still paused when the run ends has not ended.
+    const end = views[views.length - 1]
+    end?.paused.forEach((layer, id) => {
+        const call = calls.get(id)
+        if (!call) return
+        call.lastStep = end.index
+        call.last = layer
+    })
     return { rootId, calls }
 }
 

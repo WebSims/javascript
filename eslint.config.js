@@ -24,6 +24,23 @@ export default defineConfig([
     },
   },
   {
+    // The engine runs code in generators, so that a function body can pause (see Run in
+    // src/core/types.ts). A handler is a generator also when it has nothing to wait for, and
+    // code that can pause only runs when it is run with yield*.
+    files: ['src/core/**'],
+    rules: {
+      'require-yield': 'off',
+      'no-restricted-syntax': ['error', {
+        selector: [
+          'ExpressionStatement > CallExpression[callee.property.name=/^(traverseExec|runStatements|runBlock|runInScope|runBody|bindPattern|bindParameters)$/]',
+          // the generator helpers of execution.ts, called as helper.call(this, …)
+          'ExpressionStatement > CallExpression[callee.property.name="call"][callee.object.name=/^(evaluateKey|evaluateMember|evaluateArguments|runLoopBody|bindLoopHead|callSuper|defineClass|pauseAtYield|delegateYield)$/]',
+        ].join(', '),
+        message: 'This only makes the run, it does not run it. Write `yield*` before it, or wrap it in `this.runToEnd(…)` where the code cannot pause.',
+      }],
+    },
+  },
+  {
     // shadcn components export their style variants beside the component
     files: ['src/components/ui/**'],
     rules: {

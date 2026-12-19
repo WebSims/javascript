@@ -1,4 +1,5 @@
 import React, { useRef } from 'react'
+import { Pause } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, Shown } from '@/core/stepViews'
 import { getKeptColor } from '@/components/stage/colors'
@@ -86,6 +87,14 @@ const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) 
     if (layer.status === 'waiting') {
         return <span className='rounded-full bg-amber-300 px-3 py-0.5 text-sm font-semibold text-amber-950'>waiting</span>
     }
+    if (layer.status === 'paused') {
+        return (
+            <span className='flex items-center gap-1 rounded-full bg-indigo-200 py-0.5 pl-2 pr-3 text-sm font-semibold text-indigo-950'>
+                <Pause aria-hidden='true' className='h-3.5 w-3.5' fill='currentColor' strokeWidth={0} />
+                paused
+            </span>
+        )
+    }
     return (
         <span className='flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-0.5 text-sm font-semibold text-slate-800'>
             <span className='h-2 w-2 animate-pulse rounded-full bg-emerald-500' />
@@ -95,11 +104,17 @@ const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) 
 }
 
 // A call that is over steps back a little: it shrinks and fades, and stays on the canvas.
-const OVER_LOOK = '[transform:scale(0.96)] opacity-80 saturate-[0.75]'
-const OVER_FRAMES = [
-    { transform: 'scale(1)', opacity: 1, filter: 'saturate(1)' },
-    { transform: 'scale(0.96)', opacity: 0.8, filter: 'saturate(0.75)' },
-]
+// A call that has paused only rests: it steps back half as far, and its memory stays as it is.
+type Look = 'on' | 'paused' | 'over'
+const LOOKS: Record<Look, { className: string, frame: Keyframe }> = {
+    on: { className: '', frame: { transform: 'scale(1)', opacity: 1, filter: 'saturate(1)' } },
+    paused: { className: '[transform:scale(0.98)] opacity-90 saturate-[0.85]', frame: { transform: 'scale(0.98)', opacity: 0.9, filter: 'saturate(0.85)' } },
+    over: { className: '[transform:scale(0.96)] opacity-80 saturate-[0.75]', frame: { transform: 'scale(0.96)', opacity: 0.8, filter: 'saturate(0.75)' } },
+}
+const OVER_LOOK = LOOKS.over.className
+const OVER_FRAMES = [LOOKS.on.frame, LOOKS.over.frame]
+
+const getLook = (layer: Layer, isOver: boolean): Look => isOver ? 'over' : layer.status === 'paused' ? 'paused' : 'on'
 
 // How small a card is on the screen: the camera's zoom times the card's own scale. The canvas
 // sets `--zoom`, the card sets `--scale`.
@@ -169,6 +184,10 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
     const wasKept = previous ? previous.keptFor !== undefined : isKept
     const keptNumber = isKept ? layer.memory.find(cell => cell.kept !== undefined)?.kept : undefined
 
+    // How far back the card's body stands now, and how far it stood one step earlier.
+    const look = getLook(layer, isOver)
+    const lookBefore = previous ? getLook(previous, was ? was.isOver : isOver) : look
+
     const { isNarrow } = metrics
     const memoryRoom = getMemoryRoom(isNarrow)
     const memoryDrop = getMemoryDrop(isNarrow)
@@ -225,10 +244,13 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             )
         }
         // A call that is over steps back a little.
-        if (stepsBack) {
-            film.add(bodyRef.current, OVER_FRAMES, { duration: TIMING.move, easing: 'ease-out' })
-            if (!isKept) film.add(shellRef.current, OVER_FRAMES, { duration: TIMING.move, easing: 'ease-out' })
-        }
+        if (stepsBack && !isKept) film.add(shellRef.current, OVER_FRAMES, { duration: TIMING.move, easing: 'ease-out' })
+    })
+
+    // The body steps back when the call is over, rests when it pauses and comes forward again
+    // when it wakes up.
+    useFilmParts(film => {
+        if (look !== lookBefore) film.add(bodyRef.current, [LOOKS[lookBefore].frame, LOOKS[look].frame], { duration: TIMING.move, easing: 'ease-out' })
     })
 
     const codeHeight = getCodeHeight(lineCount, metrics)
@@ -279,7 +301,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             )}
 
             <div className='relative'>
-                <div ref={bodyRef} className={cn('origin-center', isOver && OVER_LOOK)}>
+                <div ref={bodyRef} className={cn('origin-center', LOOKS[look].className)}>
                     <section
                         ref={sectionRef}
                         aria-label={`${layer.title}, ${isOver ? 'finished' : layer.status}`}

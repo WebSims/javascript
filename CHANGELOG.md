@@ -14,14 +14,28 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.8.0 (2026-12-19)
+## 2.10.1 (2026-12-19)
 
-The engine now runs regular expressions (`/\d+/g`, `match`, `replace`, `split`, `test`, `exec`), dates (`new Date()`), tagged templates and `arguments`. It also knows many more built-ins, like `Object.freeze`, `bind`, `structuredClone`, `toSorted` and the rest of `Math`, and a swap like `[a[i], a[j]] = [a[j], a[i]]` works.
+A second example shows how an object hands out its items one by one to a loop. Async generators now say that they cannot run yet.
 
 ### New
 
-- **engine:** run regular expressions, dates, tagged templates and many more built-ins (d700e31)
-- **stage:** show regular expressions and dates as values, and a tagged template as a call (05decad)
+- **examples:** add an iterator range example (11aeff8)
+
+### Fixes
+
+- **engine:** say that async generators can't run yet (dc436f5)
+
+## 2.10.0 (2026-12-19)
+
+The simulator now runs generator functions: a call pauses at every yield, keeps its memory on its card and goes on when it is asked for the next value. Loops, spread and destructuring work with anything that can hand out items one by one.
+
+### New
+
+- **engine:** add the iterator protocol with Symbol.iterator (dd7e8c7)
+- **engine:** add generator functions with yield and yield* (447957a)
+- **examples:** add a generator countdown example (f41fbb6)
+- **stage:** show a paused generator call on its card (2bc2624)
 
 ## 2.7.3 (2026-12-19)
 

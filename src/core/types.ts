@@ -6,7 +6,7 @@ export const JS_VALUE_TDZ = { type: "primitive", value: "not_initialized" } as c
 export const JS_VALUE_UNDEFINED = { type: "primitive", value: undefined } as const
 export const JS_VALUE_NAN = { type: "primitive", value: NaN } as const
 
-export type PrimitiveValue = ESTree.Literal["value"]
+export type PrimitiveValue = ESTree.Literal["value"] | symbol
 export type HeapRef = number
 
 export type JSValuePrimitive = { type: "primitive"; value: PrimitiveValue }
@@ -36,6 +36,9 @@ interface BaseObject {
     date?: number
     // made read-only by Object.freeze: its properties can no longer be changed, added or removed
     frozen?: boolean
+    // set on an iterator or a generator of JavaScript's own, which a call like list.entries()
+    // or a generator function gives. The views show it by this word, not as an object with keys.
+    made?: 'iterator' | 'generator'
 }
 
 // What a regular expression object holds. It is never changed in place: a new one takes its place.
@@ -168,6 +171,37 @@ export type MemoryChange =
         kind: ScopeKind
         scopeIndex: number // Index in the memorySnapshot.scopes array
     }
+    | {
+        // A call pauses: its scopes leave memorySnapshot.scopes for memorySnapshot.paused[id]
+        type: "pause_call"
+        id: number
+        kind: PausedKind
+        // where it pauses: before its first line, at a yield, at an await
+        at: 'start' | 'yield' | 'await'
+    }
+    | {
+        // A paused call goes on: its scopes are back on top of memorySnapshot.scopes
+        type: "resume_call"
+        id: number
+        kind: PausedKind
+        // what it goes on with: a value, an error thrown where it paused, or an answer to return from there
+        how: Resume['kind']
+        // true the first time, when it starts from its first line
+        isStart: boolean
+    }
+
+// ----- Paused calls -----
+// A call that has paused in the middle and can go on later: a generator between two next()
+// calls, a function that waits at an await.
+export type PausedKind = 'generator' | 'async'
+
+export type Paused = {
+    kind: PausedKind
+    // its scopes as they were on the stack, the function's own first
+    scopes: Scope[]
+    // the values of the line it paused in
+    memval: Memval[]
+}
 
 // ----- Memval -----
 export type Memval = JSValue
@@ -204,6 +238,8 @@ export const EXEC_STEP_TYPE = {
     EXECUTED: 'executed',
     EVALUATING: 'evaluating',
     EVALUATED: 'evaluated',
+    PAUSE: 'pause',
+    RESUME: 'resume',
     SCRIPT_EXECUTED: 'script_executed',
 } as const
 export type ExecStepType =
@@ -216,6 +252,8 @@ export type ExecStepType =
     | 'executed'
     | 'evaluating'
     | 'evaluated'
+    | 'pause'
+    | 'resume'
     | 'script_executed'
 
 // Represents a single step in the code execution simulation
@@ -231,6 +269,9 @@ export type ExecStep = {
         // The scopes that have ended while a function written in them could still be reached,
         // by id: that function can still read and change their variables (a closure).
         ended: Record<number, Scope>
+        // The calls that have paused and can go on later, each under a number of its own (for
+        // a generator, the ref of its generator object). Their scopes are not in `scopes`.
+        paused: Record<number, Paused>
         // The heap storing shared objects/arrays/functions. Its own keys are the program's
         // objects; heap[ref] also finds the built-ins (at negative refs).
         heap: Heap
@@ -250,6 +291,9 @@ export type ExecStep = {
     // on the 'function_call' step of a function that a built-in calls, like the one given to
     // list.map(): that built-in
     calledBy?: string
+    // on the 'function_call' step of a function that no code calls by name, like the next() a
+    // for...of loop calls: that name
+    calledAs?: string
 }
 
 export type TraverseASTOptions = {
@@ -260,7 +304,28 @@ export type TraverseASTOptions = {
     labels?: string[]
 }
 
-export type NodeHandler<T extends ESTree.Node> = (this: Simulator, node: T, options: TraverseASTOptions) => void
+// ----- Pausing -----
+// The code of a function body can stop in the middle and go on later: at `await`, at `yield`.
+// So everything that runs code inside a body is a generator of the simulator's own (not of the
+// simulated program): it pauses with `const sent = yield pause` and whoever runs the body sends
+// what it goes on with. A pause never crosses a call: the function that pauses is the one whose
+// code holds the await or the yield.
+
+// What a body hands over when it pauses: what it waits for (await) or gives out (yield).
+// `node` is the code that pauses, for the step.
+export type Pause = { kind: 'await' | 'yield', value: JSValue, node?: ESTree.Node }
+
+// What a body is sent when it goes on from the place it paused: a value to work on with, an
+// error to throw there, or an answer to return from there.
+export type Resume = { kind: 'value' | 'throw' | 'return', value: JSValue }
+
+// Code that runs inside a function body. Inside it, run other such code with `yield*`:
+// `yield* this.traverseExec(node, options)`. Without `yield*` that code does not run at all.
+export type Run<T = void> = Generator<Pause, T, Resume>
+
+// Runs one kind of node. Every handler is a generator (`function*`), also one that runs no
+// other code: whoever runs it does so with `yield*`.
+export type NodeHandler<T extends ESTree.Node> = (this: Simulator, node: T, options: TraverseASTOptions) => Run
 
 export type NodeHandlerMap = {
     [K in ESTree.Node['type']]: NodeHandler<Extract<ESTree.Node, { type: K }>>
@@ -275,8 +340,7 @@ export type CoerceHandlerMap = {
     // `hint` 'number': what the value is in a sum or a comparison, where a date is its moment
     'toPrimitive': (this: Simulator, jsValue: JSValue, hint?: 'number') => PrimitiveValue,
     'binaryOperator': (this: Simulator, operator: ESTree.BinaryOperator, left: JSValue, right: JSValue) => JSValuePrimitive,
-    'logicalOperator': (this: Simulator, operator: ESTree.LogicalOperator, left: JSValue, getRightValue: () => JSValue) => JSValue,
-    'assignmentOperator': (this: Simulator, operator: ESTree.AssignmentOperator, left: JSValue, getRightValue: () => JSValue) => JSValue,
+    'needsRightSide': (this: Simulator, operator: ESTree.LogicalOperator, left: JSValue) => boolean,
     'updateOperator': (this: Simulator, operator: ESTree.UpdateOperator, operand: JSValue, isPrefix: boolean) => { newValue: JSValue, returnValue: JSValue },
     'unaryOperator': (this: Simulator, operator: ESTree.UnaryOperator, operand: JSValue) => JSValue,
 }

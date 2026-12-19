@@ -95,6 +95,8 @@ const objectToText = (simulator: Simulator, ref: number, seen: number[]): string
     if (heapObj.date !== undefined) return new Date(heapObj.date).toString()
     // An error reads as "TypeError: message".
     if (simulator.isError({ type: 'reference', ref })) return simulator.describeThrown({ type: 'reference', ref })
+    if (heapObj.made === 'generator') return '[object Generator]'
+    if (heapObj.made === 'iterator') return '[object Array Iterator]'
     return "[object Object]"
 }
 
@@ -177,62 +179,12 @@ coerceHandlers['binaryOperator'] = function (
             throw new Error(`Unsupported binary operator: ${operator}`)
     }
 }
-coerceHandlers['logicalOperator'] = function (
-    operator: ESTree.LogicalOperator,
-    left: JSValue,
-    getRightValue: () => JSValue,
-): JSValue {
+// Whether `left || right`, `left && right` or `left ?? right` works out its right side at all.
+coerceHandlers['needsRightSide'] = function (operator: ESTree.LogicalOperator, left: JSValue): boolean {
     switch (operator) {
-        case "||": {
-            const leftBool = this.toBoolean(left)
-            if (leftBool) {
-                return left
-            } else {
-                return getRightValue()
-            }
-        }
-        case "&&": {
-            const leftBool = this.toBoolean(left)
-            if (leftBool) {
-                return getRightValue()
-            } else {
-                return left
-            }
-        }
-        case "??": {
-            if (left.type === "primitive" && (left.value === null || left.value === undefined)) {
-                return getRightValue()
-            } else {
-                return left
-            }
-        }
-    }
-}
-
-coerceHandlers['assignmentOperator'] = function (
-    operator: ESTree.AssignmentOperator,
-    left: JSValue,
-    getRightValue: () => JSValue,
-): JSValue {
-    // Remove the '=' from compound assignment operators
-    const binaryOp = operator.slice(0, -1) as ESTree.BinaryOperator
-
-    switch (operator) {
-        case "=":
-            return getRightValue() // No coercion for simple assignment
-        case "||=": {
-            return this.logicalOperatorHandler("||", left, getRightValue)
-        }
-        case "&&=": {
-            return this.logicalOperatorHandler("&&", left, getRightValue)
-        }
-        case "??=": {
-            return this.logicalOperatorHandler("??", left, getRightValue)
-        }
-        default: {
-            const rightValue = getRightValue()
-            return this.binaryOperatorHandler(binaryOp, left, rightValue)
-        }
+        case "||": return !this.toBoolean(left)
+        case "&&": return this.toBoolean(left)
+        case "??": return left.type === "primitive" && (left.value === null || left.value === undefined)
     }
 }
 

@@ -134,12 +134,16 @@ export const readCall: Reader = (tools, moment) => {
     const callNode = node as unknown as ESTree.CallExpression | ESTree.NewExpression | ESTree.TaggedTemplateExpression
     // tag`a${x}b` calls tag: the template stands for the pieces of text, then come the values in it.
     const callee = callNode.type === 'TaggedTemplateExpression' ? callNode.tag : callNode.callee
-    const calledBy = step.calledBy
-    const argNodes = (callNode.type === 'TaggedTemplateExpression' ? [callNode.quasi, ...callNode.quasi.expressions] : callNode.arguments) as RangedNode[]
+    const { calledBy, calledAs } = step
+    const writtenArgs = callNode.type === 'TaggedTemplateExpression' ? [callNode.quasi, ...callNode.quasi.expressions] : callNode.arguments
+    // A call that no code writes, like the next() of a for...of loop, has no arguments in the code.
+    const argNodes = (calledAs ? [] : writtenArgs) as RangedNode[]
     let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
     let argRanges = argNodes.map(argument => argument.range)
     let name = ownName ?? 'function'
-    if (calledBy) {
+    if (calledAs) {
+        name = calledAs
+    } else if (calledBy) {
         // A built-in like map calls the function once per item. Show only the values it takes.
         const fnArgument = argNodes[FUNCTION_SECOND.includes(calledBy) ? 1 : 0] as ESTree.Node | undefined
         if (!ownName && fnArgument?.type === 'Identifier') name = fnArgument.name
@@ -173,9 +177,15 @@ export const readCall: Reader = (tools, moment) => {
         callRange: node.range,
         calledBy,
     }
-    note.sentence = calledBy
-        ? `${calledBy} calls ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
-        : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
+    if (calledAs && calledBy) {
+        const asker = calledBy[0].toUpperCase() + calledBy.slice(1)
+        const ask = calledAs === 'next' ? 'asks for the next item' : calledAs === 'return' ? 'needs no more items' : 'asks for an iterator'
+        note.sentence = `${asker} ${ask}: it calls ${title}. ${nameOf(frame, true)} waits for the answer.`
+    } else {
+        note.sentence = calledBy
+            ? `${calledBy} calls ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
+            : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
+    }
 }
 
 // A scope closes: the card of a call that is over, or a block.
@@ -201,7 +211,9 @@ export const readScopeClosing: Reader = (tools, moment) => {
         }
         frames.pop()
         note.focusOverride = caller.waitingAt
-        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy) {
+        // A generator's last answer goes back inside { value, done }, in the next step.
+        const isPausable = finished.pauseId !== undefined
+        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy && !isPausable) {
             // The answer takes the place of the call right away.
             setSub(caller, caller.waitingAt, show(value, memory))
             if (finished.resultRange) {
@@ -216,7 +228,12 @@ export const readScopeClosing: Reader = (tools, moment) => {
         caller.status = 'running'
         caller.waitingAt = null
         caller.waitingFor = undefined
-        if (finished.calledBy) {
+        if (isPausable) {
+            const answer = finished.result ?? valueText
+            note.sentence = step.bubbleUp === 'throw'
+                ? `The ${finished.title} card is finished: the error ends this generator.`
+                : `The ${finished.title} card is finished: this generator has nothing more to hand over.${answer === 'undefined' ? '' : ` Its last answer is ${answer}.`}`
+        } else if (finished.calledBy) {
             note.sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
         } else {
             note.sentence = step.bubbleUp === 'return'
