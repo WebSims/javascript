@@ -1,7 +1,8 @@
 import * as ESTree from 'estree'
-import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, FunctionObject, JSValue, JSValueReference, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, Run, TraverseASTOptions } from "@/core/types"
+import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, FunctionObject, HeapRef, JSValue, JSValueReference, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, PropertyFlags, Run, TraverseASTOptions } from "@/core/types"
 import Simulator, { SHORT_CIRCUIT, describeNode, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
+import { keyLabel, privateKey } from '@/core/keys'
 
 // How each kind of node runs. Every handler is a generator, so the code of a function body can
 // pause in the middle and go on later (see Run in core/types.ts). Inside a handler, other code
@@ -24,16 +25,30 @@ const nullishName = (value: JSValue) => value.type === 'primitive' && value.valu
 // `yield* helper.call(this, …)`. Add its name to the rule in eslint.config.js, which then
 // catches a call without `yield*`.
 
-// The property name of `object.name` or `object[expression]`. A computed name is worked out here.
+// The property name of `object.name`, `object[expression]` or `object.#name`. A computed name is
+// worked out here. A #private name is given as written: readMember and writeMember find its class.
 function* evaluateKey(this: Simulator, node: ESTree.MemberExpression, options: TraverseASTOptions): Run<string> {
     if (node.computed) {
         yield* this.traverseExec(node.property, options)
         return this.toPropertyKey(this.popMemval())
     }
+    if (node.property.type === 'PrivateIdentifier') return `#${node.property.name}`
     if (node.property.type !== 'Identifier') {
         throw new Error(`This code uses ${node.property.type}, which the simulator can't run yet.`)
     }
     return node.property.name
+}
+
+// Reads the property a member expression names. A getter runs as a call made at `node`.
+function readMember(this: Simulator, node: ESTree.MemberExpression, object: JSValue, key: string): JSValue {
+    if (node.property.type === 'PrivateIdentifier') return this.readPrivate(object, node.property.name, node)
+    return this.readProperty(object, key, node)
+}
+
+// Changes the property a member expression names, the way `=` does. A setter runs as a call made at `site`.
+function writeMember(this: Simulator, node: ESTree.MemberExpression, site: ESTree.Node, object: JSValue, key: string, value: JSValue, options: TraverseASTOptions) {
+    if (node.property.type === 'PrivateIdentifier') this.writePrivate(object, node.property.name, value, site)
+    else this.setProperty(object, key, value, site, Boolean(options.strict))
 }
 
 // Reads `object.name`: leaves the value on memval and gives back the object, which a method call needs.
@@ -45,10 +60,11 @@ function* evaluateMember(this: Simulator, node: ESTree.MemberExpression, options
         if (!target) throw new Error("'super' can only be used inside a class.")
         const key = yield* evaluateKey.call(this, node, options)
         const parent = this.getPrototypeRef({ type: 'reference', ref: target.homeObject })
-        const value = parent === null ? JS_VALUE_UNDEFINED : this.readProperty({ type: 'reference', ref: parent }, key)
+        const self = this.lookupThis()
+        const value = parent === null ? JS_VALUE_UNDEFINED : this.readProperty({ type: 'reference', ref: parent }, key, node, self)
         this.pushMemval(value)
         this.addEvaluatedStep(node)
-        return this.lookupThis()
+        return self
     }
     yield* this.traverseExec(node.object, options)
     const object = this.readMemval()
@@ -61,9 +77,9 @@ function* evaluateMember(this: Simulator, node: ESTree.MemberExpression, options
     const key = yield* evaluateKey.call(this, node, options)
     if (isNullish(object)) {
         this.popMemval()
-        this.throwError(node, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${key}')`)
+        this.throwError(node, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${keyLabel(key)}')`)
     }
-    const value = this.readProperty(object, key)
+    const value = readMember.call(this, node, object, key)
     this.popMemval()
     this.pushMemval(value)
     this.addEvaluatedStep(node)
@@ -134,7 +150,7 @@ function* bindLoopHead(this: Simulator, left: ESTree.ForOfStatement['left'], ite
         yield* this.traverseExec(left.object, options)
         const object = this.popMemval()
         const key = yield* evaluateKey.call(this, left, options)
-        if (object.type === 'reference') this.writeProperty(object.ref, key, item)
+        writeMember.call(this, left, left, object, key, item, options)
     } else {
         yield* this.bindPattern(left, item, options, (name, value) => assignVariable.call(this, left, name, value, options))
     }
@@ -331,7 +347,7 @@ execHandlers["ForOfStatement"] = function* (astNode, options) {
     const letters = this.iterate(astNode.right, iterable)
     // An array is read again each round, so items added while the loop runs are visited too.
     const itemAt = (index: number): JSValue | null => {
-        if (iterable.type === 'reference') {
+        if (iterable.type === 'reference' && this.getHeapObject(iterable.ref).type === 'array') {
             const length = this.readProperty(iterable, 'length')
             return index < this.toNumber(length) ? this.readProperty(iterable, String(index)) : null
         }
@@ -482,7 +498,11 @@ execHandlers["TemplateLiteral"] = function* (astNode, options) {
     let text = astNode.quasis[0].value.cooked ?? ''
     for (const [position, expression] of astNode.expressions.entries()) {
         yield* this.traverseExec(expression, options)
-        text += this.toString(this.popMemval()) + (astNode.quasis[position + 1].value.cooked ?? '')
+        const value = this.popMemval()
+        if (value.type === 'primitive' && typeof value.value === 'symbol') {
+            this.throwError(astNode, 'TypeError', 'Cannot convert a Symbol value to a string')
+        }
+        text += this.toString(value) + (astNode.quasis[position + 1].value.cooked ?? '')
     }
     this.pushMemval(primitive(text))
     this.addEvaluatedStep(astNode)
@@ -492,7 +512,16 @@ execHandlers["BinaryExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
 
     if (astNode.left.type === 'PrivateIdentifier') {
-        throw new Error("This code uses #private names, which the simulator can't run yet.")
+        // #count in object: whether the object was made by the class that declares #count.
+        const name = astNode.left.name
+        yield* this.traverseExec(astNode.right, options)
+        const object = this.popMemval()
+        if (object.type !== 'reference') {
+            this.throwError(astNode, 'TypeError', `Cannot use 'in' operator to search for '#${name}' in ${this.toString(object)}`)
+        }
+        this.pushMemval(primitive(this.hasPrivate(object, name)))
+        this.addEvaluatedStep(astNode)
+        return
     }
     yield* this.traverseExec(astNode.left, options)
     yield* this.traverseExec(astNode.right, options)
@@ -538,8 +567,7 @@ execHandlers["UnaryExpression"] = function* (astNode, options) {
             if (isNullish(object)) {
                 this.throwError(astNode, 'TypeError', `Cannot convert undefined or null to object`)
             }
-            if (object.type === "reference") this.deleteProperty(object.ref, key)
-            this.pushMemval(primitive(true))
+            this.pushMemval(primitive(object.type !== "reference" || this.removeProperty(object, key, astNode, Boolean(options.strict))))
         } else if (argument.type === 'Identifier') {
             // Only a variable made without let, const or var can be deleted.
             const found = this.lookupVariable(argument.name)
@@ -570,10 +598,10 @@ execHandlers["UpdateExpression"] = function* (astNode, options) {
         const key = yield* evaluateKey.call(this, argument, options)
         this.popMemval()
         if (isNullish(object)) {
-            this.throwError(astNode, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${key}')`)
+            this.throwError(astNode, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${keyLabel(key)}')`)
         }
-        const { newValue, returnValue } = this.updateOperatorHandler(astNode.operator, this.readProperty(object, key), astNode.prefix)
-        if (object.type === "reference") this.writeProperty(object.ref, key, newValue)
+        const { newValue, returnValue } = this.updateOperatorHandler(astNode.operator, readMember.call(this, argument, object, key), astNode.prefix)
+        writeMember.call(this, argument, astNode, object, key, newValue, options)
         this.pushMemval(returnValue)
     } else if (argument.type === 'Identifier') {
         const current = readForUpdate.call(this, astNode, argument.name)
@@ -610,7 +638,7 @@ execHandlers["AssignmentExpression"] = function* (astNode, options) {
         yield* this.traverseExec(left.object, options)
         const object = this.readMemval()
         const key = yield* evaluateKey.call(this, left, options)
-        this.pushMemval(primitive(key))
+        this.pushMemval(primitive(keyLabel(key)))
 
         let value: JSValue
         if (isPlain) {
@@ -618,21 +646,22 @@ execHandlers["AssignmentExpression"] = function* (astNode, options) {
             if (isNullish(object)) {
                 this.popMemval()
                 this.popMemval()
-                this.throwError(astNode, 'TypeError', `Cannot set properties of ${nullishName(object)} (setting '${key}')`)
+                this.throwError(astNode, 'TypeError', `Cannot set properties of ${nullishName(object)} (setting '${keyLabel(key)}')`)
             }
         } else {
             if (isNullish(object)) {
                 this.popMemval()
                 this.popMemval()
-                this.throwError(astNode, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${key}')`)
+                this.throwError(astNode, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${keyLabel(key)}')`)
             }
-            value = yield* combine.call(this, this.readProperty(object, key))
+            value = yield* combine.call(this, readMember.call(this, left, object, key))
         }
 
         this.popMemval()
         this.popMemval()
         // A property of a text or a number cannot be changed: the value is just given back.
-        if (object.type === "reference" && usedRight) this.writeProperty(object.ref, key, value)
+        // A setter, when the property has one, runs in place of the write.
+        if (usedRight) writeMember.call(this, left, astNode, object, key, value, options)
         this.pushMemval(value)
         this.addEvaluatedStep(astNode)
         return
@@ -708,47 +737,60 @@ execHandlers["ObjectExpression"] = function* (astNode, options) {
             yield* this.traverseExec(property.argument, options)
             continue
         }
-        if (property.kind !== 'init') {
-            throw new Error(`This code uses a ${property.kind}ter, which the simulator can't run yet.`)
-        }
         if (property.computed) yield* this.traverseExec(property.key, options)
         yield* this.traverseExec(property.value, options)
     }
 
     // Taken off memval last to first, then put in the object first to last.
-    const entries: ({ key: string, value: JSValue } | { spread: JSValue })[] = []
+    const entries: ({ key: string, value: JSValue, property: ESTree.Property } | { spread: JSValue, property: ESTree.SpreadElement })[] = []
     for (const property of [...astNode.properties].reverse()) {
         if (property.type === 'SpreadElement') {
-            entries.unshift({ spread: this.popMemval() })
+            entries.unshift({ spread: this.popMemval(), property })
             continue
         }
         const value = this.popMemval()
-        const key = property.computed
-            ? this.toPropertyKey(this.popMemval())
-            : property.key.type === 'Identifier' ? property.key.name : String((property.key as ESTree.Literal).value)
-        entries.unshift({ key, value })
+        const key = property.computed ? this.toPropertyKey(this.popMemval()) : this.getMemberKey(property)
+        entries.unshift({ key, value, property })
     }
 
     const properties: Record<string, JSValue> = {}
+    const flags: Record<string, PropertyFlags> = {}
+    // the functions written in the object as a method, getter or setter
+    const members: HeapRef[] = []
+    let proto: HeapRef | null | undefined
     for (const entry of entries) {
         if ('spread' in entry) {
-            if (!isNullish(entry.spread)) {
-                for (const key of this.getKeys(entry.spread)) properties[key] = this.readProperty(entry.spread, key)
+            if (isNullish(entry.spread)) continue
+            // A getter of the copied object runs, and its answer is copied as a plain value.
+            for (const key of this.getCopiedKeys(entry.spread)) {
+                properties[key] = this.readProperty(entry.spread, key, entry.property)
+                delete flags[key]
             }
-        } else {
-            properties[entry.key] = entry.value
+            continue
+        }
+        const { key, value, property } = entry
+        const isMember = property.method || property.kind !== 'init'
+        if (isMember && value.type === 'reference') members.push(value.ref)
+        if (property.kind === 'get' || property.kind === 'set') {
+            // get area() { … }: the property runs this function when it is read (or written, for set).
+            if (value.type !== 'reference') continue
+            flags[key] = flags[key]?.accessor ? { ...flags[key], [property.kind]: value.ref } : { accessor: true, [property.kind]: value.ref }
+            properties[key] = JS_VALUE_UNDEFINED
+        } else if (key === '__proto__' && !property.computed && !property.shorthand && !property.method) {
+            // { __proto__: base }: the new object takes its missing properties from base.
+            if (value.type === 'reference') proto = value.ref
+            else if (value.value === null) proto = null
+        } else if (key !== '__proto__') {
+            properties[key] = value
+            delete flags[key]
         }
     }
 
-    this.createHeapObject({ properties })
+    const object = this.createHeapObject({ properties, proto })
     const objectRef = this.getLastRef()
+    if (Object.keys(flags).length) object.flags = flags
     // A method like `greet() { … }` belongs to its object: it can use super, and new can't call it.
-    for (const property of astNode.properties) {
-        if (property.type !== 'Property' || !property.method) continue
-        const method = properties[property.key.type === 'Identifier' && !property.computed ? property.key.name : '']
-        const fn = method?.type === 'reference' ? this.getHeapObject(method.ref) as FunctionObject : undefined
-        if (method?.type === 'reference' && fn?.type === 'function' && fn.node === property.value) this.setHomeObject(method.ref, objectRef)
-    }
+    for (const ref of members) this.setHomeObject(ref, objectRef)
     this.pushMemval({ type: "reference", ref: objectRef })
     this.addEvaluatedStep(astNode)
 }
@@ -842,6 +884,7 @@ execHandlers["CallExpression"] = function* (astNode, options) {
 function* callSuper(this: Simulator, astNode: ESTree.CallExpression, options: TraverseASTOptions): Run {
     const target = this.getSuperTarget()
     const parent = target?.fn.classNode && typeof target.fn.proto === 'number' ? { type: 'reference', ref: target.fn.proto } as const : null
+    if (target?.fn.extendsNull) this.throwNullSuper(astNode, target.fn)
     if (!target || !parent) throw new Error("'super()' can only be used in the constructor of a class that extends another.")
     const args = yield* evaluateArguments.call(this, astNode.arguments, options)
     const instance = this.lookupThis()
@@ -885,51 +928,95 @@ execHandlers["ThisExpression"] = function* (astNode) {
     this.addEvaluatedStep(astNode)
 }
 
-// Makes a class: its prototype with the methods, and the class itself with the static parts.
+// The key of a class member: written out, worked out from [expression] when the class is made,
+// or a #private name of this class.
+function* evaluateMemberKey(this: Simulator, member: ESTree.MethodDefinition | ESTree.PropertyDefinition, classRef: HeapRef, options: TraverseASTOptions): Run<string> {
+    if (member.key.type === 'PrivateIdentifier') return privateKey(classRef, member.key.name)
+    if (!member.computed) return this.getMemberKey(member)
+    yield* this.traverseExec(member.key, options)
+    return this.toPropertyKey(this.popMemval())
+}
+
+// Makes a class: its prototype with the methods, getters and setters, and the class itself with
+// the static parts. What each new object gets later (fields, #private methods) is kept on the class.
 function* defineClass(this: Simulator, astNode: ESTree.Class, options: TraverseASTOptions): Run<JSValueReference> {
     let parent: JSValueReference | null = null
+    let extendsNull = false
     if (astNode.superClass) {
         yield* this.traverseExec(astNode.superClass, options)
         const value = this.popMemval()
-        if (!this.isConstructor(value)) {
+        if (value.type === 'primitive' && value.value === null) {
+            extendsNull = true
+        } else if (!this.isConstructor(value)) {
             this.throwError(astNode.superClass, 'TypeError', `Class extends value ${this.toString(value)} is not a constructor or null`)
+        } else {
+            parent = value
         }
-        parent = value
     }
-    const classRef = this.createClass(astNode, parent)
+    const classRef = this.createClass(astNode, parent, extendsNull)
+    const classObject = this.getHeapObject(classRef.ref) as FunctionObject
     const prototype = this.readProperty(classRef, 'prototype') as JSValueReference
-    const statics: ESTree.PropertyDefinition[] = []
+    const inner: TraverseASTOptions = { ...options, strict: true, labels: undefined }
+    const members: ClassMember[] = []
+    // static fields and static { } blocks run once the class is made, in the order they are written
+    const statics: ({ field: ESTree.PropertyDefinition, key: string } | { block: ESTree.StaticBlock })[] = []
 
     for (const member of astNode.body.body) {
         if (member.type === 'StaticBlock') {
-            throw new Error("This code uses a static block, which the simulator can't run yet.")
+            statics.push({ block: member })
+            continue
         }
+        const key = yield* evaluateMemberKey.call(this, member, classRef.ref, inner)
         if (member.type === 'PropertyDefinition') {
-            this.getMemberKey(member)
-            if (member.static) statics.push(member)
+            if (member.static) statics.push({ field: member, key })
+            else members.push({ kind: 'field', key, node: member })
             continue
         }
         if (member.kind === 'constructor') continue
-        if (member.kind !== 'method') {
-            throw new Error(`This code uses a ${member.kind}ter, which the simulator can't run yet.`)
-        }
-        const key = this.getMemberKey(member)
+        const isPrivate = member.key.type === 'PrivateIdentifier'
         const home = member.static ? classRef : prototype
-        this.writeProperty(home.ref, key, this.createFunction(member.value, true, home.ref))
+        const fn = this.createFunction(member.value, true, home.ref, classRef.ref)
+        if (isPrivate && !member.static) {
+            // A #private method belongs to each object the class makes, not to the prototype.
+            members.push({ kind: member.kind, key, fn: fn.ref })
+        } else if (member.kind === 'method') {
+            this.writeProperty(home.ref, key, fn)
+            this.setFlags(home.ref, key, isPrivate ? { readonly: true } : { hidden: true })
+        } else {
+            // get area() { … } and set area(value) { … }: functions that run when area is read or written
+            this.defineAccessor(home.ref, key, member.kind, fn.ref, !isPrivate)
+        }
+    }
+    if (members.length) {
+        classObject.members = members
+        this.touchObject(classRef.ref)
     }
 
-    // static count = 0: set on the class itself, with `this` as the class.
+    // static count = 0 and static { … }: run with `this` as the class. They can use the class
+    // by its name already.
     if (statics.length) {
-        yield* this.runInScope(astNode.body, SCOPE_KIND.BLOCK, this.getCurrentScope().id, () => { }, () => {
-            for (const member of statics) {
-                this.addExecutingStep(member)
+        if (astNode.type === 'ClassDeclaration' && astNode.id) this.writeVariable(astNode.id.name, classRef)
+        // Neither can pause: JavaScript allows no await or yield in a static field or block.
+        yield* this.runInScope(astNode.body, SCOPE_KIND.BLOCK, this.getCurrentScope().id, () => this.noteClassScope(classRef.ref), () => {
+            for (const item of statics) {
+                if ('block' in item) {
+                    const body = item.block.body
+                    this.runToEnd(this.runInScope(item.block, SCOPE_KIND.BLOCK, this.getCurrentScope().id, () => {
+                        hoistDeclarations.call(this, body, { isFunctionScope: true, strict: true })
+                    }, function* () {
+                        yield* this.runStatements(body, inner)
+                    }))
+                    continue
+                }
+                const { field, key } = item
+                this.addExecutingStep(field)
                 let value: JSValue = JS_VALUE_UNDEFINED
-                if (member.value) {
-                    this.runToEnd(this.traverseExec(member.value, { ...options, strict: true }))
+                if (field.value) {
+                    this.runToEnd(this.traverseExec(field.value, inner))
                     value = this.popMemval()
                 }
-                this.writeProperty(classRef.ref, this.getMemberKey(member), value)
-                this.addExecutedStep(member)
+                this.writeProperty(classRef.ref, key, value)
+                this.addExecutedStep(field)
             }
         }, classRef)
     }

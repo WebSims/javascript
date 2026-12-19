@@ -90,7 +90,7 @@ const objectToText = (simulator: Simulator, ref: number, seen: number[]): string
     }
     // An error reads as "TypeError: message".
     if (simulator.isError({ type: 'reference', ref })) return simulator.describeThrown({ type: 'reference', ref })
-    return "[object Object]"
+    return simulator.describeReceiver({ type: 'reference', ref })
 }
 
 // Every value that is not an object is a real JavaScript value here, so once both sides are
@@ -131,7 +131,7 @@ coerceHandlers['binaryOperator'] = function (
                 throw new Error(`Cannot use 'in' operator to search for '${this.toString(left)}' in ${this.toString(right)}`)
             }
             // Own properties and the ones from its prototypes, like "push" in [].
-            const key = this.toString(left)
+            const key = this.toPropertyKey(left)
             let current: JSValue | null = right
             while (current) {
                 if (this.hasOwnKey(current, key)) return result(true)

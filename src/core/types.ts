@@ -6,7 +6,7 @@ export const JS_VALUE_TDZ = { type: "primitive", value: "not_initialized" } as c
 export const JS_VALUE_UNDEFINED = { type: "primitive", value: undefined } as const
 export const JS_VALUE_NAN = { type: "primitive", value: NaN } as const
 
-export type PrimitiveValue = ESTree.Literal["value"]
+export type PrimitiveValue = ESTree.Literal["value"] | symbol
 export type HeapRef = number
 
 export type JSValuePrimitive = { type: "primitive"; value: PrimitiveValue }
@@ -22,8 +22,41 @@ export const HEAP_OBJECT_TYPE = {
     FUNCTION: "function",
 } as const
 
+// What is special about one property. A property without flags is a plain one: anyone can
+// read it, change it, list it and remove it.
+export type PropertyFlags = {
+    // The property is a getter and/or a setter: functions that run when it is read or written.
+    // Its place in `properties` holds undefined.
+    accessor?: boolean
+    get?: HeapRef
+    set?: HeapRef
+    // for...in, Object.keys and the like skip it (not enumerable)
+    hidden?: boolean
+    // its value cannot be changed (not writable)
+    readonly?: boolean
+    // it cannot be removed or defined again (not configurable)
+    fixed?: boolean
+}
+
+// How far an object is closed for changes. 'closed': no new properties (Object.preventExtensions).
+// 'sealed': also none can be removed. 'frozen': also no value can change.
+export type Locked = 'closed' | 'sealed' | 'frozen'
+
+// What a class gives every new object before the code of its constructor runs.
+export type ClassMember =
+    // a field like `count = 0`, with its name worked out when the class was made
+    | { kind: 'field', key: string, node: ESTree.PropertyDefinition }
+    // a #private method, getter or setter
+    | { kind: 'method' | 'get' | 'set', key: string, fn: HeapRef }
+
 interface BaseObject {
+    // Under a text: a property. Under a special key (see keys.ts): a property named by a symbol,
+    // a #private field, an entry of a Map or Set.
     properties: Record<string, JSValue>
+    // The flags of the properties that are not plain ones. Never changed in place: a change
+    // makes a new record, so the steps can share it.
+    flags?: Record<string, PropertyFlags>
+    locked?: Locked
     // the object it takes missing properties from (its prototype). Left out: the usual one for its
     // type (Array.prototype for arrays, ...). null: none at all.
     proto?: HeapRef | null
@@ -34,7 +67,12 @@ interface BaseObject {
 
 interface Object extends BaseObject {
     type: typeof HEAP_OBJECT_TYPE.OBJECT
+    // a Map, Set, WeakMap or WeakSet: its entries are in `properties`, under entry keys
+    kind?: CollectionKind
 }
+
+export type CollectionKind = 'map' | 'set' | 'weakmap' | 'weakset'
+export type PlainObject = Object
 
 export interface ArrayObject extends BaseObject {
     type: typeof HEAP_OBJECT_TYPE.ARRAY
@@ -55,6 +93,14 @@ export interface FunctionObject extends BaseObject {
     // a method or constructor: the object it belongs to (a class's prototype, or the class for static
     // methods), where `super` starts looking
     homeObject?: HeapRef
+    // a method, getter or setter of a class: that class. Its code can use the class's #private names.
+    memberOf?: HeapRef
+    // a class: the #private names it declares
+    privateNames?: string[]
+    // a class: what each new object gets before the constructor's code runs
+    members?: ClassMember[]
+    // a class written as `class A extends null`
+    extendsNull?: boolean
 }
 
 export type HeapObject = Object | ArrayObject | FunctionObject
@@ -233,6 +279,9 @@ export type ExecStep = {
     // on the 'function_call' step of a function that a built-in calls, like the one given to
     // list.map(): that built-in
     calledBy?: string
+    // on the 'function_call' step of a getter or setter, and on the step that ends the read or
+    // write that ran it: which one, and the name of the property as the code writes it
+    accessor?: { kind: 'get' | 'set', name: string }
 }
 
 export type TraverseASTOptions = {

@@ -53,11 +53,19 @@ export const findKeptScopes = ({ scopes, ended, heap, memval }: ReachableMemory,
         const object = heap[refs.pop() as number]
         if (!object) continue
         for (const key in object.properties) visitValue(object.properties[key])
+        // A getter or setter is a function the object holds, though not as a value.
+        for (const key in object.flags) {
+            const { get, set } = object.flags[key]
+            if (get !== undefined) visitRef(get)
+            if (set !== undefined) visitRef(set)
+        }
         if (typeof object.proto === 'number') visitRef(object.proto)
         if (object.type === 'array') object.elements.forEach(visitValue)
         if (object.type === 'function') {
             visitEnded(object.scopeId)
             if (object.homeObject !== undefined) visitRef(object.homeObject)
+            // the #private methods a class gives to each object it makes
+            for (const member of object.members ?? []) if (member.kind !== 'field') visitRef(member.fn)
         }
     }
     return kept
