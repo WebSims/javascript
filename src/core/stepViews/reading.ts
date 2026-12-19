@@ -28,6 +28,10 @@ export type FrameState = {
     // Set on a call that can pause, like a generator's: the number its memory is kept under
     // while it is paused (memorySnapshot.paused).
     pauseId?: number
+    // A call of an async function: its answer goes into a promise, not back to a line of code.
+    isAsync?: boolean
+    // Set once an async call has paused: the code that called it has its promise and went on.
+    hasLeft?: boolean
 }
 
 export type PendingCall = {
@@ -39,6 +43,7 @@ export type PendingCall = {
     headerRange: [number, number] | null
     callRange: [number, number]
     calledBy?: string
+    isAsync?: boolean
 }
 
 // What the reader knows after a step, and needs to read the next one.
@@ -50,6 +55,10 @@ export type Reading = {
     printed: number
     // the cards of the calls that have paused, by the number their memory is kept under
     paused: Map<number, FrameState>
+    // the titles of the calls of async functions, by the promise each one gave back
+    asyncCalls: Map<number, string>
+    // the title of an async call that closed in the step before: its promise gets the answer next
+    closedAsync: string | null
 }
 
 const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs) })
@@ -58,6 +67,7 @@ export const copyReading = (reading: Reading): Reading => ({
     ...reading,
     frames: reading.frames.map(copyFrame),
     paused: new Map([...reading.paused].map(([id, frame]) => [id, copyFrame(frame)])),
+    asyncCalls: new Map(reading.asyncCalls),
 })
 
 // What one step does: in words, and as values that move.

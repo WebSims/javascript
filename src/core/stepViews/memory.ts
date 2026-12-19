@@ -62,6 +62,12 @@ export const collectObjects = (step: ExecStep, numbers: KeptNumbers): HeapItem[]
                 ...showValue(value, step.memorySnapshot, numbers),
                 changed: change.type === 'write_property' && change.ref === ref && String(change.property) === key,
             })
+            if (object.promise) {
+                // A promise shows what became of it, not keys. It changes once: when it gets its value.
+                const state = object.promise
+                const entries = state.status === 'pending' ? [] : [{ ...toEntry(state.status === 'fulfilled' ? 'value' : 'error', state.value), changed: step.settled === ref }]
+                return { ref, type: 'promise' as const, status: state.status, entries }
+            }
             if (object.type === 'array') {
                 return { ref, type: 'array' as const, entries: object.elements.map((element, index) => toEntry(String(index), element)) }
             }
@@ -80,5 +86,6 @@ export const getReadScope = (step: ExecStep) => {
 // How many rows an object takes beside the main program, or 0 when it is not drawn there.
 export const countRows = (object: HeapObject) => {
     if (object.type === 'function' || object.builtin || object.made) return 0
+    if (object.promise) return 1
     return Math.max(1, object.type === 'array' ? object.elements.length : Object.keys(object.properties).length)
 }

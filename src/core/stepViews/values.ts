@@ -20,6 +20,11 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): 
     if (object.type === 'function') return object.classNode ? 'class' : 'function'
     if (object.builtin) return object.builtin
     if (object.made) return object.made === 'iterator' ? 'an iterator' : 'a generator'
+    if (object.promise) {
+        if (depth > 0) return 'a promise'
+        if (object.promise.status === 'pending') return 'a promise that is still pending'
+        return `a promise ${object.promise.status} with ${formatError(object.promise.value, heap)}`
+    }
     if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
     if (object.type === 'array') {
         return `[${object.elements.map(element => formatValue(element, heap, depth + 1)).join(', ')}]`
@@ -29,9 +34,25 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): 
     return `{ ${entries.map(([key, item]) => `${keyLabel(key)}: ${formatValue(item, heap, depth + 1)}`).join(', ')} }`
 }
 
-// A printed line: texts as they are, other values as they look in code.
+// An error object as a sentence says it, like `TypeError: x is not a function`. Any other value as it is.
+export const formatError = (value: JSValue | undefined, heap: Heap): string => {
+    const object = value?.type === 'reference' ? heap[value.ref] : undefined
+    const message = object?.properties.message
+    if (!object || object.type === 'function' || object.promise || message?.type !== 'primitive') return formatValue(value, heap)
+    const name = object.properties.name
+    return `${name?.type === 'primitive' ? String(name.value) : 'Error'}: ${String(message.value)}`
+}
+
+// A printed line: texts as they are, other values as they look in code. A promise prints
+// the way Node prints it.
 export const formatPrint = (values: JSValue[], heap: Heap) => values
-    .map(item => item.type === 'primitive' && typeof item.value === 'string' ? item.value : formatValue(item, heap))
+    .map(item => {
+        if (item.type === 'primitive') return typeof item.value === 'string' ? item.value : formatValue(item, heap)
+        const state = heap[item.ref]?.promise
+        if (!state || heap[item.ref].builtin) return formatValue(item, heap)
+        if (state.status === 'pending') return 'Promise { <pending> }'
+        return `Promise { ${state.status === 'rejected' ? '<rejected> ' : ''}${formatValue(state.value, heap, 1)} }`
+    })
     .join(' ')
 
 // Short form for code and titles: objects and arrays are named, not spelled out
@@ -40,6 +61,7 @@ export const formatShort = (value: JSValue | undefined, heap: Heap) => {
         const object = heap[value.ref]
         if (object?.builtin && object.type !== 'function') return object.builtin
         if (object?.made) return object.made
+        if (object?.promise) return 'promise'
         if (object?.type === 'array') return 'array'
         if (object?.type === 'object') return 'object'
     }
@@ -63,6 +85,7 @@ export const getValueType = (value: JSValue | undefined, heap: Heap): ValueType 
     if (value.type === 'reference') {
         const object = heap[value.ref]
         if (object?.type === 'function') return 'function'
+        if (object?.promise && !object.builtin) return 'promise'
         return object?.type === 'array' ? 'array' : 'object'
     }
     const raw = value.value
@@ -80,7 +103,7 @@ export const isEmptyScope = (scope: Scope) => Object.keys(scope.variables).lengt
 // The numbers of the kept scopes that hold a variable, by scope id, in the order they ended.
 export type KeptNumbers = { get: (id: number) => number | undefined }
 
-// The value as the stage shows it. Only objects and arrays keep their `ref`: it says which one it is.
+// The value as the stage shows it. Only objects, arrays and promises keep their `ref`: it says which one it is.
 // A function written in a scope that has ended carries the number of that kept memory.
 export const showValue = (value: JSValue | undefined, { heap, ended }: Memory, numbers: KeptNumbers): Shown => {
     const type = getValueType(value, heap)

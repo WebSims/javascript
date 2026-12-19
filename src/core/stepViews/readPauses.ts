@@ -1,10 +1,12 @@
 import * as ESTree from 'estree'
-import { RangedNode } from '@/core/stepViews/code'
+import { RangedNode, rangeKey } from '@/core/stepViews/code'
 import { FrameState, Reader, nameOf } from '@/core/stepViews/reading'
+import { startTurn } from '@/core/stepViews/readQueues'
 
 // The steps of a call that pauses in the middle and goes on later: a generator between two
-// next() calls. Its card leaves the stack when it pauses and comes back when it is woken up.
-// It stays one card all along, with its code and its memory as they were.
+// next() calls, or an async function at an await. Its card leaves the stack when it pauses and
+// comes back when it is woken up. It stays one card all along, with its code and its memory
+// as they were.
 
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1)
 
@@ -12,10 +14,16 @@ const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1)
 const receiverOf = (paused: FrameState, caller: FrameState | undefined) =>
     paused.calledBy === 'yield*' && caller ? `the yield* in ${nameOf(caller)}` : paused.calledBy ?? nameOf(caller)
 
+// Whether an await waits for a promise: what stands in the place of the code after `await`.
+const awaitsPromise = (frame: FrameState, node: RangedNode) => {
+    const awaited = (node as unknown as ESTree.AwaitExpression).argument as RangedNode | undefined
+    return awaited !== undefined && frame.subs.get(rangeKey(awaited.range))?.type === 'promise'
+}
+
 // A call pauses: its card leaves the stack and waits, and the code that woke it goes on.
 export const readPause: Reader = (tools, moment) => {
     const { show, setSub } = tools
-    const { reading, frames, frame, step, node, memory, value, valueText, note } = moment
+    const { reading, frames, frame, step, before, node, memory, value, valueText, note } = moment
     const change = step.memoryChange
     if (change.type !== 'pause_call') return
     const caller: FrameState | undefined = frames[frames.length - 2]
@@ -26,7 +34,26 @@ export const readPause: Reader = (tools, moment) => {
     frame.pauseId = change.id
     note.focusOverride = answersAt
 
-    if (change.at === 'start') {
+    if (change.kind === 'async') {
+        // An async function reached an await. The first time, the code that called it gets a
+        // promise as the answer. Later the event loop woke it, and nobody waits for an answer.
+        const isFirst = !frame.hasLeft
+        const { title } = frame
+        frame.hasLeft = true
+        reading.asyncCalls.set(change.id, title)
+        frame.waitingAt = node.range
+        if (!isFirst) note.focusOverride = null
+        if (isFirst && caller && answersAt && !frame.calledBy) setSub(caller, answersAt, show(value, memory))
+        const known = new Set(before?.memorySnapshot.queues.jobs.map(job => job.id))
+        const isQueued = memory.queues.jobs.some(job => job.kind === 'await' && !known.has(job.id))
+        let why = 'The promise it waits for is still pending.'
+        if (!awaitsPromise(frame, node)) why = `An await always waits a turn, even for a value that is ready: the rest of ${title} goes to the microtask queue.`
+        else if (isQueued) why = `The promise is done already, but an await always waits a turn: the rest of ${title} goes to the microtask queue.`
+        const next = isFirst
+            ? `${frame.calledBy ? capitalize(frame.calledBy) : nameOf(caller, true)} gets a promise for its answer and goes on.`
+            : 'The event loop goes on with what waits next.'
+        note.sentence = `${title} pauses at this await${isFirst ? '' : ' again'}. ${why} Its card leaves the stack and keeps its memory. ${next}`
+    } else if (change.at === 'start') {
         // A generator function was called: nothing of its code has run.
         frame.waitingAt = frame.headerRange
         if (caller && answersAt && !frame.calledBy) setSub(caller, answersAt, show(value, memory))
@@ -69,10 +96,23 @@ export const readResume: Reader = (tools, moment) => {
     caller.waitingFor = woken.title
     woken.status = 'running'
     woken.waitingAt = null
-    woken.calledBy = step.calledBy
+    if (change.kind !== 'async') woken.calledBy = step.calledBy
     frames.push(woken)
 
     const { title } = woken
+    if (change.kind === 'async') {
+        // The event loop took the rest of an async function from the microtask queue. No line
+        // of the code below waits for it.
+        caller.waitingAt = null
+        const next = `${startTurn(moment)}Next from the microtask queue: the rest of ${title}.`
+        if (change.how === 'throw') {
+            note.sentence = `${next} The promise it waited for was rejected: ${title} comes back on the stack, and its await throws the error.`
+        } else {
+            const why = awaitsPromise(woken, node) ? 'The promise it waited for is fulfilled: it' : 'It'
+            note.sentence = `${next} ${why} comes back on the stack and goes on right after its await.`
+        }
+        return
+    }
     const waits = `${nameOf(caller, true)} waits until it pauses${change.isStart ? '' : ' again'} or ends.`
     if (change.how === 'return') {
         const who = step.calledBy ? `${capitalize(step.calledBy)} needs no more items, so it` : src(node)
@@ -89,6 +129,17 @@ export const readResume: Reader = (tools, moment) => {
             ? `${src(node)} starts ${title}: its code runs from the first line. ${waits}`
             : `${src(node)} wakes ${title} up: it goes on right after its yield. ${waits}`
     }
+}
+
+// An await has its value, after the call was woken up again.
+export const readAwaited: Reader = (tools, moment) => {
+    const { show, setSub } = tools
+    const { frame, node, memory, value, valueText, note } = moment
+    const wasPromise = awaitsPromise(frame, node)
+    setSub(frame, node.range, show(value, memory))
+    note.sentence = wasPromise
+        ? `The await becomes ${valueText}: the value the promise was fulfilled with.`
+        : `The await becomes ${valueText}.`
 }
 
 // A yield has its value, after the call was woken up again. Says whether it was read: when not,

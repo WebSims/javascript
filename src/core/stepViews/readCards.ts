@@ -5,6 +5,7 @@ import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listNames } from '@/core/stepViews/words'
 import { PendingCall, Reader, nameOf } from '@/core/stepViews/reading'
+import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -51,8 +52,11 @@ export const readScopeOpening: Reader = (_, moment) => {
             waitingAt: null,
             argRanges: call.argRanges,
             calledBy: call.calledBy,
+            isAsync: call.isAsync,
         })
-        note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
+        if (call.isAsync) note.sentence = `A new card opens for ${call.title}. It is an async function: it runs like any other call until its first await.`
+        else if (isQueueCaller(call.calledBy)) note.sentence = `A new card opens for ${call.title}.`
+        else note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
     } else if (change.kind === 'loop') {
         note.sentence = 'Start the loop.'
     } else if (change.kind === 'catch') {
@@ -133,7 +137,11 @@ export const readCall: Reader = (tools, moment) => {
     const { calledBy, calledAs } = step
     // A call that no code writes, like the next() of a for...of loop, has no arguments in the code.
     const argNodes = (calledAs ? [] : callNode.arguments) as RangedNode[]
-    let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => formatShort(item, heap))
+    let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => {
+        // A built-in function is shown by its name, like the resolve that new Promise hands over.
+        const given = item.type === 'reference' ? heap[item.ref] : undefined
+        return given?.type === 'function' && given.native ? given.native : formatShort(item, heap)
+    })
     let argRanges = argNodes.map(argument => argument.range)
     let name = ownName ?? 'function'
     if (calledAs) {
@@ -171,8 +179,13 @@ export const readCall: Reader = (tools, moment) => {
         headerRange: fnNode ? [fnNode.range[0], (fnNode.body as RangedNode).range[0] - 1] : null,
         callRange: node.range,
         calledBy,
+        isAsync: Boolean(fnNode?.async),
     }
-    if (calledAs && calledBy) {
+    if (isQueueCaller(calledBy)) {
+        note.sentence = `The event loop calls ${title}.`
+    } else if (calledBy === 'new Promise') {
+        note.sentence = `new Promise calls ${title} right away. ${nameOf(frame, true)} waits until it is done.`
+    } else if (calledAs && calledBy) {
         const asker = calledBy[0].toUpperCase() + calledBy.slice(1)
         const ask = calledAs === 'next' ? 'asks for the next item' : calledAs === 'return' ? 'needs no more items' : 'asks for an iterator'
         note.sentence = `${asker} ${ask}: it calls ${title}. ${nameOf(frame, true)} waits for the answer.`
@@ -186,7 +199,7 @@ export const readCall: Reader = (tools, moment) => {
 // A scope closes: the card of a call that is over, or a block.
 export const readScopeClosing: Reader = (tools, moment) => {
     const { numbers, show, setSub, findKept, toLayer } = tools
-    const { frames, step, frame, before, node, memory, heap, value, valueText, wantsLeaving, note } = moment
+    const { reading, frames, step, frame, before, node, memory, heap, value, valueText, wantsLeaving, note } = moment
     const change = step.memoryChange
     if (change.type !== 'pop_scope') return
     const closed = frame.title
@@ -207,8 +220,9 @@ export const readScopeClosing: Reader = (tools, moment) => {
         frames.pop()
         note.focusOverride = caller.waitingAt
         // A generator's last answer goes back inside { value, done }, in the next step.
+        // An async function's answer goes into its promise.
         const isPausable = finished.pauseId !== undefined
-        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy && !isPausable) {
+        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy && !isPausable && !finished.isAsync) {
             // The answer takes the place of the call right away.
             setSub(caller, caller.waitingAt, show(value, memory))
             if (finished.resultRange) {
@@ -223,7 +237,15 @@ export const readScopeClosing: Reader = (tools, moment) => {
         caller.status = 'running'
         caller.waitingAt = null
         caller.waitingFor = undefined
-        if (isPausable) {
+        const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? valueText)
+        if (finished.isAsync) {
+            reading.closedAsync = finished.title
+            note.sentence = step.bubbleUp === 'throw'
+                ? `An error ends ${finished.title}. It does not go to the code that called it: it goes into the promise of ${finished.title}.`
+                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, does not go back to a line of code: it goes into the promise of ${finished.title}.`
+        } else if (callbackEnd) {
+            note.sentence = callbackEnd
+        } else if (isPausable) {
             const answer = finished.result ?? valueText
             note.sentence = step.bubbleUp === 'throw'
                 ? `The ${finished.title} card is finished: the error ends this generator.`
@@ -260,8 +282,11 @@ export const readScriptEnd: Reader = (_, moment) => {
     const { frames, step, heap, note } = moment
     if (step.bubbleUp === 'throw') {
         const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
-        const text = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value).replace(/^Uncaught /, '') : 'an error'
-        note.sentence = `The program stopped: nothing caught the error ${text}.`
+        const printed = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value) : 'Uncaught an error'
+        const text = printed.replace(/^Uncaught (\(in promise\) )?/, '')
+        note.sentence = printed.startsWith('Uncaught (in promise)')
+            ? `The program stopped: a promise was rejected with ${text}, and nothing caught it.`
+            : `The program stopped: nothing caught the error ${text}.`
         frames.forEach(item => { item.status = 'done' })
         return
     }

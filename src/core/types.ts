@@ -32,6 +32,8 @@ interface BaseObject {
     builtin?: string
     // set on a promise: whether it has its value yet
     promise?: PromiseState
+    // set on a promise: the code that made it, like the call of then or of an async function
+    origin?: ESTree.Node
     // other values this object keeps alive, which are not its properties: the callbacks that
     // wait for a promise, the promise a resolve function belongs to
     holds?: JSValue[]
@@ -105,6 +107,8 @@ export type Queues = {
     // the microtask queue: promise jobs. They all run before the next timer.
     jobs: QueuedJob[]
     timers: QueuedJob[]
+    // what the event loop took from a queue and runs now. Left out while the main program runs.
+    running?: QueuedJob
     // the simulator's time in milliseconds. It jumps to the time of the next timer when nothing else is left to run.
     clock: number
 }

@@ -3,9 +3,9 @@ import type { RunTree } from '@/core/runTree'
 // What the stage is given for each step: layers, memory, values that move and one sentence.
 
 // What a value is, in JavaScript's own words. The stage draws every value by its type.
-export type ValueType = 'number' | 'string' | 'boolean' | 'undefined' | 'null' | 'function' | 'object' | 'array'
+export type ValueType = 'number' | 'string' | 'boolean' | 'undefined' | 'null' | 'function' | 'object' | 'array' | 'promise'
 
-// A value as the stage shows it: its text, its type and, for an object or an array, which one it is.
+// A value as the stage shows it: its text, its type and, for an object, an array or a promise, which one it is.
 export type Shown = {
     text: string
     type: ValueType
@@ -97,8 +97,36 @@ export type ObjectEntry = Shown & {
 
 export type HeapItem = {
     ref: number
-    type: 'object' | 'array'
+    type: 'object' | 'array' | 'promise'
+    // An object or an array: its keys. A promise: what it ended with, under 'value' or 'error',
+    // and nothing while it is pending.
     entries: ObjectEntry[]
+    // set on a promise: whether it has its value yet
+    status?: 'pending' | 'fulfilled' | 'rejected'
+}
+
+// Something that waits to run later, as the stage lists it.
+export type QueueItem = {
+    id: number
+    // what will run, in a few words, like `then: text => console.log(text)`
+    label: string
+    // the value it will be given
+    value?: Shown
+    // a timer: the time on the clock at which it is due, in milliseconds
+    time?: number
+    // it joined its queue at this step
+    isNew: boolean
+}
+
+// What waits to run later, at a step. Both lists are in the order they will run.
+export type QueuesView = {
+    // the microtask queue: callbacks of promises and the rest of async functions after an await
+    jobs: QueueItem[]
+    timers: QueueItem[]
+    // the simulator's clock, in milliseconds
+    clock: number
+    // what runs now: the main program, something taken from a queue, or nothing once all is done
+    running: QueueItem | 'main' | null
 }
 
 export type StepView = {
@@ -113,6 +141,8 @@ export type StepView = {
     kept: Map<number, KeptMemory>
     // the calls that have paused and can go on later, by the id of the call. They are not in `layers`.
     paused: Map<number, Layer>
+    // what waits to run later. null in a run where nothing ever waits.
+    queues: QueuesView | null
 }
 
 // How many objects stand beside the main program at some step, and how many rows they have together.
@@ -136,6 +166,8 @@ export type StepViews = {
     types: Set<ValueType>
     // the deepest the engine's scopes are nested at any step
     maxScopeIndex: number
+    // true when something in the run waits to run later: a promise job or a timer
+    usesQueues: boolean
     // the objects at their fullest. Objects never go away, so there is one entry for each number
     // of objects the run ever had, with the most rows they had then.
     shelfLoads: ShelfLoad[]

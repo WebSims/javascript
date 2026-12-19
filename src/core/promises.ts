@@ -104,6 +104,8 @@ export type EventLoop = {
     timers: Timer[]
     // the timer whose callback runs now
     runningTimer: Timer | null
+    // what was taken from a queue and runs now, as the views see it
+    running: QueuedJob | null
     // the simulator's time, in milliseconds
     clock: number
     lastJobId: number
@@ -122,6 +124,7 @@ export const createEventLoop = (): EventLoop => ({
     jobs: [],
     timers: [],
     runningTimer: null,
+    running: null,
     clock: 0,
     lastJobId: 0,
     lastTimerId: 0,
@@ -136,8 +139,10 @@ const NO_QUEUES: Queues = Object.freeze({ jobs: Object.freeze([]) as unknown as 
 
 // The queues as a step's memory keeps them.
 export const describeQueues = (loop: EventLoop): Queues => {
-    if (loop.jobs.length === 0 && loop.timers.length === 0 && loop.clock === 0) return NO_QUEUES
-    return { jobs: loop.jobs.map(job => job.info), timers: loop.timers.map(timer => timer.info), clock: loop.clock }
+    if (loop.jobs.length === 0 && loop.timers.length === 0 && loop.clock === 0 && !loop.running) return NO_QUEUES
+    const queues: Queues = { jobs: loop.jobs.map(job => job.info), timers: loop.timers.map(timer => timer.info), clock: loop.clock }
+    if (loop.running) queues.running = loop.running
+    return queues
 }
 
 /* Promises */
@@ -150,10 +155,12 @@ export const asPromise = (simulator: Simulator, value: JSValue): HeapRef | undef
 
 // A new promise without a value yet. A hidden one is JavaScript's own: the program can never
 // hold it, so the views leave it out.
-function createPromise(this: Simulator, hidden = false): HeapRef {
+// `origin` is the code that made it: the views name the promise after it.
+function createPromise(this: Simulator, origin: ESTree.Node, hidden = false): HeapRef {
     const { ref } = this.createObject({}, this.getPrototype('Promise.prototype'))
     const object = this.getHeapObject(ref)
     object.promise = PENDING
+    object.origin = origin
     if (hidden) object.builtin = 'Promise'
     return ref
 }
@@ -202,8 +209,15 @@ function resolvePromise(this: Simulator, promise: HeapRef, resolution: JSValue, 
     settle.call(this, promise, 'fulfilled', resolution)
 }
 
-// A step that says what became of a promise.
-function addSettleStep(this: Simulator, node: ESTree.Node, promise: HeapRef) {
+// JavaScript's own promise, which the program can never hold.
+const isHidden = (simulator: Simulator, value: JSValue | undefined) =>
+    value?.type === 'reference' && simulator.getHeapObject(value.ref).builtin === 'Promise'
+
+// A step that says what became of a promise. One of JavaScript's own gets no step: the views
+// leave it out. Nor does a promise that only starts to wait for one of those (`given`).
+function addSettleStep(this: Simulator, node: ESTree.Node, promise: HeapRef, given?: JSValue) {
+    if (isHidden(this, toReference(promise))) return
+    if (isHidden(this, given) && getState(this, promise).status === 'pending') return
     this.noteExtra({ settled: promise })
     this.addStep(node, EXEC_STEP_TYPE.SETTLE)
 }
@@ -258,8 +272,11 @@ function addJobStep(this: Simulator, info: QueuedJob) {
     this.addStep(info.node, EXEC_STEP_TYPE.JOB)
 }
 
-const isProgramFunction = (simulator: Simulator, handler: Handler | undefined): handler is JSValueReference =>
-    handler !== undefined && typeof handler !== 'function' && !(simulator.getHeapObject(handler.ref) as FunctionObject).native
+// A function whose steps come after the step that says its job starts: one with code, or the
+// resolve or reject of a promise, which says in a step of its own what became of the promise.
+// Any other built-in, like console.log, has no steps: it runs within the step of its job.
+const hasOwnSteps = (simulator: Simulator, fn: JSValueReference) =>
+    !(simulator.getHeapObject(fn.ref) as FunctionObject).native || simulator.loop.resolvers.has(fn.ref)
 
 // A promise has its value: whoever waited for it gets a place in the queue.
 function queueReaction(this: Simulator, reaction: Reaction, status: Settled, value: JSValue) {
@@ -286,7 +303,7 @@ function runReaction(this: Simulator, reaction: Reaction, status: Settled, value
     } else if (typeof handler === 'function') {
         addJobStep.call(this, info)
         outcome = runHandler.call(this, () => handler.call(this, value))
-    } else if (isProgramFunction(this, handler)) {
+    } else if (hasOwnSteps(this, handler)) {
         addJobStep.call(this, info)
         outcome = runHandler.call(this, () => this.callValue(reaction.node, handler, [value], UNDEFINED, reaction.kind))
     } else {
@@ -297,7 +314,7 @@ function runReaction(this: Simulator, reaction: Reaction, status: Settled, value
     if (reaction.result === undefined) return
     if (outcome.status === 'rejected') settle.call(this, reaction.result, 'rejected', outcome.value)
     else resolvePromise.call(this, reaction.result, outcome.value, reaction.node)
-    addSettleStep.call(this, reaction.node, reaction.result)
+    addSettleStep.call(this, reaction.node, reaction.result, outcome.value)
 }
 
 // Waits for a promise: now if it has no value yet, or straight into the queue if it has.
@@ -341,7 +358,7 @@ function queueThenable(this: Simulator, promise: HeapRef, thenable: JSValueRefer
 function promiseResolve(this: Simulator, value: JSValue, node: ESTree.Node, hidden: boolean): HeapRef {
     const given = asPromise(this, value)
     if (given !== undefined) return given
-    const promise = createPromise.call(this, hidden)
+    const promise = createPromise.call(this, node, hidden)
     resolvePromise.call(this, promise, value, node)
     return promise
 }
@@ -352,7 +369,7 @@ function promiseResolve(this: Simulator, value: JSValue, node: ESTree.Node, hidd
 // called it gets a promise as the answer, on top of memval, and goes on.
 export function callAsync(this: Simulator, node: ESTree.Node, run: Run<BubbleUp | undefined>, memvalHeight: number) {
     const call: AsyncCall = {
-        promise: createPromise.call(this),
+        promise: createPromise.call(this, node),
         node,
         run,
         scopeIndex: this.getLastScopeIndex() + 1,
@@ -478,8 +495,9 @@ function runTimer(this: Simulator, timer: Timer) {
     const { loop } = this
     loop.clock = Math.max(loop.clock, timer.info.time as number)
     loop.runningTimer = timer
+    loop.running = timer.info
     this.touchQueues()
-    if (isProgramFunction(this, timer.fn)) {
+    if (hasOwnSteps(this, timer.fn)) {
         addJobStep.call(this, timer.info)
         this.callValue(timer.info.node, timer.fn, timer.args, UNDEFINED, timer.repeats ? 'setInterval' : 'setTimeout')
     } else {
@@ -487,6 +505,8 @@ function runTimer(this: Simulator, timer: Timer) {
         addJobStep.call(this, timer.info)
     }
     loop.runningTimer = null
+    loop.running = null
+    this.touchQueues()
     // A timer set with setInterval waits again, unless the program cleared it.
     if (timer.repeats && !timer.cleared) {
         insertTimer(loop, { ...timer, info: { ...timer.info, id: ++loop.lastJobId, time: loop.clock + Math.max(1, timer.delay) } })
@@ -503,8 +523,11 @@ export function runEventLoop(this: Simulator) {
     for (; ;) {
         while (loop.jobs.length > 0) {
             const job = loop.jobs.shift() as Job
+            loop.running = job.info
             this.touchQueues()
             job.run.call(this, job.info)
+            loop.running = null
+            this.touchQueues()
         }
         // A promise that was rejected, and nobody waits for it: its error stops the program.
         for (const promise of loop.unhandled) {
@@ -533,7 +556,7 @@ const callable = (simulator: Simulator, value: JSValue): JSValueReference | unde
 
 // promise.then(onFulfilled, onRejected): a new promise for what the callback gives back.
 function then(this: Simulator, promise: HeapRef, reaction: Omit<Reaction, 'result'>, hidden = false): JSValue {
-    const result = createPromise.call(this, hidden)
+    const result = createPromise.call(this, reaction.node, hidden)
     performThen.call(this, promise, { ...reaction, result })
     return toReference(result)
 }
@@ -548,7 +571,7 @@ function eachPromise(this: Simulator, call: NativeCall, wait: (promise: HeapRef,
 // Promise.all, allSettled, race and any: one promise for many. `wait` says what happens when
 // one of them has its value, with the functions that settle the one promise.
 const combine = (wait: (this: Simulator, call: NativeCall, promise: HeapRef, index: number, done: { values: JSValue[], left: number, resolve: (value: JSValue) => void, reject: (reason: JSValue) => void }) => void, whenEmpty: (this: Simulator) => { status: Settled, value: JSValue } | null): Native => function (call) {
-    const result = createPromise.call(this)
+    const result = createPromise.call(this, call.node)
     const resolvers: Resolvers = { promise: result, done: false }
     const done = {
         values: [] as JSValue[],
@@ -585,7 +608,7 @@ export const PROMISE_NATIVES: Record<string, Native> = {
         if (!this.isCallable(executor)) {
             return this.throwError(call.node, 'TypeError', `Promise resolver ${given} is not a function`)
         }
-        const promise = createPromise.call(this)
+        const promise = createPromise.call(this, call.node)
         const resolvers: Resolvers = { promise, done: false }
         const [resolve, reject] = createResolvingFunctions.call(this, resolvers)
         // The function given to new Promise runs right away, before new Promise gives back.
@@ -637,7 +660,7 @@ export const PROMISE_NATIVES: Record<string, Native> = {
         return toReference(promiseResolve.call(this, arg(call, 0), call.node, false))
     },
     'Promise.reject': function (call) {
-        const promise = createPromise.call(this)
+        const promise = createPromise.call(this, call.node)
         settle.call(this, promise, 'rejected', arg(call, 0))
         return toReference(promise)
     },
@@ -697,7 +720,7 @@ export const PROMISE_NATIVES: Record<string, Native> = {
             return this.throwError(call.node, 'TypeError', `The "callback" argument must be of type function. Received ${this.describeValue(fn)}`)
         }
         queueJob.call(this, { kind: 'microtask', node: call.node, fn }, function (info) {
-            if (isProgramFunction(this, fn)) {
+            if (hasOwnSteps(this, fn)) {
                 addJobStep.call(this, info)
                 this.callValue(call.node, fn, [], UNDEFINED, 'queueMicrotask')
             } else {

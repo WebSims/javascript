@@ -52,7 +52,7 @@ export const findKeptScopes = ({ scopes, ended, paused, heap, memval, queues }: 
     }
     memval.forEach(visitValue)
     others.forEach(visitValue)
-    for (const job of [...queues?.jobs ?? [], ...queues?.timers ?? []]) {
+    for (const job of [...queues?.jobs ?? [], ...queues?.timers ?? [], ...queues?.running ? [queues.running] : []]) {
         visitValue(job.fn)
         visitValue(job.value)
         job.args?.forEach(visitValue)
