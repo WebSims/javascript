@@ -30,13 +30,14 @@ export const TYPE_LOOKS: Record<ValueType, TypeLook> = {
     boolean: { shape: 'hexagon', fill: 'bg-violet-100', border: 'border-transparent', edge: 'bg-violet-400', ink: 'text-violet-950', word: 'true or false', sample: 'true' },
     undefined: { shape: 'dashed', fill: 'bg-white', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-500', word: 'no value yet', sample: 'undefined' },
     null: { shape: 'box', fill: 'bg-slate-200', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-600', word: 'nothing, on purpose', sample: 'null' },
+    symbol: { shape: 'box', fill: 'bg-amber-100', border: 'border-amber-500', edge: 'bg-amber-500', ink: 'text-amber-950', word: 'one of a kind', sample: 'Symbol()' },
     function: { shape: 'tab', fill: 'bg-teal-50', border: 'border-teal-500', edge: 'bg-teal-500', ink: 'text-teal-900', word: 'function', sample: 'function' },
     object: { shape: 'link', fill: 'bg-white', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-800', word: 'link to an object', sample: 'object' },
     array: { shape: 'link', fill: 'bg-white', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-800', word: 'link to an array', sample: 'array' },
 }
 
 // The order in which the key lists the types.
-export const TYPE_ORDER: ValueType[] = ['number', 'string', 'boolean', 'undefined', 'null', 'function', 'object', 'array']
+export const TYPE_ORDER: ValueType[] = ['number', 'string', 'boolean', 'undefined', 'null', 'symbol', 'function', 'object', 'array']
 
 const BADGE_SHAPES = ['circle', 'triangle', 'square', 'star', 'diamond', 'hexagon', 'heart'] as const
 export type BadgeShape = typeof BADGE_SHAPES[number]

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Shapes } from 'lucide-react'
+import { EyeOff, Lock, Shapes, Snowflake } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
 import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
@@ -13,6 +13,9 @@ type ObjectsShelfProps = {
     previous: HeapItem[] | null
     style: React.CSSProperties
 }
+
+// What the object's card says when the program has closed the object for changes.
+const LOCKED_WORDS = { frozen: 'frozen', sealed: 'sealed', closed: 'no new properties' } as const
 
 const MAX_KEY_LENGTH = 10
 const MAX_VALUE_LENGTH = 12
@@ -42,7 +45,11 @@ const Entry: React.FC<EntryProps> = ({ entry, isFresh }) => {
             className={cn('flex items-center justify-between gap-2 rounded-lg pl-2 pr-1', entry.changed ? 'bg-amber-100 ring-2 ring-amber-400' : 'bg-slate-100')}
             style={{ height: SHELF.row - 6 }}
         >
-            <span className='shrink-0 font-code text-xs font-semibold text-slate-600'>{shorten(entry.key, MAX_KEY_LENGTH)}</span>
+            <span className='flex shrink-0 items-center gap-1 font-code text-xs font-semibold text-slate-600'>
+                {entry.isPrivate && <EyeOff aria-label='private' className='h-3 w-3 text-slate-400' />}
+                {entry.isReadonly && <Lock aria-label='cannot change' className='h-3 w-3 text-slate-400' />}
+                {shorten(entry.key, MAX_KEY_LENGTH)}
+            </span>
             <span ref={valueRef} className='shrink-0'>
                 <Token
                     value={entry}
@@ -82,14 +89,20 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
             <div className='flex items-center gap-1.5 text-sm font-bold text-slate-800' style={{ height: SHELF.title }}>
                 <ObjectBadge objectRef={object.ref} className='h-4 w-4' />
                 {object.type}
+                {object.locked && (
+                    <span className='ml-auto flex items-center gap-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800'>
+                        <Snowflake aria-hidden='true' className='h-3 w-3' />
+                        {LOCKED_WORDS[object.locked]}
+                    </span>
+                )}
             </div>
             {object.entries.length === 0 && <span className='text-sm text-slate-400'>empty</span>}
             <ul className='flex flex-col gap-1.5'>
                 {object.entries.map(entry => {
-                    const old = before?.entries.find(item => item.key === entry.key)
+                    const old = before?.entries.find(item => (item.id ?? item.key) === (entry.id ?? entry.key))
                     return (
                         <Entry
-                            key={entry.key}
+                            key={entry.id ?? entry.key}
                             entry={entry}
                             isFresh={!!before && (!old || old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)}
                         />

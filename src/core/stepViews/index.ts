@@ -3,8 +3,8 @@ import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope } from '@/core
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueType } from '@/core/stepViews/types'
-import { Memory, formatPrint, formatValue, getValueType, isEmptyScope, isTdz, showValue } from '@/core/stepViews/values'
-import { HEADED, RangedNode, findHeads, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { Memory, formatPrint, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
+import { HEADED, Member, RangedNode, findHeads, findMembers, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { collectObjects, countRows, getChangedCells, getReadScope, groupScopesByLayer, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
@@ -66,6 +66,7 @@ const READERS: Record<ExecStepType, Reader> = {
 
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
+    const members = steps.length ? findMembers(steps[0].node as ESTree.Node, code) : new Map<ESTree.Node, Member>()
     // Each printed line, written as it was when printed: a later change to the object does not change it.
     const printed: string[] = []
     const types = new Set<ValueType>()
@@ -207,7 +208,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
     }
 
-    const tools: Tools = { code, heads, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, toLayer }
+    const tools: Tools = { code, heads, members, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, toLayer }
 
     // Reads one step: moves `reading` on by it, and says what the step does. `before` is the
     // step before it. The card of a call that closes is only built when `wantsLeaving`.
@@ -307,8 +308,13 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             rows = countRows(object)
             rowCounts.set(object, rows)
             if (rows > 0) {
-                const values = object.type === 'array' ? object.elements : Object.values(object.properties)
+                // What its rows show: items, entries, or properties. A getter or setter shows as a function.
+                const isCollection = object.type === 'object' && object.kind
+                const values = object.type === 'array' ? object.elements
+                    : isCollection ? listEntries(object).flatMap(([key, value]) => value ? [value] : [key])
+                        : listRowKeys(object).filter(key => !object.flags?.[key]?.accessor).map(key => object.properties[key])
                 for (const value of values) types.add(getValueType(value, heap))
+                if (object.flags && Object.values(object.flags).some(flags => flags.accessor)) types.add('function')
             }
         }
         return rows

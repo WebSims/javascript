@@ -1,11 +1,13 @@
-import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
+import { ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope } from '@/core/types'
+import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, isSpecialKey, keyLabel } from '@/core/keys'
 import type { Shown, ValueType } from '@/core/stepViews/types'
 
 // Values, as text and by type.
 
 export const isTdz = (value: JSValue) => value.type === 'primitive' && value.value === 'not_initialized'
 
-export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): string => {
+// `asPrinted`: the way console.log writes it, where #private fields stay out.
+export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, asPrinted = false): string => {
     if (!value) return 'undefined'
     if (value.type === 'primitive') {
         const raw = value.value
@@ -20,16 +22,48 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0): 
     if (object.builtin) return object.builtin
     if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
     if (object.type === 'array') {
-        return `[${object.elements.map(element => formatValue(element, heap, depth + 1)).join(', ')}]`
+        return `[${object.elements.map(element => formatValue(element, heap, depth + 1, asPrinted)).join(', ')}]`
     }
-    const entries = Object.entries(object.properties)
+    if (object.type === 'object' && object.kind) {
+        const name = COLLECTION_WORDS[object.kind]
+        if (object.kind === 'weakmap' || object.kind === 'weakset') return `${name} { … }`
+        const entries = listEntries(object).map(([key, value]) =>
+            value ? `${formatValue(key, heap, depth + 1, asPrinted)} => ${formatValue(value, heap, depth + 1, asPrinted)}` : formatValue(key, heap, depth + 1, asPrinted))
+        return entries.length ? `${name}(${entries.length}) { ${entries.join(', ')} }` : `${name}(0) {}`
+    }
+    // As the console writes an object: the properties a loop would list and the ones named by a
+    // symbol, a getter without running it. A sentence also names the #private fields.
+    const entries = listRowKeys(object)
+        .filter(key => !object.flags?.[key]?.hidden && !(asPrinted && isPrivateKey(key)))
+        .map(key => `${keyLabel(key)}: ${object.flags?.[key]?.accessor ? `[${accessorWords(object.flags[key], 'Getter', 'Setter', '/')}]` : formatValue(object.properties[key], heap, depth + 1, asPrinted)}`)
     if (entries.length === 0) return '{}'
-    return `{ ${entries.map(([key, item]) => `${key}: ${formatValue(item, heap, depth + 1)}`).join(', ')} }`
+    return `{ ${entries.join(', ')} }`
 }
+
+const COLLECTION_WORDS = { map: 'Map', set: 'Set', weakmap: 'WeakMap', weakset: 'WeakSet' } as const
+
+// The entries of a Map (key and value) or a Set (the value alone), in the order they were added.
+export const listEntries = (object: HeapObject): [JSValue, JSValue | undefined][] => Object.keys(object.properties)
+    .filter(isEntryKey)
+    .map(key => [object.properties[key], object.properties[ENTRY_VALUE + key.slice(ENTRY_KEY.length)]])
+
+// Whether a property has a getter, a setter or both, in the given words.
+export const accessorWords = (flags: PropertyFlags, getter: string, setter: string, both: string) =>
+    [flags.get !== undefined ? getter : '', flags.set !== undefined ? setter : ''].filter(Boolean).join(both)
+
+// The properties of an object that get a row on the stage, by key. A #private method is left
+// out, like the methods a class keeps on its prototype: it is the same for every object.
+export const listRowKeys = (object: HeapObject): string[] => Object.keys(object.properties).filter(key => {
+    if (!isSpecialKey(key)) return true
+    if (isEntryKey(key)) return false
+    if (!isPrivateKey(key)) return true
+    const flags = object.flags?.[key]
+    return !flags?.accessor && !flags?.readonly
+})
 
 // A printed line: texts as they are, other values as they look in code.
 export const formatPrint = (values: JSValue[], heap: Heap) => values
-    .map(item => item.type === 'primitive' && typeof item.value === 'string' ? item.value : formatValue(item, heap))
+    .map(item => item.type === 'primitive' && typeof item.value === 'string' ? item.value : formatValue(item, heap, 0, true))
     .join(' ')
 
 // Short form for code and titles: objects and arrays are named, not spelled out
@@ -38,10 +72,12 @@ export const formatShort = (value: JSValue | undefined, heap: Heap) => {
         const object = heap[value.ref]
         if (object?.builtin && object.type !== 'function') return object.builtin
         if (object?.type === 'array') return 'array'
-        if (object?.type === 'object') return 'object'
+        if (object?.type === 'object') return object.kind ? COLLECTION_SHORT[object.kind] : 'object'
     }
     return formatValue(value, heap)
 }
+
+const COLLECTION_SHORT = { map: 'map', set: 'set', weakmap: 'weak map', weakset: 'weak set' } as const
 
 export const isFunctionValue = (value: JSValue | undefined, heap: Heap) =>
     value?.type === 'reference' && heap[value.ref]?.type === 'function'
@@ -67,6 +103,7 @@ export const getValueType = (value: JSValue | undefined, heap: Heap): ValueType 
     if (typeof raw === 'string') return 'string'
     if (typeof raw === 'boolean') return 'boolean'
     if (typeof raw === 'number' || typeof raw === 'bigint') return 'number'
+    if (typeof raw === 'symbol') return 'symbol'
     return 'undefined'
 }
 
