@@ -1,13 +1,12 @@
 import * as ESTree from 'estree'
 import Simulator, { primitive } from '@/core/simulator'
-import type { Native, NativeCall } from '@/core/builtins'
+import { Native, NativeCall, UNDEFINED, arg } from '@/core/nativeCall'
 import {
     BUBBLE_UP_TYPE,
     BubbleUp,
     EXEC_STEP_TYPE,
     FunctionObject,
     HeapRef,
-    JS_VALUE_UNDEFINED,
     JSValue,
     JSValueReference,
     Pause,
@@ -30,11 +29,7 @@ import {
 // Time is the simulator's own: code takes no time to run, and the clock jumps to the time of
 // the next timer when nothing else is left to do.
 
-const UNDEFINED = JS_VALUE_UNDEFINED
-
 const toReference = (ref: HeapRef): JSValueReference => ({ type: 'reference', ref })
-
-const arg = (call: NativeCall, position: number): JSValue => call.args[position] ?? UNDEFINED
 
 type Settled = 'fulfilled' | 'rejected'
 

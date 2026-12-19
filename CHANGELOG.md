@@ -14,6 +14,16 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.11.0 (2026-12-19)
+
+The simulator now runs regular expressions, dates, tagged templates and many more built-in functions. Six new examples present them: Regular Expressions, Dates, Bubble Sort, Same Object or a Copy?, this and bind, and Tagged Templates.
+
+### New
+
+- **engine:** run regular expressions, dates, tagged templates and many more built-ins (d700e31)
+- **stage:** show regular expressions and dates as values, and a tagged template as a call (05decad)
+- **examples:** add regex, dates, bubble sort, copies, bind and tagged template examples (b020eb5)
+
 ## 2.10.1 (2026-12-19)
 
 A second example shows how an object hands out its items one by one to a loop. Async generators now say that they cannot run yet.

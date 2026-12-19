@@ -1,7 +1,9 @@
-import * as ESTree from 'estree'
 import Simulator, { primitive } from '@/core/simulator'
 import { PROMISE_NATIVES } from '@/core/promises'
-import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JS_VALUE_UNDEFINED, JSValue, JSValueReference, PrimitiveValue } from '@/core/types'
+import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JSValue, JSValueReference, PrimitiveValue } from '@/core/types'
+import { Native, NativeCall, UNDEFINED, arg, isUndefined, runOwn, toRaw } from '@/core/nativeCall'
+import { REGEXP_NATIVES } from '@/core/regexp'
+import { DATE_NATIVES, DATE_PROTOTYPE } from '@/core/date'
 import { createIterator } from '@/core/iteration'
 import { ITERATOR_KEY, ITERATOR_METHOD } from '@/core/keys'
 
@@ -9,29 +11,8 @@ import { ITERATOR_KEY, ITERATOR_METHOD } from '@/core/keys'
 // and a few global functions. Each built-in function is a function object in the heap whose
 // `native` names an entry of NATIVES below, the code that runs when it is called.
 
-export type NativeCall = {
-    args: JSValue[]
-    thisValue: JSValue
-    // the call in the code, for the steps of functions it calls and for errors
-    node: ESTree.Node
-    // called with `new`
-    isNew: boolean
-    // the built-in function that is called
-    callee?: JSValueReference
-}
-
-export type Native = (this: Simulator, call: NativeCall) => JSValue
-
-const UNDEFINED = JS_VALUE_UNDEFINED
-
-const arg = (call: NativeCall, position: number): JSValue => call.args[position] ?? UNDEFINED
-
-const isUndefined = (value: JSValue) => value.type === 'primitive' && value.value === undefined
-
-// JavaScript's own value for a primitive, so its own methods can run on it.
-function toRaw(this: Simulator, value: JSValue): PrimitiveValue {
-    return value.type === 'primitive' ? value.value : this.toString(value)
-}
+// The array methods that change the array they are called on.
+const CHANGING_METHODS = ['push', 'pop', 'shift', 'unshift', 'splice', 'reverse', 'fill', 'sort', 'copyWithin']
 
 // The array a method like push() is called on, with its ref. It reads the array as it is at
 // that moment, and leaves the array itself alone: memory holds only what the program put there.
@@ -39,6 +20,15 @@ function thisArray(this: Simulator, call: NativeCall, method: string): ArrayObje
     const object = call.thisValue.type === 'reference' ? this.getHeapObject(call.thisValue.ref) : null
     if (!object || object.type !== HEAP_OBJECT_TYPE.ARRAY) {
         return this.throwError(call.node, 'TypeError', `${method} can only be used on an array`)
+    }
+    if (object.frozen && CHANGING_METHODS.includes(method)) {
+        // A frozen array can no longer be changed. The words are the ones JavaScript uses.
+        const length = object.elements.length
+        return this.throwError(call.node, 'TypeError', method === 'push' || method === 'unshift'
+            ? `Cannot add property ${length}, object is not extensible`
+            : method === 'pop' || method === 'shift'
+                ? `Cannot delete property '${Math.max(length - 1, 0)}' of [object Array]`
+                : "Cannot assign to read only property '0' of object '[object Array]'")
     }
     return {
         ref: (call.thisValue as JSValueReference).ref,
@@ -85,19 +75,20 @@ function positionArg(this: Simulator, call: NativeCall, position: number, length
 }
 
 // Runs a method of JavaScript's own String.prototype or Number.prototype on a primitive.
-const primitiveMethod = (method: string): Native => function (call) {
+// `withObjects` hands an object among the arguments over as data, like the options of toLocaleString.
+const primitiveMethod = (method: string, withObjects = false): Native => function (call) {
     const target = toRaw.call(this, call.thisValue) as unknown as Record<string, (...args: unknown[]) => unknown>
     if (call.thisValue.type === 'primitive' && (call.thisValue.value === null || call.thisValue.value === undefined)) {
         this.throwError(call.node, 'TypeError', `Cannot read properties of ${String(call.thisValue.value)}`)
     }
-    const args = call.args.map(item => toRaw.call(this, item))
-    let result: unknown
-    try {
-        result = target[method](...args)
-    } catch (error) {
-        return this.throwError(call.node, error instanceof RangeError ? 'RangeError' : 'TypeError', error instanceof Error ? error.message : String(error))
-    }
-    return this.fromRaw(result)
+    const args = call.args.map(item => withObjects ? this.toRaw(item) : toRaw.call(this, item))
+    return this.fromRaw(runOwn(this, call.node, () => target[method](...args)))
+}
+
+// Runs one of JavaScript's own functions that take a text and give a text, like encodeURIComponent.
+const textFunction = (fn: (text: string) => string): Native => function (call) {
+    const text = this.toString(arg(call, 0))
+    return primitive(runOwn(this, call.node, () => fn(text)))
 }
 
 // Runs one of JavaScript's own math functions on numbers.
@@ -174,7 +165,25 @@ const iteratorMethod = (name: 'next' | 'return' | 'throw'): Native => function (
 
 function makeError(this: Simulator, call: NativeCall, name: string): JSValue {
     const message = arg(call, 0)
-    return this.createError(name, isUndefined(message) ? '' : this.toString(message))
+    const options = arg(call, 1)
+    const error = this.createError(name, isUndefined(message) ? '' : this.toString(message))
+    // new Error("…", { cause: earlier }) remembers the error that led to this one.
+    if (options.type === 'reference' && this.hasOwnKey(options, 'cause')) {
+        this.getHeapObject(error.ref).properties.cause = this.readProperty(options, 'cause')
+    }
+    return error
+}
+
+// The object a function like Object.freeze() is given, or undefined when it is not an object.
+function objectArg(this: Simulator, call: NativeCall, position = 0): JSValueReference | undefined {
+    const value = arg(call, position)
+    return value.type === 'reference' ? value : undefined
+}
+
+// The function a method like bind() is called on.
+function thisFunction(this: Simulator, call: NativeCall, method: string): JSValueReference {
+    if (!this.isCallable(call.thisValue)) return this.throwError(call.node, 'TypeError', `${method} must be called on a function`)
+    return call.thisValue
 }
 
 // Shows the values in the console. It gives back nothing.
@@ -192,7 +201,10 @@ export const NATIVES: Record<string, Native> = {
     'console.debug': print('debug'),
 
     /* Math */
-    ...Object.fromEntries((['abs', 'ceil', 'floor', 'round', 'trunc', 'sign', 'sqrt', 'cbrt', 'pow', 'max', 'min', 'hypot', 'log', 'log2', 'log10', 'exp', 'sin', 'cos', 'tan', 'atan', 'atan2'] as (keyof Math)[])
+    ...Object.fromEntries(([
+        'abs', 'ceil', 'floor', 'round', 'trunc', 'sign', 'sqrt', 'cbrt', 'pow', 'max', 'min', 'hypot', 'log', 'log2', 'log10', 'log1p', 'exp', 'expm1',
+        'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'fround', 'clz32', 'imul',
+    ] as (keyof Math)[])
         .map(name => [`Math.${String(name)}`, mathFunction(name)])),
     'Math.random': function () { return primitive(Math.random()) },
 
@@ -222,15 +234,48 @@ export const NATIVES: Record<string, Native> = {
     'Number.isSafeInteger': function (call) { return primitive(Number.isSafeInteger(toRaw.call(this, arg(call, 0)))) },
     'Number.parseInt': function (call) { return NATIVES.parseInt.call(this, call) },
     'Number.parseFloat': function (call) { return NATIVES.parseFloat.call(this, call) },
+    'BigInt': function (call) {
+        const value = toRaw.call(this, arg(call, 0))
+        return primitive(runOwn(this, call.node, () => BigInt(value as string | number | bigint | boolean)))
+    },
+    // structuredClone(user): a copy all the way down. Changing the copy never changes the original.
+    'structuredClone': function (call) {
+        if (!call.args.length) return this.throwError(call.node, 'TypeError', "Failed to execute 'structuredClone': 1 argument required, but only 0 present.")
+        return this.cloneDeep(call.node, arg(call, 0))
+    },
+    'encodeURIComponent': textFunction(encodeURIComponent),
+    'decodeURIComponent': textFunction(decodeURIComponent),
+    'encodeURI': textFunction(encodeURI),
+    'decodeURI': textFunction(decodeURI),
+    'String.fromCharCode': function (call) { return primitive(String.fromCharCode(...call.args.map(item => this.toNumber(item)))) },
+    'String.fromCodePoint': function (call) {
+        const codes = call.args.map(item => this.toNumber(item))
+        return primitive(runOwn(this, call.node, () => String.fromCodePoint(...codes)))
+    },
+    // String.raw`C:\new`: the text as it is written, where \n stays a backslash and an n.
+    'String.raw': function (call) {
+        const raw = this.readProperty(arg(call, 0), 'raw')
+        const parts = isUndefined(raw) ? [] : this.iterate(call.node, raw).map(item => this.toString(item))
+        return primitive(String.raw({ raw: parts }, ...call.args.slice(1).map(item => this.toString(item))))
+    },
 
     /* numbers, texts and booleans */
-    ...Object.fromEntries(['toFixed', 'toPrecision', 'toString'].map(name => [`Number.prototype.${name}`, primitiveMethod(name)])),
+    ...Object.fromEntries(['toFixed', 'toPrecision', 'toExponential', 'toString', 'valueOf'].map(name => [`Number.prototype.${name}`, primitiveMethod(name)])),
+    'Number.prototype.toLocaleString': primitiveMethod('toLocaleString', true),
     ...Object.fromEntries([
-        'at', 'charAt', 'charCodeAt', 'codePointAt', 'concat', 'endsWith', 'includes', 'indexOf', 'lastIndexOf', 'padEnd', 'padStart',
-        'repeat', 'replace', 'replaceAll', 'slice', 'split', 'startsWith', 'substring', 'toLowerCase', 'toUpperCase', 'trim', 'trimEnd',
-        'trimStart', 'toString',
+        'at', 'charAt', 'charCodeAt', 'codePointAt', 'concat', 'endsWith', 'includes', 'indexOf', 'isWellFormed', 'lastIndexOf', 'normalize',
+        'padEnd', 'padStart', 'repeat', 'slice', 'startsWith', 'substr', 'substring', 'toLocaleLowerCase', 'toLocaleUpperCase', 'toLowerCase',
+        'toUpperCase', 'trim', 'trimEnd', 'trimLeft', 'trimRight', 'trimStart', 'toString', 'valueOf',
     ].map(name => [`String.prototype.${name}`, primitiveMethod(name)])),
+    'String.prototype.localeCompare': primitiveMethod('localeCompare', true),
     'Boolean.prototype.toString': primitiveMethod('toString'),
+    'Boolean.prototype.valueOf': primitiveMethod('valueOf'),
+    'BigInt.prototype.toString': primitiveMethod('toString'),
+    'BigInt.prototype.valueOf': primitiveMethod('valueOf'),
+    'BigInt.prototype.toLocaleString': primitiveMethod('toLocaleString', true),
+    // match, matchAll, replace, replaceAll, split and search of a text, and regular expressions
+    ...REGEXP_NATIVES,
+    ...DATE_NATIVES,
 
     /* arrays */
     'Array.isArray': function (call) {
@@ -321,11 +366,22 @@ export const NATIVES: Record<string, Native> = {
     },
     'Array.prototype.lastIndexOf': function (call) {
         const array = thisArray.call(this, call, 'lastIndexOf')
-        return primitive(array.elements.map((item, index) => strictEqual(item, arg(call, 0)) ? index : -1).reduce((a, b) => Math.max(a, b), -1))
+        const length = array.elements.length
+        // The search goes backwards from `from`: a negative one counts from the end.
+        let from = length - 1
+        if (call.args.length > 1) {
+            const given = Math.trunc(this.toNumber(arg(call, 1))) || 0
+            from = given < 0 ? length + given : Math.min(given, length - 1)
+        }
+        for (let index = from; index >= 0; index--) {
+            if (strictEqual(array.elements[index], arg(call, 0))) return primitive(index)
+        }
+        return primitive(-1)
     },
     'Array.prototype.includes': function (call) {
         const array = thisArray.call(this, call, 'includes')
-        return primitive(array.elements.some(item => sameValueZero(item, arg(call, 0))))
+        const from = positionArg.call(this, call, 1, array.elements.length, 0)
+        return primitive(array.elements.some((item, index) => index >= from && sameValueZero(item, arg(call, 0))))
     },
     'Array.prototype.at': function (call) {
         const array = thisArray.call(this, call, 'at')
@@ -442,6 +498,68 @@ export const NATIVES: Record<string, Native> = {
         }
         return total
     },
+    'Array.prototype.reduceRight': function (call) {
+        const array = thisArray.call(this, call, 'reduceRight')
+        const fn = callbackOf.call(this, call)
+        let index = array.elements.length - 1
+        let total: JSValue
+        if (call.args.length > 1) {
+            total = arg(call, 1)
+        } else {
+            if (!array.elements.length) this.throwError(call.node, 'TypeError', 'Reduce of empty array with no initial value')
+            total = array.elements[index]
+            index--
+        }
+        for (; index >= 0; index--) {
+            total = this.callValue(call.node, fn, [total, array.elements[index] ?? UNDEFINED, primitive(index), call.thisValue], UNDEFINED, 'reduceRight')
+        }
+        return total
+    },
+    'Array.prototype.findLastIndex': function (call) {
+        const array = thisArray.call(this, call, 'findLastIndex')
+        const fn = callbackOf.call(this, call)
+        for (let index = array.elements.length - 1; index >= 0; index--) {
+            if (this.toBoolean(callForItem.call(this, call, 'findLastIndex', fn, array.elements[index] ?? UNDEFINED, index))) return primitive(index)
+        }
+        return primitive(-1)
+    },
+    'Array.prototype.copyWithin': function (call) {
+        const array = thisArray.call(this, call, 'copyWithin')
+        const length = array.elements.length
+        const elements = [...array.elements].copyWithin(
+            positionArg.call(this, call, 0, length, 0),
+            positionArg.call(this, call, 1, length, 0),
+            positionArg.call(this, call, 2, length, length),
+        )
+        this.replaceElements(array.ref, elements)
+        return call.thisValue
+    },
+    // The four below give back a changed copy and leave the array itself as it is.
+    'Array.prototype.toSorted': function (call) {
+        const array = thisArray.call(this, call, 'toSorted')
+        return this.createArray(sortItems.call(this, call, [...array.elements], 'toSorted'))
+    },
+    'Array.prototype.toReversed': function (call) {
+        const array = thisArray.call(this, call, 'toReversed')
+        return this.createArray([...array.elements].reverse())
+    },
+    'Array.prototype.toSpliced': function (call) {
+        const array = thisArray.call(this, call, 'toSpliced')
+        const length = array.elements.length
+        const start = positionArg.call(this, call, 0, length, 0)
+        const count = call.args.length < 2 ? length - start : Math.min(Math.max(Math.trunc(this.toNumber(arg(call, 1))) || 0, 0), length - start)
+        const elements = [...array.elements]
+        elements.splice(start, call.args.length === 0 ? 0 : count, ...call.args.slice(2))
+        return this.createArray(elements)
+    },
+    'Array.prototype.with': function (call) {
+        const array = thisArray.call(this, call, 'with')
+        const length = array.elements.length
+        const given = Math.trunc(this.toNumber(arg(call, 0))) || 0
+        const index = given < 0 ? length + given : given
+        if (index < 0 || index >= length) return this.throwError(call.node, 'RangeError', 'Invalid index : ' + given)
+        return this.createArray(array.elements.map((item, position) => position === index ? arg(call, 1) : item))
+    },
 
     'Array.prototype.values': arrayIterator('values'),
     'Array.prototype.keys': arrayIterator('keys'),
@@ -490,6 +608,67 @@ export const NATIVES: Record<string, Native> = {
         }
         return this.createObject(properties)
     },
+    'Object.hasOwn': function (call) { return primitive(this.hasOwnKey(arg(call, 0), this.toPropertyKey(arg(call, 1)))) },
+    'Object.getOwnPropertyNames': function (call) { return this.createArray(this.getKeys(arg(call, 0)).map(key => primitive(key))) },
+    // Object.is(a, b): the same value. Like ===, but NaN is NaN, and 0 is not -0.
+    'Object.is': function (call) {
+        const a = arg(call, 0)
+        const b = arg(call, 1)
+        return primitive(a.type === 'primitive' && b.type === 'primitive' ? Object.is(a.value, b.value) : strictEqual(a, b))
+    },
+    // Object.groupBy(items, fn): the items sorted into lists, by the name fn gives each one.
+    'Object.groupBy': function (call) {
+        const fn = arg(call, 1)
+        if (!this.isCallable(fn)) return this.throwError(call.node, 'TypeError', `${this.describeValue(fn)} is not a function`)
+        const groups: Record<string, JSValue[]> = {}
+        this.iterate(call.node, arg(call, 0)).forEach((item, index) => {
+            const key = this.toPropertyKey(this.callValue(call.node, fn, [item, primitive(index)], UNDEFINED, 'Object.groupBy'))
+            if (!Object.prototype.hasOwnProperty.call(groups, key)) groups[key] = []
+            groups[key].push(item)
+        })
+        const lists = Object.entries(groups).map(([key, items]) => [key, this.createArray(items)] as const)
+        return this.createObject(Object.fromEntries(lists))
+    },
+    // Object.freeze(user): from now on nothing in user can be changed, added or removed.
+    'Object.freeze': function (call) {
+        const object = objectArg.call(this, call)
+        if (object) this.freezeObject(object.ref)
+        return arg(call, 0)
+    },
+    'Object.isFrozen': function (call) {
+        const object = objectArg.call(this, call)
+        return primitive(!object || Boolean(this.getHeapObject(object.ref).frozen))
+    },
+    'Object.getPrototypeOf': function (call) {
+        const value = arg(call, 0)
+        if (value.type === 'primitive' && (value.value === null || value.value === undefined)) {
+            return this.throwError(call.node, 'TypeError', 'Cannot convert undefined or null to object')
+        }
+        const proto = this.getPrototypeRef(value)
+        return proto === null ? primitive(null) : { type: 'reference', ref: proto }
+    },
+    'Object.setPrototypeOf': function (call) {
+        const object = objectArg.call(this, call)
+        const proto = arg(call, 1)
+        if (proto.type !== 'reference' && proto.value !== null) return this.throwError(call.node, 'TypeError', 'Object prototype may only be an Object or null: ' + this.toString(proto))
+        if (object) this.setPrototype(object.ref, proto.type === 'reference' ? proto.ref : null)
+        return arg(call, 0)
+    },
+    // Object.create(animal): a new, empty object that takes what it does not have from animal.
+    'Object.create': function (call) {
+        const proto = arg(call, 0)
+        if (proto.type !== 'reference' && proto.value !== null) return this.throwError(call.node, 'TypeError', 'Object prototype may only be an Object or null: ' + this.toString(proto))
+        const object = this.createObject({}, proto.type === 'reference' ? proto.ref : undefined)
+        if (proto.type !== 'reference') this.setPrototype(object.ref, null)
+        return object
+    },
+    'Object.prototype.valueOf': function (call) { return call.thisValue },
+    'Object.prototype.isPrototypeOf': function (call) {
+        return primitive(call.thisValue.type === 'reference' && this.isInstanceOf(arg(call, 0), call.thisValue.ref))
+    },
+    'Object.prototype.propertyIsEnumerable': function (call) {
+        return primitive(this.getKeys(call.thisValue).includes(this.toPropertyKey(arg(call, 0))))
+    },
     'Object.prototype.hasOwnProperty': function (call) {
         return primitive(this.hasOwnKey(call.thisValue, this.toPropertyKey(arg(call, 0))))
     },
@@ -508,6 +687,17 @@ export const NATIVES: Record<string, Native> = {
         const args = list.type === 'primitive' && (list.value === undefined || list.value === null) ? [] : this.iterate(call.node, list)
         return this.callValue(call.node, call.thisValue, args, arg(call, 0))
     },
+    // greet.bind(user): a new function that calls greet with `this` set to user, every time.
+    // More values after the first are given to greet as its first arguments.
+    'Function.prototype.bind': function (call) {
+        return this.createBoundFunction(thisFunction.call(this, call, 'Bind'), arg(call, 0), call.args.slice(1))
+    },
+    'Function.prototype.toString': function (call) {
+        return primitive(this.toString(thisFunction.call(this, call, 'Function.prototype.toString')))
+    },
+    'Function': function (call) {
+        return this.throwError(call.node, 'EvalError', 'The simulator does not make functions from text. Write the function in the code.')
+    },
 
     /* JSON */
     'JSON.stringify': function (call) {
@@ -518,7 +708,11 @@ export const NATIVES: Record<string, Native> = {
         } catch (error) {
             return this.throwError(call.node, 'TypeError', error instanceof Error ? error.message : String(error))
         }
-        return primitive(JSON.stringify(raw, null, isUndefined(indent) ? undefined : toRaw.call(this, indent) as number | string))
+        // JSON.stringify(user, ["name", "age"]): only these properties are written.
+        const only = arg(call, 1)
+        const names = only.type === 'reference' && this.getHeapObject(only.ref).type === HEAP_OBJECT_TYPE.ARRAY ? this.toRaw(only) as string[] : null
+        const space = isUndefined(indent) ? undefined : toRaw.call(this, indent) as number | string
+        return primitive(runOwn(this, call.node, () => JSON.stringify(raw, names, space)))
     },
     'JSON.parse': function (call) {
         try {
@@ -534,6 +728,8 @@ export const NATIVES: Record<string, Native> = {
     'RangeError': function (call) { return makeError.call(this, call, 'RangeError') },
     'ReferenceError': function (call) { return makeError.call(this, call, 'ReferenceError') },
     'SyntaxError': function (call) { return makeError.call(this, call, 'SyntaxError') },
+    'EvalError': function (call) { return makeError.call(this, call, 'EvalError') },
+    'URIError': function (call) { return makeError.call(this, call, 'URIError') },
     'Error.prototype.toString': function (call) {
         const name = this.readProperty(call.thisValue, 'name')
         const message = this.readProperty(call.thisValue, 'message')
@@ -546,15 +742,24 @@ export const NATIVES: Record<string, Native> = {
     ...PROMISE_NATIVES,
 }
 
+// The methods NATIVES has for an object: methodsOf('Math') finds 'Math.max' and gives 'max'.
+const methodsOf = (owner: string) => Object.keys(NATIVES)
+    .filter(key => key.startsWith(`${owner}.`))
+    .map(key => key.slice(owner.length + 1))
+    .filter(method => method === ITERATOR_METHOD || !method.includes('.'))
+
 // The built-in objects, by the names code uses for them, and the methods each one has.
 // A method listed here must have an entry in NATIVES under `<object>.<method>`.
 export const BUILTIN_OBJECTS: { name: string, methods: string[], values?: Record<string, PrimitiveValue>, callable?: boolean }[] = [
-    { name: 'Object.prototype', methods: ['hasOwnProperty', 'toString'] },
-    { name: 'Function.prototype', methods: ['call', 'apply'] },
-    { name: 'Array.prototype', methods: Object.keys(NATIVES).filter(key => key.startsWith('Array.prototype.')).map(key => key.slice(16)) },
-    { name: 'String.prototype', methods: Object.keys(NATIVES).filter(key => key.startsWith('String.prototype.')).map(key => key.slice(17)) },
-    { name: 'Number.prototype', methods: ['toFixed', 'toPrecision', 'toString'] },
-    { name: 'Boolean.prototype', methods: ['toString'] },
+    { name: 'Object.prototype', methods: methodsOf('Object.prototype') },
+    { name: 'Function.prototype', methods: methodsOf('Function.prototype') },
+    { name: 'Array.prototype', methods: methodsOf('Array.prototype') },
+    { name: 'String.prototype', methods: methodsOf('String.prototype') },
+    { name: 'Number.prototype', methods: methodsOf('Number.prototype') },
+    { name: 'Boolean.prototype', methods: methodsOf('Boolean.prototype') },
+    { name: 'BigInt.prototype', methods: methodsOf('BigInt.prototype') },
+    { name: 'RegExp.prototype', methods: methodsOf('RegExp.prototype') },
+    DATE_PROTOTYPE,
     { name: 'Error.prototype', methods: ['toString'], values: { name: 'Error', message: '' } },
     { name: 'Iterator.prototype', methods: ['next', ITERATOR_METHOD] },
     { name: 'Generator.prototype', methods: ['next', 'return', 'throw', ITERATOR_METHOD] },
@@ -562,8 +767,8 @@ export const BUILTIN_OBJECTS: { name: string, methods: string[], values?: Record
     { name: 'console', methods: ['log', 'info', 'warn', 'error', 'debug'] },
     {
         name: 'Math',
-        methods: Object.keys(NATIVES).filter(key => key.startsWith('Math.')).map(key => key.slice(5)),
-        values: { PI: Math.PI, E: Math.E, SQRT2: Math.SQRT2, LN2: Math.LN2, LN10: Math.LN10 },
+        methods: methodsOf('Math'),
+        values: { PI: Math.PI, E: Math.E, SQRT2: Math.SQRT2, SQRT1_2: Math.SQRT1_2, LN2: Math.LN2, LN10: Math.LN10, LOG2E: Math.LOG2E, LOG10E: Math.LOG10E },
     },
     { name: 'JSON', methods: ['stringify', 'parse'] },
     { name: 'Promise.prototype', methods: ['then', 'catch', 'finally'] },
@@ -578,18 +783,32 @@ export const BUILTIN_FUNCTIONS: { name: string, methods?: string[], values?: Rec
     {
         name: 'Number',
         methods: ['isInteger', 'isNaN', 'isFinite', 'isSafeInteger', 'parseInt', 'parseFloat'],
-        values: { MAX_SAFE_INTEGER: Number.MAX_SAFE_INTEGER, MIN_SAFE_INTEGER: Number.MIN_SAFE_INTEGER, EPSILON: Number.EPSILON, MAX_VALUE: Number.MAX_VALUE, MIN_VALUE: Number.MIN_VALUE },
+        values: {
+            MAX_SAFE_INTEGER: Number.MAX_SAFE_INTEGER, MIN_SAFE_INTEGER: Number.MIN_SAFE_INTEGER, EPSILON: Number.EPSILON, MAX_VALUE: Number.MAX_VALUE,
+            MIN_VALUE: Number.MIN_VALUE, POSITIVE_INFINITY: Infinity, NEGATIVE_INFINITY: -Infinity, NaN: NaN,
+        },
         prototype: 'Number.prototype',
     },
-    { name: 'String', prototype: 'String.prototype' },
+    { name: 'String', methods: ['fromCharCode', 'fromCodePoint', 'raw'], prototype: 'String.prototype' },
     { name: 'Boolean', prototype: 'Boolean.prototype' },
+    { name: 'BigInt', prototype: 'BigInt.prototype' },
+    { name: 'structuredClone' },
+    { name: 'encodeURIComponent' },
+    { name: 'decodeURIComponent' },
+    { name: 'encodeURI' },
+    { name: 'decodeURI' },
+    { name: 'RegExp', prototype: 'RegExp.prototype' },
+    { name: 'Date', methods: ['now', 'parse', 'UTC'], prototype: 'Date.prototype' },
+    { name: 'Function', prototype: 'Function.prototype' },
     { name: 'Array', methods: ['isArray', 'of', 'from'], prototype: 'Array.prototype' },
-    { name: 'Object', methods: ['keys', 'values', 'entries', 'assign', 'fromEntries'], prototype: 'Object.prototype' },
+    { name: 'Object', methods: methodsOf('Object'), prototype: 'Object.prototype' },
     { name: 'Error', prototype: 'Error.prototype' },
     { name: 'TypeError', prototype: 'TypeError.prototype' },
     { name: 'RangeError', prototype: 'RangeError.prototype' },
     { name: 'ReferenceError', prototype: 'ReferenceError.prototype' },
     { name: 'SyntaxError', prototype: 'SyntaxError.prototype' },
+    { name: 'EvalError', prototype: 'EvalError.prototype' },
+    { name: 'URIError', prototype: 'URIError.prototype' },
     { name: 'Promise', methods: ['resolve', 'reject', 'all', 'allSettled', 'race', 'any'], prototype: 'Promise.prototype' },
     { name: 'setTimeout' },
     { name: 'setInterval' },
@@ -598,7 +817,7 @@ export const BUILTIN_FUNCTIONS: { name: string, methods?: string[], values?: Rec
     { name: 'queueMicrotask' },
 ]
 
-export const ERROR_TYPES = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError']
+export const ERROR_TYPES = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'EvalError', 'URIError']
 
 // Built-in functions that also work with `new`.
-export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'Promise']
+export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'RegExp', 'Date', 'Promise']

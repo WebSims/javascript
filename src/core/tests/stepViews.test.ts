@@ -464,3 +464,61 @@ describe('other shapes of kept memory', () => {
         expect(views[views.length - 1].layers[0].memory.find(cell => cell.name === 'hidden')).toMatchObject({ value: '42', kept: 0 })
     })
 })
+
+describe('step views of regular expressions and dates', () => {
+    const code = 'const digits = /\\d+/g\nconst found = "a1b22".match(digits)\nconst day = new Date(2024, 2, 10)\nconst late = new Date(2024, 2, 10, 14, 5)\nconst user = { pattern: digits, born: day }\nconst up = "ab".replace(/b/, letter => letter.toUpperCase())'
+    const views = viewsOf(code)
+    const last = views[views.length - 1]
+    const cell = (name: string) => last.layers[0].memory.find(item => item.name === name)
+
+    it('shows them by their text, as one value', () => {
+        expect(cell('digits')).toMatchObject({ value: '/\\d+/g', type: 'object', ref: undefined })
+        expect(cell('day')).toMatchObject({ value: 'Date 2024-03-10', type: 'object', ref: undefined })
+        expect(cell('late')).toMatchObject({ value: 'Date 2024-03-10 14:05', type: 'object', ref: undefined })
+    })
+
+    it('does not draw them as objects with properties', () => {
+        // The list of matches and the user: the regular expressions and the dates are not among them.
+        expect(last.objects.map(item => item.type)).toEqual(['array', 'object'])
+        expect(last.objects[1].entries).toMatchObject([
+            { key: 'pattern', text: '/\\d+/g', type: 'object' },
+            { key: 'born', text: 'Date 2024-03-10', type: 'object' },
+        ])
+        expect(last.objects[1].entries.every(entry => entry.ref === undefined)).toBe(true)
+    })
+
+    it('says what they are in the sentences', () => {
+        const sentences = views.map(view => view.sentence)
+        expect(sentences).toContain('Read the value /\\d+/g.')
+        expect(sentences).toContain('digits now holds /\\d+/g.')
+        expect(sentences).toContain('day now holds Date 2024-03-10.')
+        expect(sentences).toContain('replace calls function("b"). The main program waits until replace is done.')
+        expect(sentences[sentences.length - 1]).toContain('up is "aB"')
+    })
+
+    it('shows a big whole number with its n', () => {
+        const big = viewsOf('const big = 2n ** 64n')
+        expect(big[big.length - 1].sentence).toBe('Done! big is 18446744073709551616n.')
+    })
+})
+
+describe('step views of a tagged template', () => {
+    const code = 'function tag(texts, value) {\n  return texts[0] + value\n}\nconst who = "Ana"\nlet a = tag`Hi ${who}`\nlet b = String.raw`a\\n${who}`'
+    const views = viewsOf(code)
+    const sentences = views.map(view => view.sentence)
+
+    it('opens a card for the tag, like for any call', () => {
+        expect(sentences).toContain('Get ready to call tag with the pieces of the text.')
+        expect(sentences).toContain('Call tag(array, "Ana"). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('tag(array, "Ana") gets its own memory: texts = ["Hi ", ""] and value = "Ana".')
+        expect(sentences).toContain('Back in the main program: tag`Hi ${"Ana"}` is replaced by its answer, "Hi Ana".')
+    })
+
+    it('keeps the pieces of a built-in tag off the stage', () => {
+        const last = views[views.length - 1]
+        // tag's pieces are the program's to see. Their raw form and String.raw's pieces are not.
+        expect(last.objects).toHaveLength(1)
+        expect(last.objects[0].entries.map(entry => entry.text)).toEqual(['"Hi "', '""'])
+        expect(sentences[sentences.length - 1]).toBe('Done! who is "Ana", a is "Hi Ana", b is "a\\\\nAna".')
+    })
+})

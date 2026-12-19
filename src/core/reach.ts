@@ -76,6 +76,11 @@ export const findKeptScopes = ({ scopes, ended, paused, heap, memval, queues }: 
         if (object.type === 'function') {
             visitEnded(object.scopeId)
             if (object.homeObject !== undefined) visitRef(object.homeObject)
+            if (object.bound) {
+                visitRef(object.bound.target)
+                visitValue(object.bound.thisValue)
+                object.bound.args.forEach(visitValue)
+            }
         }
     }
     return kept
