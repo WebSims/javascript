@@ -623,17 +623,18 @@ class Simulator {
     }
 
     // What a tagged template like tag`a${1}b` gives its function first: the pieces of text, with
-    // the same pieces as they are written in `.raw`. Both are read-only. For a built-in tag like
-    // String.raw they are part of JavaScript's own work, so `hidden` keeps them off the stage.
+    // the same pieces as they are written in `.raw`. Both are read-only. The raw pieces stay off
+    // the stage: they would be a second list that looks the same. For a built-in tag like
+    // String.raw both are part of JavaScript's own work, so `hidden` keeps the pieces off it too.
     createTemplateTexts(cooked: (string | undefined)[], raw: string[], hidden: boolean): JSValueReference {
         const rawTexts = this.createArray(raw.map(text => primitive(text)))
         const texts = this.createArray(cooked.map(text => primitive(text)))
-        const object = this.heap[texts.ref]
-        object.properties.raw = rawTexts
-        for (const ref of [rawTexts.ref, texts.ref]) {
-            this.heap[ref].frozen = true
-            if (hidden) this.heap[ref].builtin = 'template texts'
-        }
+        const pieces = this.heap[texts.ref]
+        pieces.properties.raw = rawTexts
+        pieces.frozen = true
+        if (hidden) pieces.builtin = 'template texts'
+        this.heap[rawTexts.ref].frozen = true
+        this.heap[rawTexts.ref].builtin = 'raw texts'
         return texts
     }
 
