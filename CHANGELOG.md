@@ -14,6 +14,16 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.9.0 (2026-12-19)
+
+The simulator now runs getters and setters, #private fields and methods, static blocks, Symbol, Map and Set, and Object.freeze and its relatives. A getter or a setter opens its own card, private and read-only properties are marked on the object, and the Class Definition example is on.
+
+### New
+
+- **engine:** run getters, setters, private members, symbols, maps and sets (2a7d4a8)
+- **stage:** show getter and setter calls, private fields, frozen objects, maps and sets (15bf369)
+- **examples:** turn on the class example (b970dc6)
+
 ## 2.7.3 (2026-12-19)
 
 The name badge of a part sits just above the top left of its ring and covers no code. A part you keep with a click now wears its badge too, so its name stays beside it.
