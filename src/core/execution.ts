@@ -2,6 +2,7 @@ import * as ESTree from 'estree'
 import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, FunctionObject, JSValue, JSValueReference, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, TraverseASTOptions } from "@/core/types"
 import Simulator, { SHORT_CIRCUIT, describeNode, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
+import { createRegExp } from '@/core/regexp'
 
 export const execHandlers = {} as NodeHandlerMap
 
@@ -11,6 +12,9 @@ const GLOBAL_VALUES: Record<string, JSValue> = {
     NaN: JS_VALUE_NAN,
     Infinity: { type: 'primitive', value: Infinity },
 }
+
+// Code that makes a function or class without a name of its own: it takes the name of its variable.
+const UNNAMED = ['ArrowFunctionExpression', 'FunctionExpression', 'ClassExpression']
 
 const isNullish = (value: JSValue) => value.type === 'primitive' && (value.value === undefined || value.value === null)
 
@@ -166,6 +170,7 @@ execHandlers["VariableDeclaration"] = function (astNode, options) {
         if (declarator.init) {
             this.traverseExec(declarator.init, options)
             const value = this.popMemval()
+            if (declarator.id.type === 'Identifier' && UNNAMED.includes(declarator.init.type)) this.nameFunction(value, declarator.id.name)
             this.bindPattern(declarator.id, value, options, (name, item) => {
                 this.writeVariable(name, item)
                 this.addExecutedStep(astNode)
@@ -441,10 +446,13 @@ execHandlers["SwitchStatement"] = function (astNode, options) {
 /* Expressions */
 
 execHandlers["Literal"] = function (astNode) {
-    if ('regex' in astNode && astNode.regex) {
-        throw new Error("This code uses a regular expression, which the simulator can't run yet.")
-    }
     this.addEvaluatingStep(astNode)
+    if ('regex' in astNode && astNode.regex) {
+        // /\d+/g: a new regular expression object, each time the code gets here.
+        this.pushMemval(createRegExp.call(this, astNode, astNode.regex.pattern, astNode.regex.flags))
+        this.addEvaluatedStep(astNode)
+        return
+    }
     this.pushMemval({ type: "primitive", value: astNode.value })
     this.addEvaluatedStep(astNode)
 }
@@ -620,6 +628,15 @@ execHandlers["AssignmentExpression"] = function (astNode, options) {
 
         this.popMemval()
         this.popMemval()
+        // In strict mode, a write to a frozen object is an error. Elsewhere it just does nothing.
+        if (object.type === "reference" && usedRight && options.strict && this.isFrozen(object.ref)) {
+            const maker = this.readProperty(object, 'constructor')
+            const name = this.isCallable(maker) ? this.getFunctionName(this.getHeapObject(maker.ref) as FunctionObject) : 'Object'
+            const what = this.getHeapObject(object.ref).type === 'array' ? '[object Array]' : `#<${name}>`
+            this.throwError(astNode, 'TypeError', this.hasOwnKey(object, key)
+                ? `Cannot assign to read only property '${key}' of object '${what}'`
+                : `Cannot add property ${key}, object is not extensible`)
+        }
         // A property of a text or a number cannot be changed: the value is just given back.
         if (object.type === "reference" && usedRight) this.writeProperty(object.ref, key, value)
         this.pushMemval(value)
@@ -800,11 +817,15 @@ execHandlers["CallExpression"] = function (astNode, options) {
         throw SHORT_CIRCUIT
     }
 
-    const args = evaluateArguments.call(this, astNode.arguments, options)
-    const fnValue = this.popMemval()
-    if (!this.isCallable(fnValue)) {
+    const given = evaluateArguments.call(this, astNode.arguments, options)
+    const called = this.popMemval()
+    if (!this.isCallable(called)) {
         this.throwError(astNode, 'TypeError', `${describeNode(callee)} is not a function`)
     }
+    // A function made by bind() runs the function it was made from.
+    const target = this.resolveBound(called, given, thisValue)
+    const { fnValue, args } = target
+    thisValue = target.thisValue
     const fn = this.getHeapObject(fnValue.ref) as FunctionObject
     if (fn.classNode) this.throwClassCall(astNode, fn)
 
@@ -819,6 +840,47 @@ execHandlers["CallExpression"] = function (astNode, options) {
     let bubbleUp
     try {
         bubbleUp = this.callFunction(astNode, fnValue, args, thisValue)
+    } catch (error) {
+        if (error === BUBBLE_UP_TYPE.THROW) this.addRethrownStep(astNode)
+        throw error
+    }
+    this.addEvaluatedStep(astNode, bubbleUp)
+}
+
+// tag`Hello ${name}!`: calls tag with the pieces of text first, then each value in between.
+execHandlers["TaggedTemplateExpression"] = function (astNode, options) {
+    this.addEvaluatingStep(astNode)
+    const tag = astNode.tag
+    const { quasis, expressions } = astNode.quasi
+    let thisValue: JSValue = JS_VALUE_UNDEFINED
+    if (tag.type === 'MemberExpression') {
+        thisValue = evaluateMember.call(this, tag, options)
+    } else {
+        this.traverseExec(tag, options)
+    }
+    for (const expression of expressions) this.traverseExec(expression, options)
+    const values = expressions.map(() => this.popMemval()).reverse()
+    const called = this.popMemval()
+    if (!this.isCallable(called)) {
+        this.throwError(astNode, 'TypeError', `${describeNode(tag)} is not a function`)
+    }
+    const isNative = Boolean((this.getHeapObject(called.ref) as FunctionObject).native)
+    // The pieces of text: as they read, and (in .raw) as they are written, where \n is two letters.
+    const texts = this.createTemplateTexts(quasis.map(part => part.value.cooked ?? undefined), quasis.map(part => part.value.raw), isNative)
+    const target = this.resolveBound(called, [texts, ...values], thisValue)
+    const fn = this.getHeapObject(target.fnValue.ref) as FunctionObject
+    if (fn.classNode) this.throwClassCall(astNode, fn)
+
+    if (fn.native) {
+        this.pushMemval(this.callNative(astNode, target.fnValue, target.args, target.thisValue, false))
+        this.noteNativeCall(fn.native)
+        this.addEvaluatedStep(astNode)
+        return
+    }
+
+    let bubbleUp
+    try {
+        bubbleUp = this.callFunction(astNode, target.fnValue, target.args, target.thisValue)
     } catch (error) {
         if (error === BUBBLE_UP_TYPE.THROW) this.addRethrownStep(astNode)
         throw error

@@ -10,17 +10,28 @@ const fail = (what: string): never => {
     throw new Error(`A memory snapshot is wrong: ${what}. Does the engine say so when it changes this (touchScope, touchObject)?`)
 }
 
-// Whether two lists or records hold the very same values under the same keys.
-const holdsSame = (a: object, b: object) => {
+// Whether two lists or records hold the very same values under the same keys. The keys in
+// `except` are left out: they hold a list or record of their own, compared apart.
+// It runs for every object at every step, so it makes no copies.
+const holdsSame = (a: object, b: object, except: readonly string[] = []) => {
     const keys = Object.keys(a)
-    return keys.length === Object.keys(b).length && keys.every(key => (a as Record<string, unknown>)[key] === (b as Record<string, unknown>)[key])
+    if (keys.length !== Object.keys(b).length) return false
+    for (const key of keys) {
+        if (except.includes(key)) continue
+        // Object.is: a date that is not valid holds NaN, which is the same value in both.
+        if (!Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false
+    }
+    return true
 }
 
+const SCOPE_PARTS = ['variables']
+const OBJECT_PARTS = ['properties', 'elements']
+
 const isSameScope = (copy: Scope, scope: Scope) =>
-    holdsSame({ ...copy, variables: null }, { ...scope, variables: null }) && holdsSame(copy.variables, scope.variables)
+    holdsSame(copy, scope, SCOPE_PARTS) && holdsSame(copy.variables, scope.variables)
 
 const isSameObject = (copy: HeapObject, object: HeapObject) =>
-    holdsSame({ ...copy, properties: null, elements: null }, { ...object, properties: null, elements: null })
+    holdsSame(copy, object, OBJECT_PARTS)
     && holdsSame(copy.properties, object.properties)
     && (copy.type !== 'array' || object.type !== 'array' || holdsSame(copy.elements, object.elements))
 
@@ -127,6 +138,8 @@ const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain =
     if (seen.includes(value.ref)) return '[Circular]'
     const object = heap[value.ref]
     if (object.type === 'function') return '[Function]'
+    if (object.regex) return { regex: `/${object.regex.source}/${object.regex.flags}`, lastIndex: object.regex.lastIndex }
+    if (object.date !== undefined) return { date: object.date }
     const inner = [...seen, value.ref]
     if (object.type === 'array') return object.elements.map(element => engineToPlain(element, heap, inner))
     return Object.fromEntries(Object.entries(object.properties).map(([key, item]) => [key, engineToPlain(item, heap, inner)]))
@@ -136,8 +149,12 @@ const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {
     if (typeof value === 'function') return '[Function]'
     if (typeof value !== 'object' || value === null) return value
     if (seen.includes(value)) return '[Circular]'
+    // A regular expression and a date are compared by what they hold, not by their properties.
+    const kind = Object.prototype.toString.call(value)
+    if (kind === '[object RegExp]') return { regex: String(value), lastIndex: (value as RegExp).lastIndex }
+    if (kind === '[object Date]') return { date: (value as Date).getTime() }
     // The engine keeps an error's name and message on the error itself, where beginners can see them.
-    if (Object.prototype.toString.call(value) === '[object Error]') {
+    if (kind === '[object Error]') {
         const error = value as Error
         return { name: error.name, message: error.message, ...nodeToPlain({ ...error }, seen) as object }
     }
@@ -206,7 +223,8 @@ const nodeOutcome = (code: string, names: string[] = []): Outcome => {
         logs.push([type, ...values.map(value => nodeToPlain(value))])
     }]))
     try {
-        const values = vm.runInNewContext(`${code}\n;[${names.join(', ')}]`, { console }, { timeout: 2000 }) as unknown[]
+        // structuredClone comes from the browser or Node, not from JavaScript itself: a new context lacks it.
+        const values = vm.runInNewContext(`${code}\n;[${names.join(', ')}]`, { console, structuredClone }, { timeout: 2000 }) as unknown[]
         return { logs, values: [...values].map(value => nodeToPlain(value)) }
     } catch (error) {
         return { error: describeNodeError(error), logs }

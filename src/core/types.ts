@@ -30,6 +30,19 @@ interface BaseObject {
     // set on objects JavaScript itself provides, like 'Math' or 'Array.prototype.push'.
     // They live at negative refs and the views leave them out.
     builtin?: string
+    // a regular expression like /\d+/g: what it looks for, and where its next search starts
+    regex?: RegExpSlot
+    // a Date: its moment, in milliseconds since the start of 1970. NaN for a date that is not valid.
+    date?: number
+    // made read-only by Object.freeze: its properties can no longer be changed, added or removed
+    frozen?: boolean
+}
+
+// What a regular expression object holds. It is never changed in place: a new one takes its place.
+export type RegExpSlot = {
+    source: string
+    flags: string
+    lastIndex: number
 }
 
 interface Object extends BaseObject {
@@ -55,6 +68,10 @@ export interface FunctionObject extends BaseObject {
     // a method or constructor: the object it belongs to (a class's prototype, or the class for static
     // methods), where `super` starts looking
     homeObject?: HeapRef
+    // the name it got from the variable it was first put in, like `add` in const add = () => …
+    name?: string
+    // made by bind(): the function it calls, with the `this` and the first arguments it always gets
+    bound?: { target: HeapRef, thisValue: JSValue, args: JSValue[] }
 }
 
 export type HeapObject = Object | ArrayObject | FunctionObject
@@ -255,7 +272,8 @@ export type CoerceHandlerMap = {
     'toNumber': (this: Simulator, jsValue: JSValue) => number,
     'toInt32': (this: Simulator, jsValue: JSValue) => number,
     'toUint32': (this: Simulator, jsValue: JSValue) => number,
-    'toPrimitive': (this: Simulator, jsValue: JSValue) => PrimitiveValue,
+    // `hint` 'number': what the value is in a sum or a comparison, where a date is its moment
+    'toPrimitive': (this: Simulator, jsValue: JSValue, hint?: 'number') => PrimitiveValue,
     'binaryOperator': (this: Simulator, operator: ESTree.BinaryOperator, left: JSValue, right: JSValue) => JSValuePrimitive,
     'logicalOperator': (this: Simulator, operator: ESTree.LogicalOperator, left: JSValue, getRightValue: () => JSValue) => JSValue,
     'assignmentOperator': (this: Simulator, operator: ESTree.AssignmentOperator, left: JSValue, getRightValue: () => JSValue) => JSValue,
