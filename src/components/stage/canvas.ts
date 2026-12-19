@@ -17,6 +17,7 @@ import {
     Size,
     countLines,
     fitCamera,
+    getFreeWidth,
     getCardHeight,
     getCardHeightAt,
     getCardWidth,
@@ -254,7 +255,7 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
         .filter((_, position) => !before.has(view.objects[position].ref) || view.objects[position].entries.some(entry => entry.changed))
         .map(rect => ({ ...rect, x: rect.x + shelfPlace.x, y: rect.y + shelfPlace.y }))
     const rect = uniteRects([own, ...touched])
-    const zoom = Math.min(maxZoom, (stage.width - 2 * margins.x) / rect.width)
+    const zoom = Math.min(maxZoom, getFreeWidth(stage, margins) / rect.width)
     const room = (stage.height - margins.top - margins.bottom) / zoom
     const bottom = shelfRect.y + shelfRect.height
     return fitCamera({ ...rect, height: Math.min(Math.max(rect.height, room), bottom - rect.y) }, stage, margins, maxZoom)

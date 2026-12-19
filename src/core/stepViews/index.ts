@@ -306,7 +306,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             layers: reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null)),
             leaving: note.leaving,
             flights: note.flights,
-            objects: collectObjects(step, numbers),
+            objects: collectObjects(step, numbers, src),
             output,
             kept,
             paused,

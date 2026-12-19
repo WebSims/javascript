@@ -13,6 +13,7 @@ import { Film, TIMING, createFilm, getNow, isMotionReduced } from '@/components/
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
 import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
 import Printed from '@/components/stage/Printed'
+import QueuePanel, { QUEUE_PANEL_WIDTH } from '@/components/stage/QueuePanel'
 import Scene from '@/components/stage/Scene'
 import StageControls from '@/components/stage/StageControls'
 import StageNotice from '@/components/stage/StageNotice'
@@ -27,7 +28,11 @@ const NARROW_BELOW = 640
 const MARGINS = {
     wide: { x: 28, top: 56, bottom: 24 },
     narrow: { x: 10, top: 42, bottom: 60 },
+    // with the list of what waits to run at the right side
+    roomy: { x: 28, top: 56, bottom: 24, right: QUEUE_PANEL_WIDTH },
 }
+// From this width on, the camera keeps the right side free for that list.
+const ROOMY_FROM = 900
 // A frame that took longer than this, in milliseconds, counts as this long: the film does not
 // leap when the page was busy.
 const MAX_FRAME = 64
@@ -70,7 +75,11 @@ const Stage: React.FC = () => {
     const index = currentStep?.index ?? 0
 
     const isNarrow = stageSize.width < NARROW_BELOW
-    const margins = isNarrow ? MARGINS.narrow : MARGINS.wide
+    // A program with code that runs later gets a list of what waits, at the right side of a
+    // wide screen. The camera keeps that side free when the screen is wide enough for both.
+    const hasQueues = stepViews.usesQueues
+    const keepsSideFree = hasQueues && stageSize.width >= ROOMY_FROM
+    const margins = isNarrow ? MARGINS.narrow : keepsSideFree ? MARGINS.roomy : MARGINS.wide
     const canvas = useCanvas(isNarrow)
 
     const [shown, setShown] = useState<Shown>({ views: stepViews, step: index, film: null, sight: NO_SIGHT, origin: MAIN_ORIGIN })
@@ -353,6 +362,8 @@ const Stage: React.FC = () => {
                 onFollowClick={handleFollowClick}
                 onOverviewClick={handleOverviewClick}
             />
+
+            {view.queues && <QueuePanel queues={view.queues} isNarrow={isNarrow} />}
 
             <Printed lines={view.output} isNarrow={isNarrow} />
         </div>

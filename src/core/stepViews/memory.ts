@@ -50,7 +50,19 @@ export const toCell = (name: string, value: JSValue, scope: number, memory: Memo
     return { name, value: text, type, ref, keeps, changed, read, scope }
 }
 
-export const collectObjects = (step: ExecStep, numbers: KeptNumbers): HeapItem[] => {
+// The code that made a promise, in a word or two: `new Promise`, `then()`, `greet()`.
+const describeOrigin = (origin: ESTree.Node | undefined, src: (node: ESTree.Node) => string) => {
+    if (origin?.type === 'NewExpression') return 'new Promise'
+    if (origin?.type !== 'CallExpression') return undefined
+    const callee = origin.callee
+    if (callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier') {
+        const isStatic = callee.object.type === 'Identifier' && callee.object.name === 'Promise'
+        return `${isStatic ? 'Promise.' : ''}${callee.property.name}()`
+    }
+    return `${src(callee)}()`
+}
+
+export const collectObjects = (step: ExecStep, numbers: KeptNumbers, src: (node: ESTree.Node) => string): HeapItem[] => {
     const { heap } = step.memorySnapshot
     const change = step.memoryChange
     return Object.entries(heap)
@@ -66,7 +78,7 @@ export const collectObjects = (step: ExecStep, numbers: KeptNumbers): HeapItem[]
                 // A promise shows what became of it, not keys. It changes once: when it gets its value.
                 const state = object.promise
                 const entries = state.status === 'pending' ? [] : [{ ...toEntry(state.status === 'fulfilled' ? 'value' : 'error', state.value), changed: step.settled === ref }]
-                return { ref, type: 'promise' as const, status: state.status, entries }
+                return { ref, type: 'promise' as const, status: state.status, from: describeOrigin(object.origin, src), entries }
             }
             if (object.type === 'array') {
                 return { ref, type: 'array' as const, entries: object.elements.map((element, index) => toEntry(String(index), element)) }
