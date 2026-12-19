@@ -1128,6 +1128,7 @@ class Simulator {
             throw new Error("This code uses an async generator function, which the simulator can't run yet.")
         }
         // A generator function does not run its code now: it gives a generator to run it with.
+        if (node.generator && node.async) throw new Error("This code uses async generators, which the simulator can't run yet.")
         if (node.generator) return startGenerator.call(this, node, fnRef, thisValue, args.length)
         // An async function runs up to its first await. Its answer is a promise.
         if (node.async) {

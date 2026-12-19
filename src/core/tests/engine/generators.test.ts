@@ -1,5 +1,5 @@
-import { describe, it } from 'vitest'
-import { expectSameAsNode } from '@/core/tests/run'
+import { describe, expect, it } from 'vitest'
+import { expectSameAsNode, runEngine } from '@/core/tests/run'
 
 // Generator functions: function*, yield and yield*, and the generator objects they give.
 
@@ -73,4 +73,8 @@ describe('the ways to write a generator', () => {
         ['used by built-ins', 'function* g() { yield 3; yield 1; yield 2 }\nconst a = Array.from(g(), n => n * 2)\nconst m = Math.max(...g())\nconst o = Object.fromEntries((function* () { yield ["k", 1] })())', ['a', 'm', 'o']],
         ['arguments in a generator are its own', 'function* g(a, ...rest) { yield a; yield rest }\nconst r = [...g(1, 2, 3)]', ['r']],
     ])('%s', (_, code, names) => expectSameAsNode(code, names))
+
+    it('says that async generators cannot run yet', () => {
+        expect(() => runEngine('async function* g() { yield 1 }\nconst it = g()')).toThrow("can't run yet")
+    })
 })

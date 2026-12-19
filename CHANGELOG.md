@@ -14,6 +14,18 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.10.1 (2026-12-19)
+
+A second example shows how an object hands out its items one by one to a loop. Async generators now say that they cannot run yet.
+
+### New
+
+- **examples:** add an iterator range example (11aeff8)
+
+### Fixes
+
+- **engine:** say that async generators can't run yet (dc436f5)
+
 ## 2.10.0 (2026-12-19)
 
 The simulator now runs generator functions: a call pauses at every yield, keeps its memory on its card and goes on when it is asked for the next value. Loops, spread and destructuring work with anything that can hand out items one by one.
