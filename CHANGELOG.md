@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.38.0 (2026-12-21)
+
+At the end of a run, the player offers what to do next: change the code, watch the next example, or take the lessons.
+
+### New
+
+- **player:** offer what to do next at the end of a run (4d16e4a)
+
 ## 2.37.0 (2026-12-21)
 
 In a for...of loop over an array in a variable, the value of each round now flies out of the array's item into the loop's variable, and the sentence says which item it is: "price now holds 10, the next item of prices."
