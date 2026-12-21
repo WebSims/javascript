@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.53.0 (2026-12-21)
+
+A loop shows which round it is in, on the line it starts on, and the sentence of its test says what comes next: "Round 2 starts." or "The loop ends after 3 rounds."
+
+### New
+
+- **stage:** show which round a loop is in (de89b35)
+
 ## 2.52.0 (2026-12-21)
 
 Every page has its own title in the browser tab, so tabs and the history tell them apart.
