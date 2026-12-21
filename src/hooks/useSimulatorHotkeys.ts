@@ -43,6 +43,20 @@ const useSimulatorHotkeys = ({ files, activeFile, mode, toggleMode, ownPath, nav
         [mode, toggleMode]
     )
 
+    // The keys most code playgrounds run the code with. In the editor, the editor's own action
+    // does the same (CodeEditor).
+    useHotkeys(
+        'mod+enter',
+        (event) => {
+            event.preventDefault()
+            if (mode !== 'RUN') {
+                toggleMode()
+            }
+        },
+        { preventDefault: true },
+        [mode, toggleMode]
+    )
+
     useHotkeys(
         'mod+shift+e',
         (event) => {

@@ -8,6 +8,7 @@ import { MenuIcon, PlayIcon, CodeIcon } from 'lucide-react'
 import DesktopMenu from '@/layouts/components/DesktopMenu'
 import MobileMenu from '@/layouts/components/MobileMenu'
 import { getAppBuild, getAppVersion } from '@/lib/utils'
+import { getRunKeys, getRunKeysForAria } from '@/lib/keyboard'
 
 type HeaderProps = {
     // shown in place of the Run / Code button, on pages that have no code mode
@@ -71,6 +72,8 @@ const Header: React.FC<HeaderProps> = ({ actions, tools }) => {
                         variant='default'
                         size="sm"
                         onClick={toggleMode}
+                        title={currentMode === 'RUN' ? 'Back to the code' : `Run the code (${getRunKeys()})`}
+                        aria-keyshortcuts={currentMode === 'RUN' ? undefined : getRunKeysForAria()}
                         className={`w-20 text-white ${currentMode === 'RUN'
                             ? 'bg-blue-600 hover:bg-blue-700 border-blue-600'
                             : 'bg-green-700 hover:bg-green-800 border-green-700'

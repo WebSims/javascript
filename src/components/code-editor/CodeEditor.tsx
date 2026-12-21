@@ -156,6 +156,10 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
         if (editorRef.current) goToPlace(editorRef.current)
     }), [])
 
+    // The editor's actions are set up once: they run the newest toggle, with the address of now.
+    const toggleModeRef = useRef(toggleMode)
+    useEffect(() => { toggleModeRef.current = toggleMode })
+
     // Add refs for files and activeFile to avoid stale closure in Monaco actions
     const filesRef = useRef(files)
     const activeFileRef = useRef(activeFile)
@@ -255,7 +259,22 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                     monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyR,
                 ],
                 run: () => {
-                    toggleMode()
+                    toggleModeRef.current()
+                },
+            })
+
+            // Ctrl or Cmd with Enter runs the code, as in most code playgrounds. Without this
+            // the editor would add a line.
+            editor.addAction({
+                id: 'runCode',
+                label: 'Run the Code',
+                keybindings: [
+                    monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
+                ],
+                contextMenuGroupId: 'navigation',
+                contextMenuOrder: 1,
+                run: () => {
+                    toggleModeRef.current()
                 },
             })
         }
