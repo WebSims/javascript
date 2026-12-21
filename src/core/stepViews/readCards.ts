@@ -394,7 +394,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
     } else if (node.type === 'StaticBlock') {
         note.sentence = 'Leave the static { } block.'
     } else {
-        note.sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : 'Leave the { } block.'
+        note.sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : `Leave the { } block.${describeGone(tools, moment)}`
     }
     // The scope that ends here stays alive when a function made in it can still be reached.
     const ended = before?.memorySnapshot.scopes[change.scopeIndex]
@@ -428,6 +428,22 @@ const readStop = ({ src }: Tools, { frame, step, note }: Moment, { reason, loop 
     }
     // The test of the loop shows as the place to look, when the loop runs on the top card.
     if (test && frame.loops?.some(item => item.node === loop?.node)) note.focusOverride = (test as RangedNode).range
+}
+
+// What a { } block made for itself is gone when the code leaves it: which names, and where
+// they lived. '' when it made nothing, or when a function still uses its memory.
+const describeGone = (tools: Tools, moment: Moment): string => {
+    const { step, before, memory } = moment
+    const change = step.memoryChange
+    if (change.type !== 'pop_scope') return ''
+    const scope = before?.memorySnapshot.scopes[change.scopeIndex]
+    const names = scope ? Object.keys(scope.variables) : []
+    if (!scope || names.length === 0 || memory.ended[scope.id]) return ''
+    const word = tools.blockOf(scope.id)
+    const [are, they] = names.length > 1 ? ['are', 'they'] : ['is', 'it']
+    // each round of a loop goes into the block anew
+    const why = word?.endsWith('loop') ? 'each round makes its own' : `${they} lived only inside ${word && word !== 'block' ? `the ${word}` : 'this { } block'}`
+    return ` ${listNames(names)} ${are} gone from memory: ${why}.`
 }
 
 // The run is over.

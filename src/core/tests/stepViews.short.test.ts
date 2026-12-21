@@ -74,3 +74,31 @@ describe('a property read through a name or a sum', () => {
         expect(sentences).toContain('cat["age"] is 4.')
     })
 })
+
+describe('a test that compares nothing', () => {
+    it('is asked as "Is x true?"', () => {
+        const sentences = sentencesOf('const list = [1]\nlet done = false\nif (!done) { done = true }\nif (done) { done = false }\nif (done) { done = true } else if (list.length) { done = true }\nif (list.length > 0) { done = false }')
+        expect(sentences).toContain('Next: check the if. Is !done true?')
+        expect(sentences).toContain('Next: check the if. Is done true?')
+        expect(sentences).toContain('Next: check the else if. Is list.length true?')
+        expect(sentences).toContain('Next: check the if. Is list.length > 0?')
+    })
+})
+
+describe('the end of a { } block', () => {
+    it('says which names are gone, and where they lived', () => {
+        const sentences = sentencesOf('let n = 1\nif (n > 0) {\n  const twice = n * 2\n  n = twice\n}\nfor (let i = 0; i < 1; i++) {\n  const tmp = i\n  n += tmp\n}\n{\n  let a = 1\n  let b = 2\n  n += a + b\n}\ntry {\n  null.x\n} catch (error) {\n  n = 0\n}')
+        expect(sentences).toContain('Leave the { } block. twice is gone from memory: it lived only inside the if.')
+        expect(sentences).toContain('Leave the { } block. tmp is gone from memory: each round makes its own.')
+        expect(sentences).toContain('Leave the { } block. a and b are gone from memory: they lived only inside this { } block.')
+        expect(sentences).toContain('Leave the { } block. error is gone from memory: it lived only inside the catch.')
+    })
+})
+
+describe('an error object', () => {
+    it('is said to be made, like any other object', () => {
+        const sentences = sentencesOf('const problem = new Error("no milk")\nconst other = new TypeError("not a number")')
+        expect(sentences).toContain('A new error object is made: Error: no milk.')
+        expect(sentences).toContain('A new error object is made: TypeError: not a number.')
+    })
+})
