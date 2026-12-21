@@ -183,6 +183,8 @@ export const readEvaluating: Reader = (tools, moment) => {
 // What a new variable gets, as its "Next:" sentence says it. Long code is not quoted.
 const describeRightSide = (init: ESTree.Expression, src: Tools['src']) => {
     const written = src(init)
+    // a value written as it is, like 12 or "hi", is no sum to work out
+    if (init.type === 'Literal' && written.length <= MAX_QUOTE) return written
     if (written.length <= MAX_QUOTE) return `the value of ${written}`
     return nameLongCode(init) ?? 'the value of the right side'
 }
@@ -382,19 +384,21 @@ const isTaken = (value: JSValue) =>
 // The test of an if or of a `? :` has its value: the code picks its way. The side it passes
 // over is noted, and the sentence says where the code goes on.
 const readChoice = (tools: Tools, moment: Moment) => {
-    const { tests, src } = tools
+    const { tests, src, code } = tools
     const { step, frame, value, note } = moment
     const choice = tests.get(step.node as ESTree.Node)
     if (!choice || !value || step.bubbleUp) return
     const isYes = isTaken(value)
     const isPlain = value.type === 'primitive' && typeof value.value === 'boolean'
     const passed = (isYes ? choice.alternate : choice.consequent) as RangedNode | null | undefined
-    frame.choices = [...(frame.choices ?? []).filter(item => item.node !== choice), { node: choice, skipped: passed?.range ?? null, isOver: false }]
+    const answer = choice.type === 'IfStatement' ? { range: (choice.test as RangedNode).range, isYes } : undefined
+    frame.choices = [...(frame.choices ?? []).filter(item => item.node !== choice), { node: choice, skipped: passed?.range ?? null, isOver: false, ...(answer ? { answer } : null) }]
     const counts = isPlain ? '' : ` That counts as ${isYes}.`
     if (choice.type === 'ConditionalExpression') {
         note.sentence += `${counts} The ? picks ${src(isYes ? choice.consequent : choice.alternate)}.`
     } else if (isYes) {
-        note.sentence += `${counts} Run the code inside the if.`
+        const isElseIf = /\belse\s*$/.test(code.slice(0, (choice as RangedNode).range[0]))
+        note.sentence += `${counts} Run the code inside the ${isElseIf ? 'else if' : 'if'}.`
     } else {
         note.sentence += `${counts} ${choice.alternate?.type === 'IfStatement' ? 'Skip to the else if' : choice.alternate ? 'Skip to the else' : 'Skip the code inside the if'}.`
     }

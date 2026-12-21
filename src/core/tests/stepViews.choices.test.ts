@@ -97,3 +97,35 @@ describe('the side of a ? : that is not picked', () => {
         expect(test.skipped).toEqual(['"some"'])
     })
 })
+
+describe('what the test of an if came to', () => {
+    // the marks on the card on top at each step: the code each test ends with, and its answer
+    const answersOf = (code: string) => viewsOf(code).map(view => ({
+        sentence: view.sentence,
+        answers: (view.layers[view.layers.length - 1]?.answers ?? []).map(answer => `${code.slice(answer.at - 3, answer.at)}: ${answer.isYes}`),
+    }))
+
+    it('stays on the test while the code the if picked runs', () => {
+        const code = 'let n = 5\nif (n > 3) {\n  n = 1\n}\nn\n'
+        const steps = answersOf(code)
+        const test = steps.findIndex(step => step.sentence.endsWith('Run the code inside the if.'))
+        const end = steps.findIndex(step => step.sentence.startsWith('The if is finished'))
+        // the step of the test shows its value in the code, so no mark yet
+        expect(steps[test].answers).toEqual([])
+        for (const step of steps.slice(test + 1, end + 1)) expect(step.answers).toEqual(['> 3: true'])
+        expect(steps[end + 1].answers).toEqual([])
+    })
+
+    it('marks each test of an else if chain', () => {
+        const code = 'let n = 2\nlet size = ""\nif (n > 3) {\n  size = "big"\n} else if (n > 1) {\n  size = "medium"\n} else {\n  size = "small"\n}\n'
+        const step = answersOf(code).find(item => item.sentence === 'size now holds "medium".')
+        expect(step?.answers).toEqual(['> 3: false', '> 1: true'])
+        // the sentence names the part of the chain that runs
+        expect(answersOf(code).map(item => item.sentence)).toContain('Is 2 greater than 1? Yes, so it is true. Run the code inside the else if.')
+    })
+
+    it('leaves a ? : alone: it is one line', () => {
+        const code = 'let n = 0\nconst word = n ? "some" : "none"\n'
+        expect(answersOf(code).every(step => step.answers.length === 0)).toBe(true)
+    })
+})

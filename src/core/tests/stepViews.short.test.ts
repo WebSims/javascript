@@ -14,6 +14,13 @@ describe('sentences about long code', () => {
         expect(sentencesOf('const point = { x: 1 }')).toContain('Next: put the value of { x: 1 } in point.')
     })
 
+    it('says a value that is written as it is without "the value of"', () => {
+        const sentences = sentencesOf('let age = 12\nlet name = "Sam"\nlet next = age + 1')
+        expect(sentences).toContain('Next: put 12 in age.')
+        expect(sentences).toContain('Next: put "Sam" in name.')
+        expect(sentences).toContain('Next: put the value of age + 1 in next.')
+    })
+
     it('points at the right side when long code has no word of its own', () => {
         const sentences = sentencesOf('const price = 10\nconst total = price * 2 + price * 3 + price * 4 + price * 5 + price * 6 + price * 7')
         expect(sentences).toContain('Next: put the value of the right side in total.')

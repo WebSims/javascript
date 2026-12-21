@@ -72,6 +72,8 @@ export type Choice = {
     skipped: [number, number] | null
     // The if has finished in this step: it still shows what it skipped, and is gone at the next step.
     isOver: boolean
+    // What the test of an if came to, and where the test is written.
+    answer?: { range: [number, number], isYes: boolean }
 }
 
 export type PendingCall = {

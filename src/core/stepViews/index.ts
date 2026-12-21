@@ -228,10 +228,14 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
         const subs = outermostSubs(frame.subs.values(), frame.codeRange)
         const skipped = (frame.choices ?? []).flatMap(choice => choice.skipped ? [choice.skipped] : [])
+        // The step that works a test out shows the value in its place: the mark comes after.
+        const answers = (frame.choices ?? []).flatMap(({ answer }) =>
+            answer && !subs.some(sub => sub.range[0] <= answer.range[0] && sub.range[1] >= answer.range[1]) ? [{ at: answer.range[1], isYes: answer.isYes }] : [])
         const loops = (frame.loops ?? []).filter(loop => loop.rounds > 0).map(loop => ({ at: (loop.node as RangedNode).range[0], round: loop.rounds }))
         return {
             ...(uses.length > 0 ? { uses } : null),
             ...(skipped.length > 0 ? { skipped } : null),
+            ...(answers.length > 0 ? { answers } : null),
             ...(loops.length > 0 ? { loops } : null),
             id: frame.id,
             depth,
