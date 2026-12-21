@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.52.0 (2026-12-21)
+
+Every page has its own title in the browser tab, so tabs and the history tell them apart.
+
+### New
+
+- **a11y:** give every page its own title in the browser tab (b43aab0)
+
 ## 2.51.0 (2026-12-21)
 
 Bug hunts: after each of the first four units, watch a program go wrong, find the line with the bug and pick the fix.
