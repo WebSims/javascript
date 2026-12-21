@@ -268,7 +268,11 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
     const oldText = formatValue(old, before.memorySnapshot.heap)
     const newText = formatValue(change.value, heap)
     const ownerId = change.type === 'write_variable' ? findOwner(frames, step, change.scopeIndex, change.scopeId) : undefined
-    const where = change.type === 'write_variable' && change.scopeIndex < 0 && ownerId !== undefined ? `, in ${keptPlace(ownerId, reading)}` : ''
+    // a variable of another card: said where it lives, like a read says where it was found
+    const owner = frames.find(item => item.id === ownerId)
+    const where = change.type !== 'write_variable' || ownerId === undefined ? ''
+        : change.scopeIndex < 0 ? `, in ${keptPlace(ownerId, reading)}`
+            : owner && owner !== frame ? `, in ${nameOf(owner)}'s memory` : ''
     const holds = `${name} now holds ${newText}${where}.`
 
     if (isUpdate) {
@@ -703,7 +707,10 @@ const readValue: Reader = (tools, moment) => {
         }
         if (change.type === 'write_variable') {
             const ownerId = findOwner(frames, step, change.scopeIndex, change.scopeId)
+            const owner = frames.find(item => item.id === ownerId)
             if (change.scopeIndex < 0 && ownerId !== undefined) note.sentence = `${src(expression.left)} now holds ${held}, in ${keptPlace(ownerId, reading)}.`
+            // a variable of another card: said where it lives, like a read says where it was found
+            else if (owner && owner !== frame && expression.left.type === 'Identifier') note.sentence += ` It lives in ${nameOf(owner)}'s memory.`
             // A property of the global object is a variable of the main program.
             if (expression.left.type === 'MemberExpression') {
                 note.sentence = `${src(expression.left.object)} is the global object, so ${change.variableName} is a variable of the main program: it now holds ${held}.`

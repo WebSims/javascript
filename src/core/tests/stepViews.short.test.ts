@@ -102,3 +102,19 @@ describe('an error object', () => {
         expect(sentences).toContain('A new error object is made: TypeError: not a number.')
     })
 })
+
+describe('a call that changes a variable of another card', () => {
+    it('says where that variable lives', () => {
+        const sentences = sentencesOf('let count = 0\nfunction add() { count = count + 1 }\nfunction bump() { count++ }\nfunction more() { count += 2 }\nadd()\nbump()\nmore()\ncount = 9')
+        expect(sentences).toContain('count now holds 1. It lives in the main program\'s memory.')
+        expect(sentences).toContain('count++ adds 1 to count: 1 + 1 is 2. count now holds 2, in the main program\'s memory.')
+        expect(sentences).toContain('count += 2 means count = count + 2. 2 + 2 is 4, so count now holds 4, in the main program\'s memory.')
+        // its own card changes it: nothing to add
+        expect(sentences).toContain('count now holds 9.')
+    })
+
+    it('names the call when the variable is of a call that still runs', () => {
+        const sentences = sentencesOf('function outer() {\n  let n = 0\n  function inner() { n = 5 }\n  inner()\n  return n\n}\nouter()')
+        expect(sentences).toContain('n now holds 5. It lives in outer()\'s memory.')
+    })
+})
