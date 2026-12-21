@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.41.0 (2026-12-21)
+
+Long variable names and values in memory are shown whole: the memory panel grows with the program and a row shares its width between name and value.
+
+### New
+
+- **stage:** show long names and values in memory whole (ddf5922)
+
 ## 2.40.0 (2026-12-21)
 
 The try and catch example is now a short program: a division by zero throws, the program catches the error and goes on.
