@@ -214,6 +214,52 @@ for (let price of prices) {
     learned: 'Code that reads the length and the items of a list works for a list of any size. That is why the numbers are not typed in.',
 }
 
+export const MODERN_PROJECT: Project = {
+    id: 'project-modern',
+    title: 'The test scores',
+    task: 'A teacher keeps the scores of a test in a list. Write the program that finds the scores that pass, counts them, and gives everyone bonus points.',
+    given: `const scores = [40, 75, 90, 55]
+`,
+    otherGiven: `const scores = [80, 20, 65, 60, 99]
+`,
+    jobs: [
+        {
+            say: 'A score of 60 or more passes. With `filter` and an arrow function, put the scores that pass in a box `passed`. It ends as [75, 90].',
+            variable: 'passed',
+            equals: '[75, 90]',
+            otherEquals: '[80, 65, 60, 99]',
+            hint: 'Write an arrow function that takes a score and says `true` when it is 60 or more: use `>=`. Then hand that function to `scores.filter`.',
+            how: `const isPass = n => n >= 60
+const passed = scores.filter(isPass)`,
+            needs: { pattern: '\\.filter\\s*\\(', say: 'Job 1 asks for `filter`: hand it a function that says `true` for a score that passes.' },
+        },
+        {
+            say: 'Count the scores that pass, in a box `count`. It ends as 2.',
+            variable: 'count',
+            equals: '2',
+            otherEquals: '4',
+            hint: 'The list `passed` knows how many items it has: read its `length`.',
+            how: `const isPass = n => n >= 60
+const passed = scores.filter(isPass)
+const count = passed.length`,
+        },
+        {
+            say: 'Everyone gets 5 bonus points. With `map`, make a list `bonus` with every score plus 5. It ends as [45, 80, 95, 60].',
+            variable: 'bonus',
+            equals: '[45, 80, 95, 60]',
+            otherEquals: '[85, 25, 70, 65, 104]',
+            hint: 'Write an arrow function that takes a score and gives the score plus 5. Then hand it to `scores.map`.',
+            how: `const isPass = n => n >= 60
+const passed = scores.filter(isPass)
+const count = passed.length
+const addFive = n => n + 5
+const bonus = scores.map(addFive)`,
+            needs: { pattern: '\\.map\\s*\\(', say: 'Job 3 asks for `map`: hand it a function that gives a score plus 5.' },
+        },
+    ],
+    learned: '`filter` and `map` do the loop for you. You only write the small function that decides about one item, or changes it.',
+}
+
 export const DEEPER_PROJECT: Project = {
     id: 'project-deeper',
     title: 'The piggy bank',
@@ -283,7 +329,7 @@ let other = bank2(gift)`,
     learned: 'Every call of `makeBank` makes a new kept box. A function carries the memory it was made in, and no other code can reach it.',
 }
 
-export const PROJECTS: Project[] = [VALUES_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, DATA_PROJECT, DEEPER_PROJECT]
+export const PROJECTS: Project[] = [VALUES_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, DATA_PROJECT, MODERN_PROJECT, DEEPER_PROJECT]
 
 // What the learner wrote, as the lines of a program: it ends with a new line.
 const asLines = (written: string) => written === '' || written.endsWith('\n') ? written : `${written}\n`
@@ -323,7 +369,7 @@ export const getMissingLine = (index: number, job: Job) => `Job ${index + 1} is 
 
 // A job that is right with the given lines only: `other` is what the second run gave.
 export const getHalfLine = (index: number, job: Job, other: string | undefined) =>
-    `Job ${index + 1} works with these numbers only. With other values in the lines at the top, \`${job.variable}\` should end as \`${job.otherEquals}\`, but your program gives \`${other ?? 'nothing'}\`. Let the code work it out from the boxes.`
+    `Job ${index + 1} works with these numbers only. With other values in the lines at the top, \`${job.variable}\` should end as \`${job.otherEquals}\`, but your program gives \`${other ?? 'nothing'}\`. Your code has to work with any values there.`
 
 // What the learner hears about a run. '' when every job is done.
 export const getProjectVerdict = (project: Project, written: string, lastStep: ExecStep | undefined, otherLastStep: ExecStep | undefined): string => {

@@ -183,7 +183,7 @@ describe('what the learner earned', () => {
 
     it('is one line of steps: the lessons of a unit, then its puzzle, its bug hunt and its project', () => {
         expect(PATH_STEPS.slice(0, 8).map(step => step.id)).toEqual(['variables', 'math', 'text', 'copies', 'puzzle-values', 'bug-values', 'project-values', 'decisions'])
-        expect(PATH_STEPS).toHaveLength(LESSONS.length + 15)
+        expect(PATH_STEPS).toHaveLength(LESSONS.length + 18)
         expect(new Set(PATH_STEPS.map(step => step.to)).size).toBe(PATH_STEPS.length)
         expect(PATH_STEPS[PATH_STEPS.length - 1].id).toBe('project-deeper')
     })

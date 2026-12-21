@@ -1,6 +1,6 @@
-import { DATA_BUG, DEEPER_BUG, FLOW_BUG, FUNCTIONS_BUG, VALUES_BUG } from '@/lessons/bugs'
-import { DATA_PROJECT, DEEPER_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, VALUES_PROJECT } from '@/lessons/projects'
-import { DATA_PUZZLE, DEEPER_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, VALUES_PUZZLE } from '@/lessons/puzzles'
+import { DATA_BUG, DEEPER_BUG, FLOW_BUG, FUNCTIONS_BUG, MODERN_BUG, VALUES_BUG } from '@/lessons/bugs'
+import { DATA_PROJECT, DEEPER_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, MODERN_PROJECT, VALUES_PROJECT } from '@/lessons/projects'
+import { DATA_PUZZLE, DEEPER_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, MODERN_PUZZLE, VALUES_PUZZLE } from '@/lessons/puzzles'
 import { Lesson, Unit } from '@/lessons/types'
 
 // The beginner path, in order. Every lesson is a short program that the run view plays, cut
@@ -1578,7 +1578,7 @@ export const UNITS: Unit[] = [
     { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS], puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
-    { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, short functions, and new lists from old ones.', lessons: [CONST, ARROWS, MAP] },
+    { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, short functions, and new lists from old ones.', lessons: [CONST, ARROWS, MAP], puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
     { id: 'together', title: 'Going deeper', summary: 'Functions that remember, and functions that call themselves.', lessons: [CLOSURES, RECURSION], puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
 ]
 

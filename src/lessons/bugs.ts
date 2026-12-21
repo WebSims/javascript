@@ -76,6 +76,24 @@ let last = names[count]
     learned: 'The places of a list start at 0, so the last item sits at `length - 1`. Reading a place that is not there gives undefined, without an error.',
 }
 
+export const MODERN_BUG: BugHunt = {
+    id: 'bug-modern',
+    title: 'The list that stayed the same',
+    story: 'This program should double every price, so `first` should end as 8. But it ends as 4.',
+    hint: 'Watch the lists beside the card while `map` works. Does `prices` change? Where does the new list go?',
+    code: `let prices = [4, 10, 6]
+const double = n => n * 2
+prices.map(double)
+let first = prices[0]
+`,
+    line: 2,
+    fix: 'prices = prices.map(double)',
+    wrong: ['prices = prices.filter(double)', 'double(prices)'],
+    goals: [{ variable: 'first', equals: '8' }],
+    found: 'Yes. `map` made a new list with the doubled prices, but no box got it. The new list was lost, and `prices` stayed as it was.',
+    learned: '`map` never changes a list: it gives back a new one. Keep that list in a box, or it is lost.',
+}
+
 export const DEEPER_BUG: BugHunt = {
     id: 'bug-deeper',
     title: 'Everything times zero',
@@ -97,7 +115,7 @@ let result = fact(3)
     learned: 'The call that stops a recursion gives the first real answer, and every other answer is built on it. One wrong value there spoils them all.',
 }
 
-export const BUGS: BugHunt[] = [VALUES_BUG, FLOW_BUG, FUNCTIONS_BUG, DATA_BUG, DEEPER_BUG]
+export const BUGS: BugHunt[] = [VALUES_BUG, FLOW_BUG, FUNCTIONS_BUG, DATA_BUG, MODERN_BUG, DEEPER_BUG]
 
 // The lines of the program, as they are shown.
 export const getBugLines = (bug: BugHunt) => bug.code.replace(/\n$/, '').split('\n')

@@ -69,6 +69,22 @@ export const DATA_PUZZLE: Puzzle = {
     learned: 'A loop over a list reads each item when it gets to it. What changes in the list after the loop is not added up.',
 }
 
+export const MODERN_PUZZLE: Puzzle = {
+    id: 'puzzle-modern',
+    title: 'Big ones at half price',
+    task: 'A shop puts its big prices on sale: every price over 5 is cut in half. Put the lines in order so that `list` ends as [5, 3] and `first` as 5.',
+    hint: 'Pick first, then cut: once 10 and 6 are cut in half, they are not over 5 any more. And a box has to be made before a line uses it.',
+    lines: [
+        'const half = n => n / 2',
+        'let list = [4, 10, 6]',
+        'list = list.filter(n => n > 5)',
+        'list = list.map(half)',
+        'const first = list[0]',
+    ],
+    goals: [{ variable: 'list', equals: '[5, 3]' }, { variable: 'first', equals: '5' }],
+    learned: 'The order of `filter` and `map` matters: each one works on the list that the line before it made.',
+}
+
 export const DEEPER_PUZZLE: Puzzle = {
     id: 'puzzle-deeper',
     title: 'Add up to four',
@@ -87,7 +103,7 @@ export const DEEPER_PUZZLE: Puzzle = {
     learned: 'A function that calls itself has to ask first whether it is done. When the call comes before that question, the calls never end.',
 }
 
-export const PUZZLES: Puzzle[] = [VALUES_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, DATA_PUZZLE, DEEPER_PUZZLE]
+export const PUZZLES: Puzzle[] = [VALUES_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, DATA_PUZZLE, MODERN_PUZZLE, DEEPER_PUZZLE]
 
 export const getPuzzle = (id: string | undefined) => PUZZLES.find(puzzle => puzzle.id === id)
 

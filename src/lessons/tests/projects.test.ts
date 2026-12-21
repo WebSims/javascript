@@ -16,8 +16,18 @@ const tryLines = (project: Project, written: string) => {
 }
 
 describe('the projects', () => {
+    // The other values of the test scores hold a 60, so a `>` in place of `>=` is found.
+    it('find a wrong edge with the second run, not only a typed-in answer', () => {
+        const project = PROJECTS.find(item => item.id === 'project-modern')!
+        const { jobs, verdict } = tryLines(project, 'const passed = scores.filter(n => n > 60)\n')
+        expect(jobs).toEqual(['half', 'open', 'open'])
+        expect(verdict).toBe(getHalfLine(0, project.jobs[0], '[80, 65, 99]'))
+        expect(verdict).toContain('Your code has to work with any values there.')
+        expect(tryLines(project, 'const passed = [75, 90]\n').verdict).toBe(project.jobs[0].needs?.say)
+    })
+
     it('come after the lessons of a unit, each with an id of its own', () => {
-        expect(UNITS.map(unit => unit.project?.id)).toEqual(['project-values', 'project-flow', 'project-functions', 'project-data', undefined, 'project-deeper'])
+        expect(UNITS.map(unit => unit.project?.id)).toEqual(['project-values', 'project-flow', 'project-functions', 'project-data', 'project-modern', 'project-deeper'])
         const ids = [...LESSONS, ...PUZZLES, ...BUGS, ...PROJECTS].map(item => item.id)
         expect(new Set(ids).size).toBe(ids.length)
     })
@@ -35,7 +45,7 @@ describe.each(PROJECTS)('project $id', project => {
     })
 
     it('has given lines that make the same boxes with other values', () => {
-        const names = (code: string) => [...code.matchAll(/^let (\w+) = /gm)].map(match => match[1])
+        const names = (code: string) => [...code.matchAll(/^(?:let|const) (\w+) = /gm)].map(match => match[1])
         expect(names(project.given).length).toBeGreaterThan(0)
         expect(names(project.otherGiven)).toEqual(names(project.given))
         expect(project.otherGiven).not.toBe(project.given)
