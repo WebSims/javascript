@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.30.0 (2026-12-21)
+
+Pressing Run on code with a mistake now explains the mistake in plain words, shows where it is, and takes you back to that line.
+
+### New
+
+- **playground:** explain a mistake in the code in plain words and lead back to its line (87e1bb9)
+
 ## 2.29.0 (2026-12-21)
 
 The beginner path has 14 lessons in 5 units now. New: "True or false" (`===`, `&&`, `||`), "Loop until it is done" (`while`), "Every call has its own memory" (what a function is given, and its own boxes) and "Visit every item" (`for...of`). On the path every unit has a heading that says how many of its lessons are done.
