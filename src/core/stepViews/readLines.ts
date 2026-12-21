@@ -98,6 +98,17 @@ export const readExecuting: Reader = (tools, moment) => {
     } else {
         note.sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
     }
+    // The first line of a finally. It runs after the try and its catch, whatever happened.
+    const ended = tools.deciders.finals.get(statement)
+    if (ended) note.sentence = passCatch(frame, ended) ? 'No error, so the catch is skipped. The finally block always runs.' : `The finally block always runs. ${note.sentence}`
+}
+
+// A try has run its block without an error: its catch is passed over. False when the try
+// has picked its way before, by an error.
+const passCatch = (frame: FrameState, statement: ESTree.TryStatement) => {
+    if (!statement.handler || frame.choices?.some(choice => choice.node === statement)) return false
+    frame.choices = [...(frame.choices ?? []), { node: statement, skipped: (statement.handler as RangedNode).range, isOver: false }]
+    return true
 }
 
 const MEMBER_WORDS = { method: 'method', get: 'getter', set: 'setter' }
@@ -538,12 +549,18 @@ export const readExecuted: Reader = (tools, moment) => {
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const statement = node as ESTree.Statement
     if (LOOPS.includes(statement.type) && frame.loops) frame.loops = frame.loops.filter(loop => loop.node !== (statement as ESTree.Node))
-    // An if or a switch is over, and so is every choice made inside it: the ifs of an
+    // A try that ends without an error, and has no finally, passes over its catch only now.
+    const isCalm = statement.type === 'TryStatement' && !step.bubbleUp && passCatch(frame, statement)
+    // An if, a switch or a try is over, and so is every choice made inside it: the ifs of an
     // `else if` chain end with the first one.
-    if (statement.type === 'IfStatement' || statement.type === 'SwitchStatement') {
+    if (statement.type === 'IfStatement' || statement.type === 'SwitchStatement' || statement.type === 'TryStatement') {
         frame.choices?.forEach(choice => { if (isInside((choice.node as RangedNode).range, node.range)) choice.isOver = true })
     }
+    // The whole line stops, not only the call in it that failed.
+    if (step.bubbleUp === 'throw') frame.failedAt = frame.root && isInside(node.range, frame.root.range) ? frame.root.range[1] : node.range[1]
     if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
+        // a return inside a finally puts an end to an error on its way out
+        frame.failedAt = undefined
         frame.status = 'returning'
         frame.result = valueText
         frame.resultShown = show(value, memory)
@@ -606,7 +623,15 @@ export const readExecuted: Reader = (tools, moment) => {
             const help = explainError({ name, message, node, memory, src: tools.src })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
-            note.sentence = 'Something went wrong here, so this part of the code stops.'
+            // The error comes from a call this line made, or from inside this statement.
+            // Or it leaves a try that could not take it: its catch failed, or it has none.
+            const isGuarded = tools.deciders.guards.has(statement)
+            if (statement.type === 'TryStatement') note.sentence = isGuarded
+                ? 'The error leaves this try, into another try. Its catch is next.'
+                : 'The error leaves this try. No try is around, so this code stops too.'
+            else note.sentence = isGuarded
+                ? 'The error arrives here, inside a try. Its catch is next.'
+                : 'The error arrives here. No try is around, so this code stops too.'
         }
     } else if (step.bubbleUp === 'break') {
         note.sentence = 'Jump out now.'
@@ -619,6 +644,8 @@ export const readExecuted: Reader = (tools, moment) => {
         note.sentence = 'The switch is finished. Go to the next line.'
     } else if (statement.type === 'IfStatement') {
         note.sentence = 'The if is finished. Go to the next line.'
+    } else if (statement.type === 'TryStatement' && !step.bubbleUp) {
+        note.sentence = isCalm ? 'No error, so the catch is skipped. The try is finished.' : 'The try is finished. Go to the next line.'
     } else {
         note.sentence = 'This line is done.'
     }

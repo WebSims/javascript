@@ -67,6 +67,9 @@ const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) 
         if (landing > 0) film.add(pillRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: landing, duration: 200 })
     })
 
+    if (layer.failed && (layer.status === 'returning' || layer.status === 'done' || isOver)) {
+        return <span data-failed='' className='rounded-full bg-rose-500 px-3 py-0.5 text-sm font-semibold text-white shadow-xs'>ended by an error</span>
+    }
     if (layer.result && (layer.status === 'returning' || isOver)) {
         return (
             <span

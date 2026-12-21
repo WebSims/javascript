@@ -81,6 +81,8 @@ export type Layer = {
     status: LayerStatus
     waitingFor?: string
     result?: Shown
+    // An error stopped the code of this call, and no catch of the call has taken it.
+    failed?: boolean
     // Set on a call that is over while its memory lives on: who can still use it (KeptMemory.users).
     keptFor?: string[]
     // Set on a call of a function that was written in a call that is over: the ids of the calls

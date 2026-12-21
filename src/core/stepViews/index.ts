@@ -4,7 +4,7 @@ import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
 import { Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
-import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findHeads, findMembers, findTests, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { collectObjects, countRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
@@ -77,7 +77,7 @@ const READERS: Record<ExecStepType, Reader> = {
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
     const tests = steps.length ? findTests(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ChoiceNode>()
-    const deciders: Deciders = steps.length ? findDeciders(steps[0].node as ESTree.Node) : { lefts: new Map(), cases: new Map() }
+    const deciders: Deciders = steps.length ? findDeciders(steps[0].node as ESTree.Node) : makeDeciders()
     const members = steps.length ? findMembers(steps[0].node as ESTree.Node, code) : new Map<ESTree.Node, Member>()
     const blockWords = steps.length ? findBlockWords(steps[0].node as ESTree.Node) : new Map<ESTree.Node, string>()
     // Each printed line, written as it was when printed: a later change to the object does not change it.
@@ -247,6 +247,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             status: frame.status,
             waitingFor: frame.waitingFor,
             result: frame.resultShown,
+            failed: frame.failedAt !== undefined ? true : undefined,
         }
     }
 
