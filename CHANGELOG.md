@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.93.0 (2026-12-21)
+
+The Modern JavaScript unit ends with a puzzle, a bug hunt and a project, like every other unit.
+
+### New
+
+- **learn:** add a puzzle, a bug hunt and a project to the modern javascript unit (60b6925)
+
 ## 2.92.0 (2026-12-21)
 
 A call that changes a variable of the main program says where that variable lives.
