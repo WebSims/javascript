@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.89.0 (2026-12-21)
+
+A loop says when it checks its test and when it runs its last part, and cat[key] says which property it reads.
+
+### New
+
+- **sentences:** say when a loop checks its test, and which property a computed read reaches (4eed71c)
+
 ## 2.88.0 (2026-12-21)
 
 A new unit, Modern JavaScript: lessons on const, arrow functions, map and filter, and a lock on const boxes in memory.
