@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Point, Wire, routeArrowHead, routeCall } from '@/components/stage/geometry'
+import { Point, Wire, routeArrowHead, routeCallLine } from '@/components/stage/geometry'
 import { EASING, TIMING, useFilmParts } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
 import { getWireOpacity } from '@/components/stage/wires'
@@ -58,6 +58,7 @@ const Line: React.FC<{ line: CallLine }> = ({ line }) => {
     const pathRef = useRef<SVGPathElement>(null)
     const headRef = useRef<SVGPathElement>(null)
     const { from, to, drop, hasTab, color, width, was } = line
+    const route = routeCallLine(from, to, drop, hasTab, width)
 
     useFilmParts(film => {
         if (!was) return
@@ -79,7 +80,7 @@ const Line: React.FC<{ line: CallLine }> = ({ line }) => {
             <path
                 ref={pathRef}
                 data-call-line={line.id}
-                d={routeCall(from, to, drop)}
+                d={route.path}
                 fill='none'
                 stroke={color}
                 strokeWidth={width}
@@ -90,11 +91,8 @@ const Line: React.FC<{ line: CallLine }> = ({ line }) => {
             <path
                 ref={headRef}
                 data-call-head={line.id}
-                d={routeArrowHead({ x: to.x, y: hasTab ? to.y - drop : to.y }, width)}
+                d={routeArrowHead(route.tip, width)}
                 fill={color}
-                stroke={color}
-                strokeWidth={width * 0.5}
-                strokeLinejoin='round'
             />
         </g>
     )

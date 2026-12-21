@@ -587,10 +587,27 @@ export const routeAnswer = (start: Point, top: Point, bottom: Point, end: Point,
     ].join(' ')
 }
 
+// The arrow a call's line ends in, in widths of the line: how long its head is, how far the
+// head stands out at each side, and how far above the head the line comes in straight.
+export const ARROW = { length: 3.6, half: 2.2, lead: 3 }
+
+// The line of a call with its arrow. The arrow points at the tab on top of the card while the
+// caller's line stands there (`hasTab`), and at the card itself after. The line comes in
+// straight above the arrow and ends inside its head: the arrow is as straight as its head, and
+// its tip stays sharp. `turn` is how high the straight part starts.
+export const routeCallLine = (from: Point, to: Point, drop: number, hasTab: boolean, width: number) => {
+    const tip = { x: to.x, y: hasTab ? to.y - drop : to.y }
+    const end = { x: to.x, y: tip.y - (width * ARROW.length) / 2 }
+    const top = to.y - drop
+    // never more than half of the way down: the line needs room to bend
+    const turn = Math.min(end.y, Math.max(top - width * (ARROW.length + ARROW.lead), (from.y + top) / 2))
+    return { tip, turn, path: routeCall(from, end, end.y - turn) }
+}
+
 // The head of the arrow a call's line ends in: it points down at `tip`. `size` is the width of the line.
 export const routeArrowHead = (tip: Point, size: number) => {
-    const half = size * 2
-    const top = tip.y - size * 3
+    const half = size * ARROW.half
+    const top = tip.y - size * ARROW.length
     return `M ${fix(tip.x)} ${fix(tip.y)} L ${fix(tip.x - half)} ${fix(top)} L ${fix(tip.x + half)} ${fix(top)} Z`
 }
 
