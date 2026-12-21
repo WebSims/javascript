@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.64.0 (2026-12-21)
+
+The end of a loop and of an `else if` chain is said once: a chain ends in one step instead of one for each `else if`, and a finished loop says which variable is gone from memory instead of "The loop is finished." twice.
+
+### New
+
+- **engine:** end an else-if chain in one step, and say once that a loop ends (2b1dc0a)
+
 ## 2.63.0 (2026-12-21)
 
 On a phone the editor gets the room: the cheat sheet starts shut in the Editor tab, and the choices at the end of a run are no longer cut.
