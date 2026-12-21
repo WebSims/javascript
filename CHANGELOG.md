@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.83.0 (2026-12-21)
+
+Every unit of the beginner path ends with a project: a small program you write alone, job by job, checked by running it with other numbers too.
+
+### New
+
+- **learn:** add a project to each unit, a small program the learner writes alone (0ed3236)
+
 ## 2.82.0 (2026-12-21)
 
 Sentences say when two names share one object, what ... copies and when a property is new, and an error object shows its kind.
