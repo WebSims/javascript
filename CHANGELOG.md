@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.76.1 (2026-12-21)
+
+On a phone, the key and the event loop chip stay readable when a card goes under them.
+
+### Fixes
+
+- **stage:** keep the key and the event loop chip readable over a card on a phone (3fcb727)
+
 ## 2.76.0 (2026-12-21)
 
 Ctrl + Enter (⌘ Enter on a Mac) runs the code, and the Run button says so.
