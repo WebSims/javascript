@@ -335,19 +335,23 @@ execHandlers["TryStatement"] = function* (astNode, options) {
     this.addExecutedStep(astNode)
 }
 
+// An if. In a chain of `else if`, each if is the else part of the one before it. Only the
+// first if of the chain makes the step that says the if is finished: one step, not one for each.
 execHandlers["IfStatement"] = function* (astNode, options) {
+    const isChained = Boolean(options.chained)
+    const inner = isChained ? { ...options, chained: undefined } : options
     this.addExecutingStep(astNode)
 
-    yield* this.traverseShown(astNode.test, options)
+    yield* this.traverseShown(astNode.test, inner)
     const evaluatedTest = this.popMemval()
     const testBool = this.toBoolean(evaluatedTest)
     if (testBool) {
-        yield* this.traverseExec(astNode.consequent, options)
+        yield* this.traverseExec(astNode.consequent, inner)
     } else if (astNode.alternate) {
-        yield* this.traverseExec(astNode.alternate, options)
+        yield* this.traverseExec(astNode.alternate, astNode.alternate.type === 'IfStatement' ? { ...inner, chained: true } : inner)
     }
 
-    this.addExecutedStep(astNode)
+    if (!isChained) this.addExecutedStep(astNode)
 }
 
 execHandlers["ForStatement"] = function* (astNode, options) {

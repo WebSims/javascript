@@ -134,6 +134,13 @@ describe('steps that would show nothing', () => {
         expect(shapeOf('let a = 1\na = a++ + 1')).toContain('evaluating UpdateExpression')
     })
 
+    it('ends a chain of else if with one step, of the first if', () => {
+        const steps = runEngine('let a = 3, b\nif (a > 5) b = 1\nelse if (a > 2) b = 2\nelse if (a > 1) b = 3\nelse b = 4\nif (a) { if (b) a = 0 }')
+        const ends = steps.filter(step => step.type === 'executed' && step.node.type === 'IfStatement').map(step => (step.node as { range?: [number, number] }).range?.[0])
+        // the chain, then the two ifs inside each other: those are no chain
+        expect(ends).toEqual([13, 94, 85])
+    })
+
     it('reads a variable in one step', () => {
         expect(shapeOf('let a = 1\nlet b = a').slice(2)).toEqual(['executing VariableDeclaration', 'evaluated Identifier', 'executed VariableDeclaration'])
     })

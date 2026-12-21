@@ -422,6 +422,8 @@ export type TraverseASTOptions = {
     typeof?: boolean
     // the labels written right before this loop, for break and continue
     labels?: string[]
+    // this if is the `else if` of another if: the first if of the chain ends it, in one step
+    chained?: boolean
 }
 
 // ----- Pausing -----
