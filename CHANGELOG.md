@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.69.0 (2026-12-21)
+
+An array can have empty places, as in JavaScript: `[1, , 3]`, `Array(3)`, `delete list[0]`, a write far past the end and a longer `length` leave places that hold nothing. The stage draws them as empty rows, the console prints `[1, empty, 3]`, and forEach, map and the like pass over them.
+
+### New
+
+- **engine:** keep empty places in arrays (901cecd)
+
 ## 2.68.0 (2026-12-21)
 
 On a phone the object a step uses comes into view, wires go around the variables of the second memory row, and call lines pass behind the objects.
