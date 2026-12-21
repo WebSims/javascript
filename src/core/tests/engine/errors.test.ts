@@ -44,3 +44,16 @@ describe('errors that stop the program', () => {
         ['in with a text', 'let r = "a" in "abc"'],
     ])('%s', (_, code) => expectSameAsNode(code))
 })
+
+describe('an error as an object', () => {
+    it.each([
+        ['a loop over an error finds nothing', 'const e = new Error("boom")\nconsole.log(Object.keys(e), JSON.stringify(e), e.name, e.message, String(e), e instanceof Error, Object.getOwnPropertyNames(e).includes("message"))\nfor (const k in e) console.log(k)'],
+        ['the name comes from the kind of error', 'const e = new TypeError("t", { cause: 5 })\nconsole.log(e.cause, Object.keys(e), e.hasOwnProperty("cause"), e.hasOwnProperty("name"), e.hasOwnProperty("message"), "message" in e, Object.keys(new Error()), new Error().hasOwnProperty("message"), new Error().message === "")'],
+        ['a class that extends Error', 'class MyError extends Error { constructor(m) { super(m); this.code = 7 } }\nconst e = new MyError("x")\nconsole.log(Object.keys(e), JSON.stringify(e), e.name, `${e}`, e instanceof MyError, typeof e.stack, e.stack.split("\\n")[0])'],
+        ['a class that gives its errors a name', 'class HttpError extends Error { constructor(m) { super(m); this.name = "HttpError" } }\nconst e = new HttpError("404")\nconsole.log(Object.keys(e), String(e), e.stack.split("\\n")[0], { ...e })'],
+        ['an error JavaScript makes', 'try { null.x } catch (e) { console.log(Object.keys(e), e.name, e.message, e.constructor === TypeError, typeof e.stack, Object.assign({}, e)) }'],
+        ['what the program adds to an error is listed', 'const e = new Error("a")\ne.message = "b"; e.extra = 1\nconsole.log(Object.keys(e), e.message, String(e), Object.entries(e))'],
+        ['stack starts with the error, then the functions that ran', 'function inner() { return new Error("deep") }\nfunction outer() { return inner() }\nconst lines = outer().stack.split("\\n")\nconsole.log(lines[0], lines[1].trim().split(" ").slice(0, 2), lines[2].trim().split(" ").slice(0, 2))'],
+        ['one error for several', 'const e = new AggregateError([new Error("a")], "many")\nconsole.log(Object.keys(e), e.errors.length, e.message, e.name, new RangeError("r").toString())'],
+    ])('%s', (_, code) => expectSameAsNode(code))
+})

@@ -49,6 +49,16 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, a
         if (object.promise.status === 'pending') return 'a promise that is still pending'
         return `a promise ${object.promise.status} with ${formatError(object.promise.value, heap)}`
     }
+    // An error is written the way it reads, also inside another value. What the program added
+    // to it follows.
+    const kind = errorName(object, heap)
+    if (kind !== undefined) {
+        const text = formatError(value, heap)
+        const added = depth > 0 ? [] : listRowKeys(object)
+            .filter(key => !object.flags?.[key]?.hidden && !(asPrinted && isPrivateKey(key)))
+            .map(key => `${keyLabel(key)}: ${formatValue(object.properties[key], heap, depth + 1, asPrinted)}`)
+        return added.length ? `${text} { ${added.join(', ')} }` : text
+    }
     if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
     if (object.type === 'array') {
         return `[${object.elements.map(element => formatValue(element, heap, depth + 1, asPrinted)).join(', ')}]`
@@ -93,10 +103,26 @@ export const listRowKeys = (object: HeapObject): string[] => Object.keys(object.
 // An error object as a sentence says it, like `TypeError: x is not a function`. Any other value as it is.
 export const formatError = (value: JSValue | undefined, heap: Heap): string => {
     const object = value?.type === 'reference' ? heap[value.ref] : undefined
-    const message = object?.properties.message
-    if (!object || object.type === 'function' || object.promise || message?.type !== 'primitive') return formatValue(value, heap)
+    if (!object || object.type === 'function' || object.promise) return formatValue(value, heap)
+    const kind = errorName(object, heap)
+    const message = object.properties.message
+    if (message?.type !== 'primitive') return kind ?? formatValue(value, heap)
     const name = object.properties.name
-    return `${name?.type === 'primitive' ? String(name.value) : 'Error'}: ${String(message.value)}`
+    return `${kind ?? (name?.type === 'primitive' ? String(name.value) : 'Error')}: ${String(message.value)}`
+}
+
+// The name an error goes by, like TypeError: its own name, or the one of the kind of error it
+// is. Undefined for a value that is no error.
+export const errorName = (object: HeapObject, heap: Heap): string | undefined => {
+    let name: string | undefined
+    let current: HeapObject | undefined = object
+    for (let hops = 0; current && hops < 100; hops++) {
+        const own = Object.prototype.hasOwnProperty.call(current.properties, 'name') ? current.properties.name : undefined
+        if (name === undefined && own?.type === 'primitive') name = String(own.value)
+        if (current.builtin === 'Error.prototype') return name ?? 'Error'
+        current = current.proto === undefined || current.proto === null ? undefined : heap[current.proto]
+    }
+    return undefined
 }
 
 // A printed line: texts as they are, other values as they look in code. A promise prints

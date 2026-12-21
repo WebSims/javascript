@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { formatHeld, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
+import { errorName, formatHeld, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeNative, describePrint } from '@/core/stepViews/words'
@@ -449,17 +449,18 @@ export const readExecuted: Reader = (tools, moment) => {
         note.sentence = `${keyLabel(String(step.memoryChange.property))} is set to ${formatValue(step.memoryChange.value, heap)}.`
     } else if (step.bubbleUp === 'throw') {
         const change = step.memoryChange
-        const error = change.type === 'create_heap_object' ? change.value.properties : null
+        const error = change.type === 'create_heap_object' ? change.value : null
+        const errorKind = error ? errorName(error, heap) : undefined
         if (statement.type === 'ThrowStatement') {
             note.sentence = 'The error is thrown. The code stops here and looks for a catch.'
         } else if ((statement as ESTree.Node).type === 'AwaitExpression' && change.type !== 'create_heap_object') {
             note.sentence = 'The promise was rejected, so the await throws its error here. The code stops here and looks for a catch.'
         } else if (frame.pauseId !== undefined && change.type !== 'create_heap_object') {
             note.sentence = 'The error arrives where the generator paused. The code stops here and looks for a catch.'
-        } else if (error?.name?.type === 'primitive' && error.message?.type === 'primitive') {
+        } else if (errorKind !== undefined && error?.properties.message?.type === 'primitive') {
             // JavaScript's own words first, then what they mean in this program.
-            const name = String(error.name.value)
-            const message = String(error.message.value)
+            const name = errorKind
+            const message = String(error.properties.message.value)
             const help = explainError({ name, message, node, memory, src: tools.src })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {

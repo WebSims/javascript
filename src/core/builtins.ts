@@ -1,6 +1,6 @@
 import Simulator, { primitive } from '@/core/simulator'
 import { PROMISE_NATIVES } from '@/core/promises'
-import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JSValue, JSValueReference } from '@/core/types'
+import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JSValue, JSValueReference, JS_VALUE_UNDEFINED } from '@/core/types'
 import { Native, NativeCall, UNDEFINED, arg, isUndefined, runOwn, toRaw } from '@/core/nativeCall'
 import { REGEXP_NATIVES } from '@/core/regexp'
 import { DATE_NATIVES, DATE_PROTOTYPE } from '@/core/date'
@@ -187,13 +187,23 @@ const iteratorMethod = (name: 'next' | 'return' | 'throw'): Native => function (
     return this.createObject({ value: step.value, done: primitive(step.done) })
 }
 
+// An error as text, like `TypeError: x is not a function`.
+function errorText(this: Simulator, error: JSValue): string {
+    const name = this.readProperty(error, 'name')
+    const message = this.readProperty(error, 'message')
+    const nameText = isUndefined(name) ? 'Error' : this.toString(name)
+    const messageText = isUndefined(message) ? '' : this.toString(message)
+    return nameText && messageText ? `${nameText}: ${messageText}` : nameText || messageText
+}
+
 function makeError(this: Simulator, call: NativeCall, name: string): JSValue {
     const message = arg(call, 0)
     const options = arg(call, 1)
-    const error = this.createError(name, isUndefined(message) ? '' : this.toString(message))
+    const error = this.createError(name, isUndefined(message) ? undefined : this.toString(message))
     // new Error("…", { cause: earlier }) remembers the error that led to this one.
     if (options.type === 'reference' && this.hasOwnKey(options, 'cause')) {
-        this.getHeapObject(error.ref).properties.cause = this.readProperty(options, 'cause')
+        this.writeProperty(error.ref, 'cause', this.readProperty(options, 'cause'))
+        this.setFlags(error.ref, 'cause', { hidden: true })
     }
     return error
 }
@@ -776,15 +786,17 @@ export const NATIVES: Record<string, Native> = {
     'AggregateError': function (call) {
         const errors = this.iterate(call.node, arg(call, 0), 'AggregateError')
         const error = makeError.call(this, { ...call, args: call.args.slice(1) }, 'AggregateError') as JSValueReference
-        this.getHeapObject(error.ref).properties.errors = this.createArray(errors)
+        this.writeProperty(error.ref, 'errors', this.createArray(errors))
+        this.setFlags(error.ref, 'errors', { hidden: true })
         return error
     },
-    'Error.prototype.toString': function (call) {
-        const name = this.readProperty(call.thisValue, 'name')
-        const message = this.readProperty(call.thisValue, 'message')
-        const nameText = isUndefined(name) ? 'Error' : this.toString(name)
-        const messageText = isUndefined(message) ? '' : this.toString(message)
-        return primitive(nameText && messageText ? `${nameText}: ${messageText}` : nameText || messageText)
+    'Error.prototype.toString': function (call) { return primitive(errorText.call(this, call.thisValue)) },
+    // error.stack: the error as text, then the functions that ran when it was made. JavaScript
+    // adds the place in the file to each; the simulator has one file.
+    'get Error.prototype.stack': function (call) {
+        const object = call.thisValue.type === 'reference' ? this.getHeapObject(call.thisValue.ref) : undefined
+        if (!object?.trace) return JS_VALUE_UNDEFINED
+        return primitive([errorText.call(this, call.thisValue), ...object.trace.map(name => `    at ${name}`), '    at main.js'].join('\n'))
     },
 
     /* promises and timers */
@@ -809,7 +821,7 @@ export const BUILTIN_OBJECTS: BuiltinObject[] = [
     { name: 'BigInt.prototype', methods: methodsOf('BigInt.prototype') },
     { name: 'RegExp.prototype', methods: methodsOf('RegExp.prototype') },
     DATE_PROTOTYPE,
-    { name: 'Error.prototype', methods: ['toString'], values: { name: 'Error', message: '' } },
+    { name: 'Error.prototype', methods: ['toString'], values: { name: 'Error', message: '' }, getters: ['stack'] },
     { name: 'Iterator.prototype', methods: ['next', ITERATOR_METHOD] },
     { name: 'Generator.prototype', methods: ['next', 'return', 'throw', ITERATOR_METHOD] },
     { name: 'console', methods: methodsOf('console') },

@@ -63,6 +63,8 @@ interface BaseObject {
     // set on objects JavaScript itself provides, like 'Math' or 'Array.prototype.push'.
     // They live at negative refs and the views leave them out.
     builtin?: string
+    // set on an error: the functions that ran when it was made, the innermost first
+    trace?: string[]
     // set on a promise: whether it has its value yet
     promise?: PromiseState
     // set on a promise: the code that made it, like the call of then or of an async function

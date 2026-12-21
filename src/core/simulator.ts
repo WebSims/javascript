@@ -193,8 +193,12 @@ class Simulator {
     private prototypes: Record<string, HeapRef>
     // the function each running function scope belongs to, for `super`
     private scopeFunctions: Record<number, HeapRef>
+    // The function a scope was opened for by a call, arrow functions too.
+    private scopeCallees: Record<number, HeapRef>
     // the class whose code runs in a scope: there its #private names can be used
     private scopeClasses: Record<number, HeapRef>
+    // Whether the program has a class expression with a name of its own: `const A = class B { … }`.
+    hasNamedClassExpression = false
     // what `new` was used on, for the function scope of a call made with new: see new.target
     private scopeNewTargets: Record<number, HeapRef>
     private nextNewTarget: HeapRef | undefined
@@ -268,6 +272,7 @@ class Simulator {
         this.globals = {}
         this.prototypes = {}
         this.scopeFunctions = {}
+        this.scopeCallees = {}
         this.scopeClasses = {}
         this.scopeNewTargets = {}
         this.nextNewTarget = undefined
@@ -835,10 +840,30 @@ class Simulator {
         return copy
     }
 
-    // An error like JavaScript makes: new TypeError("...") has its name and message.
-    createError(errorType: string, message: string): JSValueReference {
+    // An error like JavaScript makes: new TypeError("...") has its message, and its name comes
+    // from the kind of error it is. A loop over its properties finds none, as in JavaScript.
+    createError(errorType: string, message?: string): JSValueReference {
         const proto = this.prototypes[`${errorType}.prototype`] ?? this.prototypes['Error.prototype']
-        return this.createObject({ name: primitive(errorType), message: primitive(message) }, proto)
+        const error = this.createObject(message === undefined ? {} : { message: primitive(message) }, proto)
+        const object = this.heap[error.ref]
+        if (message !== undefined) object.flags = { message: { hidden: true } }
+        // A kind of error without a prototype of its own here keeps its name itself.
+        if (!this.prototypes[`${errorType}.prototype`]) {
+            object.properties.name = primitive(errorType)
+            object.flags = { ...object.flags, name: { hidden: true } }
+        }
+        object.trace = this.listOpenCalls()
+        return error
+    }
+
+    // The names of the functions whose calls are open now, the innermost first.
+    private listOpenCalls(): string[] {
+        const names: string[] = []
+        for (let index = this.scopes.length - 1; index >= 0; index--) {
+            const ref = this.scopeCallees[this.scopes[index].id]
+            if (ref !== undefined) names.push(this.getFunctionName(this.heap[ref] as FunctionObject) || '<anonymous>')
+        }
+        return names
     }
 
     createErrorObject(errorType: string, message: string) {
@@ -1506,6 +1531,20 @@ class Simulator {
         this.scopeClasses[this.getCurrentScope().id] = classRef
     }
 
+    // The class a name means inside a class expression with a name of its own: the code of
+    // `const A = class B { … }` can use B, and only that code. A variable declared nearer wins.
+    lookupClassName(name: string): JSValueReference | undefined {
+        let scope: Scope | undefined = this.getCurrentScope()
+        while (scope) {
+            if (hasOwn(scope.variables, name)) return undefined
+            const classRef = this.scopeClasses[scope.id]
+            const node = classRef === undefined ? undefined : (this.heap[classRef] as FunctionObject).classNode
+            if (node?.type === 'ClassExpression' && node.id?.name === name) return { type: 'reference', ref: classRef }
+            scope = scope.parentId === null ? undefined : this.scopesById[scope.parentId]
+        }
+        return undefined
+    }
+
     // Whether an object has the #private name, as `#name in object` asks.
     hasPrivate(object: JSValue, name: string): boolean {
         return object.type === 'reference' && hasOwn(this.heap[object.ref].properties, privateKey(this.resolvePrivate(name), name))
@@ -1858,6 +1897,7 @@ class Simulator {
         const isArrow = node.type === 'ArrowFunctionExpression'
         try {
             yield* this.runInScope(body, SCOPE_KIND.FUNCTION, fn.scopeId, function* () {
+                this.scopeCallees[this.getCurrentScope().id] = fnRef.ref
                 if (!isArrow) {
                     const scopeId = this.getCurrentScope().id
                     this.scopeFunctions[scopeId] = fnRef.ref
@@ -1933,8 +1973,10 @@ class Simulator {
                 const target = this.heap[instance.ref]
                 if (source.type === HEAP_OBJECT_TYPE.OBJECT && source.kind && target.type === HEAP_OBJECT_TYPE.OBJECT) target.kind = source.kind
                 for (const key of Object.keys(source.properties)) {
-                    if (key !== 'name') this.writeProperty(instance.ref, key, source.properties[key])
+                    this.writeProperty(instance.ref, key, source.properties[key])
+                    this.setFlags(instance.ref, key, source.flags?.[key])
                 }
+                if (source.trace) target.trace = source.trace
             }
             return instance
         }
@@ -2187,10 +2229,16 @@ class Simulator {
     // valueOf(), when the program wrote one, is called from there. Any other value stays as it is.
     toPrimitiveAt(node: ESTree.Node, value: JSValue, hint?: 'number' | 'string'): JSValue {
         if (value.type === 'primitive') return value
+        return this.atSite(node, () => primitive(this.toPrimitive(value, hint)))
+    }
+
+    // Does `work` with `node` as the place where a method that JavaScript calls on its own is
+    // called from, like toString() for + or [Symbol.hasInstance]() for instanceof.
+    atSite<T>(node: ESTree.Node, work: () => T): T {
         const outer = this.conversionSite
         this.conversionSite = node
         try {
-            return primitive(this.toPrimitive(value, hint))
+            return work()
         } finally {
             this.conversionSite = outer
         }
