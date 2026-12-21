@@ -1,8 +1,9 @@
 import React, { Suspense, lazy } from 'react'
-import { Routes, Route } from 'react-router'
+import { Routes, Route, useLocation } from 'react-router'
 import MainLayout from './layouts/MainLayout'
 import { Spinner } from './components/ui/spinner'
 import LostPage from './containers/lost/LostPage'
+import PageGuard from './containers/broken/PageGuard'
 
 // The playground brings the engine and its parser, the biggest part of the app. The page of
 // lessons does not need them, so they are a download of their own. The HTML asks for the files
@@ -94,12 +95,16 @@ const routes = [
 ]
 
 function App() {
+  const { pathname } = useLocation()
+
   return (
-    <Routes>
-      {routes.map(({ path, element }, idx) => (
-        <Route key={idx} path={path} element={element} />
-      ))}
-    </Routes>
+    <PageGuard place={pathname}>
+      <Routes>
+        {routes.map(({ path, element }, idx) => (
+          <Route key={idx} path={path} element={element} />
+        ))}
+      </Routes>
+    </PageGuard>
   )
 }
 
