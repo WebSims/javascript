@@ -39,6 +39,26 @@ const MAX_CARD_SCALE = 1.3
 const KEPT_VIEW_SHARE = 0.45
 const KEPT_VIEW_PAD = 16
 
+// The objects a call uses come into view with it when the view stays nearly as big as it is
+// without them: at least this share of it.
+const OBJECT_VIEW_SHARE = 0.8
+
+// Objects that are too far from a call for that are shown again beside its card, or under it
+// on a narrow screen: a peek at them. This is the room between the card and the peek.
+const PEEK_GAP = 28
+// how far the frame of a peek stands out around its objects (see ObjectsShelf)
+const PEEK_FRAME = 8
+
+// The objects a call uses, shown again beside its card while it runs.
+export type Peek = {
+    // the call that uses the objects
+    callId: number
+    // the objects, by their refs, in the order they stand in
+    refs: number[]
+    place: Place
+    rect: Rect
+}
+
 // The whole run, laid out on the canvas once. Nothing on the canvas moves while the program
 // runs: only the camera does.
 export type Canvas = {
@@ -163,7 +183,8 @@ export const useCanvas = (isNarrow: boolean): Canvas => {
 export const getOverview = (canvas: Canvas, stage: Size, margins: Margins) => fitCamera(canvas.bounds, stage, margins, 1.2)
 
 // The camera that follows the run, at one step: it shows the call that is running then, all of it.
-const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins): Camera => {
+// `found.peek` is set when the view holds a peek at the objects the call uses.
+const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins, found?: { peek?: Peek }): Camera => {
     const { tree, views, metrics, shelfRect, shelfPlace } = canvas
     const view = views.at(index)
     const layer = view?.layers[view.layers.length - 1]
@@ -238,11 +259,47 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     const own = isNear ? wide : alone
 
     // The objects come into view with the first of them: until then the main program is alone.
-    if (call.parentId !== null || !shelfRect || view.objects.length === 0) return fitCamera(own, stage, margins, maxZoom)
+    if (!shelfRect || view.objects.length === 0) return fitCamera(own, stage, margins, maxZoom)
+    const objects = layoutShelf(view.objects)
+
+    // A call has the objects in view that it reads or changes while it runs: a value that flies
+    // to an object, or comes from one, stays on the screen. They are in view from its first step
+    // to its last, so the camera does not go back and forth.
+    if (call.parentId !== null) {
+        const used = call.objects
+        const touched = used ? view.objects.flatMap((object, position) => used.has(object.ref) ? [position] : []) : []
+        const close = fitCamera(own, stage, margins, maxZoom)
+        if (touched.length === 0) return close
+        const rects = touched.map(position => ({ ...objects[position], x: objects[position].x + shelfPlace.x, y: objects[position].y + shelfPlace.y }))
+        const both = fitCamera(uniteRects([own, ...rects]), stage, margins, maxZoom)
+        if (both.zoom >= fitCamera(alone, stage, margins, maxZoom).zoom * OBJECT_VIEW_SHARE) return both
+        // They are too far away to read the card with them in view, so the call gets a peek at
+        // them: beside its card, or under it on a narrow screen. Not once it has made calls
+        // there, which stand under it too.
+        if (metrics.isNarrow && hasCalls) return close
+        const near = touched.map(position => view.objects[position])
+        const last = layoutShelf(near)[near.length - 1]
+        const corner = metrics.isNarrow
+            ? { x: place.x + SHELF.indent * place.scale, y: place.y + (size.height + PEEK_GAP) * place.scale }
+            : { x: place.x + (size.width + PEEK_GAP) * place.scale, y: place.y }
+        const peek: Peek = {
+            callId: call.id,
+            refs: near.map(object => object.ref),
+            place: { ...corner, scale: place.scale },
+            // with the frame around it
+            rect: {
+                x: corner.x - PEEK_FRAME * place.scale,
+                y: corner.y - PEEK_FRAME * place.scale,
+                width: (SHELF.width + 2 * PEEK_FRAME) * place.scale,
+                height: (last.y + last.height + 2 * PEEK_FRAME) * place.scale,
+            },
+        }
+        if (found) found.peek = peek
+        return fitCamera(uniteRects([own, peek.rect]), stage, margins, maxZoom)
+    }
 
     // The objects stand beside the main program and belong in its view: the ones there are now,
     // so the view is no smaller than they need.
-    const objects = layoutShelf(view.objects)
     if (!metrics.isNarrow) {
         const last = objects[objects.length - 1]
         return fitCamera(uniteRects([own, { ...shelfRect, height: last.y + last.height }]), stage, margins, maxZoom)
@@ -259,6 +316,14 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     const room = (stage.height - margins.top - margins.bottom) / zoom
     const bottom = shelfRect.y + shelfRect.height
     return fitCamera({ ...rect, height: Math.min(Math.max(rect.height, room), bottom - rect.y) }, stage, margins, maxZoom)
+}
+
+// The peek at the objects the running call uses, when the camera that follows the run shows one
+// at this step.
+export const getPeekAt = (canvas: Canvas, index: number, stage: Size, margins: Margins): Peek | null => {
+    const found: { peek?: Peek } = {}
+    getWholeCameraAt(canvas, index, stage, margins, found)
+    return found.peek ?? null
 }
 
 // The camera that follows the run, at one step. It shows the call that is running then. On a

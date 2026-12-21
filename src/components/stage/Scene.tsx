@@ -31,6 +31,9 @@ type SceneProps = {
     sizes: Map<number, Size>
     // where the objects stand, or null when they are too far away to draw
     shelf: Place | null
+    // The objects the running call uses, shown again beside its card, and where. `isNew` when
+    // the peek comes with this step.
+    peek: { callId: number, refs: number[], isNew: boolean, place: Place } | null
     maxScopeIndex: number
 }
 
@@ -129,7 +132,7 @@ const isOverAt = (id: number, at: StepView) => !findLayer(at, id) && !at.paused.
 
 // Everything that stands on the canvas: the calls made so far that the camera can see, the lines
 // between them, the objects with their wires, and the values that fly.
-const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, maxScopeIndex }) => {
+const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, peek, maxScopeIndex }) => {
     const { tree } = views
     const sceneRef = useRef<HTMLDivElement>(null)
     const [measured, setMeasured] = useState<Measured | null>(null)
@@ -306,6 +309,10 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const find = (anchor: Anchor) => {
             // A row of an object stands among the objects, which belong to no card.
             if (anchor.place === 'object') {
+                // The peek beside the running call's card comes first: it is what the camera shows.
+                const near = peek ? scene.querySelector<HTMLElement>('[data-peek-zone]') : null
+                const nearBox = near ? getAnchorBox(near, anchor) : null
+                if (peek && near && nearBox) return { card: near, place: peek.place, box: nearBox }
                 const zone = scene.querySelector<HTMLElement>('[data-zone]')
                 const box = zone && shelf ? getAnchorBox(zone, anchor) : null
                 return zone && shelf && box ? { card: zone, place: shelf, box } : null
@@ -398,14 +405,32 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const zone = scene.querySelector<HTMLElement>('[data-zone]')
         if (zone && shelf) {
             const targets = [...zone.querySelectorAll<HTMLElement>('[data-object]')]
+            const peekZone = peek ? scene.querySelector<HTMLElement>('[data-peek-zone]') : null
             scene.querySelectorAll<HTMLElement>('[data-memory] [data-link], [data-object] [data-link]').forEach((token, position) => {
-                // A value that only stands in for what a slot held before has no wire.
-                if (token.closest('[aria-hidden="true"]')) return
+                // A value that only stands in for what a slot held before has no wire, and neither
+                // has one in a peek: its object stands among the others.
+                if (token.closest('[aria-hidden="true"], [data-peek-zone]')) return
                 const ref = Number(token.dataset.link)
                 const lane = targets.findIndex(item => Number(item.dataset.object) === ref)
                 const card = token.closest<HTMLElement>('[data-layer]')
                 const place = card ? placeOf(card) : shelf
                 if (lane < 0 || !place) return
+                // A variable of the call that has a peek is wired to the object in the peek: the
+                // one beside it, not the one far away.
+                const near = peek && peekZone && card && Number(card.dataset.layer) === peek.callId ? peekZone.querySelector<HTMLElement>(`[data-object="${ref}"]`) : null
+                if (peek && peekZone && near) {
+                    wires.push({
+                        key: `${position}-${ref}`,
+                        ...routeWire(
+                            toRect(getBoxWithin(token, card as HTMLElement), place),
+                            toRect(getBoxWithin(near, peekZone), peek.place),
+                            { isFromObject: false, lane: peek.refs.indexOf(ref), zoneTop: peek.place.y },
+                        ),
+                        color: getObjectBadge(ref).color,
+                        width: 2 * place.scale,
+                    })
+                    return
+                }
                 wires.push({
                     key: `${position}-${ref}`,
                     ...routeWire(
@@ -459,7 +484,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             }
             return { film, routes, wires, sites, views, metrics }
         })
-    }, [view, start, film, shown, active, drawn, pairs, tree, places, sizes, shelf, views, metrics])
+    }, [view, start, film, shown, active, drawn, pairs, tree, places, sizes, shelf, peek, views, metrics])
 
     const motion = useMemo(() => ({
         film: start ? film : null,
@@ -522,6 +547,14 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 )}
                 <CallStems calls={lines} />
                 <ObjectWires wires={measured?.wires ?? []} />
+                {peek && (
+                    <ObjectsShelf
+                        objects={view.objects.filter(object => peek.refs.includes(object.ref))}
+                        previous={start?.objects ?? null}
+                        style={{ transform: `translate(${peek.place.x}px, ${peek.place.y}px) scale(${peek.place.scale})` }}
+                        peek={peek}
+                    />
+                )}
 
                 {routes.map((route, position) => <Pulses key={`pulses-${position}`} route={route} />)}
                 {routes.map((route, position) => <Packet key={`packet-${position}`} route={route} fontSize={metrics.font} />)}

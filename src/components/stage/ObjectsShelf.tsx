@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Check, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, X } from 'lucide-react'
+import { Check, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, Telescope, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
 import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
@@ -14,6 +14,9 @@ type ObjectsShelfProps = {
     // The objects one step earlier, while the change from that step is on the screen.
     previous: HeapItem[] | null
     style: React.CSSProperties
+    // Set for a peek: the objects a call uses, shown again beside its card, because they stand
+    // too far from it. `isNew` when the peek comes with this step.
+    peek?: { isNew: boolean }
 }
 
 // What the object's card says when the program has closed the object for changes.
@@ -219,18 +222,36 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
 
 // Objects, arrays and promises stand on the canvas in one column, apart from the calls, because every call
 // can reach them. A variable does not hold one: it holds a link, drawn with the object's badge.
-const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style }) => (
-    <section aria-label='Objects' data-zone='' className='absolute left-0 top-0 origin-top-left' style={{ ...style, width: SHELF.width }}>
-        <h3 className='flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
-            <Shapes aria-hidden='true' className='h-4 w-4 text-indigo-500' />
-            Objects
-        </h3>
-        <div className='flex flex-col' style={{ gap: SHELF.between }}>
-            {objects.map(object => (
-                <ObjectCard key={object.ref} object={object} before={previous ? previous.find(item => item.ref === object.ref) : null} />
-            ))}
-        </div>
-    </section>
-)
+const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, peek }) => {
+    const peekRef = useRef<HTMLDivElement>(null)
+
+    // A peek comes in with the card of its call, once the camera is there.
+    useFilmParts(film => {
+        if (peek?.isNew) film.add(peekRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: TIMING.camera * 0.6, duration: TIMING.pop })
+    })
+
+    return (
+        <section
+            aria-label={peek ? 'Objects this call uses, shown again beside its card' : 'Objects'}
+            {...(peek ? { 'data-peek-zone': '' } : { 'data-zone': '' })}
+            className='absolute left-0 top-0 origin-top-left'
+            style={{ ...style, width: SHELF.width }}
+        >
+            <div ref={peekRef}>
+                {/* a peek has a frame of its own: these are not new objects, they are the ones that stand further away */}
+                {peek && <div aria-hidden='true' className='absolute -inset-2 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/70' />}
+                <h3 className='relative flex items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
+                    {peek ? <Telescope aria-hidden='true' className='h-4 w-4 text-indigo-500' /> : <Shapes aria-hidden='true' className='h-4 w-4 text-indigo-500' />}
+                    {peek ? 'Objects this call uses' : 'Objects'}
+                </h3>
+                <div className='relative flex flex-col' style={{ gap: SHELF.between }}>
+                    {objects.map(object => (
+                        <ObjectCard key={object.ref} object={object} before={previous ? previous.find(item => item.ref === object.ref) : null} />
+                    ))}
+                </div>
+            </div>
+        </section>
+    )
+}
 
 export default ObjectsShelf

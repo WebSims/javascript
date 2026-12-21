@@ -145,10 +145,24 @@ describe.each(programs)('the views of a run, built when asked for: %s', (_, code
         const expected = treeOf(inOrder)
         expect(fresh.tree.rootId).toBe(expected.rootId)
         // `last` is not kept: it is built when asked for. Its answer is.
-        expect([...fresh.tree.calls.values()]).toEqual([...expected.calls.values()].map(call => ({ ...call, last: undefined, result: call.last.result })))
+        // The objects a call uses are checked below: the views do not show all of them.
+        expect([...fresh.tree.calls.values()].map(call => ({ ...call, objects: undefined })))
+            .toEqual([...expected.calls.values()].map(call => ({ ...call, last: undefined, result: call.last.result, objects: undefined })))
         // a call as it ended, asked for before any view was
         for (const call of expected.calls.values()) expect(fresh.lastOf(call.id)).toEqual(call.last)
         expect(fresh.lastOf(-1)).toBeUndefined()
+    })
+
+    it('knows the objects a call uses: the ones its variables link to, and the ones values fly to or from', () => {
+        for (const view of inOrder) {
+            const layer = view.layers[view.layers.length - 1]
+            if (!layer) continue
+            const used = run.tree.calls.get(layer.id)?.objects
+            const flown = view.flights.flatMap(flight => [flight.from, flight.to]).flatMap(anchor => anchor.place === 'object' ? [anchor.ref] : [])
+            // The main program has every object beside it, so its links are not kept.
+            const linked = layer.depth > 0 ? layer.memory.flatMap(cell => cell.ref !== undefined && cell.kept === undefined ? [cell.ref] : []) : []
+            for (const ref of [...flown, ...linked]) expect(used?.has(ref), `step ${view.index}, object ${ref}`).toBe(true)
+        }
     })
 
     it('knows every type of value that shows, and how deep the scopes go', () => {

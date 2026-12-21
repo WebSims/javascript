@@ -6,8 +6,8 @@ import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
 import { StepViews } from '@/core/stepViews'
-import { Camera, MAIN_ORIGIN, ORIGIN, Origin, clamp, getOriginAt, isNearOrigin } from '@/components/stage/geometry'
-import { getCameraAt, getOverview, seeCanvasFrom, useCanvas } from '@/components/stage/canvas'
+import { Camera, MAIN_ORIGIN, ORIGIN, Origin, clamp, getOriginAt, isNearOrigin, seePlaceFrom } from '@/components/stage/geometry'
+import { getCameraAt, getOverview, getPeekAt, seeCanvasFrom, useCanvas } from '@/components/stage/canvas'
 import { Sight, getFlightPath, getSight, uniteSights } from '@/components/stage/sight'
 import { Film, TIMING, createFilm, getNow, isMotionReduced } from '@/components/stage/motion'
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
@@ -106,6 +106,15 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     const tightMargins = view && view.output.length > 0 ? MARGINS.tightPrinted : MARGINS.tight
     const narrowMargins = hasQueues ? MARGINS.narrowRoomy : hasTightLook ? tightMargins : MARGINS.narrow
     const margins = isNarrow ? narrowMargins : keepsSideFree ? MARGINS.roomy : MARGINS.wide
+
+    // The objects the running call uses, shown again beside its card when they stand far from it.
+    const hasFilm = shown.film !== null
+    const peek = useMemo(() => {
+        const now = view && stageSize.width > 0 ? getPeekAt(canvas, shown.step, stageSize, margins) : null
+        if (!now) return null
+        const isNew = hasFilm && !getPeekAt(canvas, shown.step - 1, stageSize, margins)
+        return { callId: now.callId, refs: now.refs, isNew, place: seePlaceFrom(now.place, shown.origin) }
+    }, [canvas, view, shown.step, shown.origin, hasFilm, stageSize, margins])
 
     const overview = useMemo(() => getOverview(canvas, stageSize, margins), [canvas, stageSize, margins])
     const limits = useMemo(() => ({ min: overview.zoom * 0.4, max: 3 / canvas.smallest }), [overview, canvas])
@@ -364,6 +373,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
                         places={seen.places}
                         sizes={canvas.sizes}
                         shelf={seen.shelf}
+                        peek={peek}
                         maxScopeIndex={canvas.maxScopeIndex}
                     />
                 </div>

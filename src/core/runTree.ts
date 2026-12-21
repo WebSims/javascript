@@ -22,6 +22,9 @@ export type Call = {
     pauses?: number[]
     // the most variables it ever holds
     cellCount: number
+    // The objects it uses while it runs, by their refs: the ones its variables link to, and the
+    // ones it reads, makes or changes. The canvas keeps them in view with the call.
+    objects?: Set<number>
     // the answer it gave back, once it has given one
     result?: Shown
     // the calls it made, in the order it made them

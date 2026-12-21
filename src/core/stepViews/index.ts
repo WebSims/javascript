@@ -362,6 +362,16 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
         return count
     }
+    // The objects the variables of a scope link to, found once in the same way.
+    const scopeLinks = new WeakMap<Scope, number[]>()
+    const findLinks = (scope: Scope) => {
+        let links = scopeLinks.get(scope)
+        if (!links) {
+            links = Object.values(scope.variables).flatMap(variable => !isTdz(variable.value) && variable.value.type === 'reference' ? [variable.value.ref] : [])
+            scopeLinks.set(scope, links)
+        }
+        return links
+    }
     // The same for the rows of an object.
     const rowCounts = new WeakMap<HeapObject, number>()
     const countObjectRows = (object: HeapObject, heap: Heap) => {
@@ -471,6 +481,19 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             }
         }
 
+        // The objects the running call uses: a value flies to or from one of them, or the step
+        // makes or changes one.
+        const runner = frames.length > 0 ? calls.get(frames[frames.length - 1].id) : undefined
+        if (runner) {
+            const change = step.memoryChange
+            const touch = (ref: number) => (runner.objects ??= new Set<number>()).add(ref)
+            for (const flight of note.flights) {
+                if (flight.from.place === 'object') touch(flight.from.ref)
+                if (flight.to.place === 'object') touch(flight.to.ref)
+            }
+            if (change.type === 'create_heap_object' || change.type === 'write_property' || change.type === 'delete_property') touch(change.ref)
+        }
+
         // The most variables each call ever holds. Block scopes belong to the call around them.
         if (!before || scopes !== before.memorySnapshot.scopes || frames.length !== depthBefore) {
             let depth = -1
@@ -488,6 +511,10 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                     count = 0
                 }
                 count += countCells(scope, heap)
+                // An object a variable of a call links to is one the call uses. The main program
+                // has all the objects beside it anyway.
+                const user = depth > 0 && frames[depth] ? calls.get(frames[depth].id) : undefined
+                if (user) for (const ref of findLinks(scope)) (user.objects ??= new Set<number>()).add(ref)
             }
             keep()
         }
