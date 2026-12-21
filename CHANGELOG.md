@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.15.0 (2026-12-21)
+
+In the run view of the playground, Play is now the main button. A first visit is told to press Play or Next, Space plays and pauses, and at the end the button plays the run again from the start.
+
+### New
+
+- **player:** make play the main button, with a start hint, the space key and play again (a7963ec)
+
 ## 2.14.0 (2026-12-21)
 
 A first visit to the playground opens on a small starter program with a welcome note that says what Run does. An empty editor and an empty run view offer the starter, the lessons and three easy examples.
