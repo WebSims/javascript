@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.18.0 (2026-12-21)
+
+The engine is now measured against real JavaScript: `npm run audit` runs 465 short programs in the engine and in Node and lists what differs. The first round fixes a crash when an error is thrown into a paused generator, makes `for...in` visit inherited properties, requires `super()` before `this`, and adds `new.target`, set math like `union`, `Map.groupBy`, `Promise.withResolvers` and `AggregateError`.
+
+### New
+
+- **engine:** run new.target, set math, Map.groupBy and more built-ins the audit missed (96324f7)
+
 ## 2.17.0 (2026-12-21)
 
 A change can now be read, not only seen. `i++` and `score += 2` say what they do ("5 + 2 is 7, so score now holds 7") and the new value flies to its variable. For as long as the step is on the screen, the old value stays beside the new one, crossed out, in memory and in objects. On a phone the memory row no longer overlaps when a program has many variables.
