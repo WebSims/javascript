@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.92.0 (2026-12-21)
+
+A call that changes a variable of the main program says where that variable lives.
+
+### New
+
+- **sentences:** say where a variable lives when a call changes a variable of another card (876ae3f)
+
 ## 2.91.0 (2026-12-21)
 
 The end of a block says which names are gone from memory, and a test that compares nothing is asked as "is x true".
