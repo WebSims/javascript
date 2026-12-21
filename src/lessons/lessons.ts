@@ -135,6 +135,163 @@ ___
     },
 }
 
+const TEXT: Lesson = {
+    id: 'text',
+    title: 'Working with text',
+    summary: 'Join pieces of text and count their letters.',
+    words: ['" "', '+', 'length'],
+    code: `let first = "Ada"
+let hello = "Hi, " + first
+let shout = hello + "!"
+let size = first.length
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'Programs work with text as much as with numbers: names, messages, whole pages. Text goes **inside quotes**. Programmers call a piece of text a **string**.',
+        },
+        {
+            at: { on: 'let hello = "Hi, " + first' },
+            say: 'With numbers, `+` adds. With text, `+` **joins**: it glues two pieces of text into one. Here one piece is in quotes and the other is the name of a box.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `hello` hold after this line?',
+                choices: ['"Hi, first"', '"Hi, Ada"', '"Hi,Ada"'],
+                answer: '"Hi, Ada"',
+                why: 'A name without quotes turns into the value in its box, so `first` becomes "Ada". The space is inside the quotes of "Hi, ", so it stays.',
+                proof: { variable: 'hello', value: '"Hi, Ada"' },
+            },
+        },
+        {
+            at: { on: 'let shout = hello + "!"' },
+            say: 'Quotes make all the difference. `hello` is the name of a box. "hello" in quotes would be just the word hello.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['hello', 'shout'],
+                extras: ['"hello!"', '"Hi, Ada !"'],
+                at: { on: 'let size = first.length' },
+                why: 'The computer looks up `hello` and glues "!" to the end of a copy. It adds no space of its own. `hello` itself stays as it was.',
+            },
+        },
+        {
+            at: { on: 'let size = first.length' },
+            say: 'Every text knows how long it is. A dot and `length` asks for the number of letters.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `size` hold?',
+                choices: ['3', '5', '"Ada"'],
+                answer: '3',
+                why: '`first` holds "Ada", and that is 3 letters. The quotes are not counted: they only show where the text starts and ends.',
+                proof: { variable: 'size', value: '3' },
+            },
+        },
+        {
+            at: 'end',
+            say: 'Four boxes, and two kinds of values in them: three texts and one number. Look at their shapes in memory.',
+        },
+    ],
+    learned: [
+        'Text goes inside quotes. It is called a **string**.',
+        '`+` joins two pieces of text into one.',
+        'A name in quotes is just a word. Without quotes it is a box.',
+        '`text.length` is how many letters a text has.',
+    ],
+    challenge: {
+        task: 'Say goodbye. Add a variable `bye` that ends as "Bye, Ada".',
+        hint: 'Start with `let bye =`. Then join the text "Bye, " and the box `first`.',
+        goal: { variable: 'bye', equals: '"Bye, Ada"' },
+        template: `let first = "Ada"
+let hello = "Hi, " + first
+let shout = hello + "!"
+let size = first.length
+___
+`,
+        tiles: ['first', '+', '"Bye, "', 'let', '"first"', 'bye', '='],
+        answer: ['let', 'bye', '=', '"Bye, "', '+', 'first'],
+    },
+}
+
+const COPIES: Lesson = {
+    id: 'copies',
+    title: 'A copy, not a link',
+    summary: 'See what = really does when it reads from another box.',
+    words: ['a = b'],
+    code: `let mine = "tea"
+let yours = "milk"
+
+let spare = mine
+mine = yours
+yours = spare
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'What happens when one box is filled from another box? This program **swaps** two drinks. Many people guess wrong here, so watch closely what `=` does.',
+        },
+        {
+            at: { on: 'let spare = mine' },
+            say: 'The right side of `=` is a name this time. The computer looks up `mine` and finds "tea".',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['mine', 'spare'],
+                extras: ['"milk"', '"mine"'],
+                at: { on: 'mine = yours' },
+                why: 'The computer **copies** the value. `mine` keeps its "tea": reading a box never empties it.',
+            },
+        },
+        {
+            at: { on: 'mine = yours' },
+            say: 'Now `mine` gets what `yours` holds. Think about `spare` too: it was filled from `mine` one line ago.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['mine', 'yours', 'spare'],
+                extras: ['"spare"', '"yours"'],
+                at: { on: 'yours = spare' },
+                why: '`spare` got a copy of "tea", not a link to `mine`. After a copy the two boxes are **separate**: a change to one does not touch the other.',
+            },
+        },
+        {
+            at: { on: 'yours = spare' },
+            say: 'Both `mine` and `yours` hold "milk" now. The "tea" would be lost, but `spare` kept a copy.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `yours` hold at the end?',
+                choices: ['"milk"', '"tea"', '"spare"'],
+                answer: '"tea"',
+                why: 'The computer looks up `spare`, finds "tea", and puts a copy in `yours`. The old "milk" is gone.',
+                proof: { variable: 'yours', value: '"tea"' },
+            },
+        },
+        {
+            at: 'end',
+            say: 'The drinks are swapped. `=` always copies a value from the right side into the box on the left. It never ties two boxes together.',
+        },
+    ],
+    learned: [
+        '`=` puts a **copy** of the value on its right into the box on its left.',
+        'Reading a box does not empty it.',
+        'After a copy the boxes are separate. A change to one does not change the other.',
+    ],
+    challenge: {
+        task: 'After the swap, give `spare` a copy of what `mine` holds now. `spare` should end as "milk".',
+        hint: 'The box that gets the value stands on the left of `=`. Build: `spare = mine`',
+        goal: { variable: 'spare', equals: '"milk"' },
+        template: `let mine = "tea"
+let yours = "milk"
+
+let spare = mine
+mine = yours
+yours = spare
+___
+`,
+        tiles: ['mine', 'yours', '=', 'let', 'spare', '"spare"'],
+        answer: ['spare', '=', 'mine'],
+    },
+}
+
 const DECISIONS: Lesson = {
     id: 'decisions',
     title: 'Making decisions',
@@ -619,7 +776,7 @@ let result = fib(___)
     },
 }
 
-export const LESSONS: Lesson[] = [VARIABLES, MATH, DECISIONS, LOOPS, FUNCTIONS, LISTS, OBJECTS, RECURSION]
+export const LESSONS: Lesson[] = [VARIABLES, MATH, TEXT, COPIES, DECISIONS, LOOPS, FUNCTIONS, LISTS, OBJECTS, RECURSION]
 
 export const getLesson = (id: string | undefined): Lesson | undefined => LESSONS.find(lesson => lesson.id === id)
 

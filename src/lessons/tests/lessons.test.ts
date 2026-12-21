@@ -6,9 +6,9 @@ import { addDay, countStars, getDay, getNextUp, getStreak, mergeProgress } from 
 import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, getNextLine, getUncaughtError, isCodeLine, isGoalReached, isPickComplete, isPickRight, readVariable, shuffle } from '@/lessons/beats'
 
 describe('the beginner path', () => {
-    it('has 8 lessons, each with its own id', () => {
-        expect(LESSONS).toHaveLength(8)
-        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(8)
+    it('has 10 lessons, each with its own id', () => {
+        expect(LESSONS).toHaveLength(10)
+        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(10)
         expect(getLesson('loops')?.title).toBe('Do it again')
         expect(getLesson('nope')).toBeUndefined()
         expect(getLessonNumber('variables')).toBe(1)

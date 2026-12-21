@@ -111,7 +111,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                                 <GraduationCapIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
                                 <span>
                                     <span className="block text-sm font-medium">Learn</span>
-                                    <span className="block text-xs text-blue-900/70">8 short lessons for beginners</span>
+                                    <span className="block text-xs text-blue-900/70">Short lessons for beginners</span>
                                 </span>
                             </button>
                         </div>
