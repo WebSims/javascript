@@ -1,7 +1,7 @@
 import * as ESTree from "estree"
 import Simulator from "@/core/simulator"
 import { formatRegExp } from "@/core/regexp"
-import { TO_PRIMITIVE_KEY } from "@/core/keys"
+import { HAS_INSTANCE_KEY, TO_PRIMITIVE_KEY } from "@/core/keys"
 import { JSValue, HEAP_OBJECT_TYPE, FunctionObject, PrimitiveValue, CoerceHandlerMap, JSValuePrimitive, JSValueReference, JS_VALUE_UNDEFINED } from "@/core/types"
 
 /**
@@ -170,6 +170,11 @@ coerceHandlers['binaryOperator'] = function (
         }
         case "instanceof": {
             if (right.type !== "reference") throw new Error("Right-hand side of 'instanceof' is not an object")
+            // A class or object with its own [Symbol.hasInstance]() says itself what it counts as its own.
+            const asks = this.readProperty(right, HAS_INSTANCE_KEY)
+            if (asks.type === 'reference' && this.isCallable(asks)) {
+                return result(this.toBoolean(this.callConversion('[Symbol.hasInstance]', asks, right, [left])))
+            }
             if (!this.isCallable(right)) throw new Error("Right-hand side of 'instanceof' is not callable")
             const prototype = this.readProperty(right, 'prototype')
             return result(prototype.type === 'reference' && this.isInstanceOf(left, prototype.ref))

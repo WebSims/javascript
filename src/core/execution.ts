@@ -535,6 +535,12 @@ execHandlers["Literal"] = function* (astNode) {
 execHandlers["Identifier"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
 
+    const ownClass = this.hasNamedClassExpression ? this.lookupClassName(astNode.name) : undefined
+    if (ownClass) {
+        this.pushMemval(ownClass)
+        this.addEvaluatedStep(astNode)
+        return
+    }
     const found = this.lookupVariable(astNode.name)
     if (found) {
         if (found.variable.value === JS_VALUE_TDZ) {
@@ -589,16 +595,27 @@ execHandlers["BinaryExpression"] = function* (astNode, options) {
 
     // Both values stay on memval while an object among them is turned into a plain value.
     const [evaluatedLeft, evaluatedRight] = toOperands.call(this, astNode.operator, astNode.left, astNode.right, this.readMemval(1), this.readMemval())
-    this.popMemval()
-    this.popMemval()
+    // instanceof can call the [Symbol.hasInstance]() of its right side: both values stay on
+    // memval until that is done too.
+    const asksRight = astNode.operator === 'instanceof'
+    if (!asksRight) {
+        this.popMemval()
+        this.popMemval()
+    }
 
     let evaluatedValue: JSValue
     try {
-        evaluatedValue = this.binaryOperatorHandler(astNode.operator, evaluatedLeft, evaluatedRight)
+        evaluatedValue = asksRight
+            ? this.atSite(astNode, () => this.binaryOperatorHandler(astNode.operator, evaluatedLeft, evaluatedRight))
+            : this.binaryOperatorHandler(astNode.operator, evaluatedLeft, evaluatedRight)
     } catch (error: unknown) {
         // An error from the program's own code, like a toString() that throws, goes on as it is.
         if (!(error instanceof Error) || isHostOverflow(error)) throw error
         this.throwError(astNode, 'TypeError', error.message)
+    }
+    if (asksRight) {
+        this.popMemval()
+        this.popMemval()
     }
     this.pushMemval(evaluatedValue)
     this.addEvaluatedStep(astNode)
@@ -1098,6 +1115,7 @@ function* defineClass(this: Simulator, astNode: ESTree.Class, options: TraverseA
         }
     }
     const classRef = this.createClass(astNode, parent, extendsNull)
+    if (astNode.type === 'ClassExpression' && astNode.id) this.hasNamedClassExpression = true
     const classObject = this.getHeapObject(classRef.ref) as FunctionObject
     const prototype = this.readProperty(classRef, 'prototype') as JSValueReference
     const inner: TraverseASTOptions = { ...options, strict: true, labels: undefined }

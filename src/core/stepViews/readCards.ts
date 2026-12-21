@@ -147,6 +147,9 @@ const FUNCTION_SECOND = ['Array.from', 'Object.groupBy', 'replace', 'replaceAll'
 // object as a plain value, for + or a template text.
 const ASKS_ITSELF = 'JavaScript'
 
+// The method the right side of instanceof answers with, as its card is named.
+const HAS_INSTANCE = '[Symbol.hasInstance]'
+
 // What the asker needs when it calls a method no code calls: the one an object turns itself
 // into a plain value with, or the one that says what JSON writes for it.
 const CONVERSION_ASKS: Record<string, string | undefined> = {
@@ -154,6 +157,7 @@ const CONVERSION_ASKS: Record<string, string | undefined> = {
     valueOf: 'needs this object as a plain value',
     '[Symbol.toPrimitive]': 'needs this object as a plain value',
     toJSON: 'asks this object what to write for it',
+    [HAS_INSTANCE]: 'asks the right side of instanceof whether the left side counts as one of its own',
 }
 
 // A function is called: who is called, and with what, is kept until its scope opens.
@@ -331,7 +335,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         } else if (asksItself) {
             const answer = finished.result ?? valueText
             note.sentence = step.bubbleUp === 'return'
-                ? `The ${finished.title} card is finished. JavaScript uses its answer, ${answer}, in place of the object.`
+                ? `The ${finished.title} card is finished. JavaScript uses its answer, ${answer}, ${finished.title.startsWith(HAS_INSTANCE) ? 'to answer instanceof' : 'in place of the object'}.`
                 : `The ${finished.title} card is finished.`
         } else if (finished.calledBy) {
             note.sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`

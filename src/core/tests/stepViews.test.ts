@@ -562,4 +562,18 @@ describe('the console beyond console.log', () => {
         expect(sentences).toContain('Start a stopwatch. console.timeEnd will print how long it ran.')
         expect(sentences).toContain('Print how long the stopwatch has run: default: 0ms. The clock here only moves while the program waits for a timer.')
     })
+
+    it('prints an error the way it reads, with what the program added to it', () => {
+        const views = viewsOf('class MyError extends Error { constructor(m) { super(m); this.code = 7 } }\nconsole.log(new Error("boom"))\nconsole.log([new TypeError("t")], new MyError("x"))')
+        expect(views[views.length - 1].output).toEqual(['Error: boom', '[TypeError: t] Error: x { code: 7 }'])
+    })
+})
+
+describe('instanceof with a class that answers itself', () => {
+    it('says who asks, and what the answer is used for', () => {
+        const sentences = viewsOf('class Even { static [Symbol.hasInstance](n) { return n % 2 === 0 } }\nconst yes = 2 instanceof Even').map(view => view.sentence)
+        expect(sentences).toContain('JavaScript asks the right side of instanceof whether the left side counts as one of its own: it calls [Symbol.hasInstance](2). The main program waits for the answer.')
+        expect(sentences).toContain('The [Symbol.hasInstance](2) card is finished. JavaScript uses its answer, true, to answer instanceof.')
+        expect(sentences).toContain('2 instanceof Even is true.')
+    })
 })

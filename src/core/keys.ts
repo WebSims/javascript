@@ -30,6 +30,8 @@ export const ITERATOR_KEY = wellKnownKey('Symbol.iterator')
 export const TO_STRING_TAG_KEY = wellKnownKey('Symbol.toStringTag')
 // The key of the method an object turns itself into a plain value with, for + and the like.
 export const TO_PRIMITIVE_KEY = wellKnownKey('Symbol.toPrimitive')
+// The key of the method a class or object answers `value instanceof it` with.
+export const HAS_INSTANCE_KEY = wellKnownKey('Symbol.hasInstance')
 
 // The symbols JavaScript itself provides, by the name code uses for them: Symbol.iterator, ...
 export const WELL_KNOWN_SYMBOLS: Record<string, symbol> = {
