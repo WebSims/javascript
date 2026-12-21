@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.50.1 (2026-12-21)
+
+On a phone the printed line no longer lies over the sound button: the camera buttons show signs there and leave it room.
+
+### Fixes
+
+- **stage:** keep the printed line clear of the buttons on phones (0c288b4)
+
 ## 2.50.0 (2026-12-21)
 
 The first example now uses names that mean something: a price, a count and a total.
