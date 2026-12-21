@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.67.0 (2026-12-21)
+
+A loop that never ends is no longer a dead end: the notice shows the line the computer was on and a button leads back to the code.
+
+### New
+
+- **playground:** show the line of a run that was stopped and lead back to the code (58e56fd)
+
 ## 2.66.0 (2026-12-21)
 
 An error now says where it goes: which call it ends, which catch takes it, what a try skips; a call an error ended shows a red pill.
