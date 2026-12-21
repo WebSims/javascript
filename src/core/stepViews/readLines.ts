@@ -9,6 +9,7 @@ import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/read
 import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
 import { readNative } from '@/core/stepViews/readQueues'
+import { explainError } from '@/core/stepViews/errorHelp'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -413,7 +414,10 @@ export const readExecuted: Reader = (tools, moment) => {
         } else if (frame.pauseId !== undefined && change.type !== 'create_heap_object') {
             note.sentence = 'The error arrives where the generator paused. The code stops here and looks for a catch.'
         } else if (error?.name?.type === 'primitive' && error.message?.type === 'primitive') {
-            note.sentence = `${String(error.name.value)}: ${String(error.message.value)} The code stops here.`
+            const help = explainError(String(error.name.value), String(error.message.value))
+            note.sentence = help
+                ? `${String(error.name.value)}: ${String(error.message.value)}. ${help}`
+                : `${String(error.name.value)}: ${String(error.message.value)} The code stops here.`
         } else {
             note.sentence = 'Something went wrong here, so this part of the code stops.'
         }
