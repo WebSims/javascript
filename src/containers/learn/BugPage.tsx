@@ -1,0 +1,68 @@
+import React from 'react'
+import { Link, Navigate, useParams } from 'react-router'
+import { MapIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import MainLayout from '@/layouts/MainLayout'
+import RunMode from '@/containers/simulator/components/RunMode'
+import BugPanel from '@/components/learn/BugPanel'
+import LessonPlayer from '@/components/learn/LessonPlayer'
+import { SimulatorProvider } from '@/contexts/SimulatorContext'
+import { useResponsive } from '@/hooks/useResponsive'
+import { useBugRun } from '@/containers/learn/useBugRun'
+import { UNITS } from '@/lessons/lessons'
+import { BugHunt } from '@/lessons/types'
+
+const BugRoom: React.FC<{ bug: BugHunt, unitNumber: number }> = ({ bug, unitNumber }) => {
+    const { isDesktop } = useResponsive()
+    const run = useBugRun(bug)
+
+    if (!isDesktop) {
+        return (
+            <div className='h-dvh'>
+                <RunMode player={<LessonPlayer />} isTight>
+                    <BugPanel run={run} unitNumber={unitNumber} isCompact />
+                </RunMode>
+            </div>
+        )
+    }
+
+    const allLessons = (
+        <Button asChild variant='outline' size='sm'>
+            <Link to='/learn'>
+                <MapIcon aria-hidden='true' />
+                All lessons
+            </Link>
+        </Button>
+    )
+
+    return (
+        <MainLayout headerActions={allLessons}>
+            <div className='flex h-full'>
+                <div className='w-[26rem] shrink-0'>
+                    <BugPanel run={run} unitNumber={unitNumber} isCompact={false} />
+                </div>
+                <div className='min-w-0 flex-1'>
+                    <RunMode />
+                </div>
+            </div>
+        </MainLayout>
+    )
+}
+
+// The bug hunt of a unit: a program with one wrong line, played by the run view, for the
+// learner to find and fix.
+const BugPage: React.FC = () => {
+    const { unitId } = useParams()
+    const unitIndex = UNITS.findIndex(unit => unit.id === unitId)
+    const bug = UNITS[unitIndex]?.bug
+
+    if (!bug) return <Navigate to='/learn' replace />
+
+    return (
+        <SimulatorProvider key={bug.id} mode='RUN'>
+            <BugRoom bug={bug} unitNumber={unitIndex + 1} />
+        </SimulatorProvider>
+    )
+}
+
+export default BugPage

@@ -1,14 +1,14 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import gsap from 'gsap'
-import { ArrowLeftIcon, ArrowRightIcon, CircleCheckIcon, GripVerticalIcon, LightbulbIcon, PlayIcon, XIcon, ZapIcon } from 'lucide-react'
+import { ArrowLeftIcon, ArrowRightIcon, GripVerticalIcon, LightbulbIcon, PlayIcon, XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { isMotionReduced } from '@/components/stage/motion'
 import { BLUE, BUTTON, GREEN } from '@/components/learn/buttons'
 import RichText from '@/components/learn/RichText'
-import { throwConfetti } from '@/components/learn/confetti'
+import SolvedNote from '@/components/learn/SolvedNote'
 import { PuzzleRun } from '@/containers/learn/usePuzzleRun'
 import { XP } from '@/lessons/progress'
 
@@ -43,7 +43,6 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
     const { puzzle, order, picked, status, tryState, isSolved } = run
     const rowRefs = useRef(new Map<number, HTMLButtonElement>())
     const topsRef = useRef(new Map<number, number>())
-    const solvedRef = useRef<HTMLDivElement>(null)
 
     // A line that got a new place glides there.
     useLayoutEffect(() => {
@@ -57,10 +56,6 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
         })
         topsRef.current = now
     }, [order])
-
-    useEffect(() => {
-        if (isSolved) throwConfetti(solvedRef.current)
-    }, [isSolved])
 
     const isWrong = status === 'broken' || status === 'not-yet'
 
@@ -133,21 +128,7 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
         </div>
     )
 
-    const solved = isSolved && (
-        <div ref={solvedRef} className='rounded-2xl bg-emerald-100 px-4 py-3 text-emerald-950'>
-            <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
-                <CircleCheckIcon aria-hidden='true' className='size-5 shrink-0 text-emerald-600' />
-                <strong className='text-base font-bold'>Solved!</strong>
-                {!run.wasSolved && (
-                    <span className='ml-auto inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-xs font-bold text-emerald-800'>
-                        <ZapIcon aria-hidden='true' className='size-3.5 fill-amber-400 text-amber-500' />
-                        +{XP.puzzle} XP
-                    </span>
-                )}
-            </div>
-            <p className='mt-1 text-sm leading-relaxed'><RichText text={puzzle.learned} /></p>
-        </div>
-    )
+    const solved = isSolved && <SolvedNote xp={run.wasSolved ? 0 : XP.puzzle} learned={puzzle.learned} />
 
     const button = isSolved ? (
         <Button asChild className={cn(BUTTON, GREEN)}>

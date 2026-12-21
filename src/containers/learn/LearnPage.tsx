@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import gsap from 'gsap'
-import { ArrowRightIcon, CheckIcon, CodeIcon, DumbbellIcon, FlameIcon, PlayIcon, PuzzleIcon, StarIcon, ZapIcon } from 'lucide-react'
+import { ArrowRightIcon, BugIcon, CheckIcon, CodeIcon, DumbbellIcon, FlameIcon, PlayIcon, PuzzleIcon, StarIcon, ZapIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import MainLayout from '@/layouts/MainLayout'
@@ -20,29 +21,47 @@ import { SESSION_SIZE, countReady, pickSession, readReview } from '@/lessons/rev
 const SWING = [1, -1]
 // The sizes of the trail, in pixels: how tall a lesson's row is, how wide the trail's own
 // column is, and how far a stop swings. A wide screen has cards on both sides of the trail.
-// `head` is how tall the row of a unit's heading is, `puzzle` the row of its puzzle.
-const WIDE = { row: 152, column: 208, swing: 60, head: 112, puzzle: 104 }
-const NARROW = { row: 176, column: 64, swing: 7, head: 104, puzzle: 152 }
+// `head` is how tall the row of a unit's heading is, `extra` the row of its puzzle or bug hunt.
+const WIDE = { row: 152, column: 208, swing: 60, head: 112, extra: 104 }
+const NARROW = { row: 176, column: 64, swing: 7, head: 104, extra: 152 }
+
+// What a unit has after its lessons: its puzzle, and its bug hunt.
+type Extra = {
+    // what was earned is kept under it
+    id: string
+    title: string
+    to: string
+    label: string
+    blurb: string
+    icon: LucideIcon
+    top: number
+}
 
 // Where everything on the path stands, from the top down: the heading of each unit, then its
-// lessons, then its puzzle. `top` is in pixels, `index` is the place of a lesson among all lessons.
+// lessons, then its puzzle and its bug hunt. `top` is in pixels, `index` is the place of a lesson among all lessons.
 const layoutPath = (sizes: typeof WIDE) => {
     const heads: { unit: Unit, number: number, top: number }[] = []
     const stops: { lesson: Lesson, index: number, top: number }[] = []
-    const puzzles: { unit: Unit, number: number, top: number }[] = []
+    const extras: Extra[] = []
     let top = 0
     UNITS.forEach((unit, unitIndex) => {
-        heads.push({ unit, number: unitIndex + 1, top })
+        const number = unitIndex + 1
+        heads.push({ unit, number, top })
         top += sizes.head
         unit.lessons.forEach(lesson => {
             stops.push({ lesson, index: stops.length, top })
             top += sizes.row
         })
-        if (!unit.puzzle) return
-        puzzles.push({ unit, number: unitIndex + 1, top })
-        top += sizes.puzzle
+        const { puzzle, bug } = unit
+        const found: Omit<Extra, 'top'>[] = []
+        if (puzzle) found.push({ id: puzzle.id, title: puzzle.title, to: `/learn/puzzle/${unit.id}`, label: `Unit ${number} puzzle`, blurb: 'Put the lines of a program in order.', icon: PuzzleIcon })
+        if (bug) found.push({ id: bug.id, title: bug.title, to: `/learn/bug/${unit.id}`, label: `Unit ${number} bug hunt`, blurb: 'Find the line that is wrong, and fix it.', icon: BugIcon })
+        found.forEach(extra => {
+            extras.push({ ...extra, top })
+            top += sizes.extra
+        })
     })
-    return { heads, stops, puzzles, height: top }
+    return { heads, stops, extras, height: top }
 }
 
 // One number the learner has earned, with what it counts.
@@ -192,29 +211,27 @@ const LearnPage: React.FC = () => {
                                 </li>
                             )
                         })}
-                        {path.puzzles.map(({ unit, number, top }) => {
-                            const puzzle = unit.puzzle
-                            if (!puzzle) return null
-                            const isSolved = !!progress[puzzle.id]?.done
+                        {path.extras.map(({ id, title, to, label, blurb, icon: Icon, top }) => {
+                            const isSolved = !!progress[id]?.done
                             return (
-                                <li key={puzzle.id} className='absolute left-0 right-0 flex items-center justify-center' style={{ top, height: sizes.puzzle }}>
+                                <li key={id} className='absolute left-0 right-0 flex items-center justify-center' style={{ top, height: sizes.extra }}>
                                     {/* The card comes in on the wrapper: the link has a transition of its own. */}
                                     <div data-card='' className='relative z-20 w-full max-w-lg'>
                                         <Link
-                                            to={`/learn/puzzle/${unit.id}`}
-                                            aria-label={`Unit ${number} puzzle: ${puzzle.title}. Put the lines of a program in order.${isSolved ? ' Solved.' : ''}`}
+                                            to={to}
+                                            aria-label={`${label}: ${title}. ${blurb}${isSolved ? ' Solved.' : ''}`}
                                             className={cn(
                                                 'group flex items-center gap-3 rounded-2xl border-2 border-dashed bg-white px-4 py-3 text-left shadow-sm outline-none transition-all duration-200 hover:-translate-y-1 hover:border-amber-500 hover:shadow-lg focus-visible:border-amber-500 focus-visible:ring-4 focus-visible:ring-amber-200',
                                                 isSolved ? 'border-emerald-400' : 'border-amber-400',
                                             )}
                                         >
                                             <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-full', isSolved ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-950')}>
-                                                {isSolved ? <CheckIcon aria-hidden='true' className='size-6' strokeWidth={3} /> : <PuzzleIcon aria-hidden='true' className='size-6' />}
+                                                {isSolved ? <CheckIcon aria-hidden='true' className='size-6' strokeWidth={3} /> : <Icon aria-hidden='true' className='size-6' />}
                                             </span>
                                             <span className='min-w-0 flex-1'>
-                                                <span className='block text-[11px] font-semibold uppercase tracking-wide text-amber-700'>Unit {number} puzzle</span>
-                                                <span className='block text-lg font-bold leading-tight tracking-tight text-slate-950'>{puzzle.title}</span>
-                                                <span className='mt-0.5 block text-sm leading-snug text-slate-600'>Put the lines of a program in order.</span>
+                                                <span className='block text-[11px] font-semibold uppercase tracking-wide text-amber-700'>{label}</span>
+                                                <span className='block text-lg font-bold leading-tight tracking-tight text-slate-950'>{title}</span>
+                                                <span className='mt-0.5 block text-sm leading-snug text-slate-600'>{blurb}</span>
                                             </span>
                                             <ArrowRightIcon aria-hidden='true' className='size-5 shrink-0 text-amber-600 transition-transform group-hover:translate-x-1' />
                                         </Link>

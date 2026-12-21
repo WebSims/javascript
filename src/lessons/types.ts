@@ -102,7 +102,30 @@ export type Puzzle = {
     learned: string
 }
 
-// A group of lessons on the path that belong together. Its puzzle comes after its lessons.
+// A small program that does not do what it should: one line of it is wrong. The learner
+// watches it run, finds the line, and picks the line that fixes it. The engine runs the fixed
+// program and decides whether every goal is reached.
+export type BugHunt = {
+    // its own among the lessons and puzzles: what was earned is kept under it
+    id: string
+    title: string
+    // what the program should do, and what it does now
+    story: string
+    hint: string
+    code: string
+    // the line that is wrong, counted from 0
+    line: number
+    // the line that fixes it, and lines that don't
+    fix: string
+    wrong: string[]
+    goals: Goal[]
+    // said when the wrong line is found, and when it is fixed
+    found: string
+    learned: string
+}
+
+// A group of lessons on the path that belong together. Its puzzle and its bug hunt come after
+// its lessons.
 export type Unit = {
     id: string
     title: string
@@ -110,6 +133,7 @@ export type Unit = {
     summary: string
     lessons: Lesson[]
     puzzle?: Puzzle
+    bug?: BugHunt
 }
 
 // What the learner earned in a lesson. Each one is a star.

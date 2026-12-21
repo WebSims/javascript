@@ -15,15 +15,20 @@ export type ExerciseProps<Kind, Pick> = {
     onPick: (pick: Pick) => void
 }
 
+type ChoiceExerciseProps = ExerciseProps<ChoiceQuestion, string> & {
+    // one answer under the other on a narrow screen too: for answers as long as a line of code
+    isStacked?: boolean
+}
+
 // Pick one answer of a few. A press only picks: the Check button decides.
-const ChoiceExercise: React.FC<ExerciseProps<ChoiceQuestion, string>> = ({ question, pick, isOpen, isCompact, onPick }) => {
+const ChoiceExercise: React.FC<ChoiceExerciseProps> = ({ question, pick, isOpen, isCompact, isStacked = false, onPick }) => {
     useHotkeys('1, 2, 3, 4', event => {
         const choice = question.choices[Number(event.key) - 1]
         if (choice) onPick(choice)
     }, { enabled: isOpen }, [question, onPick])
 
     return (
-        <div role='group' aria-label='Answers' className={cn('grid gap-2', isCompact && !question.inWords && 'auto-cols-fr grid-flow-col')}>
+        <div role='group' aria-label='Answers' className={cn('grid gap-2', isCompact && !question.inWords && !isStacked && 'auto-cols-fr grid-flow-col')}>
             {question.choices.map((choice, index) => {
                 const isAnswer = choice === question.answer
                 const isPicked = choice === pick
