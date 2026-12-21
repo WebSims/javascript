@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.36.0 (2026-12-21)
+
+The cheat sheet says every entry in plain words, and each group starts with a sentence that says what it is.
+
+### New
+
+- **cheat-sheet:** say every entry in plain words (7253d2b)
+
 ## 2.35.0 (2026-12-21)
 
 Inside a call, the objects the call uses now stand beside its card (under it on a phone), with the heading "Objects this call uses". A value that flies into an object or out of one stays on the screen, and a variable is wired to the object beside it.
