@@ -83,7 +83,7 @@ describe('the side of a ? : that is not picked', () => {
     it('is passed over until the ? : has its value', () => {
         const code = 'let cold = true\nlet mood = cold ? "cozy" : "sunny"\n'
         const steps = skipsOf(code)
-        const test = steps.findIndex(step => step.sentence === 'cold is true. So the ? picks "cozy".')
+        const test = steps.findIndex(step => step.sentence === 'cold is true. The ? picks "cozy".')
         const answer = steps.findIndex(step => step.sentence.startsWith('true ? "cozy"'))
         expect(test).toBeGreaterThan(0)
         for (const step of steps.slice(test, answer)) expect(step.skipped).toEqual(['"sunny"'])
@@ -93,7 +93,7 @@ describe('the side of a ? : that is not picked', () => {
     it('is the first part when the test is false', () => {
         const code = 'let n = 0\nlet word = n ? "some" : "none"\n'
         const [test] = at(code, 'n is 0')
-        expect(test.sentence).toBe('n is 0. That counts as false. So the ? picks "none".')
+        expect(test.sentence).toBe('n is 0. That counts as false. The ? picks "none".')
         expect(test.skipped).toEqual(['"some"'])
     })
 })

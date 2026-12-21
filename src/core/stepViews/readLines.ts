@@ -292,7 +292,7 @@ const readChoice = (tools: Tools, moment: Moment) => {
     frame.choices = [...(frame.choices ?? []).filter(item => item.node !== choice), { node: choice, skipped: passed?.range ?? null, isOver: false }]
     const counts = isPlain ? '' : ` That counts as ${isYes}.`
     if (choice.type === 'ConditionalExpression') {
-        note.sentence += `${counts} So the ? picks ${src(isYes ? choice.consequent : choice.alternate)}.`
+        note.sentence += `${counts} The ? picks ${src(isYes ? choice.consequent : choice.alternate)}.`
     } else if (isYes) {
         note.sentence += `${counts} Run the code inside the if.`
     } else {
