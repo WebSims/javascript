@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import ShareButton from '@/components/ui/share-button'
-import { X } from 'lucide-react'
+import { MailIcon, X } from 'lucide-react'
 import {
     Drawer,
     DrawerContent,
@@ -10,6 +10,8 @@ import {
     DrawerHeader,
     DrawerTitle,
 } from '@/components/ui/drawer'
+import { getMailLink } from '@/lib/share'
+import { isPlayerUsed, isWelcomeSeen } from '@/lib/storage'
 
 interface EmailReminderProps {
     isOpen: boolean
@@ -17,29 +19,37 @@ interface EmailReminderProps {
 }
 
 const EMAIL_REMINDER_COUNT_KEY = 'emailReminderCount'
-const MAX_SHOW_COUNT = 100
+// The reminder is said once on a device: a learner who closed it has read it.
+const MAX_SHOW_COUNT = 1
 
 const getShowCount = (): number => {
-    const stored = localStorage.getItem(EMAIL_REMINDER_COUNT_KEY)
-    return stored ? parseInt(stored, 10) : 0
+    try {
+        const stored = localStorage.getItem(EMAIL_REMINDER_COUNT_KEY)
+        return stored ? parseInt(stored, 10) : 0
+    } catch {
+        return 0
+    }
 }
 
 const incrementShowCount = (): void => {
-    localStorage.setItem(EMAIL_REMINDER_COUNT_KEY, (getShowCount() + 1).toString())
+    try {
+        localStorage.setItem(EMAIL_REMINDER_COUNT_KEY, (getShowCount() + 1).toString())
+    } catch {
+        // nothing is kept
+    }
 }
 
+// A newcomer first gets to run the code and use the player. The reminder waits for a later
+// visit: it asks once, when the page loads, if that first run is behind the learner.
+const WAS_PAST_FIRST_RUN = isWelcomeSeen() && isPlayerUsed()
+
 const EmailReminder: React.FC<EmailReminderProps> = ({ isOpen, onClose }) => {
-    const [showEmailForm, setShowEmailForm] = useState(false)
-    const [email, setEmail] = useState('')
-    const [isLoading, setIsLoading] = useState(false)
-    const [isEmailSent, setIsEmailSent] = useState(false)
     const [isDragging, setIsDragging] = useState(false)
 
-    // Each time the drawer is asked to open, the counter says if it may show: it shows at
-    // most MAX_SHOW_COUNT times.
+    // Each time the drawer is asked to open, the counter says if it may show.
     const [opening, setOpening] = useState({ isOpen: false, isAllowed: false })
     if (opening.isOpen !== isOpen) {
-        setOpening({ isOpen, isAllowed: isOpen && getShowCount() < MAX_SHOW_COUNT })
+        setOpening({ isOpen, isAllowed: isOpen && WAS_PAST_FIRST_RUN && getShowCount() < MAX_SHOW_COUNT })
     }
     const shouldRender = opening.isOpen && opening.isAllowed
 
@@ -50,44 +60,8 @@ const EmailReminder: React.FC<EmailReminderProps> = ({ isOpen, onClose }) => {
         else onClose()
     }, [opening, onClose])
 
-    const handleEmailMeClick = () => {
-        setShowEmailForm(true)
-    }
-
-    const handleSendEmail = async () => {
-        if (!email || !email.includes('@')) {
-            return
-        }
-
-        setIsLoading(true)
-
-        try {
-            // Simulate email sending - replace with actual email service
-            await new Promise(resolve => setTimeout(resolve, 1000))
-
-            // Get current URL
-            const currentUrl = window.location.href
-
-            // Here you would integrate with your email service
-            // For now, we'll just log it and show success
-            console.log('Sending email to:', email, 'with URL:', currentUrl)
-
-            setIsEmailSent(true)
-            setTimeout(() => {
-                handleExplicitClose()
-            }, 2000)
-        } catch (error) {
-            console.error('Error sending email:', error)
-        } finally {
-            setIsLoading(false)
-        }
-    }
-
     const handleClose = () => {
         onClose()
-        setShowEmailForm(false)
-        setEmail('')
-        setIsEmailSent(false)
     }
 
     const handleDragStart = () => {
@@ -114,13 +88,7 @@ const EmailReminder: React.FC<EmailReminderProps> = ({ isOpen, onClose }) => {
         }
     }
 
-    const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' && showEmailForm && !isLoading) {
-            handleSendEmail()
-        }
-    }
-
-    // Don't render if we've exceeded the max show count
+    // Nothing is drawn when the reminder may not show
     if (!shouldRender) {
         return null
     }
@@ -147,72 +115,27 @@ const EmailReminder: React.FC<EmailReminderProps> = ({ isOpen, onClose }) => {
                     <X className="h-4 w-4" />
                 </button>
                 <DrawerHeader>
-                    <DrawerTitle>
-                        {isEmailSent ? 'Email Sent!' : showEmailForm ? 'Email Me the Link' : 'Better Experience on Desktop'}
-                    </DrawerTitle>
+                    <DrawerTitle>There is more room on a computer</DrawerTitle>
                     <DrawerDescription>
-                        {isEmailSent
-                            ? 'Check your email for the link to this page.'
-                            : showEmailForm
-                                ? 'Enter your email address to receive the link.'
-                                : 'For more details and explanation, open this page on a computer.'
-                        }
+                        Everything works on a phone. On a bigger screen you see the editor, the parts of the code and the cheat sheet side by side. Send yourself the link for later.
                     </DrawerDescription>
                 </DrawerHeader>
 
                 <DrawerFooter className="pt-0">
-                    {!showEmailForm && !isEmailSent && (
-                        <div className="flex gap-3">
-                            <Button
-                                onClick={handleEmailMeClick}
-                                className="flex-1"
-                                tabIndex={0}
-                                aria-label="Email me the link to this page"
-                            >
+                    <div className="flex gap-3">
+                        <Button asChild className="flex-1">
+                            <a href={getMailLink(window.location.href)} onClick={handleExplicitClose}>
+                                <MailIcon aria-hidden="true" />
                                 Email me the link
-                            </Button>
-                            <ShareButton
-                                variant="default"
-                                size="icon"
-                                className="shrink-0"
-                                title="Visual JavaScript Simulator"
-                            />
-                        </div>
-                    )}
-
-                    {showEmailForm && !isEmailSent && (
-                        <div className="space-y-4">
-                            <input
-                                type="email"
-                                placeholder="Enter your email address"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                onKeyDown={handleKeyDown}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                tabIndex={0}
-                                aria-label="Email address input"
-                                disabled={isLoading}
-                            />
-                            <Button
-                                onClick={handleSendEmail}
-                                disabled={!email || !email.includes('@') || isLoading}
-                                className="w-full"
-                                tabIndex={0}
-                                aria-label="Send email with page link"
-                            >
-                                {isLoading ? 'Sending...' : 'Send'}
-                            </Button>
-                        </div>
-                    )}
-
-                    {isEmailSent && (
-                        <div className="flex items-center justify-center py-4">
-                            <div className="text-center">
-                                <div className="text-green-600 text-2xl mb-2">✓</div>
-                                <p className="text-sm text-gray-600">Email sent successfully!</p>
-                            </div>
-                        </div>
-                    )}
+                            </a>
+                        </Button>
+                        <ShareButton
+                            variant="outline"
+                            size="icon"
+                            className="shrink-0"
+                            title="WebSims JS"
+                        />
+                    </div>
                 </DrawerFooter>
             </DrawerContent>
         </Drawer>
