@@ -15,6 +15,7 @@ import EditorMistake from './EditorMistake'
 import EditorLeave, { EDITOR_LABEL } from './EditorLeave'
 import CodeOrigin from './CodeOrigin'
 import { loadMonaco } from './monacoLoader'
+import { EDITOR_LIBS, HOST_NAMES } from './editorNames'
 import { Spinner } from '@/components/ui/spinner'
 
 // The editor shows once Monaco is there.
@@ -39,6 +40,11 @@ const handleEditorWillMount: BeforeMount = (monaco) => {
     // Mistakes are marked by EditorMistake, in plain words and at the place the engine's own
     // reader of the code gives. Monaco's checks would mark them a second time, in other words.
     monaco.typescript?.javascriptDefaults.setDiagnosticsOptions({ noSyntaxValidation: true, noSemanticValidation: true, noSuggestionDiagnostics: true })
+
+    // The list that opens while typing offers the names the simulator has (see editorNames.ts).
+    const javascript = monaco.typescript?.javascriptDefaults
+    javascript?.setCompilerOptions({ ...javascript.getCompilerOptions(), lib: EDITOR_LIBS })
+    javascript?.addExtraLib(HOST_NAMES, 'file:///simulator-names.d.ts')
 
     monaco.editor.defineTheme('websims', {
         base: 'vs',
