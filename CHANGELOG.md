@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.43.0 (2026-12-21)
+
+A function called on its own now gets the global object as `this`, as in JavaScript: a method taken off its object reads undefined, and a class-like function called without `new` makes global variables you can see. `globalThis` works too.
+
+### New
+
+- **engine:** add globalThis, and make this the global object in a function called on its own (b7e9e69)
+- **examples:** add an example of a method that loses its object (25a30af)
+
 ## 2.42.0 (2026-12-21)
 
 Puzzles: after each of the first four units, put the mixed-up lines of a small program in order and watch what you built run.
