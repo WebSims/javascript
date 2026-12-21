@@ -57,6 +57,9 @@ const findNew = (step: ExecStep, before: ExecStep | undefined) => {
     return { jobs: jobs.filter(job => !known.has(job.id)), timers: timers.filter(job => !known.has(job.id)) }
 }
 
+// An async generator the reader has not seen pause yet.
+const GENERATOR = 'an async generator'
+
 // A job of a `for await` loop: what it brings the loop, one turn later.
 const LOOP_LABELS = { item: 'for await: an item', none: 'for await: no more items', leave: 'for await: the loop ends' }
 
@@ -67,6 +70,8 @@ const labelJob = (job: QueuedJob, heap: Heap, tools: Tools, reading: Reading) =>
     if (job.kind === 'pass') return job.status === 'rejected' ? 'pass the error on' : 'pass the value on'
     if (job.kind === 'thenable') return 'wait for another promise'
     if (job.kind === 'item') return LOOP_LABELS[job.loopWait ?? 'item']
+    if (job.kind === 'yield') return `item from ${findAsync(job.promise, reading) ?? GENERATOR}`
+    if (job.kind === 'close') return `end of ${findAsync(job.promise, reading) ?? GENERATOR}`
     return `${methodOf(job)}: ${nameFunction(job.fn, heap, tools, job.node)}`
 }
 
@@ -122,6 +127,8 @@ const namePromise = (ref: number, tools: Tools, { memory, heap, reading }: Momen
 const describeWaiter = (job: QueuedJob, reading: Reading) => {
     if (job.kind === 'await') return `the rest of ${findAsync(job.promise, reading) ?? 'an async function'}`
     if (job.kind === 'item') return 'a job of the for await loop'
+    if (job.kind === 'yield') return `the yield of ${findAsync(job.promise, reading) ?? GENERATOR}`
+    if (job.kind === 'close') return `the end of ${findAsync(job.promise, reading) ?? GENERATOR}`
     if (job.kind === 'pass') {
         const method = methodOf(job)
         if (['all', 'allSettled', 'race', 'any'].includes(method)) return `a job that tells Promise.${method}`
@@ -202,6 +209,12 @@ export const readJob: Reader = (tools, moment) => {
         else if (job.loopWait === 'none') brings = 'tells the loop, one turn later, that the list has no more items'
         else if (job.loopWait === 'leave') brings = 'brings the end of the loop one turn closer'
         note.sentence = `${next}a job of for await itself. It ${brings}.`
+    } else if (job.kind === 'yield' || job.kind === 'close') {
+        // An async generator answers whoever asked, one turn after its yield or after return().
+        const name = findAsync(job.promise, moment.reading) ?? GENERATOR
+        if (job.kind === 'close') note.sentence = `${next}${name} was told to stop. None of its code runs: it only says that it is done.`
+        else if (job.status === 'rejected') note.sentence = `${next}the promise ${name} yielded was rejected with ${formatError(job.value, heap)}.`
+        else note.sentence = `${next}${name} hands over its item, ${formatValue(job.value, heap)}.`
     } else if (job.kind === 'thenable') {
         note.sentence = `${next}a promise was given another promise, so it asks that one to tell it when it is done.`
     } else if (job.kind === 'pass') {
@@ -248,6 +261,15 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
         if (job?.kind === 'pass') note.sentence = `The promise is ${job.status} already, and ${method} got no function for that: a job that only passes it on goes to the microtask queue. ${back}, for what comes out of it.`
         else if (job) note.sentence = `The promise has its ${job.status === 'rejected' ? 'error' : 'value'} already, so the function goes to the microtask queue: it runs after this code. ${back}, for the function's answer.`
         else note.sentence = `${method} keeps the function for later: it runs ${when}. ${back}, for the function's answer.`
+    } else if (native?.startsWith('AsyncGenerator.prototype.') && state) {
+        const method = native.slice('AsyncGenerator.prototype.'.length)
+        const gives = method === 'next' ? 'next() gives a promise for the next item.'
+            : method === 'return' ? 'return() tells the generator to stop. It gives a promise for the last answer.'
+                : 'throw() sends an error into the generator. It gives a promise for what comes next.'
+        const now = state.status === 'pending' ? 'It is still pending.'
+            : state.status === 'fulfilled' ? `It is fulfilled already, with ${formatValue(state.value, heap)}.`
+                : `It is rejected already, with ${formatError(state.value, heap)}.`
+        note.sentence = `${gives} ${now}`
     } else if (native === 'resolve' || native === 'reject') {
         note.sentence = before?.type === 'settle'
             ? `${native} gives nothing back. The code goes on with what comes next.`

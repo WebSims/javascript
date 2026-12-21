@@ -56,6 +56,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
             accessor: call.accessor,
             keepsCode: call.keepsCode,
             isAsync: call.isAsync,
+            isAsyncGenerator: call.isAsyncGenerator,
             made: call.made,
             calledOn: call.calledOn,
         })
@@ -273,7 +274,8 @@ export const readCall: Reader = (tools, moment) => {
         headerRange: fnNode ? [headerStart, (fnNode.body as RangedNode).range[0] - 1] : null,
         callRange: node.range,
         calledBy,
-        isAsync: Boolean(fnNode?.async),
+        isAsync: Boolean(fnNode?.async && !fnNode.generator),
+        isAsyncGenerator: Boolean(fnNode?.async && fnNode.generator),
         made,
         calledOn,
         // The answer of a call JavaScript makes for `a += b` or `a++` has no code of its own to stand in.

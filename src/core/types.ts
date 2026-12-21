@@ -163,7 +163,9 @@ export type QueuedJob = {
     // pass: nobody's callback, the value or the error only moves on to the next promise.
     // thenable: a promise that was given another promise asks that one for its value.
     // item: an item of a plain list moves on to the `for await` loop that waits for it.
-    kind: 'then' | 'catch' | 'finally' | 'await' | 'timeout' | 'interval' | 'microtask' | 'pass' | 'thenable' | 'item'
+    // yield: an async generator hands over the item it yielded, to whoever asked for it.
+    // close: an async generator that is not running was told to stop, and says that it is done.
+    kind: 'then' | 'catch' | 'finally' | 'await' | 'timeout' | 'interval' | 'microtask' | 'pass' | 'thenable' | 'item' | 'yield' | 'close'
     // where in the code it was set up: the call of then or setTimeout, the await
     node: ESTree.Node
     // how the promise it waited for ended, and with what
@@ -171,7 +173,8 @@ export type QueuedJob = {
     value?: JSValue
     // the function of the program that will run
     fn?: JSValueReference
-    // await: the promise of the async call that goes on (the id of its paused call)
+    // await: the promise of the async call that goes on (the id of its paused call).
+    // yield, close: the async generator (the id of its paused call too)
     promise?: HeapRef
     // item: what the `for await` loop waits for. Its next item, the news that the list has none
     // left, or, when the loop is left early, the list to hear of it. Only an item has a `value`.
@@ -447,6 +450,8 @@ export type TraverseASTOptions = {
     labels?: string[]
     // this if is the `else if` of another if: the first if of the chain ends it, in one step
     chained?: boolean
+    // the code of an async generator function: its yield and its return wait for their value
+    asyncGenerator?: boolean
 }
 
 // ----- Pausing -----
@@ -458,7 +463,9 @@ export type TraverseASTOptions = {
 
 // What a body hands over when it pauses: what it waits for (await) or gives out (yield).
 // `node` is the code that pauses, for the step.
-export type WaitPause = { kind: 'await' | 'yield', value: JSValue, node?: ESTree.Node }
+// `isReady` is set on the yield of a `yield*` in an async generator: the item was waited for
+// already, so it is handed over at once.
+export type WaitPause = { kind: 'await' | 'yield', value: JSValue, node?: ESTree.Node, isReady?: boolean }
 
 // What code hands over when it calls a function the program wrote: the run of that function's
 // body. Whoever runs the code runs the body next, and sends back how it ended (`completion`).

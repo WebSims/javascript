@@ -11,7 +11,7 @@ import { IteratorStep, openIterator } from '@/core/iteration'
 
 // What a body that was woken up does first, where it paused: go on with the value it was sent,
 // throw the error it was sent, or return the answer it was sent.
-function receive(this: Simulator, node: ESTree.BaseNode, sent: Resume): JSValue {
+export function receive(this: Simulator, node: ESTree.BaseNode, sent: Resume): JSValue {
     if (sent.kind === 'throw') {
         this.pushMemval(sent.value)
         return this.addThrownStep(node)

@@ -34,6 +34,8 @@ export type FrameState = {
     pauseId?: number
     // A call of an async function: its answer goes into a promise, not back to a line of code.
     isAsync?: boolean
+    // A call of an async generator function: each item it yields goes into a promise.
+    isAsyncGenerator?: boolean
     // Set once an async call has paused: the code that called it has its promise and went on.
     hasLeft?: boolean
     // Set on the main program while it waits at an await of its own: the place of that await.
@@ -84,6 +86,7 @@ export type PendingCall = {
     accessor?: 'get' | 'set'
     keepsCode?: boolean
     isAsync?: boolean
+    isAsyncGenerator?: boolean
     made?: 'new' | 'super'
     calledOn?: string
 }

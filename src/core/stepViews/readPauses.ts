@@ -32,8 +32,15 @@ const whyWait = ({ before, frame, node, memory }: Moment, title: string) => {
     return 'The promise it waits for is still pending.'
 }
 
-// A `for await` loop waits like an await, at the list it goes through: no await stands there.
-const isLoopWait = (node: RangedNode) => (node as unknown as ESTree.Node).type !== 'AwaitExpression'
+// Where a call waits as an await does: at an await, at the return or at a yield of an async
+// generator, or at the list of a `for await` loop.
+const placeOf = (node: RangedNode) => {
+    const code = node as unknown as ESTree.Node
+    if (code.type === 'YieldExpression') return code.delegate ? 'yield*' : 'yield'
+    return code.type === 'AwaitExpression' ? 'await' : code.type === 'ReturnStatement' ? 'return' : 'for await'
+}
+
+const isLoopWait = (node: RangedNode) => placeOf(node) === 'for await'
 
 // Why a call has to wait at its `for await` loop: for an item, or for the news that there is none.
 const whyLoopWaits = ({ before, step, memory }: Moment) => {
@@ -49,7 +56,7 @@ const whyLoopWaits = ({ before, step, memory }: Moment) => {
 
 // A call pauses: its card leaves the stack and waits, and the code that woke it goes on.
 export const readPause: Reader = (tools, moment) => {
-    const { show, setSub } = tools
+    const { src, show, setSub } = tools
     const { reading, frames, frame, step, node, memory, value, valueText, note } = moment
     const change = step.memoryChange
     if (change.type !== 'pause_call') return
@@ -78,24 +85,39 @@ export const readPause: Reader = (tools, moment) => {
     if (change.kind === 'async') {
         // An async function reached an await. The first time, the code that called it gets a
         // promise as the answer. Later the event loop woke it, and nobody waits for an answer.
-        const isFirst = !frame.hasLeft
+        // An async generator gives a promise each time it is asked: the code that asked waits below it.
+        const isFirst = frame.isAsyncGenerator ? Boolean(answersAt) : !frame.hasLeft
+        const place = placeOf(node)
+        const again = frame.hasLeft && place !== 'return' ? ' again' : ''
         const { title } = frame
         frame.hasLeft = true
         reading.asyncCalls.set(change.id, title)
         frame.waitingAt = node.range
         if (!isFirst) note.focusOverride = null
-        if (isFirst && caller && answersAt && !frame.calledBy) setSub(caller, answersAt, show(value, memory))
-        const isLoop = isLoopWait(node)
-        const why = isLoop ? whyLoopWaits(moment) : whyWait(moment, title)
+        if (isFirst && caller && answersAt && !frame.calledBy && !frame.isAsyncGenerator) setSub(caller, answersAt, show(value, memory))
+        let why = whyWait(moment, title)
+        if (place === 'for await') why = whyLoopWaits(moment)
+        if (place === 'return') why = 'An async generator waits a turn for the value it returns.'
+        if (place === 'yield*') why = `It waits for the next item of ${src((node as unknown as ESTree.YieldExpression).argument ?? node)}.`
         const next = isFirst
-            ? `${frame.calledBy ? capitalize(frame.calledBy) : nameOf(caller, true)} gets a promise for its answer and goes on.`
+            ? `${frame.calledBy ? capitalize(receiverOf(frame, caller)) : nameOf(caller, true)} gets a promise for ${frame.isAsyncGenerator ? 'the next item' : 'its answer'} and goes on.`
             : 'The event loop goes on with what waits next.'
-        note.sentence = `${title} pauses at this ${isLoop ? 'for await' : 'await'}${isFirst ? '' : ' again'}. ${why} ${next}`
+        note.sentence = `${title} pauses at this ${place}${again}. ${why} ${next}`
     } else if (change.at === 'start') {
         // A generator function was called: nothing of its code has run.
         frame.waitingAt = frame.headerRange
         if (caller && answersAt && !frame.calledBy) setSub(caller, answersAt, show(value, memory))
-        note.sentence = `${frame.title} is a generator function: its code does not run yet. ${nameOf(caller, true)} gets a generator to wake it with.`
+        if (frame.isAsyncGenerator) reading.asyncCalls.set(change.id, frame.title)
+        note.sentence = `${frame.title} is ${frame.isAsyncGenerator ? 'an async generator' : 'a generator'} function: its code does not run yet. ${nameOf(caller, true)} gets a generator to wake it with.`
+    } else if (frame.isAsyncGenerator) {
+        // An async generator waits for what it yields, as an await does: the item is handed
+        // over one turn of the microtask queue later, through a promise.
+        frame.waitingAt = node.range
+        frame.hasLeft = true
+        reading.asyncCalls.set(change.id, frame.title)
+        if (placeOf(node) === 'yield*') note.sentence = `${frame.title} pauses at this yield*: it hands the item ${valueText} on.`
+        else if (caller && answersAt) note.sentence = `${frame.title} pauses at this yield. Its item, ${valueText}, comes one turn later: ${receiverOf(frame, caller)} gets a promise for it.`
+        else note.sentence = `${frame.title} pauses at this yield. Its item, ${valueText}, is handed over one turn later.`
     } else {
         const expression = node as unknown as ESTree.YieldExpression
         const handed = expression.type === 'YieldExpression' && expression.argument && !expression.delegate ? (expression.argument as RangedNode).range : node.range
@@ -154,10 +176,21 @@ export const readResume: Reader = (tools, moment) => {
         // of the code below waits for it.
         caller.waitingAt = null
         const next = `${startTurn(moment)}Next from the microtask queue: the rest of ${title}.`
-        if (change.how === 'throw') {
-            note.sentence = `${next} The promise it waited for was rejected: its ${isLoopWait(node) ? 'for await' : 'await'} throws the error.`
-        } else if (isLoopWait(node)) {
+        const place = placeOf(node)
+        if (change.how === 'return' && (place === 'yield' || place === 'yield*')) {
+            // An async generator that was told to stop waited a turn for the value to end with.
+            note.sentence = `${next} It was told to stop: it comes back only to return from its ${place}.`
+        } else if (place === 'yield') {
+            // An async generator goes on from a yield without a new call: the job that handed
+            // its item over wakes it.
+            if (change.how === 'throw') note.sentence = `So ${title} comes back on the stack, and its yield throws the error.`
+            else note.sentence = `Another request waits already: ${title} comes back and goes on after its yield.`
+        } else if (change.how === 'throw') {
+            note.sentence = `${next} The promise it waited for was rejected: its ${place} throws the error.`
+        } else if (place === 'for await') {
             note.sentence = `${next} It goes on with its for await loop.`
+        } else if (place === 'return' || place === 'yield*') {
+            note.sentence = `${next} It goes on with its ${place}.`
         } else {
             const why = awaitsPromise(woken, node) ? 'The promise it waited for is fulfilled: it' : 'It'
             note.sentence = `${next} ${why} goes on right after its await.`

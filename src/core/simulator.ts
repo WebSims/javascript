@@ -49,11 +49,12 @@ import { declaresNames, hoistDeclarations, isModuleStatement, usesArguments } fr
 import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, COLLECTION_NAMES, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
-import { ENTRY_KEY, ENTRY_VALUE, ITERATOR_KEY, ITERATOR_METHOD, TO_STRING_TAG_KEY, WELL_KNOWN_KEYS, isSpecialKey, isSymbolKey, keyLabel, privateKey, symbolKey } from './keys'
+import { ASYNC_ITERATOR_KEY, ASYNC_ITERATOR_METHOD, ENTRY_KEY, ENTRY_VALUE, ITERATOR_KEY, ITERATOR_METHOD, TO_STRING_TAG_KEY, WELL_KNOWN_KEYS, isSpecialKey, isSymbolKey, keyLabel, privateKey, symbolKey } from './keys'
 import { EventLoop, callAsync, createEventLoop, describeQueues, runEventLoop, runMain } from './promises'
 import { readRegExpProperty } from './regexp'
 import { Iteration, NativeIterator, collectItems, openIteration } from './iteration'
 import { startGenerator } from './generators'
+import { type NativeAsyncIterator, startAsyncGenerator } from './asyncGenerators'
 import { isHostOverflow } from './nativeCall'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
@@ -169,6 +170,9 @@ const GLOBAL_VALUES: Record<string, JSValue> = {
 
 // The name of the global object among the built-ins.
 const GLOBAL_OBJECT = 'globalThis'
+
+// The built-in methods whose name is a symbol, by the name the lists of methods give them.
+const SYMBOL_METHODS = new Map([[ITERATOR_METHOD, ITERATOR_KEY], [ASYNC_ITERATOR_METHOD, ASYNC_ITERATOR_KEY]])
 
 // The expressions that can be a line of their own and start with a step that only says they start.
 const LINE_STARTS = ['CallExpression', 'AssignmentExpression', 'UpdateExpression']
@@ -311,6 +315,7 @@ class Simulator {
     private execHandlers: NodeHandlerMap
     // the iterators JavaScript itself provides, by the ref of their object: see iteration.ts
     private iterators: Map<HeapRef, NativeIterator>
+    private asyncIterators: Map<HeapRef, NativeAsyncIterator>
     // the value of the last throw, until a catch takes it
     thrownValue: JSValue
     // the label of the last break or continue, or null when it has none
@@ -377,6 +382,7 @@ class Simulator {
         this.declarations = []
         this.execHandlers = execHandlers
         this.iterators = new Map()
+        this.asyncIterators = new Map()
         this.thrownValue = JS_VALUE_UNDEFINED
         this.jumpLabel = null
         this.loop = createEventLoop()
@@ -400,7 +406,7 @@ class Simulator {
         const fill = (ref: HeapRef, owner: string, methods: string[] = [], values: Record<string, PrimitiveValue> = {}, getters: string[] = []) => {
             const object = this.heap[ref]
             const properties = object.properties
-            for (const method of methods) properties[method === ITERATOR_METHOD ? ITERATOR_KEY : method] = nativeFunction(`${owner}.${method}`)
+            for (const method of methods) properties[SYMBOL_METHODS.get(method) ?? method] = nativeFunction(`${owner}.${method}`)
             for (const [key, value] of Object.entries(values)) properties[key] = primitive(value)
             // A property that runs a built-in function when it is read, like the size of a Map.
             for (const key of getters) {
@@ -1415,6 +1421,7 @@ class Simulator {
         if (object.wraps !== undefined) return `[object ${WRAPPER_NAMES[typeof object.wraps]}]`
         if (object.regex) return '[object RegExp]'
         if (object.promise) return '[object Promise]'
+        if (this.asyncIterators.has(value.ref)) return '[object AsyncGenerator]'
         if (object.made) return object.made === 'generator' ? '[object Generator]' : '[object Array Iterator]'
         if (object.builtin === 'Math' || object.builtin === 'JSON') return `[object ${object.builtin}]`
         return this.isError(value) ? '[object Error]' : '[object Object]'
@@ -2016,9 +2023,11 @@ class Simulator {
 
     // Puts the paused call `id` back on top of the stacks and says so in a step. `how` is what
     // it goes on with. `calledBy` names who wakes it when no code writes the call, like the
-    // loop of a for...of. Gives back where the call sits now.
-    addResumeStep(astNode: ESTree.BaseNode, id: number, how: Resume['kind'], isStart: boolean, calledBy?: string): { scopeIndex: number, memvalHeight: number } {
-        const { kind, scopes, memval } = this.paused[id]
+    // loop of a for...of. Gives back where the call sits now. `wokenAs` says that the event loop
+    // wakes it, like an async call, when it paused as a generator does: at a yield.
+    addResumeStep(astNode: ESTree.BaseNode, id: number, how: Resume['kind'], isStart: boolean, calledBy?: string, wokenAs?: PausedKind): { scopeIndex: number, memvalHeight: number } {
+        const { scopes, memval } = this.paused[id]
+        const kind = wokenAs ?? this.paused[id].kind
         delete this.paused[id]
         scopes.forEach(scope => this.pausedScopes.delete(scope))
         this.pausedChanged = true
@@ -2090,7 +2099,7 @@ class Simulator {
         this.openCall(callNode, fnRef, args, calledBy)
 
         // A generator function does not run its code now: it gives a generator to run it with.
-        if (node.generator && node.async) throwCannotRun(node, 'async generators')
+        if (node.generator && node.async) return startAsyncGenerator.call(this, node, fnRef, thisValue, args.length)
         if (node.generator) return startGenerator.call(this, node, fnRef, thisValue, args.length)
         // The code of the function runs on its own, not as a part of the built-in that called it.
         const nativeSite = this.nativeSite
@@ -2154,7 +2163,7 @@ class Simulator {
     *runBody(node: ESTree.Function, fnRef: JSValueReference, thisValue: JSValue, beforeBody?: (this: Simulator) => Run | void, atEnd?: () => void): Run<BubbleUp | undefined> {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         const body = node.body
-        const options: TraverseASTOptions = { strict: fn.strict }
+        const options: TraverseASTOptions = { strict: fn.strict, ...(node.async && node.generator ? { asyncGenerator: true } : null) }
         const isArrow = node.type === 'ArrowFunctionExpression'
         // Code that is not strict always gets an object as `this`: a plain value is wrapped in one.
         if (!isArrow && !fn.strict && thisValue.type === 'primitive' && thisValue.value !== undefined && thisValue.value !== null) {
@@ -2453,6 +2462,19 @@ class Simulator {
 
     getNativeIterator(ref: HeapRef): NativeIterator | undefined {
         return this.iterators.get(ref)
+    }
+
+    // The object of an async generator: what next(), return() and throw() do is kept beside
+    // the heap too. The views name it as they name a generator.
+    createNativeAsyncIterator(iterator: NativeAsyncIterator): JSValueReference {
+        const object = this.createObject({}, this.prototypes['AsyncGenerator.prototype'])
+        this.heap[object.ref].made = 'generator'
+        this.asyncIterators.set(object.ref, iterator)
+        return object
+    }
+
+    getNativeAsyncIterator(ref: HeapRef): NativeAsyncIterator | undefined {
+        return this.asyncIterators.get(ref)
     }
 
     /* Helper Functions */
