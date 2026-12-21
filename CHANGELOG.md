@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.65.0 (2026-12-21)
+
+Two new lessons, a list of objects and a function that remembers (closures), and a puzzle and a bug hunt for the last unit.
+
+### New
+
+- **learn:** lessons on lists of objects and closures, a puzzle and a bug hunt for unit 5 (380cbe1)
+
 ## 2.64.0 (2026-12-21)
 
 The end of a loop and of an `else if` chain is said once: a chain ends in one step instead of one for each `else if`, and a finished loop says which variable is gone from memory instead of "The loop is finished." twice.
