@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.57.0 (2026-12-21)
+
+A run takes a quarter fewer steps again: a variable, `this` or a property like `user.name` is read in one step instead of two, a name built into JavaScript (`console`, `Math`, `undefined`) and a built-in function about to be called (`console.log`, `list.push`) take no step, and a line like `total += 5` no longer starts twice.
+
+### New
+
+- **engine:** read a variable, this or a named property in one step, and a built-in name in none (ce17eb0)
+
 ## 2.56.0 (2026-12-21)
 
 Lessons and the other pages show sooner when opened from a link: each page's files are asked for at once, and the header shows while they load.
