@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.40.0 (2026-12-21)
+
+The try and catch example is now a short program: a division by zero throws, the program catches the error and goes on.
+
+### New
+
+- **examples:** make the try and catch example a short program a beginner can read (e6649a9)
+
 ## 2.39.0 (2026-12-21)
 
 The console can do more than log: console.table draws a list as a table, group keeps lines together, count, assert and time work too. JSON runs toJSON, a replacer and a reviver, a class expression can use its own name, and an error prints the way it reads.
