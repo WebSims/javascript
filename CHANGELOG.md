@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.87.1 (2026-12-21)
+
+A tab that was open before a new release no longer goes blank when it moves to another page: it loads the new release, and a page that fails says so.
+
+### Fixes
+
+- **app:** load the new release, or say what is wrong, when a page fails (a11319e)
+
 ## 2.87.0 (2026-12-21)
 
 The test of an if keeps a true or false mark while its code runs, and plain values are said plainly ("put 12 in age").
