@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.85.0 (2026-12-21)
+
+Async generators run: `async function*` with `yield`, `yield*` and `await`, taken by a `for await` loop or by `next()`, `return()` and `throw()`, in the same order as real JavaScript. The sentences say that each item is handed over one turn later, and there is a new example, "Async Generator: Pages That Load One by One".
+
+### New
+
+- **engine:** run async generators (228e51a)
+
 ## 2.84.0 (2026-12-21)
 
 The editor's list of names offers only what runs in the simulator: no more document or window, and console comes before confirm.
