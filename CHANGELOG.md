@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.47.0 (2026-12-21)
+
+With many objects the wires no longer tangle: the wire of the link a step uses is drawn strong, the others step back, and pointing at a link or an object lights up its wires.
+
+### New
+
+- **stage:** make the wire of the link in use stand out (2c3a0a0)
+
 ## 2.46.0 (2026-12-21)
 
 Changing an example no longer costs the program you wrote: it is set aside, and one button brings it back.
