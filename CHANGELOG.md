@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.90.0 (2026-12-21)
+
+A loop that never ends can be watched. When no round of a loop changes anything, the simulator stops after 100 rounds and the last step says why: "Nothing changes, so cups > 0 stays true forever." A run that gets to 1,000,000 steps keeps its steps too and names the loop that was running. Before, both showed a message and no run. New example: "A Loop That Never Ends".
+
+### New
+
+- **engine:** keep the run of a loop that never ends (34bd70c)
+
 ## 2.89.0 (2026-12-21)
 
 A loop says when it checks its test and when it runs its last part, and cat[key] says which property it reads.
