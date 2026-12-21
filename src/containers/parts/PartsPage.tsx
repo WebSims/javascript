@@ -207,7 +207,7 @@ const PartsPage: React.FC = () => {
                                         )}
                                     >
                                         <span className='text-sm font-medium text-slate-900'>{getKind(node).label}</span>
-                                        <span className='font-code text-[11px] text-slate-400'>{node.type}</span>
+                                        <span className='font-code text-[11px] text-slate-500'>{node.type}</span>
                                         <span className='max-h-48 overflow-hidden pt-4'>
                                             <CodeView code={code} node={node} className='text-[13px] leading-6' />
                                         </span>

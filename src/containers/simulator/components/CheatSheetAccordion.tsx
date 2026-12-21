@@ -40,7 +40,11 @@ const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, 
                 className='w-full h-full'
             >
                 <div className='h-full w-full flex flex-col justify-center'>
-                    <div className={`flex items-center justify-between px-2 lg:px-3 ${isOpen && isDesktop ? 'py-2 border-b border-slate-100' : 'py-1 text-sm'}`}>
+                    {/* Shut, it is a thin bar: on a phone a tap anywhere on the bar opens it. */}
+                    <div
+                        onClick={!isOpen && !isDesktop ? () => handleOpenChange(true) : undefined}
+                        className={`flex items-center justify-between px-2 lg:px-3 ${isOpen && isDesktop ? 'py-2 border-b border-slate-100' : 'py-1 text-sm'}`}
+                    >
                         {isOpen && !isDesktop ? (
                             <TabsList>
                                 {SHEET.map((entry) => (
@@ -61,10 +65,13 @@ const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, 
                         <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => handleOpenChange(!isOpen)}
+                            onClick={(event) => {
+                                event.stopPropagation()
+                                handleOpenChange(!isOpen)
+                            }}
                             aria-label={isOpen ? "Collapse cheat sheet" : "Expand cheat sheet"}
                             aria-expanded={isOpen}
-                            className="h-6 w-6 hover:bg-accent/80 transition-colors"
+                            className={`${isDesktop || !isOpen ? 'h-6 w-6' : 'h-9 w-9'} hover:bg-accent/80 transition-colors`}
                         >
                             {isOpen ? (
                                 <ChevronUpIcon className="transition-transform duration-200" />

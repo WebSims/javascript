@@ -14,6 +14,89 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.63.0 (2026-12-21)
+
+On a phone the editor gets the room: the cheat sheet starts shut in the Editor tab, and the choices at the end of a run are no longer cut.
+
+### New
+
+- **phone:** give the editor the room on a phone and keep the end choices whole (b6f517e)
+
+## 2.62.0 (2026-12-21)
+
+`alert`, `prompt` and `confirm` now work: when you press Run, the browser asks you each question, and the steps show your answers where the program got them. A program that uses `document`, `fetch` or `require` is told why that name is not there.
+
+### New
+
+- **engine:** say why document, fetch or require is not there (2d204d5)
+- **engine:** run alert, prompt and confirm (107c3f7)
+- **examples:** add an example of prompt, confirm and alert (0773786)
+
+## 2.61.0 (2026-12-21)
+
+A switch now says which case matches, and &&, || and ?? say when they skip their right side; the skipped code fades.
+
+### New
+
+- **stage:** say which case of a switch matches and when && or || skip their right side (d366f9c)
+
+## 2.60.0 (2026-12-21)
+
+The keyboard can leave the code editor: Esc, then Tab, moves on to the parts and the cheat sheet.
+
+### New
+
+- **a11y:** let the keyboard leave the code editor with Esc then Tab (2a122b7)
+
+## 2.59.0 (2026-12-21)
+
+Code that gives a `const` a new value (`const max = 3; max = 5`, or `for (const i = 0; i < 3; i++)`) now runs up to that line and stops there with JavaScript's own error and what it means, instead of being refused as a syntax mistake before it starts.
+
+### New
+
+- **engine:** run code that gives a const a new value up to the line that throws (9e5e670)
+- **examples:** add an example of const and let (4c08bd8)
+
+## 2.58.0 (2026-12-21)
+
+Tap a variable in memory to see every value it has held so far, with the line that set each one. Tap a value to go back to that step.
+
+### New
+
+- **stage:** tap a variable to see every value it has held (18c9166)
+
+## 2.57.1 (2026-12-21)
+
+The Parts panel shows the lines around a mistake where it was blank before, on phones and when a page opens on code with a mistake.
+
+### Fixes
+
+- **code:** show the lines around a mistake when no parts can show (7caafb4)
+
+## 2.57.0 (2026-12-21)
+
+A run takes a quarter fewer steps again: a variable, `this` or a property like `user.name` is read in one step instead of two, a name built into JavaScript (`console`, `Math`, `undefined`) and a built-in function about to be called (`console.log`, `list.push`) take no step, and a line like `total += 5` no longer starts twice.
+
+### New
+
+- **engine:** read a variable, this or a named property in one step, and a built-in name in none (ce17eb0)
+
+## 2.56.0 (2026-12-21)
+
+Lessons and the other pages show sooner when opened from a link: each page's files are asked for at once, and the header shows while they load.
+
+### New
+
+- **perf:** ask for each page's files from the HTML and show the header while lessons load (e58372a)
+
+## 2.55.1 (2026-12-21)
+
+Sentences list names the way people do: "It saves the functions square and sumOfSquares in memory."
+
+### Fixes
+
+- **stage:** list names with and in the sentences, and say the ? picks without so (8958938)
+
 ## 2.55.0 (2026-12-21)
 
 One flow: a unit's last lesson leads on to its puzzle and its bug hunt, and the path marks what is next. Points can no longer be farmed by repeating a lesson.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseCode } from '@/core'
-import { expectSameAsNode } from '@/core/tests/run'
+import { expectSameAsModule, expectSameAsNode } from '@/core/tests/run'
 
 // Variables, the scopes they live in, and what JavaScript sets up before the code runs.
 
@@ -19,6 +19,49 @@ describe('declaring and changing variables', () => {
         ['var without a value keeps its value', 'var a = 1\nvar a\nvar b\nb = 2\nvar b', ['a', 'b']],
         ['let without a value is undefined', 'let a\nlet b = a', ['a', 'b']],
     ])('%s', (_, code, names) => expectSameAsNode(code, names))
+})
+
+// The parser refuses such code, so parseCode reads it with `let` and puts `const` back.
+describe('giving a const a new value', () => {
+    const SAY = 'catch (e) { console.log(e.name + ": " + e.message) }'
+
+    it.each([
+        ['with =', `const c = 1\ntry { c = 2 } ${SAY}\nconsole.log(c)`],
+        ['with ++ and --', `const c = 1\ntry { c++ } ${SAY}\ntry { --c } ${SAY}\nconsole.log(c)`],
+        ['with += and ||=', `const c = 0\ntry { c += 2 } ${SAY}\ntry { c ||= 2 } ${SAY}\nconsole.log(c)`],
+        ['with a pattern', `const c = 1\ntry { [c] = [2] } ${SAY}\ntry { ({ c } = { c: 2 }) } ${SAY}\nconsole.log(c)`],
+        ['as the variable of a loop', `const c = 1\ntry { for (c of [1, 2]) {} } ${SAY}\nconsole.log(c)`],
+        ['in a for loop that counts', `try { for (const i = 0; i < 3; i++) { console.log(i) } } ${SAY}`],
+        ['inside for...of', `for (const x of [1, 2]) { try { x = 5 } ${SAY} console.log(x) }`],
+        ['inside a function', `const c = 1\nfunction f() { c = 2 }\ntry { f() } ${SAY}\nconsole.log(c)`],
+        ['a function or an array kept in a const', `const f = () => 1\nconst list = [1]\nlist.push(2)\ntry { f = 2 } ${SAY}\ntry { list = [] } ${SAY}\nconsole.log(list)`],
+        ['the right side runs first', `const c = 1\ntry { c = (console.log("right side"), 2) } ${SAY}`],
+        ['a name that only an inner block gives a new value', 'const c = 1\n{ let c = 2; c = 3 }\nconsole.log(c)'],
+        ['nothing catches it', 'const c = 1\nc = 2\nconsole.log("not reached")'],
+        ['before the line of the const', 'x = 2\nconst x = 1'],
+    ])('%s', (_, code) => expectSameAsNode(code))
+
+    it('after an await at the top level', () => {
+        expectSameAsModule(`const wait = () => Promise.resolve(1)\nconst v = await wait()\ntry { v = 2 } ${SAY}\nconsole.log(v)`)
+    })
+
+    it('keeps the tree as the code is written', () => {
+        const code = 'const text = "a const in a text" // const\nlet o = { const: 1 }\ntext = o.const'
+        const program = parseCode(code) as ReturnType<typeof parseCode> & { tokens: { type: string, value: string, range: [number, number] }[] }
+        const [first, second] = program.body
+        expect(first).toMatchObject({ type: 'VariableDeclaration', kind: 'const', range: [0, 32] })
+        expect(first.type === 'VariableDeclaration' && first.declarations[0].init).toMatchObject({ value: 'a const in a text', raw: '"a const in a text"' })
+        expect(second).toMatchObject({ type: 'VariableDeclaration', kind: 'let' })
+        expect(program.tokens[0]).toMatchObject({ type: 'Keyword', value: 'const', range: [0, 5] })
+        expect(program.tokens.filter(token => token.value === 'const')).toHaveLength(3)
+    })
+
+    it('still names the other mistakes', () => {
+        expect(() => parseCode('const a\na = 1')).toThrow(/missing initializer in const declaration|invalid assignment/)
+        expect(() => parseCode('const a = 1\n1 = a')).toThrow('invalid assignment left-hand side (2:0)')
+        expect(() => parseCode('const a = 1\na = ')).toThrow(/\(2:\d+\)/)
+        expect(() => parseCode('let a = "const"\na() = 1')).toThrow('invalid assignment left-hand side (2:0)')
+    })
 })
 
 describe('hoisting', () => {
@@ -57,16 +100,4 @@ describe('scopes', () => {
         ['catch has its own scope', 'let e = "outer"\ntry { throw "inner" } catch (e) { e = e + "!" }', ['e']],
         ['delete on variables', 'var v = 1\ng = 2\nlet a = delete v, b = delete g, c = typeof g, d = delete notThere', ['a', 'b', 'c', 'd']],
     ])('%s', (_, code, names) => expectSameAsNode(code, names))
-})
-
-describe('const', () => {
-    // The parser already refuses these, before the code runs, so the editor shows the error.
-    it.each([
-        ['const a = 1\na = 2'],
-        ['const a = 1\na++'],
-        ['const a = 1\na += 1'],
-        ['x = 2\nconst x = 1'],
-    ])('refuses to change a const: %s', (code) => {
-        expect(() => parseCode(code)).toThrow()
-    })
 })

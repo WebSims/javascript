@@ -81,6 +81,17 @@ export type Limits = {
     maxCallDepth: number
 }
 
+// The person in front of the program, for the boxes a browser shows: prompt and confirm ask
+// them. Without one, every box is closed with OK: prompt gives the text it suggests, confirm true.
+export type Host = {
+    // the text typed in, or null for Cancel
+    prompt?: (message: string, suggested: string) => string | null
+    confirm?: (message: string) => boolean
+}
+
+// How many boxes one run asks the person: a loop that never ends would ask forever.
+const MAX_QUESTIONS = 20
+
 // The limit a run went over.
 export type Limit = 'steps' | 'memory' | 'depth'
 
@@ -113,6 +124,9 @@ const GLOBAL_VALUES: Record<string, JSValue> = {
 
 // The name of the global object among the built-ins.
 const GLOBAL_OBJECT = 'globalThis'
+
+// The expressions that can be a line of their own and start with a step that only says they start.
+const LINE_STARTS = ['CallExpression', 'AssignmentExpression', 'UpdateExpression']
 
 // The ways to declare a variable that make it a property of the global object, in the main program.
 const GLOBAL_KINDS: DeclarationType[] = [DECLARATION_TYPE.VAR, DECLARATION_TYPE.FUNCTION, DECLARATION_TYPE.GLOBAL]
@@ -208,6 +222,9 @@ class Simulator {
     private stepMemoryChange: MemoryChange
     private stepMemvalChanges: MemvalChange[]
     // what the next step also tells the views
+    private lineStart: ESTree.BaseNode | undefined
+    private host: Host
+    private questionsLeft: number
     private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded' | 'accessor' | 'job' | 'settled'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
@@ -256,12 +273,14 @@ class Simulator {
     private queuesChanged: boolean
 
     /* Constructor */
-    constructor(ast: ESTree.Program, limits: Partial<Limits> = {}) {
+    constructor(ast: ESTree.Program, limits: Partial<Limits> = {}, host: Host = {}) {
         if (!ast) {
             throw new Error("Invalid AST provided to Simulator constructor.")
         }
 
         this.ast = ast
+        this.host = host
+        this.questionsLeft = MAX_QUESTIONS
         this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, ...limits }
         this.steps = []
         this.scopes = []
@@ -596,7 +615,18 @@ class Simulator {
     }
 
     addEvaluatingStep(astNode: ESTree.BaseNode) {
+        // The step of a line already says that its expression starts.
+        if (astNode === this.lineStart) {
+            this.lineStart = undefined
+            return
+        }
         this.addStep(astNode, EXEC_STEP_TYPE.EVALUATING)
+    }
+
+    // The expression that is a whole line, like `total += 5` or `greet()`, starts without a
+    // step of its own: the step of the line says the same.
+    startLine(expression: ESTree.Expression) {
+        this.lineStart = LINE_STARTS.includes(expression.type) ? expression : undefined
     }
 
     addEvaluatedStep(astNode: ESTree.BaseNode, bubbleUp?: BubbleUp) {
@@ -990,6 +1020,26 @@ class Simulator {
     // The time on the simulator's own clock, in milliseconds. It moves only when a timer is waited for.
     getClock(): number {
         return this.loop.clock
+    }
+
+    /* Boxes of the browser */
+    // alert, prompt and confirm: the box lands in the list of printed lines, and what the person
+    // answered is what the call gives back.
+    showDialog(kind: 'alert' | 'prompt' | 'confirm', message: string, suggested = ''): JSValue {
+        const canAsk = this.questionsLeft > 0
+        let answer: JSValue | undefined
+        if (kind === 'prompt') {
+            const ask = canAsk ? this.host.prompt : undefined
+            if (ask) this.questionsLeft--
+            answer = primitive(ask ? ask(message, suggested) : suggested)
+        } else if (kind === 'confirm') {
+            const ask = canAsk ? this.host.confirm : undefined
+            if (ask) this.questionsLeft--
+            answer = primitive(ask ? ask(message) : true)
+        }
+        const values = [primitive(message), primitive(kind), ...(answer ? [answer] : [])]
+        this.noteExtra({ consoleAdded: [...this.stepExtra?.consoleAdded ?? [], { type: 'dialog', values }] })
+        return answer ?? JS_VALUE_UNDEFINED
     }
 
     /* Console */
@@ -1654,6 +1704,13 @@ class Simulator {
         return { fn, homeObject: fn.homeObject }
     }
 
+    // Whether a value is a function built into JavaScript.
+    isNativeFunction(value: JSValue): boolean {
+        if (value.type !== 'reference') return false
+        const object = this.getHeapObject(value.ref)
+        return object.type === HEAP_OBJECT_TYPE.FUNCTION && Boolean(object.native)
+    }
+
     isCallable(value: JSValue): value is JSValueReference {
         return value.type === 'reference' && this.heap[value.ref]?.type === HEAP_OBJECT_TYPE.FUNCTION
     }
@@ -1725,14 +1782,24 @@ class Simulator {
         return handler.call(this, astNode, options)
     }
 
-    // The run of code whose value must be seen even when it is written out: the test of an if,
-    // a loop, a `? :` or a case, which decides what runs next, and the answer of an arrow
-    // function without { }. A written value gets its two steps there, unlike anywhere else.
+    // Whether reading this code takes no step: a value written out, or a name built into
+    // JavaScript, like console, Math or undefined. There is nothing to work out or to look up.
+    // globalThis is the one built-in name with a step: its sentence says what it is.
+    takesNoStep(astNode: ESTree.Node): boolean {
+        if (isWrittenValue(astNode)) return true
+        if (astNode.type !== 'Identifier' || astNode.name === GLOBAL_OBJECT) return false
+        if (this.hasNamedClassExpression && this.lookupClassName(astNode.name)) return false
+        return !this.lookupVariable(astNode.name) && this.getGlobal(astNode.name) !== undefined
+    }
+
+    // The run of code whose value must be seen even when reading it takes no step: the test of
+    // an if, a loop, a `? :` or a case, which decides what runs next, and the answer of an arrow
+    // function without { }. Such code gets its two steps there, unlike anywhere else.
     *traverseShown(astNode: ESTree.Node, options: TraverseASTOptions): Run {
-        const isWritten = isWrittenValue(astNode)
-        if (isWritten) this.addEvaluatingStep(astNode)
+        const isSilent = this.takesNoStep(astNode)
+        if (isSilent) this.addStep(astNode, EXEC_STEP_TYPE.EVALUATING)
         yield* this.traverseExec(astNode, options)
-        if (isWritten) this.addEvaluatedStep(astNode)
+        if (isSilent) this.addEvaluatedStep(astNode)
     }
 
     *runStatements(statements: (ESTree.Statement | ESTree.Directive | ESTree.ModuleDeclaration)[], options: TraverseASTOptions): Run {

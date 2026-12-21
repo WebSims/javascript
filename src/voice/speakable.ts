@@ -29,8 +29,17 @@ const SIGN_NAMES: Record<string, string> = {
     '()': 'round brackets',
 }
 
+// A sign that a sentence talks about, as in "the && skips the right side", is called by its name.
+const SIGNS_TALKED_ABOUT: Record<string, string> = {
+    '&&': 'and sign',
+    '||': 'or sign',
+    '??': 'double question mark',
+    '?': 'question mark',
+}
+
 // Signs that are read as words wherever they stand. The longest come first.
 const SIGN_WORDS: [RegExp, string][] = [
+    [/\?\?/g, ' or else '],
     [/===|==/g, ' equals '],
     [/!==|!=/g, ' is not equal to '],
     [/=>/g, ' arrow '],
@@ -77,6 +86,7 @@ const sayCode = (code: string) => {
         .replace(/"([^"]*)"/g, '$1')
         .replace(/(?<![A-Za-z])'([^']*)'(?![A-Za-z])/g, '$1')
 
+    said = said.replace(/\b([Tt]he) (&&|\|\||\?\?|\?)(?= )/g, (_, the: string, sign: string) => `${the} ${SIGNS_TALKED_ABOUT[sign]}`)
     for (const [sign, words] of SIGN_WORDS) said = said.replace(sign, words)
 
     return said

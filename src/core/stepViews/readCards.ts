@@ -89,8 +89,8 @@ export const readHoisting: Reader = (tools, moment) => {
         const functions = declarations.filter(d => d.declarationType === 'function').map(d => d.variableName)
         const variables = declarations.filter(d => d.declarationType !== 'function').map(d => d.variableName)
         const parts = ['First, the computer reads all the code.']
-        if (functions.length) parts.push(`It saves the function ${functions.join(', ')} in memory.`)
-        if (variables.length) parts.push(`It makes room for ${variables.join(', ')}, empty for now.`)
+        if (functions.length) parts.push(`It saves the ${functions.length > 1 ? 'functions' : 'function'} ${listAll(functions)} in memory.`)
+        if (variables.length) parts.push(`It makes room for ${listAll(variables)}, empty for now.`)
         if (!functions.length && !variables.length) parts.push('There is nothing to set up yet.')
         note.sentence = parts.join(' ')
         // Each function goes from where it is written into memory, under its name.
@@ -116,7 +116,7 @@ export const readHoisting: Reader = (tools, moment) => {
         note.sentence = `The catch gets the error as ${params[0].variableName}: ${formatError(params[0].initialValue, heap)}.`
         if (others.length) note.sentence += ` It also makes room for ${listAll(others)}.`
     } else if (params.length) {
-        const inputs = params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}`).join(' and ')
+        const inputs = listAll(params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}`))
         note.sentence = `${frame.title} gets its own memory: ${inputs}.`
         const caller = frames[frames.length - 2]
         params.forEach((param, position) => {
@@ -374,7 +374,7 @@ export const readScriptEnd: Reader = (_, moment) => {
         const text = printed.replace(/^Uncaught (\(in promise\) )?/, '')
         note.sentence = printed.startsWith('Uncaught (in promise)')
             ? `The program stopped: a promise was rejected with ${text}, and nothing caught it.`
-            : `The program stopped: nothing caught the error ${text}.`
+            : `The program stopped: nothing caught the error ${text.replace(/\.$/, '')}.`
         frames.forEach(item => { item.status = 'done' })
         return
     }

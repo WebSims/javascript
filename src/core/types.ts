@@ -314,8 +314,10 @@ export type MemvalChange = {
 
 // ----- Console -----
 export type ConsoleEntry = {
-    // 'table' is console.table: its values are the rows and, when given, the list of columns
-    type: "log" | "error" | 'info' | 'warn' | 'debug' | 'table',
+    // 'table' is console.table: its values are the rows and, when given, the list of columns.
+    // 'dialog' is a box of the browser, alert, prompt or confirm: its values are the message,
+    // which of the three it is and, for prompt and confirm, the answer.
+    type: "log" | "error" | 'info' | 'warn' | 'debug' | 'table' | 'dialog',
     values: JSValue[]
     // how many groups (console.group) are open around the line: it is moved in that far
     indent?: number

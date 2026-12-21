@@ -74,5 +74,19 @@ export const describePrint = (name: string, line: string, isTable: boolean): str
     }
 }
 
+// A box of the browser: what it shows and what the call gives back. `answer` is the text typed
+// into prompt (null for Cancel), or the button pressed in confirm.
+export const describeDialog = (kind: string, message: string, answer: string | boolean | null | undefined): string => {
+    const said = /[.!?]$/.test(message) ? message : `${message}.`
+    if (!message) return `${kind} shows a box with no text.${kind === 'alert' ? '' : ` It gives back ${JSON.stringify(answer)}.`}`
+    if (kind === 'alert') return `alert shows a box that says: ${said} The program waits until the box is closed.`
+    if (kind === 'confirm') {
+        return `confirm asks in a box: ${said} The answer is ${answer ? 'OK' : 'Cancel'}, so confirm gives back ${answer ? 'true' : 'false'}.`
+    }
+    return answer === null
+        ? `prompt asks in a box: ${said} The box is closed with Cancel, so prompt gives back null.`
+        : `prompt asks in a box: ${said} The answer is ${JSON.stringify(answer)}. prompt always gives back a text, also for a number.`
+}
+
 export const describeNative = (name: string, code: string, value: string): string | null =>
     Object.prototype.hasOwnProperty.call(NATIVE_WORDS, name) ? NATIVE_WORDS[name](code, value) : null

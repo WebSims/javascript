@@ -178,9 +178,26 @@ const formatTable = (data: JSValue, only: JSValue | undefined, heap: Heap): stri
 // The column of console.table for the items that are plain values, not objects.
 const VALUES = 'Values'
 
+// A box of the browser as plain values: its message, which box it is, and the answer.
+export const readDialog = (entry: ConsoleEntry): [message: string, kind: string, answer: string | boolean | null | undefined] => {
+    const [message, kind, answer] = entry.values.map(value => value.type === 'primitive' ? value.value : undefined)
+    return [String(message), String(kind), answer as string | boolean | null | undefined]
+}
+
+// The line a box of the browser leaves in the list of printed lines.
+const formatDialog = (kind: string, message: string, answer: string | boolean | null | undefined): string => {
+    if (kind === 'alert') return `alert: ${message}`
+    if (kind === 'confirm') return `confirm: ${message} Answer: ${answer ? 'OK' : 'Cancel'}`
+    return `prompt: ${message} Answer: ${answer === null ? 'Cancel' : JSON.stringify(answer)}`
+}
+
 // What one print puts on the screen. A table is drawn with lines. Inside a group
 // (console.group) every line is moved in.
 export const formatEntry = (entry: ConsoleEntry, heap: Heap): string => {
+    if (entry.type === 'dialog') {
+        const [message, kind, answer] = readDialog(entry)
+        return formatDialog(kind, message, answer)
+    }
     const text = entry.type === 'table' ? formatTable(entry.values[0], entry.values[1], heap) : formatPrint(entry.values, heap)
     if (!entry.indent) return text
     const space = '  '.repeat(entry.indent)

@@ -21,11 +21,16 @@ type Options = {
     stopCamera: () => void
     // draws what the camera sees from these places
     look: (cameras: Camera[]) => void
+    // a press that did not move: what it was on
+    onTap?: (target: HTMLElement) => void
 }
 
+// A press that moves less than this many pixels is a tap, not a drag.
+const TAP_SLACK = 6
+
 // The viewer's hand on the canvas: one finger or the mouse drags it, two fingers or the wheel
-// zoom it. `isHeld`: a finger or the mouse button is down on it.
-export const useGestures = ({ stageNode, cameraRef, limits, showCamera, stopCamera, look }: Options) => {
+// zoom it, and a press that does not move is a tap. `isHeld`: a finger or the mouse button is down on it.
+export const useGestures = ({ stageNode, cameraRef, limits, showCamera, stopCamera, look, onTap }: Options) => {
     const pointersRef = useRef(new Map<number, Point>())
     const gestureRef = useRef<{ camera: Camera, middle: Point, spread: number } | null>(null)
     const [isHeld, setIsHeld] = useState(false)
@@ -47,6 +52,9 @@ export const useGestures = ({ stageNode, cameraRef, limits, showCamera, stopCame
         return () => stageNode.removeEventListener('wheel', handleWheel)
     }, [stageNode, cameraRef, limits, showCamera, stopCamera, look])
 
+    // where the press that may become a tap started, and on what
+    const tapRef = useRef<{ x: number, y: number, target: HTMLElement } | null>(null)
+
     const startGesture = () => {
         const points = [...pointersRef.current.values()]
         gestureRef.current = points.length > 0 ? { camera: cameraRef.current, middle: getMiddle(points), spread: getSpread(points) } : null
@@ -55,6 +63,7 @@ export const useGestures = ({ stageNode, cameraRef, limits, showCamera, stopCame
     const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
         if (event.button !== 0 || (event.target as HTMLElement).closest('button, [data-no-drag]')) return
         event.currentTarget.setPointerCapture(event.pointerId)
+        tapRef.current = pointersRef.current.size === 0 ? { x: event.clientX, y: event.clientY, target: event.target as HTMLElement } : null
         stopCamera()
         pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
         startGesture()
@@ -83,6 +92,10 @@ export const useGestures = ({ stageNode, cameraRef, limits, showCamera, stopCame
     }
 
     const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+        // One finger or the mouse, down and up on the same spot: a tap on what was under it.
+        const tap = tapRef.current
+        tapRef.current = null
+        if (tap && event.type === 'pointerup' && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_SLACK) onTap?.(tap.target)
         pointersRef.current.delete(event.pointerId)
         startGesture()
         if (pointersRef.current.size === 0) setIsHeld(false)

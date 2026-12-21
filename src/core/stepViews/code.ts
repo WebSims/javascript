@@ -14,10 +14,28 @@ export const LOOPS = ['WhileStatement', 'DoWhileStatement', 'ForStatement', 'For
 
 export type LoopNode = ESTree.WhileStatement | ESTree.DoWhileStatement | ESTree.ForStatement | ESTree.ForOfStatement | ESTree.ForInStatement
 
+const FUNCTIONS = ['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration', 'ClassExpression', 'ClassDeclaration']
+
 // The parts of a statement's head, like the test of a while loop, each with the statement it belongs to.
 // When the computer works on one of them again, that statement is the line it is on.
 export const findHeads = (program: ESTree.Node) => {
     const heads = new Map<ESTree.Node, ESTree.Node>()
+    // Every piece of a part counts, since the first step of a part can be of a piece of it:
+    // `while (user.tags.length)` starts by reading user. The code of a function inside is not
+    // a piece: it runs on a card of its own.
+    const markHead = (node: unknown, statement: ESTree.Node) => {
+        if (!node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(item => { markHead(item, statement) })
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string' || FUNCTIONS.includes(item.type)) return
+        heads.set(item, statement)
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') markHead(value, statement)
+        }
+    }
     const visit = (node: unknown) => {
         if (!node || typeof node !== 'object') return
         if (Array.isArray(node)) {
@@ -31,7 +49,7 @@ export const findHeads = (program: ESTree.Node) => {
         if (item.type === 'ForStatement') parts.push(item.test, item.update)
         if (item.type === 'ForOfStatement' || item.type === 'ForInStatement') parts.push(item.right)
         if (item.type === 'SwitchStatement') parts.push(item.discriminant)
-        parts.forEach(part => { if (part) heads.set(part, item) })
+        parts.forEach(part => { if (part) markHead(part, item) })
         for (const [key, value] of Object.entries(item)) {
             if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
         }
@@ -42,6 +60,34 @@ export const findHeads = (program: ESTree.Node) => {
 
 // A part of the code that picks one of two ways to go on: an if, or a `test ? a : b`.
 export type ChoiceNode = ESTree.IfStatement | ESTree.ConditionalExpression
+
+// The other places where a value decides which code runs: the left side of `&&`, `||` and
+// `??`, which can make the right side needless, and the value after each `case` of a switch.
+// Each with the code it decides.
+export type Deciders = {
+    lefts: Map<ESTree.Node, ESTree.LogicalExpression>
+    cases: Map<ESTree.Node, { statement: ESTree.SwitchStatement, case: ESTree.SwitchCase }>
+}
+
+export const findDeciders = (program: ESTree.Node): Deciders => {
+    const deciders: Deciders = { lefts: new Map(), cases: new Map() }
+    const visit = (node: unknown) => {
+        if (!node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(visit)
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        if (item.type === 'LogicalExpression') deciders.lefts.set(item.left, item)
+        if (item.type === 'SwitchStatement') item.cases.forEach(part => { if (part.test) deciders.cases.set(part.test, { statement: item, case: part }) })
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+        }
+    }
+    visit(program)
+    return deciders
+}
 
 // The test of each if and of each `? :`, with the if or the `? :` it decides.
 export const findTests = (program: ESTree.Node) => {

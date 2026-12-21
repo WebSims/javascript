@@ -2,9 +2,9 @@ import * as ESTree from 'estree'
 import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope } from '@/core/types'
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
-import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueType } from '@/core/stepViews/types'
+import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
 import { Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
-import { ChoiceNode, HEADED, Member, RangedNode, findBlockWords, findHeads, findMembers, findTests, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findHeads, findMembers, findTests, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { collectObjects, countRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
@@ -24,6 +24,9 @@ export type * from '@/core/stepViews/types'
 export { formatValue } from '@/core/stepViews/values'
 
 // The key of a list of views is no more than this many steps before any step.
+// How many of a variable's values its history gives, and how many steps it looks at to find them.
+const HISTORY_LIMIT = 8
+const HISTORY_SEARCH = 240
 const KEYFRAME_GAP = 256
 // A key costs more when many calls wait on each other, so then the keys stand further apart.
 const KEYFRAME_GAP_PER_LAYER = 16
@@ -74,6 +77,7 @@ const READERS: Record<ExecStepType, Reader> = {
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
     const tests = steps.length ? findTests(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ChoiceNode>()
+    const deciders: Deciders = steps.length ? findDeciders(steps[0].node as ESTree.Node) : { lefts: new Map(), cases: new Map() }
     const members = steps.length ? findMembers(steps[0].node as ESTree.Node, code) : new Map<ESTree.Node, Member>()
     const blockWords = steps.length ? findBlockWords(steps[0].node as ESTree.Node) : new Map<ESTree.Node, string>()
     // Each printed line, written as it was when printed: a later change to the object does not change it.
@@ -247,7 +251,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     }
 
     const blockOf = (scopeId: number | undefined) => scopeId === undefined ? undefined : blocks.get(scopeId)
-    const tools: Tools = { code, heads, tests, members, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, blockOf, toLayer }
+    const tools: Tools = { code, heads, tests, deciders, members, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, blockOf, toLayer }
 
     // Reads one step: moves `reading` on by it, and says what the step does. `before` is the
     // step before it. The card of a call that closes is only built when `wantsLeaving`.
@@ -628,7 +632,36 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         return layer
     }
 
-    return { length: steps.length, at, tree, lastOf, types, maxScopeIndex, usesQueues, shelfLoads, widestCell }
+    // The steps that may have given a variable of this name a value are found in the engine's
+    // steps, newest first. Only those are looked at as views, to see whose variable it was.
+    const historyOf = (callId: number, name: string, upTo: number, limit = HISTORY_LIMIT) => {
+        const call = calls.get(callId)
+        if (!call) return { changes: [], earlier: 0 }
+        const found: number[] = []
+        for (let index = Math.min(upTo, steps.length - 1); index >= call.firstStep && found.length < HISTORY_SEARCH; index--) {
+            const change = steps[index].memoryChange
+            const isWrite = change.type === 'write_variable' && change.variableName === name
+            const isSetup = change.type === 'declaration' && change.declarations.some(declaration => declaration.variableName === name)
+            if (isWrite || isSetup) found.push(index)
+        }
+        const changes: ValueChange[] = []
+        for (const index of found.reverse()) {
+            const view = at(index)
+            const cells = view && (view.layers.find(layer => layer.id === callId) ?? view.paused.get(callId))?.memory
+            const cell = (cells ?? view?.kept.get(callId)?.cells)?.find(item => item.name === name && item.changed && item.type !== 'empty')
+            if (!cell || cell.type === 'empty') continue
+            const node = steps[index].node as RangedNode
+            const isSetup = steps[index].memoryChange.type === 'declaration'
+            changes.push({
+                index,
+                value: { text: cell.value, type: cell.type, ...(cell.ref !== undefined ? { ref: cell.ref } : null), ...(cell.keeps !== undefined ? { keeps: cell.keeps } : null) },
+                ...(isSetup && node.type === 'Program' ? null : { line: code.slice(0, node.range[0]).split('\n').length }),
+            })
+        }
+        return { changes: changes.slice(-limit), earlier: Math.max(0, changes.length - limit) }
+    }
+
+    return { length: steps.length, at, tree, lastOf, historyOf, types, maxScopeIndex, usesQueues, shelfLoads, widestCell }
 }
 
 // A run with no steps.

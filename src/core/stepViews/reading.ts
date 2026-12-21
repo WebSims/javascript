@@ -2,7 +2,7 @@ import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
 import { Memory } from '@/core/stepViews/values'
-import { ChoiceNode, LoopNode, Member, RangedNode } from '@/core/stepViews/code'
+import { ChoiceNode, Deciders, LoopNode, Member, RangedNode } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
@@ -45,9 +45,10 @@ export type FrameState = {
     choices?: Choice[]
 }
 
-// An if or a `? :` that has picked its way.
+// An if or a `? :` that has picked its way. Or a `&&`, `||` or `??` that does not need its
+// right side, or a switch with a case that did not match.
 export type Choice = {
-    node: ChoiceNode
+    node: ChoiceNode | ESTree.LogicalExpression | ESTree.SwitchStatement
     // the code it passes over. null when nothing is passed over: an if without else that runs.
     skipped: [number, number] | null
     // The if has finished in this step: it still shows what it skipped, and is gone at the next step.
@@ -145,6 +146,8 @@ export type Tools = {
     heads: Map<ESTree.Node, ESTree.Node>
     // the if or the `? :` that each test decides
     tests: Map<ESTree.Node, ChoiceNode>
+    // the left sides of `&&`, `||`, `??` and the values of the cases of every switch
+    deciders: Deciders
     // the functions written as a method, a getter or a setter
     members: Map<ESTree.Node, Member>
     // the numbers of the kept scopes, in the order they ended

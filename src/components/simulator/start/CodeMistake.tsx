@@ -2,7 +2,7 @@ import React from 'react'
 import { PencilIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getCodeExcerpt, readCodeError } from '@/lib/codeError'
-import '@fontsource/jetbrains-mono/latin-500.css'
+import MistakeLines from './MistakeLines'
 
 type CodeMistakeProps = {
     code: string
@@ -37,24 +37,7 @@ const CodeMistake: React.FC<CodeMistakeProps> = ({ code, error, onFix }) => {
                     )}
                 </div>
 
-                {excerpt && (
-                    <pre aria-label='The lines around the mistake' className='overflow-x-auto rounded-xl bg-slate-50 py-3 pl-2 pr-4 font-code text-sm leading-6 text-slate-900'>
-                        {excerpt.lines.map(line => (
-                            <React.Fragment key={line.number}>
-                                <div className={line.number === excerpt.markLine ? 'bg-rose-50' : undefined}>
-                                    <span aria-hidden='true' className='inline-block w-8 select-none pr-3 text-right text-slate-500'>{line.number}</span>
-                                    {line.text || ' '}
-                                </div>
-                                {line.number === excerpt.markLine && (
-                                    <div aria-hidden='true' className='bg-rose-50 font-bold leading-4 text-rose-600'>
-                                        <span className='inline-block w-8' />
-                                        {' '.repeat(excerpt.markColumn - 1)}^
-                                    </div>
-                                )}
-                            </React.Fragment>
-                        ))}
-                    </pre>
-                )}
+                {excerpt && <MistakeLines excerpt={excerpt} />}
 
                 <div className='flex flex-wrap items-center justify-between gap-3'>
                     <Button onClick={() => onFix(place)}>

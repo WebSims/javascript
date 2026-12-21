@@ -1,7 +1,7 @@
 import vm from 'node:vm'
 import { expect } from 'vitest'
 import { parseCode } from '@/core'
-import Simulator, { Limits } from '@/core/simulator'
+import Simulator, { Host, Limits } from '@/core/simulator'
 import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/core/types'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isSpecialKey } from '@/core/keys'
 
@@ -192,9 +192,9 @@ class CheckedSimulator extends Simulator {
     }
 }
 
-export const runEngine = (code: string, limits?: Partial<Limits>): ExecStep[] => {
+export const runEngine = (code: string, limits?: Partial<Limits>, host?: Host): ExecStep[] => {
     const ast = parseCode(code)
-    return new CheckedSimulator(ast, limits).run()
+    return new CheckedSimulator(ast, limits, host).run()
 }
 
 // A value as plain data, so the engine's values and real JavaScript values can be compared:
@@ -409,6 +409,18 @@ export const nodeOutcome = (code: string, names: string[] = [], asModule = false
             timeEnd: readWatch(true),
             timeLog: readWatch(false),
             clear: () => {},
+        }
+        // The boxes of a browser, closed with OK as the engine does when nobody is there to answer.
+        const textOf = values => values.length > 0 ? String(values[0]) : ''
+        globalThis.alert = (...values) => { print('dialog', [textOf(values), 'alert']) }
+        globalThis.prompt = (...values) => {
+            const answer = values.length > 1 ? String(values[1]) : ''
+            print('dialog', [textOf(values), 'prompt', answer])
+            return answer
+        }
+        globalThis.confirm = (...values) => {
+            print('dialog', [textOf(values), 'confirm', true])
+            return true
         }
     }`, context)
     try {

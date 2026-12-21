@@ -8,8 +8,9 @@ import CodeView from '@/components/code-view/CodeView'
 import { PartInfo, findPartAt, isUnder, readMarked, readPart } from '@/components/code-view/marks'
 import { RangedNode } from '@/components/code-view/source'
 import StartChoices from '@/components/simulator/start/StartChoices'
+import MistakeLines from '@/components/simulator/start/MistakeLines'
 import { cn } from '@/lib/utils'
-import { readCodeError, toFriendlyError } from '@/lib/codeError'
+import { getCodeExcerpt, readCodeError, toFriendlyError } from '@/lib/codeError'
 import type { EditorPlace } from '@/lib/editorJump'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
@@ -23,7 +24,8 @@ type ShownCode = {
 // cheat sheet below goes to the same entry and the editor marks the same code. A click keeps
 // the part picked. Pointing at a cheat sheet entry washes every part of that kind with color.
 // While the code has a mistake, the last code that worked stays on screen, faded, under a note
-// that says where the mistake is.
+// that says where the mistake is. With no code that worked yet (the page opened on code with a
+// mistake, or the phone came from the editor tab), the lines around the mistake show instead.
 type CodeAreaProps = {
     // shows a place of the code in the editor, like the place of a mistake
     onShowPlace?: (place: EditorPlace) => void
@@ -49,6 +51,9 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
             : { line: mistake.line, column: mistake.column ?? 1 }
         : null
     const shownCode = !isEmpty && shown ? shown.code : ''
+    // code that worked and has something in it
+    const hasShown = shownCode.trim() !== ''
+    const excerpt = mistake && !hasShown ? getCodeExcerpt(code, mistake, 4, 3) : null
 
     // Tell the cheat sheet and the editor which parts are on screen.
     useLayoutEffect(() => {
@@ -114,14 +119,14 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
                             <button
                                 type='button'
                                 onClick={() => onShowPlace(mistakePlace)}
-                                className='flex-none rounded-md border border-rose-200 bg-white px-2 py-0.5 text-xs font-medium text-rose-700 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600'
+                                className={cn('flex-none rounded-md border border-rose-200 bg-white px-2 text-xs font-medium text-rose-700 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600', isDesktop ? 'py-0.5' : 'py-2')}
                             >
                                 Show me where
                             </button>
                         )}
                     </div>
                 )}
-                <div ref={codeAreaRef} className={cn('min-h-full min-w-fit px-4 pb-6 pt-7 transition-opacity', astError && 'opacity-40')} onClick={handleBlankClick}>
+                <div ref={codeAreaRef} className={cn('min-h-full min-w-fit px-4 pb-6 pt-7 transition-opacity', astError && hasShown && 'opacity-40')} onClick={handleBlankClick}>
                     {isEmpty && (
                         <div className='flex max-w-md flex-col gap-4 font-sans'>
                             <div>
@@ -131,6 +136,12 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
                                 </p>
                             </div>
                             <StartChoices />
+                        </div>
+                    )}
+                    {excerpt && (
+                        <div className='flex max-w-xl flex-col gap-3 font-sans'>
+                            <MistakeLines excerpt={excerpt} />
+                            <p className='text-sm text-slate-600'>Fix the mistake and the parts of the code show up here.</p>
                         </div>
                     )}
                     {!isEmpty && shown && (

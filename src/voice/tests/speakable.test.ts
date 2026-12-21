@@ -24,6 +24,16 @@ describe('what the voice says for a text', () => {
         expect(say('Call new A(). The main program pauses here.')).toBe('Call new A. | The main program pauses here.')
     })
 
+    it('calls a sign by its name when the sentence talks about it', () => {
+        expect(say('user is null. That counts as false, so the && skips the right side.')).toBe('user is null. | That counts as false, so the and sign skips the right side.')
+        expect(say('That counts as true, so the || skips the right side.')).toBe('That counts as true, so the or sign skips the right side.')
+        expect(say('That is a value, so the ?? skips the right side.')).toBe('That is a value, so the double question mark skips the right side.')
+        expect(say('The ? picks "big".')).toBe('The question mark picks big.')
+        // between two values it is read as a word
+        expect(say('null ?? 5 is 5.')).toBe('null or else 5 is 5.')
+        expect(say('true && false is false.')).toBe('true and false is false.')
+    })
+
     it('reads the signs of math and of questions', () => {
         expect(say('4 * 3 is 12.')).toBe('4 times 3 is 12.')
         expect(say('Work out price * count + 2.')).toBe('Work out price times count plus 2.')

@@ -65,9 +65,27 @@ describe('a name that does not exist', () => {
     ])('%s', (_, code, sentence) => expect(thrownSentence(code)).toBe(sentence))
 })
 
+describe('a name of the browser or of Node.js', () => {
+    it.each([
+        ['the page', 'document.getElementById("app")', 'ReferenceError: document is not defined. document belongs to a web page in a browser. This simulator runs JavaScript on its own, with no page around it, so document is not there.'],
+        ['a request', 'fetch("/users")', 'ReferenceError: fetch is not defined. fetch belongs to a web page in a browser. This simulator runs JavaScript on its own, with no page around it, so fetch is not there.'],
+        ['require', 'const fs = require("fs")', 'ReferenceError: require is not defined. require belongs to Node.js, a program that runs JavaScript outside the browser. This simulator does not have it.'],
+    ])('%s', (_, code, sentence) => {
+        expect(thrownSentence(code)).toBe(sentence)
+    })
+
+    it('a variable of the program with such a name is a variable', () => {
+        expect(thrownSentence('const windows = 2\nwindow.open()')).toContain('window belongs to a web page')
+        expect(thrownSentence('const documents = []\ndocumentz.push(1)')).toContain('Did you mean documents?')
+    })
+})
+
 describe('other errors of JavaScript', () => {
     it.each([
         ['for...of on an object', 'const obj = { a: 1 }\nfor (const item of obj) {}', 'TypeError: obj is not iterable. Only a list of items can be gone through one by one: an array, a text, a Map or a Set. For the properties of an object, use Object.keys(object).'],
+        ['a new value for a const', 'const max = 3\nmax = 5', 'TypeError: Assignment to constant variable. max was made with const, so it keeps its first value for good. Make it with let if it must change.'],
+        ['a for loop that counts with const', 'for (const i = 0; i < 2; i++) {}', 'TypeError: Assignment to constant variable. i was made with const, so it keeps its first value for good. Make it with let if it must change.'],
+        ['a const in a pattern', 'const a = 1\n;[a] = [2]', 'TypeError: Assignment to constant variable. A variable made with const keeps its first value for good. Make it with let if it must change.'],
         ['reduce on an empty array', '[].reduce((a, b) => a + b)', 'TypeError: Reduce of empty array with no initial value. reduce starts from the first item, and this array has none. Give it a value to start from: reduce(fn, 0).'],
         ['JSON that is not JSON', 'JSON.parse("{name: 1}")', /^SyntaxError: .+ JSON\.parse got a text that is not JSON\. In JSON, names and texts are in double quotes, and no comma comes after the last item\.$/],
         ['a write to a frozen object', '"use strict"\nconst point = Object.freeze({ x: 1 })\npoint.x = 2', /^TypeError: Cannot assign to read only property 'x' of .+\. x is locked: the object is frozen, or the property is read-only\. It keeps the value it has\.$/],
