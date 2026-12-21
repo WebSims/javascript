@@ -58,8 +58,32 @@ describe('the round a loop is in', () => {
 
     it('starts again for a loop inside a loop', () => {
         const code = 'for (let i = 0; i < 2; i++) {\n  for (let j = 0; j < 2; j++) {\n    j\n  }\n}\n'
-        const inner = roundsOf(code).filter(step => step.rounds.length === 2 && step.sentence.includes('Round')).map(step => step.rounds)
+        const inner = roundsOf(code).filter(step => step.rounds.length === 2 && /Round \d+ starts/.test(step.sentence)).map(step => step.rounds)
         expect(inner).toEqual([[1, 1], [1, 2], [2, 1], [2, 2]])
+    })
+
+    it('says when a for loop checks its test and runs its last part', () => {
+        const code = 'let t = 0\nfor (let i = 0; i < 2; i++) {\n  t += i\n}\n'
+        const said = roundsOf(code).map(step => step.sentence).filter(sentence => /checks its test|last part/.test(sentence))
+        expect(said).toEqual([
+            'Before each round, the loop checks its test. Is i < 2?',
+            'Round 1 is over. The for loop runs its last part, i++.',
+            'Then the loop checks its test again. Is i < 2?',
+            'Round 2 is over. The for loop runs its last part, i++.',
+            'Then the loop checks its test again. Is i < 2?',
+        ])
+    })
+
+    it('says when a while and a do-while loop check their test', () => {
+        const code = 'let n = 2\nwhile (n > 0) {\n  n--\n}\ndo {\n  n++\n} while (n < 2)\n'
+        const said = roundsOf(code).map(step => step.sentence).filter(sentence => sentence.includes('checks its test'))
+        expect(said).toEqual([
+            'Before each round, the loop checks its test. Is n > 0?',
+            'Round 1 is over. The loop checks its test again. Is n > 0?',
+            'Round 2 is over. The loop checks its test again. Is n > 0?',
+            'After each round, the loop checks its test. Is n < 2?',
+            'Round 2 is over. The loop checks its test again. Is n < 2?',
+        ])
     })
 
     it('says what a test that is not true or false counts as', () => {

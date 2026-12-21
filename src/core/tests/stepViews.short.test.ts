@@ -59,3 +59,18 @@ describe('the number of a timer', () => {
         expect(sentences).toContain('A timer is set: done runs after 200 ms. The code does not wait. The arrow function gives back the timer\'s number, 1.')
     })
 })
+
+describe('a property read through a name or a sum', () => {
+    it('says which property it is this time', () => {
+        const sentences = sentencesOf('const cat = { name: "Milo", age: 4, "two words": 1 }\nconst key = "age"\nconst age = cat[key]\nconst list = [5, 6, 7]\nlet i = 1\nconst item = list[i + 1]\nconst odd = cat["two " + "words"]')
+        expect(sentences).toContain('cat[key] is cat.age here: 4.')
+        expect(sentences).toContain('list[i + 1] is list[2] here: 7.')
+        expect(sentences).toContain('cat["two " + "words"] is cat["two words"] here: 1.')
+    })
+
+    it('reads as before when the place is written in the code', () => {
+        const sentences = sentencesOf('const list = [5, 6]\nconst cat = { age: 4 }\nconst a = list[0]\nconst b = cat["age"]')
+        expect(sentences).toContain('list[0] is 5.')
+        expect(sentences).toContain('cat["age"] is 4.')
+    })
+})

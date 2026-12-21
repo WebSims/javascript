@@ -149,6 +149,29 @@ const goToHead = (tools: Tools, moment: Moment) => {
     }
 }
 
+// The test of a loop, or the last part of a for, is about to be worked out: the sentence says
+// when the loop does that. null for any other code, and for a test that is only a name or a value.
+const describeLoopPart = (tools: Tools, moment: Moment): string | null => {
+    const { step, node, frame } = moment
+    const loop = tools.heads.get(step.node as ESTree.Node)
+    if (!loop || node.type === 'Identifier' || node.type === 'Literal') return null
+    const rounds = [...(frame.loops ?? [])].reverse().find(item => item.node === loop)?.rounds ?? 0
+    const written = tools.src(node)
+    const asks = written.length > MAX_QUOTE ? '' : ` Is ${written}?`
+    if ((loop.type === 'ForStatement' || loop.type === 'WhileStatement') && loop.test === (step.node as ESTree.Node)) {
+        if (rounds === 0) return `Before each round, the loop checks its test.${asks}`
+        // the last part of a for has said that the round is over
+        return loop.type === 'ForStatement' && loop.update ? `Then the loop checks its test again.${asks}` : `Round ${rounds} is over. The loop checks its test again.${asks}`
+    }
+    if (loop.type === 'DoWhileStatement' && loop.test === (step.node as ESTree.Node)) {
+        return rounds <= 1 ? `After each round, the loop checks its test.${asks}` : `Round ${rounds} is over. The loop checks its test again.${asks}`
+    }
+    if (loop.type === 'ForStatement' && loop.update === (step.node as ESTree.Node)) {
+        return `Round ${rounds} is over. The for loop runs its last part${written.length > MAX_QUOTE ? '' : `, ${written}`}.`
+    }
+    return null
+}
+
 // A part of the line is about to be worked out.
 export const readEvaluating: Reader = (tools, moment) => {
     const { code, members, src } = tools
@@ -156,7 +179,10 @@ export const readEvaluating: Reader = (tools, moment) => {
     const expression = node as ESTree.Expression
     const member = members.get(step.node as ESTree.Node)
     goToHead(tools, moment)
-    if (expression.type === 'Identifier') {
+    const loopPart = describeLoopPart(tools, moment)
+    if (loopPart) {
+        note.sentence = loopPart
+    } else if (expression.type === 'Identifier') {
         // Only a name built into JavaScript that is a test, like `while (undefined)`.
         note.sentence = `Read ${expression.name}.`
     } else if (expression.type === 'Literal') {
@@ -324,6 +350,11 @@ const readMember = (tools: Tools, moment: Moment) => {
     note.sentence = `${text} is ${formatHeld(value, heap)}.`
     const target = frame.subs.get(rangeKey((expression.object as RangedNode).range))
     const key = getMemberKey(expression, frame)
+    // `cat[key]`: which property that is this time.
+    if (expression.computed && expression.property.type !== 'Literal' && key !== null && text.length <= MAX_QUOTE / 2) {
+        const place = /^\d+$/.test(key) ? `[${key}]` : /^[A-Za-z_$][\w$]*$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`
+        note.sentence = `${text} is ${src(expression.object)}${place} here: ${formatHeld(value, heap)}.`
+    }
     if (target?.ref === undefined || key === null) return
     const row = findRow(memory, target.ref, key)
     const held = heap[target.ref]
