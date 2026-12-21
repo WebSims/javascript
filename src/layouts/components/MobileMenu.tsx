@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react'
-import { useNavigate, useParams } from 'react-router'
-import { XIcon, BookOpenIcon, GraduationCapIcon } from 'lucide-react'
+import { useLocation, useNavigate, useParams } from 'react-router'
+import { XIcon, BookOpenIcon, GraduationCapIcon, SquarePenIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getExampleById, getExampleGroups } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
@@ -16,6 +16,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
     const navigate = useNavigate()
     const { exampleId } = useParams()
     const { currentMode } = useModeToggle()
+    const { pathname } = useLocation()
 
     const handleExampleSelect = (exampleId: string) => {
         const example = getExampleById(exampleId)
@@ -119,10 +120,23 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
 
                     {/* Content */}
                     <div className="flex-1 overflow-y-auto">
-                        {/* The beginner path */}
-                        <div className="px-4 pt-4">
+                        {/* The two places: the playground and the beginner path */}
+                        <div className="flex flex-col gap-2 px-4 pt-4">
+                            <button
+                                onClick={handleHomeClick}
+                                aria-current={pathname === '/' ? 'page' : undefined}
+                                className="flex w-full items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2.5 text-left text-slate-900 transition-colors hover:bg-slate-50 aria-[current=page]:border-slate-400"
+                                aria-label="Open the playground"
+                            >
+                                <SquarePenIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                                <span>
+                                    <span className="block text-sm font-medium">Playground</span>
+                                    <span className="block text-xs text-slate-600">Write your own code and watch it run</span>
+                                </span>
+                            </button>
                             <button
                                 onClick={handleLearnClick}
+                                aria-current={pathname.startsWith('/learn') ? 'page' : undefined}
                                 className="flex w-full items-center gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2.5 text-left text-blue-900 transition-colors hover:bg-blue-100"
                                 aria-label="Open the lessons"
                             >

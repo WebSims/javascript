@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/navigation-menu'
 import { type ExampleCategory, type ExampleConfig, getExampleById, getExampleGroups, getExamplePath } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
-import { BlocksIcon, BoxesIcon, GraduationCapIcon, RocketIcon, type LucideIcon, ZapIcon } from 'lucide-react'
+import { BlocksIcon, BoxesIcon, GraduationCapIcon, RocketIcon, SquarePenIcon, type LucideIcon, ZapIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const CATEGORY_ICONS: Record<ExampleCategory, LucideIcon> = {
@@ -59,7 +59,10 @@ const ExampleLink: React.FC<ExampleLinkProps> = ({ example, isCurrent, isRunning
 const DesktopMenu: React.FC = () => {
     const { exampleId } = useParams()
     const { currentMode } = useModeToggle()
-    const isLearning = useLocation().pathname.startsWith('/learn')
+    const { pathname } = useLocation()
+    const isLearning = pathname.startsWith('/learn')
+    // the playground with the learner's own code; an example lights the Examples button
+    const isPlaying = pathname === '/'
     const currentExample = exampleId ? getExampleById(exampleId) : null
     // what pressed the Examples button last: a mouse, a finger or a pen
     const pointerRef = useRef('')
@@ -75,6 +78,14 @@ const DesktopMenu: React.FC = () => {
     return (
         <NavigationMenu delayDuration={100} className='z-50'>
             <NavigationMenuList>
+                <NavigationMenuItem>
+                    <NavigationMenuLink asChild className={cn(navigationMenuTriggerStyle(), isPlaying && "text-blue-600 focus:text-blue-600")}>
+                        <Link to="/" aria-current={isPlaying ? 'page' : undefined} className="flex-row items-center gap-1.5">
+                            <SquarePenIcon className="w-4 h-4" aria-hidden="true" />
+                            Playground
+                        </Link>
+                    </NavigationMenuLink>
+                </NavigationMenuItem>
                 <NavigationMenuItem>
                     <NavigationMenuLink asChild className={cn(navigationMenuTriggerStyle(), isLearning && "text-blue-600 focus:text-blue-600")}>
                         <Link to="/learn" className="flex-row items-center gap-1.5">

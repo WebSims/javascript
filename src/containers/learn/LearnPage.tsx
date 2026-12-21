@@ -103,8 +103,9 @@ const LearnPage: React.FC = () => {
         </Button>
     )
 
+    // On a wide screen the header's own menu has the Playground link.
     return (
-        <MainLayout headerActions={playground}>
+        <MainLayout headerActions={isDesktop ? <></> : playground}>
             <div ref={rootRef} className='h-full overflow-y-auto bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]'>
                 <main className='mx-auto max-w-4xl px-4 pb-16 pt-8 lg:pt-12'>
                     <div className='flex flex-col items-center text-center'>
