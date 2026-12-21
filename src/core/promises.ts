@@ -383,7 +383,7 @@ export function callAsync(this: Simulator, node: ESTree.Node, run: Run<BubbleUp 
 function driveAsync(this: Simulator, call: AsyncCall, sent?: Resume) {
     let result: IteratorResult<Pause, BubbleUp | undefined>
     try {
-        result = sent ? call.run.next(sent) : call.run.next()
+        result = this.runAtBase(call.memvalHeight, () => sent ? call.run.next(sent) : call.run.next())
     } catch (bubbleUp) {
         if (bubbleUp !== BUBBLE_UP_TYPE.THROW) throw bubbleUp
         // Nothing inside the function caught the error: it goes into the promise.
@@ -650,6 +650,12 @@ export const PROMISE_NATIVES: Record<string, Native> = {
                 throw BUBBLE_UP_TYPE.THROW
             }),
         })
+    },
+    // Promise.withResolvers(): a new promise, together with the two functions that settle it.
+    'Promise.withResolvers': function (call) {
+        const promise = createPromise.call(this, call.node)
+        const [resolve, reject] = createResolvingFunctions.call(this, { promise, done: false })
+        return this.createObject({ promise: toReference(promise), resolve, reject })
     },
     'Promise.resolve': function (call) {
         return toReference(promiseResolve.call(this, arg(call, 0), call.node, false))

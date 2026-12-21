@@ -110,7 +110,67 @@ const methods = (kind: CollectionKind): Record<string, Native> => {
     natives[`${name}.entries`] = iterator('entries', (simulator, pair) => simulator.createArray(pair))
     // What a for...of loop and [...spread] ask for: a Map gives [key, value] pairs, a Set its values.
     natives[`${name}.${ITERATOR_METHOD}`] = kind === 'map' ? natives[`${name}.entries`] : natives[`${name}.values`]
+    if (kind === 'set') Object.assign(natives, SET_MATH)
     return natives
+}
+
+// The other Set (or Map: its keys count) a method like union() is given.
+function otherSet(this: Simulator, call: NativeCall): JSValueReference {
+    const value = arg(call, 0)
+    const object = value.type === 'reference' ? this.getHeapObject(value.ref) : null
+    if (value.type !== 'reference' || object?.type !== HEAP_OBJECT_TYPE.OBJECT || (object.kind !== 'set' && object.kind !== 'map')) {
+        return this.throwError(call.node, 'TypeError', `The "other" argument must be a Set or a Map`)
+    }
+    return value
+}
+
+// Two sets worked together. `pick` gets the values of both, in the order they were added, and
+// whether each one is in the other set too.
+const setMath = (method: string, pick: (mine: JSValue[], theirs: JSValue[], inMine: (value: JSValue) => boolean, inTheirs: (value: JSValue) => boolean) => JSValue[] | boolean): Native => function (call) {
+    const target = thisCollection.call(this, call, 'set', method)
+    const other = otherSet.call(this, call)
+    const mine = this.getEntries(target.ref).map(([key]) => key)
+    const theirs = this.getEntries(other.ref).map(([key]) => key)
+    const answer = pick(mine, theirs, value => this.hasEntry(target.ref, value), value => this.hasEntry(other.ref, value))
+    if (typeof answer === 'boolean') return primitive(answer)
+    const made = this.createCollection('set')
+    for (const value of answer) this.setEntry(made.ref, value)
+    return made
+}
+
+// What two sets have together, and how they compare. Each gives a new Set or true/false, and
+// leaves both sets as they are.
+const SET_MATH: Record<string, Native> = {
+    // every value that is in one of the two
+    'Set.prototype.union': setMath('union', (mine, theirs) => [...mine, ...theirs]),
+    // the values that are in both. JavaScript goes through the smaller set, which sets the order.
+    'Set.prototype.intersection': setMath('intersection', (mine, theirs, inMine, inTheirs) =>
+        mine.length <= theirs.length ? mine.filter(inTheirs) : theirs.filter(inMine)),
+    // the values of this set that the other one lacks
+    'Set.prototype.difference': setMath('difference', (mine, _, __, inTheirs) => mine.filter(value => !inTheirs(value))),
+    // the values that are in one of the two, but not in both
+    'Set.prototype.symmetricDifference': setMath('symmetricDifference', (mine, theirs, inMine, inTheirs) =>
+        [...mine.filter(value => !inTheirs(value)), ...theirs.filter(value => !inMine(value))]),
+    'Set.prototype.isSubsetOf': setMath('isSubsetOf', (mine, _, __, inTheirs) => mine.every(inTheirs)),
+    'Set.prototype.isSupersetOf': setMath('isSupersetOf', (_, theirs, inMine) => theirs.every(inMine)),
+    'Set.prototype.isDisjointFrom': setMath('isDisjointFrom', (mine, _, __, inTheirs) => !mine.some(inTheirs)),
+}
+
+// Map.groupBy(items, fn): the items sorted into lists, under the key fn gives each one. Unlike
+// Object.groupBy the key can be any value, not only a text.
+const groupBy: Native = function (call) {
+    const fn = arg(call, 1)
+    if (!this.isCallable(fn)) return this.throwError(call.node, 'TypeError', `${this.describeValue(fn)} is not a function`)
+    const groups = new Map<string, { key: JSValue, items: JSValue[] }>()
+    this.iterate(call.node, arg(call, 0), 'Map.groupBy').forEach((item, index) => {
+        const key = this.callValue(call.node, fn, [item, primitive(index)], UNDEFINED, 'Map.groupBy')
+        const id = this.getEntryId(key)
+        if (!groups.has(id)) groups.set(id, { key, items: [] })
+        groups.get(id)?.items.push(item)
+    })
+    const made = this.createCollection('map')
+    for (const { key, items } of groups.values()) this.setEntry(made.ref, key, this.createArray(items))
+    return made
 }
 
 const KINDS: CollectionKind[] = ['map', 'set', 'weakmap', 'weakset']
@@ -118,6 +178,7 @@ const KINDS: CollectionKind[] = ['map', 'set', 'weakmap', 'weakset']
 export const COLLECTION_NATIVES: Record<string, Native> = Object.assign(
     {},
     ...KINDS.map(kind => ({ [COLLECTION_NAMES[kind]]: construct(kind), ...methods(kind) })),
+    { 'Map.groupBy': groupBy },
 )
 
 const methodNames = (kind: CollectionKind) => Object.keys(COLLECTION_NATIVES)
@@ -126,6 +187,6 @@ const methodNames = (kind: CollectionKind) => Object.keys(COLLECTION_NATIVES)
 
 export const COLLECTION_BUILTINS: { objects: BuiltinObject[], functions: BuiltinFunction[], constructors: string[] } = {
     objects: KINDS.map(kind => ({ name: `${COLLECTION_NAMES[kind]}.prototype`, methods: methodNames(kind), getters: isWeak(kind) ? [] : ['size'] })),
-    functions: KINDS.map(kind => ({ name: COLLECTION_NAMES[kind], prototype: `${COLLECTION_NAMES[kind]}.prototype` })),
+    functions: KINDS.map(kind => ({ name: COLLECTION_NAMES[kind], methods: kind === 'map' ? ['groupBy'] : [], prototype: `${COLLECTION_NAMES[kind]}.prototype` })),
     constructors: KINDS.map(kind => COLLECTION_NAMES[kind]),
 }

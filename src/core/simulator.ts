@@ -42,7 +42,7 @@ import { hoistDeclarations, usesArguments } from './hoisting'
 import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, COLLECTION_NAMES, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
-import { ENTRY_KEY, ENTRY_VALUE, ITERATOR_KEY, ITERATOR_METHOD, WELL_KNOWN_KEYS, isSpecialKey, isSymbolKey, keyLabel, privateKey, symbolKey } from './keys'
+import { ENTRY_KEY, ENTRY_VALUE, ITERATOR_KEY, ITERATOR_METHOD, TO_STRING_TAG_KEY, WELL_KNOWN_KEYS, isSpecialKey, isSymbolKey, keyLabel, privateKey, symbolKey } from './keys'
 import { EventLoop, callAsync, createEventLoop, describeQueues, runEventLoop } from './promises'
 import { readRegExpProperty } from './regexp'
 import { Iteration, NativeIterator, collectItems, openIteration } from './iteration'
@@ -147,6 +147,8 @@ class Simulator {
     private captured: Set<number>
     protected heap: Record<number, HeapObject>
     protected memval: Memval[]
+    // where on memval the values of the call that runs now start, when that call can pause: see getMemvalOffset
+    private memvalBase: number
     // memory as the last step saw it, and what has changed since: see createMemorySnapshot
     private snapshot: ExecStep["memorySnapshot"] | null
     private scopeCopies: WeakMap<Scope, Scope>
@@ -176,6 +178,11 @@ class Simulator {
     private scopeFunctions: Record<number, HeapRef>
     // the class whose code runs in a scope: there its #private names can be used
     private scopeClasses: Record<number, HeapRef>
+    // what `new` was used on, for the function scope of a call made with new: see new.target
+    private scopeNewTargets: Record<number, HeapRef>
+    private nextNewTarget: HeapRef | undefined
+    // the constructors of classes that extend another and have not called super() yet, by scope
+    private awaitingSuper: Set<number>
     // the built-in that runs now, and the call of it in the code: what it reads or calls happens there
     private nativeSite: { node: ESTree.Node, name: string } | null
     // the symbols used as the name of a property, and the key each one got
@@ -215,6 +222,7 @@ class Simulator {
         this.captured = new Set()
         this.heap = {}
         this.memval = []
+        this.memvalBase = 0
         this.snapshot = null
         this.scopeCopies = new WeakMap()
         this.scopesChanged = false
@@ -235,6 +243,9 @@ class Simulator {
         this.prototypes = {}
         this.scopeFunctions = {}
         this.scopeClasses = {}
+        this.scopeNewTargets = {}
+        this.nextNewTarget = undefined
+        this.awaitingSuper = new Set()
         this.nativeSite = null
         this.symbolKeys = new Map(WELL_KNOWN_KEYS)
         this.symbolsByKey = new Map([...WELL_KNOWN_KEYS].map(([symbol, key]) => [key, symbol]))
@@ -942,6 +953,37 @@ class Simulator {
         return undefined
     }
 
+    // The scope of the function (not an arrow function) whose code runs here.
+    private getFunctionScope(): Scope | undefined {
+        let scope: Scope | undefined = this.getCurrentScope()
+        while (scope) {
+            if (this.scopeFunctions[scope.id] !== undefined) return scope
+            scope = scope.parentId === null ? undefined : this.scopesById[scope.parentId]
+        }
+        return undefined
+    }
+
+    // new.target: what `new` was used on when the function that runs here was called with new,
+    // or undefined when it was called without.
+    lookupNewTarget(): JSValue {
+        const scope = this.getFunctionScope()
+        const ref = scope ? this.scopeNewTargets[scope.id] : undefined
+        return ref === undefined ? JS_VALUE_UNDEFINED : { type: 'reference', ref }
+    }
+
+    // Whether the code here is in the constructor of a class that extends another, before its
+    // super() call: there is no `this` yet.
+    isAwaitingSuper(): boolean {
+        const scope = this.getFunctionScope()
+        return scope !== undefined && this.awaitingSuper.has(scope.id)
+    }
+
+    // super() has run: from here on the constructor can use `this`.
+    noteSuperCalled() {
+        const scope = this.getFunctionScope()
+        if (scope) this.awaitingSuper.delete(scope.id)
+    }
+
     // The value of `this` here: arrow functions and blocks use the one around them.
     lookupThis(): JSValue {
         let scope: Scope | undefined = this.getCurrentScope()
@@ -1110,10 +1152,18 @@ class Simulator {
             const type = typeof value.value
             return `[object ${type[0].toUpperCase()}${type.slice(1)}]`
         }
+        // An object can name itself: get [Symbol.toStringTag]() { return 'Money' }
+        const tag = this.readProperty(value, TO_STRING_TAG_KEY)
+        if (tag.type === 'primitive' && typeof tag.value === 'string') return `[object ${tag.value}]`
         const object = this.heap[value.ref]
         if (object.type === HEAP_OBJECT_TYPE.ARRAY) return '[object Array]'
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return '[object Function]'
         if (object.kind) return `[object ${COLLECTION_NAMES[object.kind]}]`
+        if (object.date !== undefined) return '[object Date]'
+        if (object.regex) return '[object RegExp]'
+        if (object.promise) return '[object Promise]'
+        if (object.made) return object.made === 'generator' ? '[object Generator]' : '[object Array Iterator]'
+        if (object.builtin === 'Math' || object.builtin === 'JSON') return `[object ${object.builtin}]`
         return this.isError(value) ? '[object Error]' : '[object Object]'
     }
 
@@ -1286,9 +1336,25 @@ class Simulator {
         return [...indexes, ...names]
     }
 
-    // The keys a for...in loop visits, and Object.keys lists.
+    // The keys Object.keys lists: the object's own.
     getKeys(value: JSValue): string[] {
         return this.getOwnKeys(value)
+    }
+
+    // The keys a for...in loop visits: the object's own, then the ones of the objects it takes
+    // its missing properties from. A name that is hidden by one nearer is not visited again.
+    // What JavaScript itself provides, like the methods of every array, is never listed.
+    getLoopKeys(value: JSValue): string[] {
+        const keys = this.getOwnKeys(value)
+        const seen = new Set(this.getOwnKeys(value, true))
+        let proto = this.getPrototypeRef(value)
+        while (proto !== null && proto >= 0) {
+            const holder: JSValueReference = { type: 'reference', ref: proto }
+            for (const key of this.getOwnKeys(holder)) if (!seen.has(key)) keys.push(key)
+            for (const key of this.getOwnKeys(holder, true)) seen.add(key)
+            proto = this.getPrototypeRef(holder)
+        }
+        return keys
     }
 
     // The keys of the own properties that are named by a symbol.
@@ -1476,6 +1542,29 @@ class Simulator {
         while (this.memval.length > height) this.popMemval()
     }
 
+    // How many values the call that runs now has on memval. A call that can pause (a generator,
+    // an async function) comes back at another height each time it wakes up, so code that
+    // remembers a height across a pause, like a try around a yield, remembers this instead.
+    getMemvalOffset(): number {
+        return this.memval.length - this.memvalBase
+    }
+
+    // Drops what an interrupted expression left behind, down to `offset` values of this call.
+    clearMemvalTo(offset: number) {
+        this.clearMemval(this.memvalBase + offset)
+    }
+
+    // Runs a piece of a call that can pause, whose values start at `base` on memval.
+    runAtBase<T>(base: number, run: () => T): T {
+        const outer = this.memvalBase
+        this.memvalBase = base
+        try {
+            return run()
+        } finally {
+            this.memvalBase = outer
+        }
+    }
+
     /* Traverse */
     // The run of a part of the code. It does nothing until it is run: `yield* this.traverseExec(…)`
     // inside code that can pause, `this.runToEnd(this.traverseExec(…))` where it cannot.
@@ -1605,7 +1694,8 @@ class Simulator {
     // Says 'return' when the answer came from a return statement.
     // `beforeBody` runs once the parameters are set, before the code of the function: a class
     // constructor sets up the fields of the new object there.
-    callFunction(callNode: ESTree.BaseNode, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue = JS_VALUE_UNDEFINED, calledBy?: string, beforeBody?: () => void): BubbleUp | undefined {
+    // `atEnd` runs when the code of the function is over, while its scope is still open.
+    callFunction(callNode: ESTree.BaseNode, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue = JS_VALUE_UNDEFINED, calledBy?: string, beforeBody?: () => void, atEnd?: () => void): BubbleUp | undefined {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         const node = fn.node
         if (!node) throw new Error('Only functions with code can be called this way.')
@@ -1630,7 +1720,7 @@ class Simulator {
                 return undefined
             }
             // A plain function runs to its end before the code that called it goes on.
-            return this.runToEnd(this.runBody(node, fnRef, thisValue, beforeBody))
+            return this.runToEnd(this.runBody(node, fnRef, thisValue, beforeBody, atEnd))
         } finally {
             this.nativeSite = nativeSite
         }
@@ -1639,14 +1729,23 @@ class Simulator {
     // The run of a function's code in a scope of its own, from its parameters to its answer,
     // which it leaves on top of memval. Says 'return' when the answer came from a return statement.
     // `beforeBody` runs once the parameters are set, as a plain function or as a generator.
-    *runBody(node: ESTree.Function, fnRef: JSValueReference, thisValue: JSValue, beforeBody?: (this: Simulator) => Run | void): Run<BubbleUp | undefined> {
+    *runBody(node: ESTree.Function, fnRef: JSValueReference, thisValue: JSValue, beforeBody?: (this: Simulator) => Run | void, atEnd?: () => void): Run<BubbleUp | undefined> {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         const body = node.body
         const options: TraverseASTOptions = { strict: fn.strict }
         const isArrow = node.type === 'ArrowFunctionExpression'
         try {
             yield* this.runInScope(body, SCOPE_KIND.FUNCTION, fn.scopeId, function* () {
-                if (!isArrow) this.scopeFunctions[this.getCurrentScope().id] = fnRef.ref
+                if (!isArrow) {
+                    const scopeId = this.getCurrentScope().id
+                    this.scopeFunctions[scopeId] = fnRef.ref
+                    if (this.nextNewTarget !== undefined) {
+                        this.scopeNewTargets[scopeId] = this.nextNewTarget
+                        // A class that extends another has no `this` until its constructor calls super().
+                        if (fn.classNode?.superClass) this.awaitingSuper.add(scopeId)
+                    }
+                }
+                this.nextNewTarget = undefined
                 const ownClass = fn.classNode ? fnRef.ref : fn.memberOf
                 if (ownClass !== undefined) this.noteClassScope(ownClass)
                 yield* this.bindParameters(node, fnRef, options)
@@ -1656,11 +1755,17 @@ class Simulator {
             }, function* () {
                 const before = beforeBody?.call(this)
                 if (before) yield* before
-                if (body.type === 'BlockStatement') {
-                    yield* this.runStatements(body.body, options)
-                } else {
-                    yield* this.traverseExec(body, options)
+                try {
+                    if (body.type === 'BlockStatement') {
+                        yield* this.runStatements(body.body, options)
+                    } else {
+                        yield* this.traverseExec(body, options)
+                    }
+                } catch (bubbleUp) {
+                    if (bubbleUp === BUBBLE_UP_TYPE.RETURN) atEnd?.()
+                    throw bubbleUp
                 }
+                atEnd?.()
             }, isArrow ? undefined : thisValue)
             if (body.type === 'BlockStatement') {
                 this.pushMemval(JS_VALUE_UNDEFINED)
@@ -1690,11 +1795,12 @@ class Simulator {
         if (fn.native) return this.callNative(callNode, fnRef, args, JS_VALUE_UNDEFINED, true)
         const prototype = this.readProperty(fnRef, 'prototype')
         const instance = this.createObject({}, prototype.type === 'reference' ? prototype.ref : undefined)
-        return this.initializeInstance(callNode, fnRef, instance, args)
+        return this.initializeInstance(callNode, fnRef, instance, args, called.ref)
     }
 
     // Lets a class (and the classes it extends) or a function set up a new object.
-    initializeInstance(callNode: ESTree.Node, fnRef: JSValueReference, instance: JSValueReference, args: JSValue[]): JSValue {
+    // `newTarget` is what `new` was used on: the class itself, or one that extends it.
+    initializeInstance(callNode: ESTree.Node, fnRef: JSValueReference, instance: JSValueReference, args: JSValue[], newTarget: HeapRef = fnRef.ref): JSValue {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         if (fn.native) {
             // class MyError extends Error: the built-in part gives the object its message.
@@ -1712,13 +1818,21 @@ class Simulator {
         }
         const parent = fn.classNode?.superClass && typeof fn.proto === 'number' ? { type: 'reference', ref: fn.proto } as const : null
         if (fn.node) {
-            const bubbleUp = this.callFunction(callNode, fnRef, args, instance, undefined, parent ? undefined : () => this.initializeFields(fn, instance))
+            this.nextNewTarget = newTarget
+            let leftWithoutSuper = false
+            const bubbleUp = this.callFunction(callNode, fnRef, args, instance, undefined, parent ? undefined : () => this.initializeFields(fn, instance), () => {
+                leftWithoutSuper = this.isAwaitingSuper()
+            })
             const answer = this.popMemval()
-            return bubbleUp === BUBBLE_UP_TYPE.RETURN && answer.type === 'reference' ? answer : instance
+            if (bubbleUp === BUBBLE_UP_TYPE.RETURN && answer.type === 'reference') return answer
+            if (leftWithoutSuper) {
+                this.throwError(callNode, 'ReferenceError', "Must call super constructor in derived class before accessing 'this' or returning from derived constructor")
+            }
+            return instance
         }
         // A class without a constructor: the class it extends sets the object up first.
         if (fn.extendsNull) this.throwNullSuper(callNode, fn)
-        if (parent) this.initializeInstance(callNode, parent, instance, args)
+        if (parent) this.initializeInstance(callNode, parent, instance, args, newTarget)
         this.runFieldInitializers(fnRef, instance)
         return instance
     }

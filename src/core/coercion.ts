@@ -95,8 +95,6 @@ const objectToText = (simulator: Simulator, ref: number, seen: number[]): string
     if (heapObj.date !== undefined) return new Date(heapObj.date).toString()
     // An error reads as "TypeError: message".
     if (simulator.isError({ type: 'reference', ref })) return simulator.describeThrown({ type: 'reference', ref })
-    if (heapObj.made === 'generator') return '[object Generator]'
-    if (heapObj.made === 'iterator') return '[object Array Iterator]'
     return simulator.describeReceiver({ type: 'reference', ref })
 }
 

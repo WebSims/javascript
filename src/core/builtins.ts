@@ -197,6 +197,27 @@ function makeError(this: Simulator, call: NativeCall, name: string): JSValue {
     return error
 }
 
+// The value whose properties Object.keys and the like list. null and undefined have none to list.
+function listable(this: Simulator, call: NativeCall): JSValue {
+    const value = arg(call, 0)
+    if (value.type === 'primitive' && (value.value === undefined || value.value === null)) {
+        return this.throwError(call.node, 'TypeError', 'Cannot convert undefined or null to object')
+    }
+    return value
+}
+
+// A value as toLocaleString() writes it: a number the way the reader's language writes numbers.
+function toLocaleText(this: Simulator, value: JSValue): string {
+    if (value.type === 'primitive') {
+        if (value.value === null || value.value === undefined) return ''
+        return typeof value.value === 'number' || typeof value.value === 'bigint' ? value.value.toLocaleString() : String(value.value)
+    }
+    const object = this.getHeapObject(value.ref)
+    if (object.type === HEAP_OBJECT_TYPE.ARRAY) return object.elements.map(item => toLocaleText.call(this, item)).join(',')
+    if (object.date !== undefined) return new Date(object.date).toLocaleString()
+    return this.toString(value)
+}
+
 // The function a method like bind() is called on.
 function thisFunction(this: Simulator, call: NativeCall, method: string): JSValueReference {
     if (!this.isCallable(call.thisValue)) return this.throwError(call.node, 'TypeError', `${method} must be called on a function`)
@@ -598,13 +619,13 @@ export const NATIVES: Record<string, Native> = {
     [`Iterator.prototype.${ITERATOR_METHOD}`]: function (call) { return call.thisValue },
 
     /* objects */
-    'Object.keys': function (call) { return this.createArray(this.getKeys(arg(call, 0)).map(key => primitive(key))) },
+    'Object.keys': function (call) { return this.createArray(this.getKeys(listable.call(this, call)).map(key => primitive(key))) },
     'Object.values': function (call) {
-        const value = arg(call, 0)
+        const value = listable.call(this, call)
         return this.createArray(this.getKeys(value).map(key => this.readProperty(value, key)))
     },
     'Object.entries': function (call) {
-        const value = arg(call, 0)
+        const value = listable.call(this, call)
         // Each pair is made first, then the list that holds them.
         const pairs = this.getKeys(value).map(key => this.createArray([primitive(key), this.readProperty(value, key)]))
         return this.createArray(pairs)
@@ -643,6 +664,8 @@ export const NATIVES: Record<string, Native> = {
         return primitive(this.hasOwnKey(call.thisValue, this.toPropertyKey(arg(call, 0))))
     },
     'Object.prototype.toString': function (call) { return primitive(this.describeReceiver(call.thisValue)) },
+    'Object.prototype.toLocaleString': function (call) { return primitive(toLocaleText.call(this, call.thisValue)) },
+    'Array.prototype.toLocaleString': function (call) { return primitive(toLocaleText.call(this, call.thisValue)) },
     ...OBJECT_NATIVES,
     ...SYMBOL_NATIVES,
     ...COLLECTION_NATIVES,
@@ -701,6 +724,13 @@ export const NATIVES: Record<string, Native> = {
     'SyntaxError': function (call) { return makeError.call(this, call, 'SyntaxError') },
     'EvalError': function (call) { return makeError.call(this, call, 'EvalError') },
     'URIError': function (call) { return makeError.call(this, call, 'URIError') },
+    // new AggregateError([errorA, errorB], "…"): one error that stands for several.
+    'AggregateError': function (call) {
+        const errors = this.iterate(call.node, arg(call, 0), 'AggregateError')
+        const error = makeError.call(this, { ...call, args: call.args.slice(1) }, 'AggregateError') as JSValueReference
+        this.getHeapObject(error.ref).properties.errors = this.createArray(errors)
+        return error
+    },
     'Error.prototype.toString': function (call) {
         const name = this.readProperty(call.thisValue, 'name')
         const message = this.readProperty(call.thisValue, 'message')
@@ -781,9 +811,10 @@ export const BUILTIN_FUNCTIONS: BuiltinFunction[] = [
     { name: 'SyntaxError', prototype: 'SyntaxError.prototype' },
     { name: 'EvalError', prototype: 'EvalError.prototype' },
     { name: 'URIError', prototype: 'URIError.prototype' },
+    { name: 'AggregateError', prototype: 'AggregateError.prototype' },
     ...SYMBOL_BUILTINS.functions,
     ...COLLECTION_BUILTINS.functions,
-    { name: 'Promise', methods: ['resolve', 'reject', 'all', 'allSettled', 'race', 'any'], prototype: 'Promise.prototype' },
+    { name: 'Promise', methods: ['resolve', 'reject', 'all', 'allSettled', 'race', 'any', 'withResolvers'], prototype: 'Promise.prototype' },
     { name: 'setTimeout' },
     { name: 'setInterval' },
     { name: 'clearTimeout' },
@@ -791,7 +822,7 @@ export const BUILTIN_FUNCTIONS: BuiltinFunction[] = [
     { name: 'queueMicrotask' },
 ]
 
-export const ERROR_TYPES = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'EvalError', 'URIError']
+export const ERROR_TYPES = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'EvalError', 'URIError', 'AggregateError']
 
 // Built-in functions that also work with `new`.
 export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'RegExp', 'Date', 'Promise', ...COLLECTION_BUILTINS.constructors]

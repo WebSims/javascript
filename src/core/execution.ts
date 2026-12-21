@@ -251,7 +251,8 @@ execHandlers["ThrowStatement"] = function* (astNode, options) {
 
 execHandlers["TryStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
-    const height = this.getMemvalHeight()
+    // The try can hold a yield or an await: the call may sit elsewhere on memval when the error comes.
+    const offset = this.getMemvalOffset()
     // how the try (or catch) part ended, when it did not reach its end
     let completion: unknown = null
 
@@ -261,7 +262,7 @@ execHandlers["TryStatement"] = function* (astNode, options) {
         if (bubbleUp === BUBBLE_UP_TYPE.THROW && astNode.handler) {
             const handler = astNode.handler
             // The error takes the place of whatever the interrupted code was working on.
-            this.clearMemval(height)
+            this.clearMemvalTo(offset)
             this.pushMemval(this.thrownValue)
             try {
                 yield* this.runInScope(handler.body, SCOPE_KIND.CATCH, this.getCurrentScope().id, function* () {
@@ -411,7 +412,7 @@ execHandlers["ForInStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
     yield* this.traverseExec(astNode.right, inner)
     const object = this.popMemval()
-    const keys = isNullish(object) ? [] : this.getKeys(object)
+    const keys = isNullish(object) ? [] : this.getLoopKeys(object)
     const hasOwnVariables = astNode.left.type === 'VariableDeclaration' && astNode.left.kind !== 'var'
 
     yield* this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
@@ -866,13 +867,13 @@ execHandlers["MemberExpression"] = function* (astNode, options) {
 
 // a?.b, a?.(): when a is null or undefined, the whole expression is undefined.
 execHandlers["ChainExpression"] = function* (astNode, options) {
-    const height = this.getMemvalHeight()
+    const offset = this.getMemvalOffset()
     try {
         yield* this.traverseExec(astNode.expression, options)
     } catch (signal) {
         if (signal !== SHORT_CIRCUIT) throw signal
         const value = this.popMemval()
-        this.clearMemval(height)
+        this.clearMemvalTo(offset)
         this.pushMemval(value)
         this.addEvaluatedStep(astNode)
     }
@@ -981,12 +982,15 @@ function* callSuper(this: Simulator, astNode: ESTree.CallExpression, options: Tr
     const args = yield* evaluateArguments.call(this, astNode.arguments, options)
     const instance = this.lookupThis()
     if (instance.type !== 'reference') throw new Error("'super()' needs the new object as this.")
+    if (!this.isAwaitingSuper()) this.throwError(astNode, 'ReferenceError', 'Super constructor may only be called once')
+    const newTarget = this.lookupNewTarget()
     try {
-        this.initializeInstance(astNode, parent, instance, args)
+        this.initializeInstance(astNode, parent, instance, args, newTarget.type === 'reference' ? newTarget.ref : undefined)
     } catch (error) {
         if (error === BUBBLE_UP_TYPE.THROW) this.addRethrownStep(astNode)
         throw error
     }
+    this.noteSuperCalled()
     this.initializeFields(target.fn, instance)
     this.pushMemval(instance)
     this.addEvaluatedStep(astNode)
@@ -1016,7 +1020,18 @@ execHandlers["NewExpression"] = function* (astNode, options) {
 
 execHandlers["ThisExpression"] = function* (astNode) {
     this.addEvaluatingStep(astNode)
+    if (this.isAwaitingSuper()) {
+        this.throwError(astNode, 'ReferenceError', "Must call super constructor in derived class before accessing 'this' or returning from derived constructor")
+    }
     this.pushMemval(this.lookupThis())
+    this.addEvaluatedStep(astNode)
+}
+
+// new.target: inside a function, what `new` was used on, or undefined for a call without new.
+execHandlers["MetaProperty"] = function* (astNode) {
+    this.addEvaluatingStep(astNode)
+    if (astNode.meta.name !== 'new') throw new Error(`This code uses ${astNode.meta.name}.${astNode.property.name}, which the simulator can't run yet.`)
+    this.pushMemval(this.lookupNewTarget())
     this.addEvaluatedStep(astNode)
 }
 

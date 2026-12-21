@@ -3,6 +3,7 @@ import type Simulator from '@/core/simulator'
 import { primitive } from '@/core/simulator'
 import { HeapRef, JSValue, JSValueReference, RegExpSlot } from '@/core/types'
 import { Native, NativeCall, UNDEFINED, arg, isUndefined, runOwn } from '@/core/nativeCall'
+import { createIterator } from '@/core/iteration'
 
 // Regular expressions: /\d+/g, new RegExp(…), their methods test and exec, and the methods of
 // texts that take one: match, matchAll, replace, replaceAll, split and search.
@@ -179,13 +180,15 @@ export const REGEXP_NATIVES: Record<string, Native> = {
         if (!match) return primitive(null)
         return own.global ? this.createArray(match.map(item => primitive(item))) : toMatchValue.call(this, match)
     },
-    // Every match with its groups. JavaScript hands them out one at a time (an iterator), here
-    // they come as a list: a for...of loop and [...spread] read both the same way.
+    // Every match with its groups, handed out one at a time (an iterator): a for...of loop
+    // or [...spread] goes through them. The matches are found first, each becomes a list
+    // when it is asked for.
     'String.prototype.matchAll': function (call) {
         const text = thisText.call(this, call, 'matchAll')
         const { own } = searchOf.call(this, call, 'g')
         const matches = runOwn(this, call.node, () => [...text.matchAll(own)])
-        return this.createArray(matches.map(match => toMatchValue.call(this, match)))
+        let index = 0
+        return createIterator.call(this, () => index < matches.length ? toMatchValue.call(this, matches[index++]) : null)
     },
     'String.prototype.search': function (call) {
         const text = thisText.call(this, call, 'search')

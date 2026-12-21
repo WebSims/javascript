@@ -51,7 +51,7 @@ export function startGenerator(this: Simulator, node: ESTree.Function, fnRef: JS
         state = 'running'
         let result: IteratorResult<Pause, BubbleUp | undefined>
         try {
-            result = body.next(sent)
+            result = this.runAtBase(place.memvalHeight, () => body.next(sent))
         } catch (error) {
             // An error that nothing inside caught ends the generator, and goes on to whoever woke it.
             state = 'done'
@@ -73,7 +73,7 @@ export function startGenerator(this: Simulator, node: ESTree.Function, fnRef: JS
     }
 
     // Runs the call up to its first line: the scope opens and the parameters get their values.
-    body.next()
+    this.runAtBase(place.memvalHeight, () => body.next())
     const generator = this.createNativeIterator('Generator.prototype', 'generator', {
         next: (at, value, calledBy) => resume(at, { kind: 'value', value }, calledBy),
         return: (at, value, calledBy) => resume(at, { kind: 'return', value }, calledBy),
