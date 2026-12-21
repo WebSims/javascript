@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.60.0 (2026-12-21)
+
+The keyboard can leave the code editor: Esc, then Tab, moves on to the parts and the cheat sheet.
+
+### New
+
+- **a11y:** let the keyboard leave the code editor with Esc then Tab (2a122b7)
+
 ## 2.59.0 (2026-12-21)
 
 Code that gives a `const` a new value (`const max = 3; max = 5`, or `for (const i = 0; i < 3; i++)`) now runs up to that line and stops there with JavaScript's own error and what it means, instead of being refused as a syntax mistake before it starts.
