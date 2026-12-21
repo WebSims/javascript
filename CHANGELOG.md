@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.71.0 (2026-12-21)
+
+An arrow function without { } now shows and says the answer it gives back.
+
+### New
+
+- **stage:** show and say the answer of an arrow function without braces (ee5086d)
+
 ## 2.70.1 (2026-12-21)
 
 The line of a call comes in straight above a sharp arrow, and a finished call turns gray.
