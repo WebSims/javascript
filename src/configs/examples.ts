@@ -56,6 +56,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'console-tools',
+        title: 'More Than console.log',
+        description: 'A list as a table, lines kept together in a group, a counter and a check',
+        category: 'basics',
+        active: true
+    },
+    {
         id: 'function-call',
         title: 'Functions Calling Functions',
         description: 'A function that calls another function twice and adds up the two answers',
@@ -220,6 +227,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         id: 'event-loop',
         title: 'Event Loop: What Runs First',
         description: 'Plain lines, a promise and a timer: see the order they run in, and the queues they wait in',
+        category: 'advanced',
+        active: true
+    },
+    {
+        id: 'json-text',
+        title: 'JSON: Object to Text and Back',
+        description: 'A function that leaves a secret out of the text, and one that turns a date back into a date',
         category: 'advanced',
         active: true
     }
