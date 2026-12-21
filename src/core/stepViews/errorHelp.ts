@@ -197,6 +197,42 @@ const didYouMean = (name: string, known: string[]) => {
     return close ? ` Did you mean ${close}?` : ''
 }
 
+// " Did you mean length?" for a property name the value does not have, when it has a close one.
+// '' when it has none. A list and a string have a length that memory does not keep as a property.
+export const suggestKey = (memory: Memory, holder: JSValue, key: string): string => {
+    const isList = holder.type === 'reference' ? memory.heap[holder.ref]?.type === 'array' : typeof holder.value === 'string'
+    return didYouMean(key, [...listKeys(memory, holder), ...(isList ? ['length'] : [])])
+}
+
+// What a method is called in JavaScript, for a name that other languages use, or that
+// belongs to another kind of value here. By the kind of value it was called on.
+const OTHER_NAMES: Record<string, Record<string, string>> = {
+    array: { contains: 'includes', has: 'includes', append: 'push', add: 'push', each: 'forEach', size: 'length', len: 'length', count: 'length' },
+    text: { contains: 'includes', has: 'includes', upper: 'toUpperCase', lower: 'toLowerCase', toUpper: 'toUpperCase', toLower: 'toLowerCase', strip: 'trim', size: 'length', len: 'length' },
+    map: { put: 'set', add: 'set', push: 'set', remove: 'delete', contains: 'has', containsKey: 'has', includes: 'has', length: 'size' },
+    set: { push: 'add', append: 'add', remove: 'delete', contains: 'has', includes: 'has', length: 'size' },
+}
+
+// The methods that go through the items of an array, tried on a plain object.
+const ITEM_METHODS = ['forEach', 'map', 'filter', 'find', 'reduce', 'some', 'every', 'includes']
+
+// " In JavaScript that is includes." for a method the value does not have under that name.
+// '' when the name is not a known one. `code` is how the code writes the value.
+const otherName = (memory: Memory, holder: JSValue, key: string, code: string): string => {
+    const object = holder.type === 'reference' ? memory.heap[holder.ref] : undefined
+    let kind = ''
+    if (holder.type === 'primitive') kind = typeof holder.value === 'string' ? 'text' : ''
+    else if (object?.type === 'object') kind = object.kind ?? 'object'
+    else if (object?.type === 'array') kind = 'array'
+    if (kind === 'object' && object?.proto === undefined && ITEM_METHODS.includes(key)) {
+        return ` ${key} is a method of arrays, and ${code} is an object. Object.values(${code}) gives its values as an array.`
+    }
+    const known = hasOwn(OTHER_NAMES, kind) && hasOwn(OTHER_NAMES[kind], key) ? OTHER_NAMES[kind][key] : undefined
+    if (!known) return ''
+    // length and size are numbers to read, not functions to call.
+    return known === 'length' || known === 'size' ? ` The number of items is ${code}.${known}, without ( ).` : ` In JavaScript that is ${known}.`
+}
+
 /* Why a piece of code is undefined or null */
 
 // Says what `node` is and, when memory tells, why: a property the object does not have, an
@@ -306,7 +342,7 @@ const HELP: Help[] = [
                 const keys = holder ? listKeys(site.memory, holder) : []
                 if (holder && key !== undefined && !keys.includes(key)) {
                     const who = holder.type === 'primitive' ? `${describe(site, callee.object, holder)}, and` : site.src(callee.object)
-                    return `${who} has no method ${key}.${didYouMean(key, keys)} ${CALL_RULE}`
+                    return `${who} has no method ${key}.${didYouMean(key, keys) || otherName(site.memory, holder, key, site.src(callee.object))} ${CALL_RULE}`
                 }
             }
             if (callee.type === 'Literal' || (callee.type === 'Identifier' && callee.name === 'undefined')) return CALL_RULE

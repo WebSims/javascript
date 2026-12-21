@@ -43,6 +43,9 @@ export type FrameState = {
     awaitsAt?: [number, number]
     // whether that await is the wait of a `for await` loop for its next item
     awaitsLoop?: boolean
+    // The function this card called last, when that call ended without a return: its answer is
+    // undefined, and the step that reads the answer says why. Gone after that step.
+    endedBare?: string
     // `let a = 1, b = 2` makes its variables one after the other: the statement, and which
     // of its variables is being made now.
     declaring?: { node: ESTree.Node, index: number }

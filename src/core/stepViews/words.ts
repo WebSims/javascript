@@ -1,3 +1,5 @@
+import type { ValueType } from '@/core/stepViews/types'
+
 // Words for the sentences of the steps.
 
 const COMPARISON_WORDS: Record<string, string> = {
@@ -11,12 +13,59 @@ const COMPARISON_WORDS: Record<string, string> = {
     '!=': 'not equal to',
 }
 
-export const describeBinary = (operator: string, left: string, right: string, value: string) => {
+// One side of an operator as a hint needs it: the type of its value and, for an object, which one.
+export type Side = { type: ValueType, ref?: number } | undefined
+
+const TYPE_WORDS: Record<ValueType, string> = {
+    number: 'a number', string: 'a text', boolean: 'a boolean', undefined: 'undefined', null: 'null',
+    symbol: 'a symbol', function: 'a function', object: 'an object', array: 'an array', promise: 'a promise',
+}
+
+// A text that reads like a number, as the code or the stage writes it: '3', "18".
+const isNumberText = (text: string) => /^(['"`])\s*-?\d+(\.\d+)?\s*\1$/.test(text)
+
+const HELD = ['object', 'array', 'function', 'promise']
+const SUMS = ['-', '*', '/', '%', '**']
+
+// Why an operator gave an answer a beginner may not expect, like "12" for 1 + '2'. It is the
+// moment the mistake shows, so the sentence says the rule. null when the answer needs no word.
+const explainBinary = (operator: string, left: string, right: string, value: string, [a, b]: [Side, Side]): string | null => {
+    if (!a || !b) return null
+    const isStrict = operator === '===' || operator === '!=='
+    const isLoose = operator === '==' || operator === '!='
+    if ((isStrict || isLoose) && a.ref !== undefined && b.ref !== undefined && a.ref !== b.ref && HELD.includes(a.type)) {
+        const what = a.type === b.type && a.type !== 'promise' ? `${a.type}s` : 'objects'
+        return `two different ${what}, even if they look the same`
+    }
+    if (isStrict && a.type !== b.type && !HELD.includes(a.type) && !HELD.includes(b.type)) {
+        return `${TYPE_WORDS[a.type]} is never === ${TYPE_WORDS[b.type]}`
+    }
+    const texts = [a.type === 'string' ? left : null, b.type === 'string' ? right : null]
+    const isMixed = (a.type === 'string' && b.type === 'number') || (a.type === 'number' && b.type === 'string')
+    if (isLoose && isMixed && value === String(operator === '==')) return `${operator} turns the text into a number first`
+    if (['<', '<=', '>', '>='].includes(operator) && texts.every(text => text !== null && isNumberText(text))) {
+        return 'texts are compared letter by letter'
+    }
+    if (operator === '+' && isMixed && texts.some(text => text !== null && isNumberText(text))) {
+        return `${texts[0] ?? texts[1]} is a text, so + joins the two`
+    }
+    if (value === 'NaN' && (operator === '+' || SUMS.includes(operator))) {
+        if (a.type === 'undefined' || b.type === 'undefined') return 'undefined is not a number'
+        const text = SUMS.includes(operator) ? texts.find(item => item !== null && !isNumberText(item)) : undefined
+        if (text) return `${text} is not a number`
+    }
+    return null
+}
+
+// `sides` are given where the values of both sides are known: then the sentence can say why.
+export const describeBinary = (operator: string, left: string, right: string, value: string, sides?: [Side, Side]) => {
+    const why = sides ? explainBinary(operator, left, right, value, sides) : null
     const comparison = COMPARISON_WORDS[operator]
     if (comparison) {
-        return `Is ${left} ${comparison} ${right}? ${value === 'true' ? 'Yes' : 'No'}, so it is ${value}.`
+        const answer = value === 'true' ? 'Yes' : 'No'
+        return `Is ${left} ${comparison} ${right}? ${answer}${why ? `: ${why}.` : `, so it is ${value}.`}`
     }
-    return `${left} ${operator} ${right} is ${value}.`
+    return `${left} ${operator} ${right} is ${value}${why ? `: ${why}` : ''}.`
 }
 
 // Every name in a sentence: `count`, `count and step`, `count, step and total`.

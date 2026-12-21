@@ -2,14 +2,14 @@ import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
-import { describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
-import { ExecStep, JSValue, isHole } from '@/core/types'
+import { Side, describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
+import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
 import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
-import { explainError } from '@/core/stepViews/errorHelp'
+import { explainError, suggestKey } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
 
@@ -77,7 +77,8 @@ export const readExecuting: Reader = (tools, moment) => {
     } else if (statement.type === 'IfStatement') {
         // An if written right after an else is the next question of the same chain.
         const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
-        note.sentence = `Next: check the ${isElseIf ? 'else if' : 'if'}.${askTest(statement.test, src)}`
+        const warning = warnOfAssignment(statement.test, src)
+        note.sentence = `Next: check the ${isElseIf ? 'else if' : 'if'}.${warning ? ` ${warning}` : askTest(statement.test, src)}`
     } else if (statement.type === 'ReturnStatement') {
         note.sentence = statement.argument ? `Next: give back ${describeGiven(statement.argument, src)}.` : 'Next: stop and give back nothing.'
     } else if (statement.type === 'ExpressionStatement') {
@@ -159,6 +160,13 @@ const askTest = (test: ESTree.Node, src: Tools['src']) => {
     return test.type === 'BinaryExpression' && COMPARISONS.includes(test.operator) ? ` Is ${written}?` : ` Is ${written} true?`
 }
 
+// A test like `count = 0` asks nothing: one = puts the value in. With a plain value on its
+// right it is almost always meant as ===, so the sentence warns in place of the question.
+const warnOfAssignment = (test: ESTree.Node, src: Tools['src']): string | null => {
+    if (test.type !== 'AssignmentExpression' || test.operator !== '=' || test.right.type !== 'Literal') return null
+    return `Careful: one = puts ${src(test.right)} in ${src(test.left)}. To compare, write ===.`
+}
+
 // The test of a loop, or the last part of a for, is about to be worked out: the sentence says
 // when the loop does that. null for any other code, and for a test that is only a name or a value.
 const describeLoopPart = (tools: Tools, moment: Moment): string | null => {
@@ -167,6 +175,8 @@ const describeLoopPart = (tools: Tools, moment: Moment): string | null => {
     if (!loop || node.type === 'Identifier' || node.type === 'Literal') return null
     const rounds = [...(frame.loops ?? [])].reverse().find(item => item.node === loop)?.rounds ?? 0
     const written = tools.src(node)
+    const warning = warnOfAssignment(node, tools.src)
+    if (warning) return `The loop checks its test. ${warning}`
     const asks = askTest(node, tools.src)
     if ((loop.type === 'ForStatement' || loop.type === 'WhileStatement') && loop.test === (step.node as ESTree.Node)) {
         if (rounds === 0) return `Before each round, the loop checks its test.${asks}`
@@ -251,6 +261,24 @@ const isOnItsOwn = (frame: FrameState, range: [number, number]) => {
     return false
 }
 
+// A value as a hint about an operator needs it: its type and, for an object, which one.
+const sideOfValue = (value: JSValue, heap: Heap): Side => {
+    if (value.type === 'reference') return { type: heap[value.ref]?.type ?? 'object', ref: value.ref }
+    const type = value.value === null ? 'null' : typeof value.value
+    return type === 'bigint' ? { type: 'number' } : { type }
+}
+
+// What a side of an operator is at this moment: the value that stands in its place by now, or
+// the value written there. undefined when that is not known.
+const sideOf = (frame: FrameState, part: ESTree.Node): Side => {
+    const shown = frame.subs.get(rangeKey((part as RangedNode).range))
+    if (shown) return shown
+    if (part.type === 'Literal' && !('regex' in part)) return sideOfValue({ type: 'primitive', value: part.value as PrimitiveValue }, {})
+    if (part.type === 'TemplateLiteral') return { type: 'string' }
+    if (part.type === 'Identifier' && part.name === 'undefined') return { type: 'undefined' }
+    return undefined
+}
+
 // The shorthands that work a new value out from the old one: `+=` and the like.
 const MATH_SHORTHANDS = ['+=', '-=', '*=', '/=', '%=', '**=']
 
@@ -298,7 +326,10 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         // A long line is not said twice: the sum alone tells what happens.
         const written = src(expression)
         const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${src(expression.right)}. `
-        note.sentence = `${meaning}${describeBinary(operator, oldText, right, newText).slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}`
+        const plain = describeBinary(operator, oldText, right, newText)
+        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)])
+        // An answer that needs a why, like "03" for 0 + '3', gets the room of the first sentence.
+        note.sentence = told === plain ? `${meaning}${plain.slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}` : `${told} ${holds}`
     }
     const to: Anchor | null = change.type === 'write_property'
         ? findRow(memory, change.ref, change.property)
@@ -377,6 +408,10 @@ const readMember = (tools: Tools, moment: Moment) => {
         const place = /^\d+$/.test(key) ? `[${key}]` : /^[A-Za-z_$][\w$]*$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`
         note.sentence = `${text} is ${src(expression.object)}${place} here: ${formatHeld(value, heap)}.`
     }
+    const isMissing = value?.type === 'primitive' && value.value === undefined
+    if (target?.type === 'string' && isMissing && key !== null && !/^\d+$/.test(key)) {
+        note.sentence = `${text} is undefined: a text has no ${key}.${suggestKey(memory, { type: 'primitive', value: '' }, key)}`
+    }
     if (target?.ref === undefined || key === null) return
     const row = findRow(memory, target.ref, key)
     const held = heap[target.ref]
@@ -384,10 +419,11 @@ const readMember = (tools: Tools, moment: Moment) => {
         note.sentence = `${text} is undefined: place ${key} of the array is empty.`
     } else if (row) {
         note.flights.push({ kind: 'read', ...show(value, memory), from: row, to: { layerId: frame.id, place: 'code', range: node.range } })
-    } else if (value?.type === 'primitive' && value.value === undefined && (target.type === 'object' || target.type === 'array')) {
+    } else if (isMissing && (target.type === 'object' || target.type === 'array')) {
+        // A name that is one or two letters off a name the object does have is most likely a typing mistake.
         note.sentence = target.type === 'array' && /^\d+$/.test(key)
             ? `${text} is undefined: the array has no item ${key}.`
-            : `${text} is undefined: the ${target.type} has no ${key}.`
+            : `${text} is undefined: the ${target.type} has no ${key}.${suggestKey(memory, { type: 'reference', ref: target.ref }, key)}`
     }
 }
 
@@ -589,6 +625,8 @@ const readValue: Reader = (tools, moment) => {
         return
     }
     const member = members.get(step.node as ESTree.Node)
+    const bare = frame.endedBare
+    frame.endedBare = undefined
     // A getter ran for this read, or a setter for this write.
     const gotten = step.accessor?.kind === 'get' && expression.type === 'MemberExpression'
     const wasSet = step.accessor?.kind === 'set' && (expression.type === 'AssignmentExpression' || expression.type === 'UpdateExpression')
@@ -679,7 +717,12 @@ const readValue: Reader = (tools, moment) => {
     } else if (expression.type === 'BinaryExpression') {
         const left = renderInWords(code, (expression.left as RangedNode).range, frame.subs.values())
         const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
-        note.sentence = describeBinary(expression.operator, left, right, valueText)
+        note.sentence = describeBinary(expression.operator, left, right, valueText, [sideOf(frame, expression.left), sideOf(frame, expression.right)])
+    } else if (isCall && bare !== undefined && value?.type === 'primitive' && value.value === undefined) {
+        // The function has no return. Where the line needs the answer, that is most likely a mistake.
+        note.sentence = isOnItsOwn(frame, node.range)
+            ? `Back in ${nameOf(frame)}: ${before} is done. It gives nothing back.`
+            : `${before} gives undefined, because ${bare} has no return.`
     } else if (isCall || gotten) {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
     } else if (wasSet) {
