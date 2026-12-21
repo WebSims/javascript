@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.87.0 (2026-12-21)
+
+The test of an if keeps a true or false mark while its code runs, and plain values are said plainly ("put 12 in age").
+
+### New
+
+- **stage:** mark what the test of an if came to, and say plain values plainly (6d2aad9)
+
 ## 2.86.1 (2026-12-21)
 
 The phone menu marks the place that is open in blue, opens with the open example in view, and keeps Playground and Learn above the list.
