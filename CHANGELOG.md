@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.80.0 (2026-12-21)
+
+`for await (const order of orders)` runs: the loop waits for each item of an array of promises, of a generator, or of an object with `[Symbol.asyncIterator]`, in the same order as real JavaScript. The sentences say what it waits for, and there is a new example, "for await: Orders That Come Later".
+
+### New
+
+- **engine:** run for await loops (730233f)
+
 ## 2.79.0 (2026-12-21)
 
 The steps of a class say what a class, new, this and an inherited method are, and sentences name an object as the code does (rex.eat, not object.eat).
