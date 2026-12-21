@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.42.0 (2026-12-21)
+
+Puzzles: after each of the first four units, put the mixed-up lines of a small program in order and watch what you built run.
+
+### New
+
+- **learn:** a puzzle after each unit, put the lines of a program in order (70b0e9e)
+
 ## 2.41.1 (2026-12-21)
 
 Comments and the names of called functions are easier to read in code mode.
