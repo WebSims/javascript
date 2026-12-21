@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.82.0 (2026-12-21)
+
+Sentences say when two names share one object, what ... copies and when a property is new, and an error object shows its kind.
+
+### New
+
+- **stage:** say when two names share one object, what a spread copies and when a property is new (193daf2)
+
 ## 2.81.0 (2026-12-21)
 
 Pages show their header at once while the app loads, shared links get a preview picture, and the site has a home screen icon.
