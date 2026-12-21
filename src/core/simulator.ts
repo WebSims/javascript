@@ -70,6 +70,11 @@ export const MEMORY_BUDGET = 20000000
 // calls. Here every waiting call stays in the memory of every later step, so the stop comes sooner.
 export const MAX_CALL_DEPTH = 1000
 
+// How many times in a row a timer may set the next one: a setInterval that nothing clears, or
+// a function that calls setTimeout on itself. In a browser such a program never ends. Here the
+// run stops after this many rounds, so there is something to watch: a countdown from 100 fits.
+export const MAX_TIMER_ROUNDS = 200
+
 // How many of those calls can be made by JavaScript itself and not by a call in the code: a
 // callback of map, a getter, a constructor, a toString() that + asks for. Each of them does use
 // the stack the simulator itself runs on, which holds 100 to 350 of them (see drive).
@@ -82,6 +87,7 @@ export type Limits = {
     maxSteps: number
     memoryBudget: number
     maxCallDepth: number
+    maxTimerRounds: number
 }
 
 // The person in front of the program, for the boxes a browser shows: prompt and confirm ask
@@ -221,7 +227,7 @@ export type PausedCall = {
 
 class Simulator {
     private ast: ESTree.Program
-    private limits: Limits
+    readonly limits: Limits
     private steps: ExecStep[]
     // the scopes that are running now, the main program first: what the views show
     protected scopes: Scope[]
@@ -266,7 +272,7 @@ class Simulator {
     private questionsLeft: number
     // the program has an import or an export: it is a module, which is always strict
     private isModule = false
-    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded' | 'accessor' | 'job' | 'settled'> | null
+    private stepExtra: Pick<ExecStep, 'lookup' | 'timersStopped' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded' | 'accessor' | 'job' | 'settled'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
     private globals: Record<string, JSValue>
@@ -322,7 +328,7 @@ class Simulator {
         this.ast = ast
         this.host = host
         this.questionsLeft = MAX_QUESTIONS
-        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, ...limits }
+        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, maxTimerRounds: MAX_TIMER_ROUNDS, ...limits }
         this.steps = []
         this.scopes = []
         this.scopesById = {}
@@ -491,6 +497,7 @@ class Simulator {
             }))
             // The main program is over, or waits at an await. What waits in the queues runs now.
             runEventLoop.call(this)
+            if (this.loop.stoppedAfter !== null) this.noteExtra({ timersStopped: this.loop.stoppedAfter })
         } catch (error) {
             if (isHostOverflow(error)) {
                 throw new LimitError('depth', 'This code calls functions inside other functions, deeper than the simulator can follow, so it was stopped. Is there a function that calls itself without end?')

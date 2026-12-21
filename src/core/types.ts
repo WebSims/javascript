@@ -413,6 +413,9 @@ export type ExecStep = {
     // it lives in a scope that has ended (kept alive by a function written inside it), and the
     // id of that scope
     lookup?: { name: string, scopeIndex: number, scopeId: number }
+    // on the last step, when the simulator stopped a timer that renews itself without end, like a
+    // setInterval nothing clears: how many times in a row it ran
+    timersStopped?: number
     // on the 'evaluated' step of a call to a built-in function: which one ran, like 'console.log'
     nativeCall?: string
     // on the 'function_call' step of a function that a built-in calls, like the one given to

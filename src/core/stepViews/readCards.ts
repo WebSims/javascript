@@ -405,6 +405,15 @@ export const readScriptEnd: Reader = (_, moment) => {
         frames.forEach(item => { item.status = 'done' })
         return
     }
+    if (step.timersStopped !== undefined) {
+        // A setInterval that nothing clears, or a function that sets a timer for itself each time.
+        const rounds = step.timersStopped
+        note.sentence = step.memorySnapshot.queues.timers[0]?.kind === 'interval'
+            ? `The simulator stops here: setInterval ran its function ${rounds} times, and it never stops on its own.`
+            : `The simulator stops here: ${rounds} timers in a row each set the next one. That is its limit.`
+        frames.forEach(item => { item.status = 'done' })
+        return
+    }
     const globals = groupScopesByLayer(step.memorySnapshot.scopes)[0] || []
     const results = globals
         .flatMap(({ scope }) => Object.entries(scope.variables))
