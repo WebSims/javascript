@@ -3,7 +3,7 @@ import { Backpack, Brain } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
-import { EMPTY, Held, MAX_NAME_LENGTH, NARROW_WAS_ROOM, fitSlot, fitWas, getCaption, getWasRoom, isBig, pickNarrowCells, toShown } from '@/components/stage/memoryFit'
+import { EMPTY, Held, MAX_NAME_LENGTH, fitSlot, fitWas, getCaption, getWasRoom, isBig, layNarrowCells, toShown } from '@/components/stage/memoryFit'
 import { EASING, TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
 import { getKeptColor } from '@/components/stage/colors'
 import Token, { KeptBadge, TokenText } from '@/components/stage/Token'
@@ -16,6 +16,8 @@ type MemoryPanelProps = {
     isNarrow: boolean
     // how wide the panel is, in pixels
     width: number
+    // how many rows of variables it has room for on a narrow screen
+    rows?: number
     style: React.CSSProperties
     ref?: React.Ref<HTMLDivElement>
 }
@@ -26,6 +28,8 @@ type CellProps = {
     before: MemoryCell | undefined
     isNew: boolean
     isNarrow: boolean
+    // the room beside its value for the value it held before, in pixels
+    wasRoom: number
 }
 
 const MAX_CHIPS = 3
@@ -65,7 +69,7 @@ const isSameValue = (a: Held, b: Held) => a.value === b.value && a.type === b.ty
 
 // One variable: a slot with its name on it, and the value it holds. A variable that lives on
 // after its call or block has ended carries the backpack of that kept memory.
-const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow }) => {
+const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow, wasRoom }) => {
     const rowRef = useRef<HTMLLIElement>(null)
     const valueRef = useRef<HTMLSpanElement>(null)
     const oldRef = useRef<HTMLSpanElement>(null)
@@ -79,7 +83,7 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow }) =
     const shown = toShown(cell)
     // On a narrow screen it goes at once: there it takes room the other variables need.
     const was = cell.was ?? (film && !isNarrow ? before?.was : undefined)
-    const wasText = was && shown ? fitWas(was, isNarrow ? NARROW_WAS_ROOM : getWasRoom(cell)) : null
+    const wasText = was && shown ? fitWas(was, wasRoom) : null
     const caption = getCaption(cell, isNarrow)
     const isHidden = cell.hiddenBy !== undefined
 
@@ -179,9 +183,13 @@ const toSlots = (memory: MemoryCell[]) => {
 
 // The memory of one call: a panel on the call's card. When the call is over and a function can
 // still use its variables, the panel says so: it is memory that was kept.
-const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, width, style, ref }) => {
+const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, width, rows = 1, style, ref }) => {
     const headRef = useRef<HTMLHeadingElement>(null)
-    const [first, end] = isNarrow ? pickNarrowCells(layer.memory, width) : [Math.max(0, layer.memory.length - MEMORY.maxRows), layer.memory.length]
+    const narrow = isNarrow ? layNarrowCells(layer.memory, width, rows) : null
+    const bounds = narrow ? narrow.bounds : [Math.max(0, layer.memory.length - MEMORY.maxRows), layer.memory.length]
+    const [first, end] = [bounds[0], bounds[bounds.length - 1]]
+    // the variables a new row starts with, on a narrow screen
+    const rowStarts = bounds.slice(1, -1)
     const hidden = layer.memory.length - (end - first)
     const slots = toSlots(layer.memory).slice(first, end)
     const before = previous ? toSlots(previous.memory) : null
@@ -223,22 +231,27 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                 {hidden > 0 && <span className='ml-auto shrink-0 font-semibold normal-case tracking-normal text-slate-400'>+{hidden} more</span>}
             </h4>
             {slots.length === 0 && <p className='text-sm text-slate-400'>Nothing yet</p>}
-            <ul className={cn('flex', isNarrow ? 'flex-row gap-2' : 'flex-col gap-1.5')}>
-                {slots.map(({ cell, slot }) => {
+            <ul className={cn('flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}>
+                {slots.map(({ cell, slot }, position) => {
                     // A kept variable is the one that lived in the same scope. Any other is the
                     // one of the same name in the same place.
                     const old = cell.kept !== undefined
                         ? before?.find(item => item.cell.scope === cell.scope && item.cell.name === cell.name)?.cell
                         : before?.find(item => item.slot === slot && item.cell.name === cell.name)?.cell
+                    const key = cell.kept !== undefined ? `kept-${cell.scope}-${cell.name}` : `${cell.name}-${slot}`
                     return (
-                        <Cell
-                            key={cell.kept !== undefined ? `kept-${cell.scope}-${cell.name}` : `${cell.name}-${slot}`}
-                            layerId={layer.id}
-                            cell={cell}
-                            before={old}
-                            isNew={!!previous && !old}
-                            isNarrow={isNarrow}
-                        />
+                        <React.Fragment key={key}>
+                            {/* the row ends here: the next variable starts a new one */}
+                            {rowStarts.includes(first + position) && <li role='presentation' aria-hidden='true' className='-mt-1.5 h-0 basis-full' />}
+                            <Cell
+                                layerId={layer.id}
+                                cell={cell}
+                                before={old}
+                                isNew={!!previous && !old}
+                                isNarrow={isNarrow}
+                                wasRoom={narrow ? narrow.wasRooms[first + position] : getWasRoom(cell)}
+                            />
+                        </React.Fragment>
                     )
                 })}
             </ul>

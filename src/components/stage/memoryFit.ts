@@ -65,33 +65,62 @@ const getHeldWidth = (cell: MemoryCell) => {
 export const getWasRoom = (cell: MemoryCell) => MEMORY.width - 2 * PANEL_PAD - ROW_PAD - getNameWidth(cell) - getHeldWidth(cell) - 10
 
 const NARROW_GAP = 8
-// On a narrow screen a row is as wide as what it holds, so the old value always has room.
+// The most room an old value gets on a narrow screen.
 export const NARROW_WAS_ROOM = 110
+// the room between an old value and what stands before it
+const WAS_GAP = 6
 
-const getNarrowWas = (cell: MemoryCell) => {
-    const text = cell.was ? fitWas(cell.was, NARROW_WAS_ROOM) : null
-    return cell.was && text ? getWasWidth(cell.was, text) + 6 : 0
+export type NarrowRows = {
+    // Where each row starts, and after those where the last row ends: `[0, 2, 3]` is a row of
+    // two and a row of one.
+    bounds: number[]
+    // for every variable, the room its row has left for the value it held before
+    wasRooms: number[]
 }
 
-// On a narrow screen the variables stand in one row, and only some may fit. Shown are the
-// newest ones, or else the ones from the variable the step touches on. Returns the first one
-// shown and the one after the last. `width` is how wide the panel is.
-export const pickNarrowCells = (cells: MemoryCell[], width: number): [number, number] => {
+// On a narrow screen the variables stand in rows under the code, and only some may fit. Shown
+// are the newest ones, or else the ones from the variable the step touches on. An old value
+// never pushes a variable out: it shows only where its row has room. `width` is how wide the
+// panel is.
+export const layNarrowCells = (cells: MemoryCell[], width: number, rows = 1): NarrowRows => {
     const room = width - 2 * PANEL_PAD
-    const widths = cells.map(cell => ROW_PAD + getNarrowNameWidth(cell) + 8 + getHeldWidth(cell) + getNarrowWas(cell))
-    const fill = (from: number, step: 1 | -1) => {
-        let used = 0
-        let count = 0
-        for (let index = from; index >= 0 && index < cells.length; index += step) {
-            const next = used + widths[index] + (count > 0 ? NARROW_GAP : 0)
-            if (next > room && count > 0) break
-            used = next
-            count++
-        }
-        return count
+    const widths = cells.map(cell => ROW_PAD + getNarrowNameWidth(cell) + 8 + getHeldWidth(cell))
+    const getUsed = (from: number, end: number) => widths.slice(from, end).reduce((sum, item) => sum + item, 0) + Math.max(0, end - from - 1) * NARROW_GAP
+    // how many fit in one row, from this one on: at least one
+    const fill = (from: number, end = cells.length) => {
+        let count = 1
+        while (from + count < end && getUsed(from, from + count + 1) <= room) count++
+        return Math.min(count, end - from)
     }
-    const start = cells.length - fill(cells.length - 1, -1)
+    // as many as fit in each row, from this one on
+    const pack = (from: number) => {
+        const bounds = [from]
+        for (let row = 0; row < rows && bounds[row] < cells.length; row++) bounds.push(bounds[row] + fill(bounds[row]))
+        return bounds
+    }
+    const endOf = (bounds: number[]) => bounds[bounds.length - 1]
+    if (cells.length === 0) return { bounds: [0, 0], wasRooms: [] }
+    let first = 0
+    while (endOf(pack(first)) !== cells.length) first++
     const touched = cells.findIndex(cell => cell.changed || cell.read)
-    if (touched !== -1 && touched < start) return [touched, touched + fill(touched, 1)]
-    return [start, cells.length]
+    let bounds = pack(touched !== -1 && touched < first ? touched : first)
+    // Two rows share the variables evenly when that fits: no row stays empty, and a variable
+    // seldom changes its row when a value gets wider.
+    if (rows === 2) {
+        const [start, end] = [bounds[0], endOf(bounds)]
+        const half = start + Math.ceil((end - start) / 2)
+        if (end - start > 2 && fill(start, half) === half - start && fill(half, end) === end - half) bounds = [start, half, end]
+    }
+    const wasRooms = cells.map(() => 0)
+    for (let row = 0; row + 1 < bounds.length; row++) {
+        let spare = room - getUsed(bounds[row], bounds[row + 1])
+        for (let index = bounds[row]; index < bounds[row + 1]; index++) {
+            const { was } = cells[index]
+            if (!was) continue
+            wasRooms[index] = Math.min(NARROW_WAS_ROOM, spare - WAS_GAP)
+            const text = fitWas(was, wasRooms[index])
+            if (text) spare -= getWasWidth(was, text) + WAS_GAP
+        }
+    }
+    return { bounds, wasRooms }
 }

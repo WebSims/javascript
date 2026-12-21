@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryCell, Shown } from '@/core/stepViews'
 import { MEMORY } from '@/components/stage/geometry'
-import { fitWas, getCaption, getWasRoom, pickNarrowCells } from '@/components/stage/memoryFit'
+import { NARROW_WAS_ROOM, fitWas, getCaption, getWasRoom, layNarrowCells } from '@/components/stage/memoryFit'
 
 const cell = (name: string, value: string, more: Partial<MemoryCell> = {}): MemoryCell =>
     ({ name, value, type: value === '' ? 'empty' : 'number', changed: false, read: false, scope: 0, ...more })
 
 const number = (text: string): Shown => ({ text, type: 'number' })
+
+const lay = (cells: MemoryCell[], width: number, rows?: number) => layNarrowCells(cells, width, rows).bounds
 
 describe('the old value beside a new one', () => {
     it('fits whole when it is short', () => {
@@ -32,37 +34,86 @@ describe('the old value beside a new one', () => {
     })
 })
 
-describe('the variables that fit in one row on a narrow screen', () => {
+describe('the variables that fit in the rows of a narrow screen', () => {
     const cells = ['score', 'old', 'now', 'box', 'text'].map(name => cell(name, ''))
 
     it('shows all of them when they fit', () => {
-        expect(pickNarrowCells(cells.slice(0, 2), 320)).toEqual([0, 2])
-        expect(pickNarrowCells([], 320)).toEqual([0, 0])
+        expect(lay(cells.slice(0, 2), 320)).toEqual([0, 2])
+        expect(lay([], 320)).toEqual([0, 0])
+        expect(lay([], 320, 2)).toEqual([0, 0])
     })
 
     it('shows the newest ones when they do not all fit', () => {
-        const [first, end] = pickNarrowCells(cells, 320)
+        const [first, end] = lay(cells, 320)
         expect(end).toBe(5)
         expect(first).toBeGreaterThan(0)
     })
 
     it('starts at the variable the step touches when that one would be left out', () => {
         const touched = cells.map((item, index) => index === 0 ? { ...item, value: '7', type: 'number' as const, changed: true } : item)
-        const [first, end] = pickNarrowCells(touched, 320)
+        const [first, end] = lay(touched, 320)
         expect(first).toBe(0)
         expect(end).toBeGreaterThan(1)
         expect(end).toBeLessThan(5)
     })
 
     it('always shows at least one', () => {
-        expect(pickNarrowCells(cells, 40)).toEqual([4, 5])
+        expect(lay(cells, 40)).toEqual([4, 5])
     })
 
-    it('counts the room of an old value', () => {
+    it('uses a second row where the card has one, so more of them show', () => {
+        const bounds = lay(cells, 320, 2)
+        expect(bounds).toHaveLength(3)
+        expect(bounds[0]).toBeLessThan(lay(cells, 320)[0])
+        expect(bounds[2]).toBe(5)
+    })
+
+    it('shares the variables evenly between two rows, so neither stays empty', () => {
+        const short = ['a', 'b', 'c'].map(name => cell(name, '1'))
+        expect(lay(short, 320)).toEqual([0, 3])
+        expect(lay(short, 320, 2)).toEqual([0, 2, 3])
+        expect(lay([...short, cell('d', '1')], 320, 2)).toEqual([0, 2, 4])
+        expect(lay(short.slice(0, 2), 320, 2)).toEqual([0, 2])
+    })
+
+    it('fills each row as far as it goes when an even share does not fit', () => {
+        const mixed = [cell('a', '1'), cell('b', '2'), cell('c', '3'), cell('longername', '"some text"', { type: 'string' })]
+        expect(lay(mixed, 260, 2)).toEqual([0, 3, 4])
+    })
+
+    it('starts at the touched variable in two rows too', () => {
+        const many = ['score', 'old', 'now', 'box', 'text', 'more', 'last', 'extra', 'ninth'].map(name => cell(name, ''))
+        expect(lay(many, 320, 2)[0]).toBeGreaterThan(0)
+        const touched = many.map((item, index) => index === 0 ? { ...item, read: true } : item)
+        const bounds = lay(touched, 320, 2)
+        expect(bounds[0]).toBe(0)
+        expect(bounds[2]).toBeLessThan(9)
+    })
+
+    it('keeps every variable in view when one gets an old value', () => {
         const plain = [cell('a', '1'), cell('b', '2'), cell('c', '3'), cell('d', '4'), cell('e', '5')]
-        const [first] = pickNarrowCells(plain, 312)
         const changed = plain.map((item, index) => index === 4 ? { ...item, changed: true, was: number('123456') } : item)
-        expect(pickNarrowCells(changed, 312)[0]).toBeGreaterThan(first)
+        expect(lay(changed, 312)).toEqual(lay(plain, 312))
+        expect(lay(changed, 312, 2)).toEqual(lay(plain, 312, 2))
+    })
+
+    it('gives an old value the room its row has left, and none in a full row', () => {
+        const was = number('5')
+        const alone = layNarrowCells([cell('score', '7', { changed: true, was })], 312)
+        expect(alone.wasRooms).toEqual([NARROW_WAS_ROOM])
+        const full = ['one', 'two', 'three'].map(name => cell(name, '1234567', { was }))
+        const { bounds, wasRooms } = layNarrowCells(full, 312, 2)
+        expect(bounds).toEqual([0, 2, 3])
+        expect(fitWas(was, wasRooms[0])).toBeNull()
+        expect(fitWas(was, wasRooms[2])).toBe('5')
+        expect(layNarrowCells([cell('a', '1')], 312).wasRooms).toEqual([0])
+    })
+
+    it('shares the room of a row between two old values', () => {
+        const was = number('123456789')
+        const { wasRooms } = layNarrowCells([cell('a', '1', { was }), cell('b', '2', { was })], 312)
+        expect(wasRooms[0]).toBe(NARROW_WAS_ROOM)
+        expect(wasRooms[1]).toBeLessThan(wasRooms[0])
     })
 })
 
@@ -80,8 +131,8 @@ describe('the small words over the name of a variable', () => {
 
     it('take room in the row of a narrow screen', () => {
         const plain = ['a', 'b', 'c', 'd', 'e', 'f'].map(name => cell(name, '1'))
-        const [first] = pickNarrowCells(plain, 312)
+        const [first] = lay(plain, 312)
         const inLoop = plain.map(item => ({ ...item, block: 'while loop' }))
-        expect(pickNarrowCells(inLoop, 312)[0]).toBeGreaterThan(first)
+        expect(lay(inLoop, 312)[0]).toBeGreaterThan(first)
     })
 })

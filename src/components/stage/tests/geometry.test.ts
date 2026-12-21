@@ -11,6 +11,9 @@ import {
     fitCamera,
     fitValue,
     getCardHeight,
+    getMemoryDrop,
+    getNarrowRows,
+    getNarrowRowsIn,
     getFocusRect,
     getMetrics,
     getObjectHeight,
@@ -71,6 +74,20 @@ describe('the size of the code and the cards', () => {
         const narrow = getMetrics(FIBONACCI, true)
         expect(narrow.cardWidth).toBeLessThan(metrics.cardWidth)
         expect(getCardHeight(6, 1, narrow)).toBe(getCardHeight(6, 1, metrics) + MEMORY.gap + MEMORY.narrowHeight)
+    })
+
+    it('gives memory a second row on a narrow screen when the call holds more than two variables', () => {
+        const narrow = getMetrics(FIBONACCI, true)
+        expect(getNarrowRows(2)).toBe(1)
+        expect(getNarrowRows(3)).toBe(2)
+        expect(getNarrowRows(30)).toBe(2)
+        expect(getCardHeight(6, 2, narrow)).toBe(getCardHeight(6, 1, narrow))
+        expect(getCardHeight(6, 3, narrow) - getCardHeight(6, 2, narrow)).toBe(MEMORY.row)
+        expect(getMemoryDrop(true, 3) - getMemoryDrop(true)).toBe(MEMORY.row)
+        expect(getNarrowRowsIn(getCardHeight(6, 2, narrow), 6, narrow)).toBe(1)
+        expect(getNarrowRowsIn(getCardHeight(6, 5, narrow), 6, narrow)).toBe(2)
+        // a card with no room for memory at all
+        expect(getNarrowRowsIn(getCardHeight(6, 0, narrow, false), 6, narrow)).toBe(1)
     })
 
     it('makes a card as tall as its code, or as its memory when that needs more room', () => {

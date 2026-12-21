@@ -3,7 +3,7 @@ import { Pause } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, Shown } from '@/core/stepViews'
 import { getKeptColor } from '@/components/stage/colors'
-import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCardHeightAt, getCardWidth, getCodeHeight, getMemoryDrop, getMemoryRoom, isMemoryOpen, shorten, toSummary } from '@/components/stage/geometry'
+import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCardHeightAt, getCardWidth, getCodeHeight, getMemoryRoom, getNarrowHeight, getNarrowRowsIn, isMemoryOpen, shorten, toSummary } from '@/components/stage/geometry'
 import { EASING, TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
 import CodeRow from '@/components/stage/CodeRow'
@@ -190,16 +190,18 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
 
     const { isNarrow } = metrics
     const memoryRoom = getMemoryRoom(isNarrow)
-    const memoryDrop = getMemoryDrop(isNarrow)
     const hasMemory = isMemoryOpen(layer)
     const hadMemory = previous ? isMemoryOpen(previous) : hasMemory
     const lineCount = countLines(code, layer.codeRange)
+    // On a narrow screen memory stands under the code, in as many rows as the card has room for.
+    const narrowRows = isNarrow ? getNarrowRowsIn(height, lineCount, metrics) : 1
+    const narrowHeight = getNarrowHeight(narrowRows)
     // How tall the card is drawn: on a narrow screen it ends under its code while memory is shut.
     const getHeight = (has: boolean) => getCardHeightAt(height, lineCount, metrics, has)
     // Memory that is shut is behind the code, where none of it shows: at the left of its place,
     // or above it on a narrow screen.
     const shut = isNarrow
-        ? { transform: `translateY(${-memoryDrop}px)`, clipPath: `inset(${MEMORY.narrowHeight}px -40px -40px -40px)` }
+        ? { transform: `translateY(${-(MEMORY.gap + narrowHeight)}px)`, clipPath: `inset(${narrowHeight}px -40px -40px -40px)` }
         : { transform: `translateX(${-memoryRoom}px)`, clipPath: `inset(-40px -40px -40px ${MEMORY.width}px)` }
 
     useFilmParts(film => {
@@ -261,7 +263,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             left: CARD.pad,
             right: CARD.pad,
             top: CARD.header + CARD.pad + codeHeight + MEMORY.gap,
-            height: MEMORY.narrowHeight,
+            height: narrowHeight,
             ...(hasMemory ? null : shut),
         }
         : {
@@ -347,6 +349,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                             previous={previous}
                             isNarrow={isNarrow}
                             width={isNarrow ? metrics.cardWidth - 2 * CARD.pad : MEMORY.width}
+                            rows={narrowRows}
                             style={memoryStyle}
                         />
                     </div>
