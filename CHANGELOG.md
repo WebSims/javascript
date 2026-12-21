@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.75.0 (2026-12-21)
+
+The async, promise and timer steps say the same in fewer words, and a cut sentence on a phone shows "more".
+
+### New
+
+- **stage:** say the async, promise and timer steps in fewer words (26a1472)
+- **player:** show that a cut sentence has more on a phone (297c5ef)
+
 ## 2.74.0 (2026-12-21)
 
 A program whose timers never stop can be watched: a `setInterval` that nothing clears, or a function that sets a timer for itself each time, now ends after 200 rounds with a sentence that says why. Before, it ran into the step limit and showed no run at all.
