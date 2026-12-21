@@ -32,7 +32,7 @@ export default defineConfig([
       'require-yield': 'off',
       'no-restricted-syntax': ['error', {
         selector: [
-          'ExpressionStatement > CallExpression[callee.property.name=/^(traverseExec|runStatements|runBlock|runInScope|runBody|callDirect|bindPattern|bindParameters)$/]',
+          'ExpressionStatement > CallExpression[callee.property.name=/^(traverseExec|traverseShown|runStatements|runBlock|runInScope|runBody|callDirect|bindPattern|bindParameters)$/]',
           // the generator helpers of execution.ts, called as helper.call(this, …)
           'ExpressionStatement > CallExpression[callee.property.name="call"][callee.object.name=/^(evaluateKey|evaluateMember|evaluateArguments|runLoopBody|bindLoopHead|callSuper|defineClass|pauseAtYield|delegateYield)$/]',
         ].join(', '),

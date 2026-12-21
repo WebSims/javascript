@@ -74,7 +74,7 @@ describe('which scopes are kept', () => {
         ['a method of an object that is given back', 'function make() { let n = 0; return { up() { n++; return n } } }\nconst counter = make()\ncounter.up()', 1],
         ['a block that ended', 'let get\n{ let hidden = 42; get = () => hidden }\nget()', 1],
         // each round's `i`, and each round's block around the function
-        ['each round of a loop with let', 'const jobs = []\nfor (let i = 0; i < 3; i++) { jobs.push(() => i) }', 6],
+        ['each round of a loop with let', 'const jobs = []\nfor (let i = 0; i < 3; i++) { jobs.push(() => i) }', 3],
         ['the scopes around a kept scope', 'function outer() {\n  let a = 1\n  function inner() { let b = 2; return () => a + b }\n  return inner()\n}\nconst f = outer()', 2],
     ])('%s', (_, code, count) => {
         expect(endedOf(lastOf(code))).toHaveLength(count)

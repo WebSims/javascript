@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, FunctionObject, HeapRef, JSValue, JSValueReference, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, PropertyFlags, Run, TraverseASTOptions } from "@/core/types"
-import Simulator, { SHORT_CIRCUIT, describeNode, primitive } from '@/core/simulator'
+import Simulator, { SHORT_CIRCUIT, describeNode, isWrittenValue, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
 import { keyLabel, privateKey } from '@/core/keys'
 import { createRegExp } from '@/core/regexp'
@@ -211,8 +211,8 @@ execHandlers["BlockStatement"] = function* (astNode, options) {
 execHandlers["ExpressionStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
     yield* this.traverseExec(astNode.expression, options)
+    // No step says the line is done: the step before already shows what the line did.
     this.popMemval()
-    this.addExecutedStep(astNode)
 }
 
 execHandlers["EmptyStatement"] = function* (astNode) {
@@ -318,7 +318,7 @@ execHandlers["TryStatement"] = function* (astNode, options) {
 execHandlers["IfStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
 
-    yield* this.traverseExec(astNode.test, options)
+    yield* this.traverseShown(astNode.test, options)
     const evaluatedTest = this.popMemval()
     const testBool = this.toBoolean(evaluatedTest)
     if (testBool) {
@@ -345,7 +345,7 @@ execHandlers["ForStatement"] = function* (astNode, options) {
         }
         while (true) {
             if (astNode.test) {
-                yield* this.traverseExec(astNode.test, inner)
+                yield* this.traverseShown(astNode.test, inner)
                 if (!this.toBoolean(this.popMemval())) break
             }
             if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
@@ -365,7 +365,7 @@ execHandlers["WhileStatement"] = function* (astNode, options) {
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
     while (true) {
-        yield* this.traverseExec(astNode.test, inner)
+        yield* this.traverseShown(astNode.test, inner)
         if (!this.toBoolean(this.popMemval())) break
         if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
     }
@@ -378,7 +378,7 @@ execHandlers["DoWhileStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
     while (true) {
         if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
-        yield* this.traverseExec(astNode.test, inner)
+        yield* this.traverseShown(astNode.test, inner)
         if (!this.toBoolean(this.popMemval())) break
     }
     this.addExecutedStep(astNode)
@@ -491,7 +491,7 @@ execHandlers["SwitchStatement"] = function* (astNode, options) {
         let start = -1
         for (const [index, item] of astNode.cases.entries()) {
             if (!item.test) continue
-            yield* this.traverseExec(item.test, inner)
+            yield* this.traverseShown(item.test, inner)
             if (this.binaryOperatorHandler('===', value, this.popMemval()).value === true) {
                 start = index
                 break
@@ -513,16 +513,19 @@ execHandlers["SwitchStatement"] = function* (astNode, options) {
 
 /* Expressions */
 
+// A value written out in the code, like 5 or "hi". It is what it says, so it takes no step:
+// the code that uses it shows it. Two kinds do get steps. A regular expression, because it
+// makes a new object. And a value that is a test (`while (true)`), because a test decides
+// what runs next, and the views say that at its step: see traverseShown.
 execHandlers["Literal"] = function* (astNode) {
-    this.addEvaluatingStep(astNode)
     if ('regex' in astNode && astNode.regex) {
+        this.addEvaluatingStep(astNode)
         // /\d+/g: a new regular expression object, each time the code gets here.
         this.pushMemval(createRegExp.call(this, astNode, astNode.regex.pattern, astNode.regex.flags))
         this.addEvaluatedStep(astNode)
         return
     }
     this.pushMemval({ type: "primitive", value: astNode.value })
-    this.addEvaluatedStep(astNode)
 }
 
 execHandlers["Identifier"] = function* (astNode, options) {
@@ -630,8 +633,13 @@ execHandlers["LogicalExpression"] = function* (astNode, options) {
 }
 
 execHandlers["UnaryExpression"] = function* (astNode, options) {
-    this.addEvaluatingStep(astNode)
     const argument = astNode.argument
+    // A negative number written out, like -1, is a value like any other: no steps.
+    if (isWrittenValue(astNode) && argument.type === 'Literal') {
+        this.pushMemval(this.unaryOperatorHandler(astNode.operator, primitive(argument.value as number | bigint)))
+        return
+    }
+    this.addEvaluatingStep(astNode)
 
     if (astNode.operator === 'delete') {
         if (argument.type === 'MemberExpression') {
@@ -772,7 +780,7 @@ execHandlers["AssignmentExpression"] = function* (astNode, options) {
 execHandlers["ConditionalExpression"] = function* (astNode, options) {
     this.addEvaluatingStep(astNode)
 
-    yield* this.traverseExec(astNode.test, options)
+    yield* this.traverseShown(astNode.test, options)
 
     const evaluatedTest = this.popMemval()
     const testBool = this.toBoolean(evaluatedTest)

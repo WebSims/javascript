@@ -42,7 +42,7 @@ import {
     WaitPause,
 } from "@/core/types"
 import { execHandlers } from './execution'
-import { hoistDeclarations, usesArguments } from './hoisting'
+import { declaresNames, hoistDeclarations, usesArguments } from './hoisting'
 import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, COLLECTION_NAMES, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
@@ -129,6 +129,14 @@ const copyHeapObject = (object: HeapObject): HeapObject => object.type === HEAP_
 // Most steps change nothing in memory and move nothing on memval. They all share these.
 const NO_MEMORY_CHANGE: MemoryChange = Object.freeze({ type: 'none' })
 const NO_MEMVAL_CHANGES = Object.freeze([]) as unknown as MemvalChange[]
+
+// Whether code is a value written out, like 5, 'hi', true, null or -1. Reading it takes no
+// step: there is nothing to work out. A regular expression makes an object, so it does count.
+export const isWrittenValue = (node: ESTree.Node): boolean => {
+    if (node.type === 'Literal') return !('regex' in node && node.regex)
+    if (node.type !== 'UnaryExpression' || node.operator !== '-' || node.argument.type !== 'Literal') return false
+    return ['number', 'bigint'].includes(typeof node.argument.value)
+}
 
 export const primitive = (value: PrimitiveValue): JSValuePrimitive => ({ type: 'primitive', value })
 
@@ -672,7 +680,8 @@ class Simulator {
         try {
             const hoisting = hoist.call(this)
             if (hoisting) yield* hoisting
-            this.addHoistingStep(astNode)
+            // A scope with no names of its own has nothing to set up: no step for that.
+            if (kind === SCOPE_KIND.PROGRAM || this.declarations.length) this.addHoistingStep(astNode)
             const running = run.call(this)
             if (running) yield* running
         } catch (bubbleUp) {
@@ -1716,6 +1725,16 @@ class Simulator {
         return handler.call(this, astNode, options)
     }
 
+    // The run of code whose value must be seen even when it is written out: the test of an if,
+    // a loop, a `? :` or a case, which decides what runs next, and the answer of an arrow
+    // function without { }. A written value gets its two steps there, unlike anywhere else.
+    *traverseShown(astNode: ESTree.Node, options: TraverseASTOptions): Run {
+        const isWritten = isWrittenValue(astNode)
+        if (isWritten) this.addEvaluatingStep(astNode)
+        yield* this.traverseExec(astNode, options)
+        if (isWritten) this.addEvaluatedStep(astNode)
+    }
+
     *runStatements(statements: (ESTree.Statement | ESTree.Directive | ESTree.ModuleDeclaration)[], options: TraverseASTOptions): Run {
         for (const statement of statements) {
             // Functions are made before the code runs, when the scope opens.
@@ -1724,9 +1743,14 @@ class Simulator {
         }
     }
 
-    // Runs a block of code in its own scope.
-    *runBlock(block: ESTree.BlockStatement, options: TraverseASTOptions, kind: ScopeKind = SCOPE_KIND.BLOCK): Run {
-        yield* this.runInScope(block, kind, this.getCurrentScope().id, () => {
+    // Runs a block of code in its own scope. A block that declares no names needs no scope:
+    // its code runs right in the scope around it, without steps for going in and out.
+    *runBlock(block: ESTree.BlockStatement, options: TraverseASTOptions): Run {
+        if (!declaresNames(block.body)) {
+            yield* this.runStatements(block.body, options)
+            return
+        }
+        yield* this.runInScope(block, SCOPE_KIND.BLOCK, this.getCurrentScope().id, () => {
             hoistDeclarations.call(this, block.body, { isFunctionScope: false, strict: Boolean(options.strict) })
         }, function* () {
             yield* this.runStatements(block.body, options)
@@ -1990,7 +2014,7 @@ class Simulator {
                     if (body.type === 'BlockStatement') {
                         yield* this.runStatements(body.body, options)
                     } else {
-                        yield* this.traverseExec(body, options)
+                        yield* this.traverseShown(body, options)
                     }
                 } catch (bubbleUp) {
                     if (bubbleUp === BUBBLE_UP_TYPE.RETURN) atEnd?.()
