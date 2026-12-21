@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.70.1 (2026-12-21)
+
+The line of a call comes in straight above a sharp arrow, and a finished call turns gray.
+
+### Fixes
+
+- **stage:** bring a call's line in straight above a sharp arrow, and turn a finished call gray (1c0e3d4)
+
 ## 2.70.0 (2026-12-21)
 
 `new Number(5)`, `new String("a")`, `new Boolean(false)` and `Object(5)` make an object around the plain value, as in JavaScript: `typeof` says "object", `===` with the plain value is false, and `new Boolean(false)` counts as true. A function that is not strict gets such an object as `this` when it is called on a plain value.
