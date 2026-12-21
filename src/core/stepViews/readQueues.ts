@@ -3,6 +3,7 @@ import { ExecStep, Heap, JSValue, QueuedJob } from '@/core/types'
 import type { QueueItem, QueuesView } from '@/core/stepViews/types'
 import { formatError, formatPrint, formatShort, formatValue } from '@/core/stepViews/values'
 import { FrameState, Moment, Reader, Reading, Tools } from '@/core/stepViews/reading'
+import { MAX_QUOTE } from '@/core/stepViews/code'
 
 // The steps of code that runs later: something waits in a queue, a job that waited starts,
 // a promise gets its value. And the queues themselves, as the stage lists them.
@@ -164,7 +165,7 @@ export const readSettle: Reader = (tools, moment) => {
     if (waiters.length === 0) {
         note.sentence = state.status === 'fulfilled'
             ? `${name} ${what}. Nothing waits for it.`
-            : `${name} ${what}. Nothing waits for it. If nothing catches the error by the time the microtask queue is empty, the program stops.`
+            : `${name} ${what}. Nothing waits for it yet: a catch can still take the error.`
     } else if (waiters.length === 1) {
         note.sentence = `${name} ${what}. ${capitalize(waiters[0])} waited for it and goes to the microtask queue.`
     } else {
@@ -223,8 +224,8 @@ export const readJob: Reader = (tools, moment) => {
     } else if (job.kind === 'pass') {
         const target = ['all', 'allSettled', 'race', 'any'].includes(method) ? `to Promise.${method}` : 'on to the next promise'
         note.sentence = job.status === 'rejected'
-            ? `${next}no function of the program waits for this error. It only passes ${formatError(job.value, heap)} ${target}.`
-            : `${next}no function of the program waits for this value. It only passes ${formatValue(job.value, heap)} ${target}.`
+            ? `${next}a job without a function. It only passes the error, ${formatError(job.value, heap)}, ${target}.`
+            : `${next}a job without a function. It only passes the value, ${formatValue(job.value, heap)}, ${target}.`
     } else if (job.kind === 'microtask') {
         note.sentence = `${next}${isNative ? `${fn}, given to queueMicrotask, is called.${describePrint(moment)}` : `the function given to queueMicrotask, ${fn}.`}`
     } else {
@@ -253,15 +254,17 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
     }
 
     if (native === 'Promise') {
-        if (state?.status === 'fulfilled') note.sentence = `${code} is a new promise. It is fulfilled already, with ${formatValue(state.value, heap)}.`
-        else if (state?.status === 'rejected') note.sentence = `${code} is a new promise. It is rejected already, with ${formatError(state.value, heap)}.`
-        else note.sentence = `${code} is a new promise. It is pending: it has no value yet.`
+        // long code is on the line that runs: it is not quoted
+        const made = code.length > MAX_QUOTE ? 'new Promise made a promise.' : `${code} is a new promise.`
+        if (state?.status === 'fulfilled') note.sentence = `${made} It is fulfilled already, with ${formatValue(state.value, heap)}.`
+        else if (state?.status === 'rejected') note.sentence = `${made} It is rejected already, with ${formatError(state.value, heap)}.`
+        else note.sentence = `${made} It is pending: it has no value yet.`
     } else if (native === 'Promise.prototype.then' || native === 'Promise.prototype.catch' || native === 'Promise.prototype.finally') {
         const method = native.slice('Promise.prototype.'.length)
         const back = `${method} gives back a new promise`
         const when = method === 'then' ? 'when the promise is fulfilled' : method === 'catch' ? 'only if the promise is rejected' : 'when the promise is done, fulfilled or rejected'
         const job = added.jobs[0]
-        if (job?.kind === 'pass') note.sentence = `The promise is ${job.status} already, and ${method} got no function for that: a job that only passes it on goes to the microtask queue. ${back}, for what comes out of it.`
+        if (job?.kind === 'pass') note.sentence = `The promise is ${job.status} already, and this ${method} has no function for that. ${back}: the ${job.status === 'rejected' ? 'error' : 'value'} will pass on to it.`
         else if (job) note.sentence = `The promise has its ${job.status === 'rejected' ? 'error' : 'value'} already, so the function goes to the microtask queue: it runs after this code. ${back}, for the function's answer.`
         else note.sentence = `${method} keeps the function for later: it runs ${when}. ${back}, for the function's answer.`
     } else if (native?.startsWith('AsyncGenerator.prototype.') && state) {

@@ -79,7 +79,7 @@ export const readExecuting: Reader = (tools, moment) => {
         const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
         note.sentence = `Next: check the ${isElseIf ? 'else if' : 'if'}.${askTest(statement.test, src)}`
     } else if (statement.type === 'ReturnStatement') {
-        note.sentence = statement.argument ? `Next: give back ${src(statement.argument)}.` : 'Next: stop and give back nothing.'
+        note.sentence = statement.argument ? `Next: give back ${describeGiven(statement.argument, src)}.` : 'Next: stop and give back nothing.'
     } else if (statement.type === 'ExpressionStatement') {
         note.sentence = `Next: run ${src(statement.expression)}.`
     } else if (statement.type === 'ForStatement') {
@@ -223,6 +223,14 @@ const describeRightSide = (init: ESTree.Expression, src: Tools['src']) => {
     if (init.type === 'Literal' && written.length <= MAX_QUOTE) return written
     if (written.length <= MAX_QUOTE) return `the value of ${written}`
     return nameLongCode(init) ?? 'the value of the right side'
+}
+
+// What a return gives back, as its "Next:" sentence says it. Long code is not quoted.
+const describeGiven = (argument: ESTree.Expression, src: Tools['src']) => {
+    const written = src(argument)
+    if (written.length <= MAX_QUOTE) return written
+    const callee = argument.type === 'NewExpression' ? src(argument.callee) : ''
+    return callee !== '' && callee.length <= MAX_QUOTE / 2 ? `a new ${callee}` : nameLongCode(argument) ?? 'the value of this line'
 }
 
 // "x is y" for a call of a built-in. A long call goes by the name of what was called.
@@ -738,7 +746,9 @@ const readValue: Reader = (tools, moment) => {
         // the sentence and the flights are noted
     } else if (isFunction) {
         const holder = expression.type === 'MemberExpression' ? frame.subs.get(rangeKey((expression.object as RangedNode).range))?.ref : undefined
-        note.sentence = `${before} is a function.${expression.type === 'MemberExpression' ? describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
+        // The code of a long function is on the line that runs: it is not quoted.
+        const isLong = before.length > MAX_QUOTE && (expression.type === 'ArrowFunctionExpression' || expression.type === 'FunctionExpression')
+        note.sentence = isLong ? 'This function is made. Its code does not run yet.' : `${before} is a function.${expression.type === 'MemberExpression' ? describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
     } else if (thisWords !== undefined) {
         note.sentence = thisWords
     } else if (expression.type === 'MemberExpression') {

@@ -118,3 +118,21 @@ describe('a call that changes a variable of another card', () => {
         expect(sentences).toContain('n now holds 5. It lives in outer()\'s memory.')
     })
 })
+
+describe('long code around a promise', () => {
+    const code = 'function load(id) {\n  return new Promise((resolve, reject) => {\n    if (id < 0) {\n      reject(new Error("bad id"))\n    } else {\n      resolve("user " + id)\n    }\n  })\n}\nload(1)'
+
+    it('is not quoted', () => {
+        const sentences = sentencesOf(code)
+        expect(sentences).toContain('Next: give back a new Promise.')
+        expect(sentences).toContain('This function is made. Its code does not run yet.')
+        expect(sentences).toContain('new Promise made a promise. It is fulfilled already, with "user 1".')
+    })
+
+    it('is quoted when it is short', () => {
+        const sentences = sentencesOf('const double = n => n * 2\nconst p = new Promise(() => {})\nfunction two() {\n  return 1 + 1\n}\ntwo()')
+        expect(sentences).toContain('n => n * 2 is a function.')
+        expect(sentences).toContain('new Promise(() => {}) is a new promise. It is pending: it has no value yet.')
+        expect(sentences).toContain('Next: give back 1 + 1.')
+    })
+})

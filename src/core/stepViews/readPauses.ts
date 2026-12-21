@@ -28,7 +28,7 @@ const whyWait = ({ before, frame, node, memory }: Moment, title: string) => {
     const known = new Set(before?.memorySnapshot.queues.jobs.map(job => job.id))
     const isQueued = memory.queues.jobs.some(job => job.kind === 'await' && !known.has(job.id))
     if (!awaitsPromise(frame, node)) return `An await always waits a turn, even for a ready value: the rest of ${title} goes to the microtask queue.`
-    if (isQueued) return 'The promise is done already, but an await always waits a turn in the microtask queue.'
+    if (isQueued) return 'The promise is done already, but an await always waits a turn.'
     return 'The promise it waits for is still pending.'
 }
 
