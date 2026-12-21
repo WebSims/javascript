@@ -14,6 +14,8 @@ import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import CodeEditor, { CodeEditorRef } from '@/components/code-editor/CodeEditor'
 import { askEditorJump, hasEditorJump, type EditorPlace } from '@/lib/editorJump'
 
+type PhoneTab = 'EDITOR' | 'PARSED'
+
 const CodeMode: React.FC = () => {
   const { isDesktop } = useResponsive()
   const { updateFileContent, activeFile, files } = useSimulatorStore()
@@ -23,7 +25,12 @@ const CodeMode: React.FC = () => {
   const [isCheatSheetOpen, setIsCheatSheetOpen] = useState(true)
   // On a phone the parts show first. When the run view sent the learner to a place in the code,
   // the editor shows first.
-  const [tab, setTab] = useState(() => hasEditorJump() ? 'EDITOR' : 'PARSED')
+  const [tab, setTab] = useState<PhoneTab>(() => hasEditorJump() ? 'EDITOR' : 'PARSED')
+  // On a phone the editor needs the room, so the cheat sheet starts shut there. It belongs with
+  // the parts: a tap on a part opens its entry. Each tab keeps what the learner chose for it.
+  const [isSheetOpenIn, setIsSheetOpenIn] = useState<Record<PhoneTab, boolean>>({ EDITOR: false, PARSED: true })
+  const isPhoneSheetOpen = isSheetOpenIn[tab]
+  const setIsPhoneSheetOpen = (isOpen: boolean) => setIsSheetOpenIn(current => ({ ...current, [tab]: isOpen }))
 
   // The parts point at a place, like a mistake: the editor goes there. On a phone it opens first.
   const handleShowPlace = (place: EditorPlace) => {
@@ -32,7 +39,7 @@ const CodeMode: React.FC = () => {
   }
 
   const handleTabChange = (value: string) => {
-    setTab(value)
+    setTab(value as PhoneTab)
     updateFileContent(activeFile, fileContent)
     if (value === "EDITOR") {
       // Use setTimeout to ensure the tab content is rendered before focusing
@@ -93,15 +100,15 @@ const CodeMode: React.FC = () => {
       <ResizableHandle withHandle aria-label="Height of the cheat sheet" className="bg-slate-100 hover:bg-slate-200 transition-colors" />
       <ResizablePanel
         defaultSize="50%"
-        maxSize={isCheatSheetOpen ? "70%" : "5%"}
+        maxSize={isPhoneSheetOpen ? "70%" : "5%"}
         minSize="30%"
         onResize={(size) => {
           if (Math.round(size.asPercentage) === 5) {
-            setIsCheatSheetOpen(false)
+            setIsPhoneSheetOpen(false)
           }
         }}
       >
-        <CheatSheetAccordion open={isCheatSheetOpen} onOpenChange={setIsCheatSheetOpen} />
+        <CheatSheetAccordion open={isPhoneSheetOpen} onOpenChange={setIsPhoneSheetOpen} />
       </ResizablePanel>
     </ResizablePanelGroup >
   )
