@@ -511,7 +511,7 @@ describe('step views of regular expressions and dates', () => {
         expect(sentences).toContain('digits now holds /\\d+/g.')
         expect(sentences).toContain('day now holds Date 2024-03-10.')
         expect(sentences).toContain('replace calls function("b"). The main program waits until replace is done.')
-        expect(sentences[sentences.length - 1]).toContain('up is "aB"')
+        expect(sentences[sentences.length - 1]).toBe('Done! The program has finished. Its memory shows what each variable holds now.')
     })
 
     it('shows a big whole number with its n', () => {

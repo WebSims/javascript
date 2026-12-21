@@ -9,6 +9,9 @@ import { FrameState, Moment, Reader, Reading, Tools } from '@/core/stepViews/rea
 
 const MAX_CODE = 28
 
+// How a sentence starts that says what an arrow function without { } gives back.
+export const ARROW_GIVES = 'The arrow function gives back'
+
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1)
 
 const shortCode = (text: string) => text.length > MAX_CODE ? `${text.slice(0, MAX_CODE - 1)}…` : text
@@ -100,7 +103,7 @@ export const viewQueues = (tools: Tools, step: ExecStep, before: ExecStep | unde
 // Said once, at the first step that runs something from a queue: the main program is over.
 export const startTurn = ({ before, frames }: Moment) =>
     before && !before.memorySnapshot.queues.running && !frames[0]?.awaitsAt
-        ? 'The main program has no more lines. Now the event loop runs what waits, one at a time. '
+        ? 'The main program is done. Now the event loop runs what waits, one at a time. '
         : ''
 
 // A promise by a name the viewer can find on the screen: the variable that holds it, or else
@@ -281,7 +284,11 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
             ? `every ${Math.max(1, delay)} ms, until clearInterval stops it`
             : delay > 0 ? `after ${delay} ms` : 'as soon as it can, after this code and every promise job'
         const goesOn = native === 'setTimeout' && delay <= 0 ? '' : ' The code does not wait.'
-        note.sentence = `A timer is set: ${fn} runs ${when}.${goesOn} ${native} gives back the timer's number, ${valueText}.`
+        // The timer's number matters only where the code keeps it.
+        const isAlone = moment.frame.root?.type === 'ExpressionStatement' && (moment.frame.root as unknown as ESTree.ExpressionStatement).expression === (call as ESTree.Expression)
+        const isShortAnswer = tools.deciders.shorts.has(step.node as ESTree.Node) && moment.frame.id !== 0
+        const number = isAlone ? '' : isShortAnswer ? ` ${ARROW_GIVES} the timer's number, ${valueText}.` : ` ${native} gives back the timer's number, ${valueText}.`
+        note.sentence = `A timer is set: ${fn} runs ${when}.${goesOn}${number}`
     } else if (native === 'clearTimeout' || native === 'clearInterval') {
         const old = before?.memorySnapshot.queues
         const isGone = (old?.timers.length ?? 0) > step.memorySnapshot.queues.timers.length || step.memorySnapshot.queues.running?.kind === 'interval'

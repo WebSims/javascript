@@ -172,6 +172,8 @@ const CONVERSION_ASKS: Record<string, string | undefined> = {
 
 // The longest code of an object that a sentence about `this` names it by.
 const MAX_HOLDER = 24
+// The "Done!" sentence lists what the variables hold, up to this many letters.
+const MAX_DONE_LIST = 110
 
 // A function is called: who is called, and with what, is kept until its scope opens.
 export const readCall: Reader = (tools, moment) => {
@@ -439,6 +441,8 @@ export const readScriptEnd: Reader = (_, moment) => {
         .flatMap(({ scope }) => Object.entries(scope.variables))
         .filter(([, variable]) => !isFunctionValue(variable.value, heap))
         .map(([name, variable]) => `${name} is ${formatValue(variable.value, heap)}`)
-    note.sentence = `Done! ${results.length ? results.join(', ') + '.' : 'The program has finished.'}`
+    // A long list is not read out: the memory of the main program shows every value.
+    const list = results.join(', ')
+    note.sentence = `Done! ${list === '' ? 'The program has finished.' : list.length > MAX_DONE_LIST ? 'The program has finished. Its memory shows what each variable holds now.' : `${list}.`}`
     frames.forEach(item => { item.status = 'done' })
 }
