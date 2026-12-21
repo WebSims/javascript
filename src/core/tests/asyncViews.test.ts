@@ -261,3 +261,77 @@ console.log(cups)
         expect(views[views.length - 1].output).toEqual(['no'])
     })
 })
+
+const ORDERS = `const orders = [Promise.resolve('tea'), 'cake']
+async function show() {
+  for await (const order of orders) {
+    console.log(order)
+  }
+}
+show()
+`
+
+describe('the views of a for await loop', () => {
+    it('says that the loop waits for each item, also one that is ready', () => {
+        const { findStep } = read(ORDERS)
+        expect(findStep('Next: go through').sentence).toBe('Next: go through each item of orders, and wait for each one.')
+        const pause = findStep('show() pauses at this for await.')
+        expect(pause.sentence).toBe('show() pauses at this for await. The loop waits a turn for each item, even a ready one, in the microtask queue. The main program gets a promise for its answer and goes on.')
+        expect(pause.queues?.jobs.map(job => [job.label, job.value?.text, job.isNew])).toEqual([['for await: an item', '"tea"', true]])
+        const job = findStep('The main program has no more lines.', pause.index)
+        expect(job.sentence).toContain('Next from the microtask queue: a job of for await itself. It brings "tea" one turn closer to the loop.')
+        expect(job.queues?.running).toMatchObject({ label: 'for await: an item' })
+        const resume = findStep('Next from the microtask queue: the rest of show().', job.index)
+        expect(resume.sentence).toBe('Next from the microtask queue: the rest of show(). It goes on with its for await loop.')
+    })
+
+    it('says where the item of each round comes from', () => {
+        const { findStep, views } = read(ORDERS)
+        const first = findStep('order now holds "tea"')
+        expect(first.sentence).toBe('order now holds "tea", the value of the first item of orders, a promise.')
+        expect(first.flights.map(flight => [flight.kind, flight.from.place, flight.to.place])).toEqual([['write', 'object', 'memory']])
+        expect(findStep('order now holds "cake"').sentence).toBe('order now holds "cake", the next item of orders.')
+        expect(views[views.length - 1].output).toEqual(['tea', 'cake'])
+    })
+
+    it('says that the loop learns one turn later that the list is over', () => {
+        const { findStep } = read(ORDERS)
+        const pause = findStep('show() pauses at this for await again. The list has no more items.')
+        expect(pause.sentence).toBe('show() pauses at this for await again. The list has no more items. The loop learns that one turn later. The event loop goes on with what waits next.')
+        expect(pause.queues?.jobs).toEqual([{ id: pause.queues?.jobs[0].id, label: 'for await: no more items', isNew: true }])
+        const job = findStep('Next from the microtask queue: a job of for await itself', pause.index)
+        expect(job.sentence).toBe('Next from the microtask queue: a job of for await itself. It tells the loop, one turn later, that the list has no more items.')
+        expect(findStep('The loop is finished.', job.index).index).toBe(job.index + 2)
+    })
+
+    it('says that a loop left early waits a turn', () => {
+        const { findStep, views } = read('function* count() { try { yield 1; yield 2 } finally { console.log("closed") } }\nasync function first() {\n  for await (const n of count()) break\n  return "out"\n}\nfirst()')
+        expect(findStep('The for await loop asks for the next item').sentence).toBe('The for await loop asks for the next item: count() starts running from its first line. first() waits until it pauses or ends.')
+        expect(findStep('The for await loop needs no more items').sentence).toBe('The for await loop needs no more items, so it tells count() to stop: it wakes up only to return from where it paused.')
+        const pause = findStep('first() pauses at this for await again.')
+        expect(pause.sentence).toBe('first() pauses at this for await again. The loop was left early: a for await loop then waits one more turn. The event loop goes on with what waits next.')
+        expect(pause.queues?.jobs.map(job => job.label)).toEqual(['for await: the loop ends'])
+        expect(findStep('Next from the microtask queue: a job of for await itself', pause.index).sentence).toContain('It brings the end of the loop one turn closer.')
+        expect(views[views.length - 1].output).toEqual(['closed'])
+    })
+
+    it('waits for a promise that is still pending, and throws the error of a rejected one', () => {
+        const { findStep, views } = read('const later = new Promise(done => setTimeout(done, 50, "tea"))\nconst never = new Promise((done, fail) => setTimeout(fail, 80, new Error("sold out")))\ntry {\n  for await (const order of [later, never]) console.log(order)\n} catch (error) {\n  console.log(error.message)\n}')
+        expect(findStep('The main program pauses at this for await.').sentence).toBe('The main program pauses at this for await. The loop waits for its next item: its promise is still pending. Meanwhile the event loop runs what waits.')
+        expect(findStep('The promise in later is fulfilled with "tea".').sentence).toBe('The promise in later is fulfilled with "tea". A job of the for await loop waited for it and goes to the microtask queue.')
+        expect(findStep('Next from the microtask queue: the rest of the main program. The promise').sentence).toBe('Next from the microtask queue: the rest of the main program. The promise it waited for was rejected: its for await throws the error.')
+        expect(views[views.length - 1].output).toEqual(['tea', 'sold out'])
+    })
+
+    it('names the calls of an object with Symbol.asyncIterator', () => {
+        const { findStep, views } = read('const feed = {\n  [Symbol.asyncIterator]() {\n    let n = 0\n    return { next: async () => ({ done: n++ > 0, value: n }) }\n  }\n}\nfor await (const n of feed) console.log(n)')
+        expect(findStep('The for await loop asks for an iterator').sentence).toBe('The for await loop asks for an iterator: it calls [Symbol.asyncIterator](). The main program waits for the answer.')
+        expect(findStep('The for await loop asks for the next item').sentence).toBe('The for await loop asks for the next item: it calls next(). The main program waits for the answer.')
+        expect(views[views.length - 1].output).toEqual(['1'])
+    })
+
+    it('says so when nothing is left to give the loop its item', () => {
+        const { views } = read('for await (const order of [new Promise(() => {})]) console.log(order)')
+        expect(views[views.length - 1].sentence).toBe('The program ends here: the main program still waits at its for await, but nothing is left that could give the promise a value.')
+    })
+})

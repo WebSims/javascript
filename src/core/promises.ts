@@ -51,6 +51,8 @@ type Reaction = {
     result?: HeapRef
     // the async call that waits here
     call?: AsyncCall
+    // kind 'item': what the `for await` loop waits for (see QueuedJob)
+    loopWait?: QueuedJob['loopWait']
 }
 
 // Something that waits in the microtask queue: what the views see of it, and what it does.
@@ -291,10 +293,13 @@ const hasOwnSteps = (simulator: Simulator, fn: JSValueReference) =>
 function queueReaction(this: Simulator, reaction: Reaction, status: Settled, value: JSValue) {
     const handler = status === 'fulfilled' ? reaction.onFulfilled : reaction.onRejected
     let kind = reaction.kind
-    if (!handler) kind = 'pass'
+    if (!handler && kind !== 'item') kind = 'pass'
     else if (kind === 'then' && status === 'rejected') kind = 'catch'
     const fn = reaction.shown ?? (handler && typeof handler !== 'function' ? handler : undefined)
-    queueJob.call(this, { kind, node: reaction.node, status, value, fn, promise: reaction.call?.promise }, function (info) {
+    // A job that only tells a for await loop that it is over shows no value.
+    const { loopWait } = reaction
+    const shown = loopWait && loopWait !== 'item' && status === 'fulfilled' ? undefined : value
+    queueJob.call(this, { kind, node: reaction.node, status, value: shown, fn, promise: reaction.call?.promise, ...(loopWait ? { loopWait } : null) }, function (info) {
         runReaction.call(this, reaction, status, value, info)
     })
 }
@@ -373,6 +378,14 @@ function promiseResolve(this: Simulator, value: JSValue, node: ESTree.Node, hidd
 }
 
 /* Async functions */
+
+// What a `for await` loop waits for when the list hands its items out at once, like an array
+// of promises: a promise for the value of the item. JavaScript takes one more turn of the
+// microtask queue for it than a plain `await item` would.
+export function awaitItem(this: Simulator, item: JSValue, node: ESTree.Node, loopWait: NonNullable<QueuedJob['loopWait']>): JSValue {
+    const waited = promiseResolve.call(this, item, node, true)
+    return then.call(this, waited, { kind: 'item', node, onFulfilled: value => value, loopWait }, true)
+}
 
 // Calls an async function: its code runs right away, up to its first await. The code that
 // called it gets a promise as the answer, on top of memval, and goes on.

@@ -14,6 +14,47 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.82.0 (2026-12-21)
+
+Sentences say when two names share one object, what ... copies and when a property is new, and an error object shows its kind.
+
+### New
+
+- **stage:** say when two names share one object, what a spread copies and when a property is new (193daf2)
+
+## 2.81.0 (2026-12-21)
+
+Pages show their header at once while the app loads, shared links get a preview picture, and the site has a home screen icon.
+
+### New
+
+- **share:** give shared links a picture and the site a home screen icon (a692d3a)
+- **perf:** show the header and a loading note from the HTML before the app arrives (ec53243)
+
+## 2.80.1 (2026-12-21)
+
+A finished long program stays on its last page, and a call bar is no longer drawn on a line of another page.
+
+### Fixes
+
+- **stage:** keep a finished program on its last page, and draw no call bar on a line of another page (135c6f6)
+
+## 2.80.0 (2026-12-21)
+
+`for await (const order of orders)` runs: the loop waits for each item of an array of promises, of a generator, or of an object with `[Symbol.asyncIterator]`, in the same order as real JavaScript. The sentences say what it waits for, and there is a new example, "for await: Orders That Come Later".
+
+### New
+
+- **engine:** run for await loops (730233f)
+
+## 2.79.0 (2026-12-21)
+
+The steps of a class say what a class, new, this and an inherited method are, and sentences name an object as the code does (rex.eat, not object.eat).
+
+### New
+
+- **stage:** say what a class, new, this and an inherited method are, and name objects as the code does (62aa8db)
+
 ## 2.78.0 (2026-12-21)
 
 Puzzles and bug hunts speak with the recorded voice of the lessons, and no longer ask for the voice download.

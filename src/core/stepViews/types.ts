@@ -142,7 +142,8 @@ export type HeapItem = {
     entries: ObjectEntry[]
     // set on a promise: whether it has its value yet
     status?: 'pending' | 'fulfilled' | 'rejected'
-    // set on a promise: the code that made it, in a word or two, like `then()`, `greet()` or `new Promise`
+    // set on a promise: the code that made it, in a word or two, like `then()`, `greet()` or `new Promise`.
+    // Set on an object that a class made, or a function called with new: `new Dog`.
     from?: string
     // Set when the object is closed for changes, by Object.freeze and the like.
     locked?: 'closed' | 'sealed' | 'frozen'

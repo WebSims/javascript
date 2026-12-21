@@ -32,6 +32,21 @@ const whyWait = ({ before, frame, node, memory }: Moment, title: string) => {
     return 'The promise it waits for is still pending.'
 }
 
+// A `for await` loop waits like an await, at the list it goes through: no await stands there.
+const isLoopWait = (node: RangedNode) => (node as unknown as ESTree.Node).type !== 'AwaitExpression'
+
+// Why a call has to wait at its `for await` loop: for an item, or for the news that there is none.
+const whyLoopWaits = ({ before, step, memory }: Moment) => {
+    const known = new Set(before?.memorySnapshot.queues.jobs.map(job => job.id))
+    const queued = memory.queues.jobs.filter(job => (job.kind === 'await' || job.kind === 'item') && !known.has(job.id))
+    const waits = step.loopWait ?? 'item'
+    if (waits === 'leave') return 'The loop was left early: a for await loop then waits one more turn.'
+    if (waits === 'none') return 'The list has no more items. The loop learns that one turn later.'
+    return queued.length > 0
+        ? 'The loop waits a turn for each item, even a ready one, in the microtask queue.'
+        : 'The loop waits for its next item: its promise is still pending.'
+}
+
 // A call pauses: its card leaves the stack and waits, and the code that woke it goes on.
 export const readPause: Reader = (tools, moment) => {
     const { show, setSub } = tools
@@ -44,9 +59,11 @@ export const readPause: Reader = (tools, moment) => {
         frame.status = 'paused'
         frame.waitingAt = node.range
         frame.awaitsAt = node.range
+        frame.awaitsLoop = isLoopWait(node)
         reading.asyncCalls.set(change.id, MAIN)
         // What the event loop does meanwhile is said the first time only: a phone shows two lines.
-        note.sentence = `The main program pauses at this await${frame.hasLeft ? ' again' : ''}. ${whyWait(moment, MAIN)}${frame.hasLeft ? '' : ' Meanwhile the event loop runs what waits.'}`
+        const why = isLoopWait(node) ? whyLoopWaits(moment) : whyWait(moment, MAIN)
+        note.sentence = `The main program pauses at this ${isLoopWait(node) ? 'for await' : 'await'}${frame.hasLeft ? ' again' : ''}. ${why}${frame.hasLeft ? '' : ' Meanwhile the event loop runs what waits.'}`
         frame.hasLeft = true
         return
     }
@@ -68,11 +85,12 @@ export const readPause: Reader = (tools, moment) => {
         frame.waitingAt = node.range
         if (!isFirst) note.focusOverride = null
         if (isFirst && caller && answersAt && !frame.calledBy) setSub(caller, answersAt, show(value, memory))
-        const why = whyWait(moment, title)
+        const isLoop = isLoopWait(node)
+        const why = isLoop ? whyLoopWaits(moment) : whyWait(moment, title)
         const next = isFirst
             ? `${frame.calledBy ? capitalize(frame.calledBy) : nameOf(caller, true)} gets a promise for its answer and goes on.`
             : 'The event loop goes on with what waits next.'
-        note.sentence = `${title} pauses at this await${isFirst ? '' : ' again'}. ${why} ${next}`
+        note.sentence = `${title} pauses at this ${isLoop ? 'for await' : 'await'}${isFirst ? '' : ' again'}. ${why} ${next}`
     } else if (change.at === 'start') {
         // A generator function was called: nothing of its code has run.
         frame.waitingAt = frame.headerRange
@@ -111,9 +129,9 @@ export const readResume: Reader = (tools, moment) => {
         frame.waitingAt = null
         frame.awaitsAt = undefined
         const why = awaitsPromise(frame, node) ? 'The promise it waited for is fulfilled: it' : 'It'
-        note.sentence = change.how === 'throw'
-            ? `${next} The promise it waited for was rejected: its await throws the error.`
-            : `${next} ${why} goes on right after its await.`
+        const place = isLoopWait(node) ? 'for await' : 'await'
+        if (change.how === 'throw') note.sentence = `${next} The promise it waited for was rejected: its ${place} throws the error.`
+        else note.sentence = isLoopWait(node) ? `${next} It goes on with its for await loop.` : `${next} ${why} goes on right after its await.`
         return
     }
     const woken = reading.paused.get(change.id)
@@ -137,7 +155,9 @@ export const readResume: Reader = (tools, moment) => {
         caller.waitingAt = null
         const next = `${startTurn(moment)}Next from the microtask queue: the rest of ${title}.`
         if (change.how === 'throw') {
-            note.sentence = `${next} The promise it waited for was rejected: its await throws the error.`
+            note.sentence = `${next} The promise it waited for was rejected: its ${isLoopWait(node) ? 'for await' : 'await'} throws the error.`
+        } else if (isLoopWait(node)) {
+            note.sentence = `${next} It goes on with its for await loop.`
         } else {
             const why = awaitsPromise(woken, node) ? 'The promise it waited for is fulfilled: it' : 'It'
             note.sentence = `${next} ${why} goes on right after its await.`

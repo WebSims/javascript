@@ -266,6 +266,24 @@ export const formatShort = (value: JSValue | undefined, heap: Heap) => {
 
 const COLLECTION_SHORT = { map: 'map', set: 'set', weakmap: 'weak map', weakset: 'weak set' } as const
 
+const CLASS_HOME = /^(.+)\.prototype$/
+
+// The class an object keeps the methods of (its prototype): the name of that class. Undefined
+// for an object of JavaScript's own, like Array.prototype.
+export const nameClassHome = (home: HeapObject | undefined, heap: Heap): string | undefined => {
+    const name = home?.builtin ? CLASS_HOME.exec(home.builtin)?.[1] : undefined
+    // `properties.constructor` by a key of its own: a plain read finds the one every object has
+    const key: string = 'constructor'
+    const made = home && Object.prototype.hasOwnProperty.call(home.properties, key) ? home.properties[key] : undefined
+    const maker = made?.type === 'reference' ? heap[made.ref] : undefined
+    return name && maker?.type === 'function' && !maker.native && !maker.builtin ? name : undefined
+}
+
+// The class, or the function called with new, that an object was made with. Undefined for an
+// object that was written as { }.
+export const classOf = (object: HeapObject | undefined, heap: Heap): string | undefined =>
+    object && typeof object.proto === 'number' ? nameClassHome(heap[object.proto], heap) : undefined
+
 export const isFunctionValue = (value: JSValue | undefined, heap: Heap) =>
     value?.type === 'reference' && heap[value.ref]?.type === 'function'
 

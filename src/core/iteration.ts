@@ -53,7 +53,7 @@ export function createIterator(this: Simulator, next: () => JSValue | null): JSV
 }
 
 // Calls a method of an iterator the program wrote, like next(). The views show the call under that name.
-function callMethod(this: Simulator, node: ESTree.Node, method: JSValueReference, name: string, target: JSValue, calledBy: string, args: JSValue[] = []): JSValue {
+export function callMethod(this: Simulator, node: ESTree.Node, method: JSValueReference, name: string, target: JSValue, calledBy: string, args: JSValue[] = []): JSValue {
     const fn = this.getHeapObject(method.ref) as FunctionObject
     if (!fn.native && !fn.classNode) this.noteCalledAs(name)
     return this.callValue(node, method, args, target, calledBy)
@@ -77,7 +77,8 @@ export function openIterator(this: Simulator, node: ESTree.Node, value: JSValue,
         const byName = !calledBy.startsWith('the ')
         const what = byName ? this.describeValue(value)
             : node.type === 'ArrayPattern' ? this.toString(value) : describeNode(node)
-        return this.throwError(node, 'TypeError', `${what} is not iterable${byName ? ' (cannot read property Symbol(Symbol.iterator))' : ''}`)
+        const kind = calledBy === 'the for await loop' ? 'async iterable' : 'iterable'
+        return this.throwError(node, 'TypeError', `${what} is not ${kind}${byName ? ' (cannot read property Symbol(Symbol.iterator))' : ''}`)
     }
     if (value.type === 'reference' && (this.getHeapObject(method.ref) as FunctionObject).native === ARRAY_ITEMS) {
         const array = this.getHeapObject(value.ref)

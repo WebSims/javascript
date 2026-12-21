@@ -1,10 +1,11 @@
 import * as ESTree from 'estree'
-import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, FunctionObject, HeapRef, JSValue, JSValueReference, NodeHandlerMap, JS_VALUE_HOLE, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, PropertyFlags, Run, TraverseASTOptions } from "@/core/types"
+import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, ExecStep, FunctionObject, HeapRef, JSValue, JSValueReference, NodeHandlerMap, JS_VALUE_HOLE, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, PropertyFlags, Run, TraverseASTOptions } from "@/core/types"
 import Simulator, { CannotRunError, SHORT_CIRCUIT, describeNode, isWrittenValue, primitive, throwCannotRun } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead, unwrapExport } from '@/core/hoisting'
-import { keyLabel, privateKey } from '@/core/keys'
+import { ASYNC_ITERATOR_KEY, ASYNC_ITERATOR_METHOD, keyLabel, privateKey } from '@/core/keys'
+import { awaitItem } from '@/core/promises'
 import { createRegExp } from '@/core/regexp'
-import type { Iteration } from '@/core/iteration'
+import { type Iteration, type NativeIterator, callMethod, openIterator } from '@/core/iteration'
 import { delegateYield, pauseAtYield } from '@/core/generators'
 import { isHostOverflow } from '@/core/nativeCall'
 
@@ -448,14 +449,128 @@ execHandlers["DoWhileStatement"] = function* (astNode, options) {
     this.addExecutedStep(astNode)
 }
 
+// Who asks a list for its items in a `for await` loop, as the views and the errors name it.
+export const FOR_AWAIT = 'the for await loop'
+
+// The items of a `for await` loop, each one waited for. A list with [Symbol.asyncIterator]
+// hands out a promise for each item. Any other list hands its items out as for...of gets
+// them, and the loop waits for each as `await` would.
+type AwaitedItems = {
+    // the next item, or null when there are no more
+    next: () => Run<JSValue | null>
+    // says that no more items will be asked for, before the end was reached
+    close: () => Run<unknown>
+}
+
+// The loop waits here, like an await: a rejected promise throws its error at this place.
+function* waitInLoop(this: Simulator, site: ESTree.Node, value: JSValue, loopWait: NonNullable<ExecStep['loopWait']>): Run<JSValue> {
+    this.noteExtra({ loopWait })
+    const sent = yield { kind: 'await', value, node: site }
+    if (sent.kind === 'throw') {
+        this.pushMemval(sent.value)
+        this.addThrownStep(site)
+    }
+    return sent.value
+}
+
+// The next item of a list for a plain for...of loop. The loop waits for each item, and once
+// more to learn that there are no more: JavaScript does that too, and it decides what runs first.
+function* awaitListItem(this: Simulator, site: ESTree.Node, iterator: NativeIterator): Run<JSValue | null> {
+    const step = iterator.next(site, JS_VALUE_UNDEFINED, FOR_AWAIT)
+    const waits = step.done ? 'none' : 'item'
+    const item = yield* waitInLoop.call(this, site, awaitItem.call(this, step.value, site, waits), waits)
+    return step.done ? null : item
+}
+
+// The next item of an object with [Symbol.asyncIterator]: its next() gives a promise for
+// `{ value, done }`.
+function* awaitAsyncItem(this: Simulator, site: ESTree.Node, iterator: JSValue): Run<JSValue | null> {
+    const next = this.readProperty(iterator, 'next', site)
+    if (!this.isCallable(next)) return this.throwError(site, 'TypeError', `${this.describeValue(next)} is not a function`)
+    const result = yield* waitInLoop.call(this, site, callMethod.call(this, site, next, 'next', iterator, FOR_AWAIT), 'item')
+    if (result.type !== 'reference') return this.throwError(site, 'TypeError', `Iterator result ${this.toString(result)} is not an object`)
+    return this.toBoolean(this.readProperty(result, 'done', site)) ? null : this.readProperty(result, 'value', site)
+}
+
+// The loop is left early: the object hears of it through its return(), when it has one.
+function* leaveAsyncList(this: Simulator, site: ESTree.Node, iterator: JSValue): Run {
+    const end = this.readProperty(iterator, 'return', site)
+    if (this.isCallable(end)) yield* waitInLoop.call(this, site, callMethod.call(this, site, end, 'return', iterator, FOR_AWAIT), 'leave')
+}
+
+function openAwaitedItems(this: Simulator, astNode: ESTree.ForOfStatement, source: JSValue): AwaitedItems {
+    const site = astNode.right
+    const method = isNullish(source) ? JS_VALUE_UNDEFINED : this.readProperty(source, ASYNC_ITERATOR_KEY, site)
+    if (!this.isCallable(method)) {
+        const iterator = openIterator.call(this, site, source, FOR_AWAIT)
+        return {
+            next: () => awaitListItem.call(this, site, iterator),
+            close: () => {
+                const end = iterator.return
+                // A list with no return() has nothing to hear, and the loop still waits a turn.
+                const left = end ? awaitItem.call(this, end(site, JS_VALUE_UNDEFINED, FOR_AWAIT).value, site, 'leave') : JS_VALUE_UNDEFINED
+                return waitInLoop.call(this, site, left, 'leave')
+            },
+        }
+    }
+    const iterator = callMethod.call(this, site, method, ASYNC_ITERATOR_METHOD, source, FOR_AWAIT)
+    if (iterator.type !== 'reference') this.throwError(site, 'TypeError', 'Result of the Symbol.asyncIterator method is not an object')
+    return {
+        next: () => awaitAsyncItem.call(this, site, iterator),
+        close: () => leaveAsyncList.call(this, site, iterator),
+    }
+}
+
+// for await (const item of items): one round per item, each waited for first.
+function* runForAwait(this: Simulator, astNode: ESTree.ForOfStatement, source: JSValue, inner: TraverseASTOptions, labels: string[] | undefined): Run {
+    const items = openAwaitedItems.call(this, astNode, source)
+    const hasOwnVariables = astNode.left.type === 'VariableDeclaration' && astNode.left.kind !== 'var'
+    yield* this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
+        hoistLoopHead.call(this, astNode.left)
+    }, function* () {
+        for (let index = 0; ; index++) {
+            const item = yield* items.next()
+            if (!item) break
+            if (index > 0 && hasOwnVariables) this.renewCurrentScope()
+            let outcome: 'break' | 'next'
+            try {
+                yield* bindLoopHead.call(this, astNode.left, item, inner)
+                outcome = yield* runLoopBody.call(this, astNode.body, inner, labels)
+            } catch (bubbleUp) {
+                // The loop is left early: the list is told that no more items are needed. A
+                // return keeps its answer, and an error stays the error.
+                const { jumpLabel, thrownValue } = this
+                const answer = bubbleUp === BUBBLE_UP_TYPE.RETURN ? this.popMemval() : null
+                if (bubbleUp === BUBBLE_UP_TYPE.THROW) {
+                    try { yield* items.close() } catch (inner) { if (inner !== BUBBLE_UP_TYPE.THROW) throw inner }
+                    this.thrownValue = thrownValue
+                } else {
+                    yield* items.close()
+                }
+                if (answer) this.pushMemval(answer)
+                this.jumpLabel = jumpLabel
+                throw bubbleUp
+            }
+            if (outcome === 'break') {
+                yield* items.close()
+                break
+            }
+        }
+    })
+}
+
 // for (const item of items): one round per item of an array, per letter of a text, or per
 // item an iterator hands out.
 execHandlers["ForOfStatement"] = function* (astNode, options) {
-    if (astNode.await) throwCannotRun(astNode, 'for await')
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
     yield* this.traverseExec(astNode.right, inner)
+    if (astNode.await) {
+        yield* runForAwait.call(this, astNode, this.popMemval(), inner, labels)
+        this.addExecutedStep(astNode)
+        return
+    }
     const items = this.openIteration(astNode.right, this.popMemval(), 'the loop')
     const hasOwnVariables = astNode.left.type === 'VariableDeclaration' && astNode.left.kind !== 'var'
 

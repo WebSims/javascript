@@ -17,9 +17,65 @@
       property="og:description"
       content="Write JavaScript and watch it run one step at a time. See the memory, the calls and every value move, explained in plain words for people who have never coded."
     />
+    <!-- The picture a chat or a social site shows beside a shared link. Those sites need its whole address. -->
+    <meta property="og:image" content="https://websims-js.pages.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A short program on the left and its memory on the right, stopped in the middle of a run" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- The icon and the name a phone uses when someone adds the site to the home screen. -->
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="WebSims JS" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <!--
+      What the page shows until the app has downloaded: the header and a note that the page is
+      on its way. It needs no file but this one, so it is there at once. The sizes are those of
+      the real header (layouts/components/Header.tsx) and of the loading views in App.tsx.
+    -->
+    <style>
+      body { margin: 0; }
+      .shell { height: 100dvh; display: flex; flex-direction: column; font-family: ui-sans-serif, system-ui, sans-serif; line-height: 1.5; }
+      .shell-bar { box-sizing: border-box; height: 56px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid #e2e8f0; }
+      .shell-menu { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; }
+      .shell-name { font-size: 16px; font-weight: 700; line-height: 24px; padding-bottom: 16px; }
+      .shell-wait { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; text-align: center; color: #62748e; }
+      .shell-learn .shell-wait { background: #f1f5f9; }
+      .shell-wait svg { animation: shell-spin 1s linear infinite; }
+      @keyframes shell-spin { to { transform: rotate(360deg); } }
+      @media (min-width: 1024px) {
+        .shell-menu { display: none; }
+        .shell-name { font-size: 18px; line-height: 28px; }
+      }
+    </style>
+    <noscript>
+      <style>.shell-wait svg, #shell-text { display: none; }</style>
+    </noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="shell" id="shell">
+        <div class="shell-bar">
+          <span class="shell-menu">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16" /><path d="M4 12h16" /><path d="M4 19h16" /></svg>
+          </span>
+          <span class="shell-name">WebSims.org/js</span>
+        </div>
+        <div class="shell-wait" role="status">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>
+          <span id="shell-text">Loading…</span>
+          <noscript>This page needs JavaScript to work. Turn JavaScript on in the settings of your browser, then load the page again.</noscript>
+        </div>
+      </div>
+    </div>
+    <script>
+      // the same words as the loading views in App.tsx, so nothing moves when the app takes over
+      if (/^\/learn(\/|$)/.test(location.pathname)) {
+        document.getElementById('shell').classList.add('shell-learn')
+        document.getElementById('shell-text').textContent = 'Loading the lessons…'
+      } else if (/^\/(examples\/[^/]+\/?)?$/.test(location.pathname)) {
+        document.getElementById('shell-text').textContent = 'Loading the playground…'
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

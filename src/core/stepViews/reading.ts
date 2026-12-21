@@ -39,6 +39,8 @@ export type FrameState = {
     // Set on the main program while it waits at an await of its own: the place of that await.
     // What the event loop runs meanwhile opens on top of its card.
     awaitsAt?: [number, number]
+    // whether that await is the wait of a `for await` loop for its next item
+    awaitsLoop?: boolean
     // `let a = 1, b = 2` makes its variables one after the other: the statement, and which
     // of its variables is being made now.
     declaring?: { node: ESTree.Node, index: number }
@@ -49,6 +51,14 @@ export type FrameState = {
     // Where the code of this call stopped for an error that no catch has taken yet: the end of
     // that line.
     failedAt?: number
+    // A constructor: called with `new`, or by the `super(...)` of the class that extends it.
+    // Its `this` is the new object.
+    made?: 'new' | 'super'
+    // A method that was called on an object: that object as the code writes it, like `user`
+    // in user.greet(). Its `this` is that object.
+    calledOn?: string
+    // Set once a sentence has said what `this` is in this call.
+    saidThis?: boolean
 }
 
 // An if or a `? :` that has picked its way. Or a `&&`, `||` or `??` that does not need its
@@ -74,6 +84,8 @@ export type PendingCall = {
     accessor?: 'get' | 'set'
     keepsCode?: boolean
     isAsync?: boolean
+    made?: 'new' | 'super'
+    calledOn?: string
 }
 
 // What the reader knows after a step, and needs to read the next one.

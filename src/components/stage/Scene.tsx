@@ -54,7 +54,12 @@ type Measured = {
 
 // Where a call is written in its caller's code: the middle of the call and how wide it is, in
 // the caller's own pixels.
-type Site = Point & { width: number }
+type Site = Point & {
+    width: number
+    // The caller shows another page of its code now: the call is not on it. The line still
+    // leaves the card under where the call was, but no bar marks a line of code.
+    isOffPage?: boolean
+}
 
 const NO_SITES = new Map<number, Site>()
 // how thick the line of a call is, on a card drawn at its full size
@@ -109,8 +114,8 @@ const getEnds = ({ place, size, callerPlace, callerSize, isBack, isCallerBack }:
         from: onCaller(site?.x ?? callerSize.width / 2, callerSize.height),
         to: { x: place.x + (size.width / 2) * place.scale, y: place.y + stepBack(0, size.height, isBack) * place.scale },
         // the edge of the band behind the line of code the call is written on
-        top: site ? onCaller(site.x, site.y + row / 2 - 1).y : null,
-        span: site ? site.width * callerPlace.scale * (isCallerBack ? CARD.stepBack : 1) : 0,
+        top: site && !site.isOffPage ? onCaller(site.x, site.y + row / 2 - 1).y : null,
+        span: site && !site.isOffPage ? site.width * callerPlace.scale * (isCallerBack ? CARD.stepBack : 1) : 0,
     }
 }
 
@@ -349,12 +354,16 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             return card && place && box ? { card, place, box } : null
         }
 
+        // the calls whose caller shows code, but not the page the call is written on
+        const offPage = new Set<number>()
         const readSites = () => {
             const read = new Map<number, Site>()
+            offPage.clear()
             for (const { call } of shown) {
                 const callerCard = call.parentId !== null && call.site ? cardOf(call.parentId) : null
                 const written = callerCard && call.site && getCodeBox(callerCard, call.site)
                 if (written) read.set(call.id, { x: written.x + written.width / 2, y: written.y + written.height / 2, width: written.width })
+                else if (callerCard?.querySelector('[data-code]')) offPage.add(call.id)
             }
             return read
         }
@@ -516,7 +525,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             const sites = new Map<number, Site>()
             for (const { call } of shown) {
                 const site = read.get(call.id) ?? known.get(call.id)
-                if (site !== undefined) sites.set(call.id, site)
+                if (site !== undefined) sites.set(call.id, offPage.has(call.id) ? { ...site, isOffPage: true } : site)
             }
             return { film, routes, wires, sites, views, metrics }
         })

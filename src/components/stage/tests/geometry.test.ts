@@ -21,7 +21,7 @@ import {
     layoutShelf,
     layoutCalls,
     moveCamera,
-    pageLines,
+    getRestLine, pageLines,
     routeAnswer,
     ARROW,
     routeArrowHead,
@@ -161,6 +161,19 @@ describe('the code on a card', () => {
         expect(page.lines.some(line => line.pieces.some(piece => piece.inFocus))).toBe(true)
         expect(page.hasLinesAbove).toBe(true)
         expect(page.hasLinesBelow).toBe(true)
+    })
+
+    it('keeps the page of the last line that ran when nothing is in focus', () => {
+        const code = Array.from({ length: 30 }, (_, index) => `let v${index} = ${index}`).join('\n')
+        const lines = toLines(code, toPieces(code, [0, code.length], [], null))
+        const last = code.indexOf('let v29')
+        const rest = getRestLine(code, { codeRange: [0, code.length], lineRange: [last, code.length] })
+        expect(rest).toBe(29)
+        const page = pageLines(lines, rest)
+        expect(page.lines[page.lines.length - 1].pieces.map(piece => piece.text).join('')).toBe('let v29 = 29')
+        expect(page.hasLinesBelow).toBe(false)
+        // a card that has run no line yet shows the first page
+        expect(pageLines(lines, getRestLine(code, { codeRange: [0, code.length], lineRange: null })).hasLinesAbove).toBe(false)
     })
 })
 

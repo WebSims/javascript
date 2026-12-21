@@ -43,7 +43,7 @@ describe('step views of getters and setters', () => {
         const opened = findView('A new card opens for the getter, get area(). The main program waits for its answer.')
         expect(opened.layers.map(layer => [layer.title, layer.status])).toEqual([['Main program', 'waiting'], ['get area()', 'running']])
         expect(sentences).toContain('The get area() card is finished. Its answer, 6, goes back to the main program.')
-        const back = findView('Back in the main program: object.area is replaced by its answer, 6.')
+        const back = findView('Back in the main program: rect.area is replaced by its answer, 6.')
         expect(back.layers[0].line).toBe('const a = 6')
     })
 
@@ -158,7 +158,7 @@ describe('step views of frozen objects, symbols, maps and sets', () => {
     it('says that a write to a frozen object changes nothing', () => {
         const code = 'const point = Object.freeze({ x: 1 })\npoint.x = 2'
         const all = sentencesOf(code)
-        expect(all).toContain('Object.freeze(object) freezes the object: from now on its properties cannot change.')
+        expect(all).toContain('Object.freeze({ x: 1 }) freezes the object: from now on its properties cannot change.')
         expect(all).toContain('Nothing changes: the object is frozen, so JavaScript skips point.x = 2.')
         const [object] = lastOf(code).objects
         expect(object.locked).toBe('frozen')
@@ -172,16 +172,16 @@ describe('step views of frozen objects, symbols, maps and sets', () => {
     })
 
     it('still says that a property now holds a value when the write works', () => {
-        expect(sentencesOf('const user = {}\nuser.id = 8')).toContain('user.id now holds 8.')
+        expect(sentencesOf('const user = { id: 1 }\nuser.id = 8')).toContain('user.id now holds 8.')
     })
 
     it('shows a set and a map as their own kinds of object', () => {
         const code = 'const seen = new Set([1])\nseen.add(2)\nconst ages = new Map()\nages.set("Ana", 30)\nconst age = ages.get("Ana")'
         const all = sentencesOf(code)
-        expect(all).toContain('new Set(array) makes a set, Set(1) { 1 }: a list where each value is kept only once.')
-        expect(all).toContain('set.add(2) puts the value in the set, if it is not there yet. The set is now Set(2) { 1, 2 }.')
-        expect(all).toContain('map.set("Ana", 30) saves the value under its key. The map is now Map(1) { "Ana" => 30 }.')
-        expect(all).toContain('map.get("Ana") is 30, the value saved under that key.')
+        expect(all).toContain('new Set([1]) makes a set, Set(1) { 1 }: a list where each value is kept only once.')
+        expect(all).toContain('seen.add(2) puts the value in the set, if it is not there yet. The set is now Set(2) { 1, 2 }.')
+        expect(all).toContain('ages.set("Ana", 30) saves the value under its key. The map is now Map(1) { "Ana" => 30 }.')
+        expect(all).toContain('ages.get("Ana") is 30, the value saved under that key.')
         const objects = lastOf(code).objects
         const set = objects.find(item => item.type === 'set')
         const map = objects.find(item => item.type === 'map')

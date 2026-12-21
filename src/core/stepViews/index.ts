@@ -403,9 +403,11 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         if (rows === undefined) {
             rows = countRows(object)
             rowCounts.set(object, rows)
-            if (object.promise) {
+            if (rows === 0) {
+                // not drawn: a function, or an object JavaScript keeps to itself
+            } else if (object.promise) {
                 if (object.promise.status !== 'pending') types.add(getValueType(object.promise.value, heap))
-            } else if (rows > 0) {
+            } else {
                 // What its rows show: items, entries, or properties. A getter or setter shows as a function.
                 const isCollection = object.type === 'object' && object.kind
                 const values = object.type === 'array' ? object.elements.filter(element => !isHole(element))

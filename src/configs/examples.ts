@@ -266,6 +266,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'for-await',
+        title: 'for await: Orders That Come Later',
+        description: 'A loop that waits for each promise of an array in turn, also when a later one is ready first',
+        category: 'advanced',
+        active: true
+    },
+    {
         id: 'event-loop',
         title: 'Event Loop: What Runs First',
         description: 'Plain lines, a promise and a timer: see the order they run in, and the queues they wait in',

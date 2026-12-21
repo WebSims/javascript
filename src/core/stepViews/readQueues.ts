@@ -57,12 +57,16 @@ const findNew = (step: ExecStep, before: ExecStep | undefined) => {
     return { jobs: jobs.filter(job => !known.has(job.id)), timers: timers.filter(job => !known.has(job.id)) }
 }
 
+// A job of a `for await` loop: what it brings the loop, one turn later.
+const LOOP_LABELS = { item: 'for await: an item', none: 'for await: no more items', leave: 'for await: the loop ends' }
+
 // What waits in a queue, in a few words, for the list on the stage.
 const labelJob = (job: QueuedJob, heap: Heap, tools: Tools, reading: Reading) => {
     if (job.kind === 'await') return `rest of ${findAsync(job.promise, reading) ?? 'an async function'}`
     if (methodOf(job) === 'finally' && job.kind !== 'finally') return 'finally: pass it on'
     if (job.kind === 'pass') return job.status === 'rejected' ? 'pass the error on' : 'pass the value on'
     if (job.kind === 'thenable') return 'wait for another promise'
+    if (job.kind === 'item') return LOOP_LABELS[job.loopWait ?? 'item']
     return `${methodOf(job)}: ${nameFunction(job.fn, heap, tools, job.node)}`
 }
 
@@ -117,6 +121,7 @@ const namePromise = (ref: number, tools: Tools, { memory, heap, reading }: Momen
 // Who waited for a promise and now goes to the microtask queue.
 const describeWaiter = (job: QueuedJob, reading: Reading) => {
     if (job.kind === 'await') return `the rest of ${findAsync(job.promise, reading) ?? 'an async function'}`
+    if (job.kind === 'item') return 'a job of the for await loop'
     if (job.kind === 'pass') {
         const method = methodOf(job)
         if (['all', 'allSettled', 'race', 'any'].includes(method)) return `a job that tells Promise.${method}`
@@ -190,6 +195,13 @@ export const readJob: Reader = (tools, moment) => {
     if (method === 'finally' && (job.kind === 'thenable' || job.kind === 'pass')) {
         // finally waits for what its function gave back before it passes on what the promise had.
         note.sentence = `${next}a job of finally itself, with no code of the program. It brings what the promise had one turn closer to the next promise.`
+    } else if (job.kind === 'item') {
+        // A for await loop over a plain list gets each item one turn later than an await would.
+        let brings = `brings ${formatValue(job.value, heap)} one turn closer to the loop`
+        if (job.status === 'rejected') brings = `brings the error, ${formatError(job.value, heap)}, one turn closer to the loop`
+        else if (job.loopWait === 'none') brings = 'tells the loop, one turn later, that the list has no more items'
+        else if (job.loopWait === 'leave') brings = 'brings the end of the loop one turn closer'
+        note.sentence = `${next}a job of for await itself. It ${brings}.`
     } else if (job.kind === 'thenable') {
         note.sentence = `${next}a promise was given another promise, so it asks that one to tell it when it is done.`
     } else if (job.kind === 'pass') {
