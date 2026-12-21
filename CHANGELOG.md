@@ -14,6 +14,18 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.84.0 (2026-12-21)
+
+The editor's list of names offers only what runs in the simulator: no more document or window, and console comes before confirm.
+
+### New
+
+- **editor:** offer only the names the simulator has while typing (150f862)
+
+### Fixes
+
+- **editor:** let the list of names reach over the editor's edge (dacd8a3)
+
 ## 2.83.0 (2026-12-21)
 
 Every unit of the beginner path ends with a project: a small program you write alone, job by job, checked by running it with other numbers too.
