@@ -70,6 +70,7 @@ const CheatSheetBox: React.FC<CheatSheetBoxProps> = ({ group }) => {
 
     return (
         <div ref={scrollRef} className="@container h-full overflow-y-auto px-1.5 pb-3 pt-0.5">
+            {group.about && <p className="px-2 pb-1.5 text-xs leading-4 text-slate-600">{group.about}</p>}
             <div ref={listRef} className="relative">
                 <GlideBox box={marker} className={`rounded-md transition-colors duration-200 ${getTone(group.id).marker}`} />
                 <CheatSheetItems items={group.items} />

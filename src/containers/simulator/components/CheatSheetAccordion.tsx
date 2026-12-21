@@ -53,6 +53,9 @@ const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, 
                             <div className="flex items-center gap-2">
                                 <BookOpenIcon className={`${isOpen ? 'h-5 w-5' : 'h-4 w-4'} text-muted-foreground`} />
                                 <h2 className="font-semibold text-foreground">Cheat Sheet</h2>
+                                {isOpen && isDesktop && (
+                                    <p className="ml-2 text-xs text-slate-500">Every kind of part in JavaScript. Point at one to find it in your code.</p>
+                                )}
                             </div>
                         )}
                         <Button

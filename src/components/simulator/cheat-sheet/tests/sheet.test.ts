@@ -56,3 +56,25 @@ describe('cheat sheet', () => {
         }
     })
 })
+
+describe('cheat sheet wording', () => {
+    it('says what each group is', () => {
+        SHEET.forEach(group => expect(group.about).toBeTruthy())
+    })
+
+    it('keeps every title short enough for one or two lines of a narrow column', () => {
+        entries.forEach(entry => expect(entry.title.length, entry.title).toBeLessThanOrEqual(42))
+    })
+
+    it('uses the same words as the name of a part for values', () => {
+        const titleOf = (id: string) => entries.find(entry => entry.id === id)?.title
+        const labelOf = (code: string, id: string) => parse(`value = (${code})`).map(node => getKind(node)).find(kind => kind.cheatSheetId === id)?.label
+        expect(titleOf('data-string')).toContain(labelOf('"hi"', 'data-string'))
+        expect(titleOf('data-boolean')).toContain(labelOf('true', 'data-boolean'))
+        expect(titleOf('data-null')).toBe(labelOf('null', 'data-null'))
+        expect(titleOf('data-undefined')).toBe(labelOf('undefined', 'data-undefined'))
+        expect(titleOf('data-array')).toBe(labelOf('[1]', 'data-array'))
+        expect(titleOf('exp-func')).toBe(labelOf('f()', 'exp-func'))
+        expect(titleOf('exp-op-ternary')).toBe(labelOf('a ? 1 : 2', 'exp-op-ternary'))
+    })
+})

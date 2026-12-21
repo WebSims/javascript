@@ -7,6 +7,8 @@ export type SheetEntry = {
     title: string
     // a tiny piece of code that shows the entry
     example?: string
+    // what a group is, in one sentence for someone who has never coded
+    about?: string
     items: SheetEntry[]
 }
 
@@ -52,6 +54,13 @@ const EXAMPLES: Record<string, string> = {
     'data-arrow': '(a) => a * 2',
 }
 
+// What each group is.
+const ABOUTS: Record<string, string> = {
+    st: 'A statement is one step of the program. It does something.',
+    exp: 'An expression is code that gives a value.',
+    data: 'Data is a value written out in the code.',
+}
+
 const toId = (path: string) => path.replace(/\//g, '-')
 
 const buildEntries = (data: Record<string, string>, parentPath: string | null): SheetEntry[] => {
@@ -60,7 +69,7 @@ const buildEntries = (data: Record<string, string>, parentPath: string | null): 
         .filter(path => path.split('/').length === depth && (!parentPath || path.startsWith(`${parentPath}/`)))
         .map(path => {
             const id = toId(path)
-            return { id, title: data[path], example: EXAMPLES[id], items: buildEntries(data, path) }
+            return { id, title: data[path], example: EXAMPLES[id], about: ABOUTS[id], items: buildEntries(data, path) }
         })
 }
 
