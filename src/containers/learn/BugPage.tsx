@@ -9,18 +9,20 @@ import LessonPlayer from '@/components/learn/LessonPlayer'
 import { SimulatorProvider } from '@/contexts/SimulatorContext'
 import { useResponsive } from '@/hooks/useResponsive'
 import { useBugRun } from '@/containers/learn/useBugRun'
+import { useBugVoice } from '@/containers/learn/useExtraVoice'
 import { UNITS } from '@/lessons/lessons'
 import { BugHunt } from '@/lessons/types'
 
 const BugRoom: React.FC<{ bug: BugHunt, unitNumber: number }> = ({ bug, unitNumber }) => {
     const { isDesktop } = useResponsive()
     const run = useBugRun(bug)
+    const { replay } = useBugVoice(run)
 
     if (!isDesktop) {
         return (
             <div className='h-dvh'>
-                <RunMode player={<LessonPlayer />} isTight>
-                    <BugPanel run={run} unitNumber={unitNumber} isCompact />
+                <RunMode player={<LessonPlayer />} isTight isRecordedOnly>
+                    <BugPanel run={run} unitNumber={unitNumber} isCompact onReplay={replay} />
                 </RunMode>
             </div>
         )
@@ -39,10 +41,10 @@ const BugRoom: React.FC<{ bug: BugHunt, unitNumber: number }> = ({ bug, unitNumb
         <MainLayout headerActions={allLessons}>
             <div className='flex h-full'>
                 <div className='w-[26rem] shrink-0'>
-                    <BugPanel run={run} unitNumber={unitNumber} isCompact={false} />
+                    <BugPanel run={run} unitNumber={unitNumber} isCompact={false} onReplay={replay} />
                 </div>
                 <div className='min-w-0 flex-1'>
-                    <RunMode />
+                    <RunMode isRecordedOnly />
                 </div>
             </div>
         </MainLayout>

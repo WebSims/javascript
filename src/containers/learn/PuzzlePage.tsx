@@ -9,6 +9,7 @@ import LessonPlayer from '@/components/learn/LessonPlayer'
 import PuzzlePanel from '@/components/learn/PuzzlePanel'
 import { SimulatorProvider } from '@/contexts/SimulatorContext'
 import { useResponsive } from '@/hooks/useResponsive'
+import { usePuzzleVoice } from '@/containers/learn/useExtraVoice'
 import { usePuzzleRun } from '@/containers/learn/usePuzzleRun'
 import { UNITS } from '@/lessons/lessons'
 import { Puzzle } from '@/lessons/types'
@@ -16,6 +17,7 @@ import { Puzzle } from '@/lessons/types'
 const PuzzleRoom: React.FC<{ puzzle: Puzzle, unitNumber: number }> = ({ puzzle, unitNumber }) => {
     const { isDesktop } = useResponsive()
     const run = usePuzzleRun(puzzle)
+    const { replay } = usePuzzleVoice(run)
     // a narrow screen shows the lines or the run, not both
     const [isWatching, setIsWatching] = useState(false)
     // There is a run to show once a program was run that the computer can read.
@@ -30,10 +32,10 @@ const PuzzleRoom: React.FC<{ puzzle: Puzzle, unitNumber: number }> = ({ puzzle, 
         return (
             <div className='h-dvh'>
                 {hasCanvas && isWatching ? (
-                    <RunMode player={<LessonPlayer />} isTight>
-                        <PuzzlePanel run={run} unitNumber={unitNumber} view='watch' onCheck={handleCheck} onBuild={() => setIsWatching(false)} />
+                    <RunMode player={<LessonPlayer />} isTight isRecordedOnly>
+                        <PuzzlePanel run={run} unitNumber={unitNumber} view='watch' onCheck={handleCheck} onBuild={() => setIsWatching(false)} onReplay={replay} />
                     </RunMode>
-                ) : <PuzzlePanel run={run} unitNumber={unitNumber} view='build' onCheck={handleCheck} />}
+                ) : <PuzzlePanel run={run} unitNumber={unitNumber} view='build' onCheck={handleCheck} onReplay={replay} />}
             </div>
         )
     }
@@ -51,10 +53,10 @@ const PuzzleRoom: React.FC<{ puzzle: Puzzle, unitNumber: number }> = ({ puzzle, 
         <MainLayout headerActions={allLessons}>
             <div className='flex h-full'>
                 <div className='w-[26rem] shrink-0'>
-                    <PuzzlePanel run={run} unitNumber={unitNumber} view='side' onCheck={handleCheck} />
+                    <PuzzlePanel run={run} unitNumber={unitNumber} view='side' onCheck={handleCheck} onReplay={replay} />
                 </div>
                 <div className='min-w-0 flex-1'>
-                    {hasCanvas ? <RunMode /> : (
+                    {hasCanvas ? <RunMode isRecordedOnly /> : (
                         <div className='flex h-full flex-col items-center justify-center gap-3 bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px] p-6 text-center'>
                             <Coach mood={run.isUnreadable ? 'oops' : 'thinking'} className='size-20' />
                             <p className='max-w-sm text-lg font-semibold text-slate-800'>{run.isUnreadable ? 'The computer can\'t read this program yet.' : 'Your program will run here.'}</p>

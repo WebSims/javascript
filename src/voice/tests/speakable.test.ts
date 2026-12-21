@@ -78,6 +78,7 @@ describe('what the voice says for a text', () => {
     it('calls a sign that stands alone by its name', () => {
         expect(say('In code, `*` means times and `/` means divided by.')).toBe('In code, the star means times and the slash means divided by.')
         expect(say('`+` `-` `*` `/` do math.')).toBe('the plus sign, the minus sign, the star, the slash do math.')
+        expect(say('Every `{` needs its `}` further down.')).toBe('Every opening brace needs its closing brace further down.')
         expect(say('A list is written inside `[ ]`.')).toBe('A list is written inside square brackets.')
         expect(say('3 is not `<= 1`, so the `if` block was skipped.')).toBe('3 is not less than or equal to 1, so the if block was skipped.')
         expect(say('`if (question) { }` runs its block only when the answer is `true`.')).toBe('if question runs its block only when the answer is true.')

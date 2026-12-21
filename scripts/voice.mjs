@@ -31,17 +31,19 @@ const server = await createServer({
 })
 const load = file => server.ssrLoadModule(file)
 const { LESSONS } = await load('/src/lessons/lessons.ts')
-const { getLessonTexts } = await load('/src/lessons/lines.ts')
+const { PUZZLES } = await load('/src/lessons/puzzles.ts')
+const { BUGS } = await load('/src/lessons/bugs.ts')
+const { getLessonTexts, getPuzzleTexts, getBugTexts } = await load('/src/lessons/lines.ts')
 const { toSpoken } = await load('/src/voice/speakable.ts')
 const { getRecordedName } = await load('/src/voice/recorded.ts')
 const { MODEL, VOICE, SPEED } = await load('/src/voice/protocol.ts')
 await server.close()
 
+// everything a lesson, a puzzle or a bug hunt can say
+const texts = [...LESSONS.flatMap(getLessonTexts), ...PUZZLES.flatMap(getPuzzleTexts), ...BUGS.flatMap(getBugTexts)]
 const sentences = new Map()
-for (const lesson of LESSONS) {
-    for (const text of getLessonTexts(lesson)) {
-        for (const sentence of toSpoken(text)) sentences.set(getRecordedName(sentence), sentence)
-    }
+for (const text of texts) {
+    for (const sentence of toSpoken(text)) sentences.set(getRecordedName(sentence), sentence)
 }
 
 await mkdir(folder, { recursive: true })

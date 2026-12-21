@@ -1,5 +1,7 @@
-import { useEffect, useInsertionEffect, useRef } from 'react'
+import { useEffect, useInsertionEffect, useMemo, useRef } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { isRecorded } from '@/voice/recorded'
+import { toSpoken } from '@/voice/speakable'
 import { useVoice } from '@/voice/useVoice'
 import { voice } from '@/voice/voice'
 
@@ -8,19 +10,36 @@ import { voice } from '@/voice/voice'
 const SETTLE = 220
 // how many of the next sentences are made ahead
 const AHEAD = 3
+// a run with more steps than this is not one that was recorded
+const LONGEST_RECORDED = 600
 
 type NarrationOptions = {
     // Steps that are not read out: there, somebody else speaks (the coach of a lesson).
     quietSteps?: number[]
+    // The page has recorded sentences only, like a puzzle: see `canRead`.
+    isRecordedOnly?: boolean
 }
 
 // Reads the sentence of every step out loud, when the voice is on. While the player plays, it
 // waits for the sentence to end before it moves on, like a teacher who finishes a sentence
 // before the next slide.
-export const useStepNarration = ({ quietSteps }: NarrationOptions = {}) => {
+export const useStepNarration = ({ quietSteps, isRecordedOnly = false }: NarrationOptions = {}) => {
     const { stepViews, currentStep, isPlaying, holdPlayer } = useSimulatorStore()
     const { isOn, status } = useVoice()
     const index = currentStep?.index ?? 0
+
+    // Where only recorded sentences can be heard, a run is read out when every step of it is
+    // recorded, and not at all when one is missing: half a story is worse than none. With the
+    // model on the device, every sentence can be made.
+    const canRead = useMemo(() => {
+        if (!isRecordedOnly || status === 'ready') return true
+        if (!isOn || stepViews.length > LONGEST_RECORDED) return false
+        for (let step = 0; step < stepViews.length; step++) {
+            const sentence = stepViews.at(step)?.sentence
+            if (sentence && !toSpoken(sentence).every(isRecorded)) return false
+        }
+        return true
+    }, [isRecordedOnly, status, isOn, stepViews])
 
     const live = useRef({ isPlaying, quietSteps })
     useInsertionEffect(() => {
@@ -42,7 +61,7 @@ export const useStepNarration = ({ quietSteps }: NarrationOptions = {}) => {
     useEffect(() => {
         const last = lastRef.current
         lastRef.current = { stepViews, index }
-        if (!isOn) return
+        if (!isOn || !canRead) return
 
         // Another program, or the same step: nobody moved. The next sentences are made, so the
         // voice is ready when the viewer presses play.
@@ -76,7 +95,7 @@ export const useStepNarration = ({ quietSteps }: NarrationOptions = {}) => {
             holdPlayer(false)
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [index, stepViews, isOn])
+    }, [index, stepViews, isOn, canRead])
 
     // The model has come: the sentences it has to make are made ahead from here on.
     useEffect(() => {

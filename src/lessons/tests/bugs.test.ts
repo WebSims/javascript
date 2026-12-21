@@ -3,6 +3,7 @@ import { runEngine } from '@/core/tests/run'
 import { getTryState, isCodeLine } from '@/lessons/beats'
 import { BUGS, fixProgram, getBugLines, getFixes } from '@/lessons/bugs'
 import { LESSONS, UNITS } from '@/lessons/lessons'
+import { getBugTexts, getFixVerdict, getMissLine } from '@/lessons/lines'
 import { PUZZLES } from '@/lessons/puzzles'
 import { BugHunt } from '@/lessons/types'
 
@@ -42,6 +43,19 @@ describe.each(BUGS)('bug hunt $id', bug => {
         const started = performance.now()
         bug.wrong.forEach(fix => expect(tryProgram(bug, fixProgram(bug, fix)).status).not.toBe('reached'))
         expect(performance.now() - started).toBeLessThan(2000)
+    })
+
+    // The voice of a bug hunt is recorded, so what a bug hunt can say has to be known ahead.
+    it('knows what it says: its story, what it thinks of each line, and how each fix does', () => {
+        const texts = getBugTexts(bug)
+        expect(texts).toEqual(expect.arrayContaining([bug.story, bug.hint, bug.found, bug.learned]))
+        expect(lines.filter((_, line) => texts.includes(getMissLine(line)))).toHaveLength(lines.length - 1)
+        expect(texts).not.toContain(getMissLine(bug.line))
+        for (const fix of bug.wrong) {
+            const verdict = getFixVerdict(fix, tryProgram(bug, fixProgram(bug, fix)))
+            expect(verdict).toContain('Not fixed yet.')
+            expect(texts).toContain(verdict)
+        }
     })
 
     it('offers its fixes mixed up, each one once', () => {

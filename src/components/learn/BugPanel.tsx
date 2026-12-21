@@ -12,7 +12,9 @@ import NextStep from '@/components/learn/NextStep'
 import RichText from '@/components/learn/RichText'
 import SolvedNote from '@/components/learn/SolvedNote'
 import { BugRun } from '@/containers/learn/useBugRun'
+import { HUNT_LINE, getFixVerdict, getMissLine } from '@/lessons/lines'
 import { XP } from '@/lessons/progress'
+import VoiceButton from '@/voice/VoiceButton'
 import { isOnControl } from '@/lib/keyboard'
 
 type BugPanelProps = {
@@ -21,6 +23,8 @@ type BugPanelProps = {
     unitNumber: number
     // on a narrow screen the panel is a low card between the canvas and the player
     isCompact: boolean
+    // says what the bug hunt said last once more
+    onReplay: () => void
 }
 
 const LINK = 'inline-flex items-center gap-1.5 rounded-sm text-xs text-slate-500 underline underline-offset-2 outline-none hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'
@@ -28,7 +32,7 @@ const LINK = 'inline-flex items-center gap-1.5 rounded-sm text-xs text-slate-500
 // A bug hunt beside the canvas: a program that does not do what it should. The learner watches
 // it run, taps the line that is wrong, and picks the line that fixes it. The engine runs the
 // fixed program and says whether it does the job now.
-const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact }) => {
+const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact, onReplay }) => {
     const { bug, phase, tryState, triedFix } = run
     const label = `Unit ${unitNumber} bug hunt`
     const isChecking = triedFix !== null && tryState.status === 'checking'
@@ -72,9 +76,7 @@ const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact }) => {
 
     const huntNote = (
         <p role='status' className={cn('text-sm leading-relaxed', run.missedLine === null ? 'text-slate-500' : 'text-rose-700')}>
-            {run.missedLine === null
-                ? 'Watch the program run. Then tap the line with the bug.'
-                : `Not line ${run.missedLine + 1}: that line does what it should. Watch memory, and find where it first goes wrong.`}
+            {run.missedLine === null ? HUNT_LINE : getMissLine(run.missedLine)}
         </p>
     )
 
@@ -102,11 +104,7 @@ const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact }) => {
         <div role='status' className='text-sm leading-relaxed'>
             {tryState.status === 'checking' && <span className='flex items-center gap-2 text-slate-500'><Spinner />Running the program with your fix…</span>}
             {tryState.status === 'broken' && <span className='text-rose-700'>{tryState.message}</span>}
-            {tryState.status === 'not-yet' && (
-                <span className='text-rose-700'>
-                    <RichText text={`Not fixed yet. With \`${triedFix}\`, \`${tryState.goal.variable}\` ends as \`${tryState.value ?? 'nothing'}\`, not \`${tryState.goal.equals}\`. Watch it run, then try another line.`} />
-                </span>
-            )}
+            {tryState.status === 'not-yet' && <span className='text-rose-700'><RichText text={getFixVerdict(triedFix, tryState)} /></span>}
         </div>
     )
 
@@ -156,7 +154,9 @@ const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact }) => {
                     <Link to='/learn' aria-label='Leave the bug hunt: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />
                     </Link>
-                    <p className='min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-rose-700'>{label}: <span className='text-slate-700'>{bug.title}</span></p>
+                    <p className='min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-rose-700'>{label}: <span className='text-slate-700'>{bug.title}</span></p>
+                    {/* Hear the bug hunt: the first press turns the voice on, the next ones say the line again. */}
+                    <VoiceButton look='bubble' onReplay={onReplay} />
                 </div>
                 <div ref={bodyRef} className='min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-2 pt-1'>
                     {/* One thing at a time: the lines to hunt in, then the fixes, then how it went. */}
@@ -173,9 +173,12 @@ const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact }) => {
 
     return (
         <section aria-label={`${label}: ${bug.title}`} className='flex h-full flex-col border-r border-slate-200 bg-white'>
-            <header className='border-b border-slate-200 px-5 pb-3 pt-4'>
-                <p className='text-xs font-semibold uppercase tracking-wide text-rose-700'>{label}</p>
-                <h1 className='mt-1 text-xl font-bold tracking-tight text-slate-950'>{bug.title}</h1>
+            <header className='flex items-start gap-3 border-b border-slate-200 px-5 pb-3 pt-4'>
+                <div className='min-w-0 flex-1'>
+                    <p className='text-xs font-semibold uppercase tracking-wide text-rose-700'>{label}</p>
+                    <h1 className='mt-1 text-xl font-bold tracking-tight text-slate-950'>{bug.title}</h1>
+                </div>
+                <VoiceButton look='bubble' onReplay={onReplay} />
             </header>
             <div ref={bodyRef} className='min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5'>
                 {story}

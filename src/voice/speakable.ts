@@ -27,6 +27,9 @@ const SIGN_NAMES: Record<string, string> = {
     '[]': 'square brackets',
     '{}': 'curly braces',
     '()': 'round brackets',
+    // texts say "the `{`" and "its `}`", so these come without "the"
+    '{': 'opening brace',
+    '}': 'closing brace',
 }
 
 // A sign that a sentence talks about, as in "the && skips the right side", is called by its name.

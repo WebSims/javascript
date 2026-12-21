@@ -213,13 +213,15 @@ const fetchRecorded = async (text: string): Promise<AudioBuffer | null> => {
 
 // the viewer said "not now" to the model at this visit
 let isDeclined = false
+// false where the page only says what is recorded: see setInLesson
+let canAsk = true
 
 // A sentence that the model has to make. Without the model there is no sound: the model is
 // loaded when the viewer had it before, or the viewer is asked.
 const makeLater = (text: string) => {
     if (state.status !== 'ready') {
         if (state.status === 'idle' && state.hasModel) load()
-        else if (state.status === 'idle' && !isDeclined) set({ needsModel: true })
+        else if (state.status === 'idle' && !isDeclined && canAsk) set({ needsModel: true })
         return Promise.resolve(null)
     }
     return new Promise<AudioBuffer | null>(resolve => {
@@ -395,8 +397,11 @@ const loadModel = () => {
 // A lesson is open: its coach has recorded lines to say, with or without the model.
 let isInLesson = false
 
-const setInLesson = (isIn: boolean) => {
+// `asksForModel` false: a sentence that is not recorded is left out, and the viewer is not
+// asked for the model. That is a puzzle or a bug hunt: nearly all of it is recorded.
+const setInLesson = (isIn: boolean, asksForModel = true) => {
     isInLesson = isIn
+    canAsk = !isIn || asksForModel
 }
 
 // The viewer said "not now". In a lesson the voice goes on with what is recorded, and does not

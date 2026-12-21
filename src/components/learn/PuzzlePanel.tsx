@@ -11,7 +11,9 @@ import NextStep from '@/components/learn/NextStep'
 import RichText from '@/components/learn/RichText'
 import SolvedNote from '@/components/learn/SolvedNote'
 import { PuzzleRun } from '@/containers/learn/usePuzzleRun'
+import { getPuzzleVerdict } from '@/lessons/lines'
 import { XP } from '@/lessons/progress'
+import VoiceButton from '@/voice/VoiceButton'
 
 type PuzzlePanelProps = {
     run: PuzzleRun
@@ -24,24 +26,15 @@ type PuzzlePanelProps = {
     onCheck: () => void
     // 'watch': back to the lines
     onBuild?: () => void
+    // says what the puzzle said last once more
+    onReplay: () => void
 }
 
 const LINK = 'inline-flex items-center gap-1.5 rounded-sm text-xs text-slate-500 underline underline-offset-2 outline-none hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'
 
-// Why a program stopped, in the words of the lessons. Lines in a wrong order mostly read a box
-// too early: those two errors get a sentence of their own. So do calls that never end.
-const explainStop = (message: string) => {
-    const early = /Cannot access '(\w+)' before initialization/.exec(message)
-    if (early) return `Your program stopped: a line reads \`${early[1]}\` before the line that makes \`${early[1]}\` has run. Watch it run to see where.`
-    const missing = /ReferenceError: (\w+) is not defined/.exec(message)
-    if (missing) return `Your program stopped: a line reads \`${missing[1]}\`, but there is no box with that name at that moment. Watch it run to see where.`
-    if (message.includes('Maximum call stack size exceeded')) return 'Your program stopped: a function called itself again and again, without end. Watch it run: which line could stop the calls, and does it come first?'
-    return message.replace('Play it to see where.', 'Watch it run to see where.')
-}
-
 // A puzzle beside the canvas: the lines of a small program, mixed up. The learner picks a line
 // up and taps where it goes, then runs the program. The engine says whether it does the job.
-const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onCheck, onBuild }) => {
+const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onCheck, onBuild, onReplay }) => {
     const { puzzle, order, picked, status, tryState, isSolved } = run
     const rowRefs = useRef(new Map<number, HTMLButtonElement>())
     const topsRef = useRef(new Map<number, number>())
@@ -112,21 +105,7 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
                 </span>
             )}
             {status === 'checking' && <span className='flex items-center gap-2 text-slate-500'><Spinner />Running your program…</span>}
-            {status === 'broken' && tryState.status === 'broken' && (
-                <span className='text-rose-700'>
-                    {run.isUnreadable
-                        ? <RichText text={'The computer can\'t read the program in this order. Every `{` needs its `}` further down, with the lines that belong to it in between.'} />
-                        : <RichText text={explainStop(tryState.message)} />}
-                </span>
-            )}
-            {status === 'not-yet' && tryState.status === 'not-yet' && (
-                <span className='text-slate-700'>
-                    <RichText text={tryState.value === undefined
-                        ? `Not there yet. There is no \`${tryState.goal.variable}\` with a value at the end. Watch your program run to see why.`
-                        : `Not there yet. Right now \`${tryState.goal.variable}\` ends as \`${tryState.value}\`, not \`${tryState.goal.equals}\`. Watch your program run to see why.`}
-                    />
-                </span>
-            )}
+            {isWrong && <span className={status === 'broken' ? 'text-rose-700' : 'text-slate-700'}><RichText text={getPuzzleVerdict(tryState, run.isUnreadable)} /></span>}
         </div>
     )
 
@@ -163,7 +142,9 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
                     <Link to='/learn' aria-label='Leave the puzzle: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />
                     </Link>
-                    <p className='min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-amber-700'>{label}: <span className='text-slate-700'>{puzzle.title}</span></p>
+                    <p className='min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-amber-700'>{label}: <span className='text-slate-700'>{puzzle.title}</span></p>
+                    {/* Hear the puzzle: the first press turns the voice on, the next ones say the line again. */}
+                    <VoiceButton look='bubble' onReplay={onReplay} />
                 </div>
                 {isWatching ? (
                     // The canvas plays the program: the card only says how it went.
@@ -197,9 +178,12 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
 
     return (
         <section aria-label={`${label}: ${puzzle.title}`} className='flex h-full flex-col border-r border-slate-200 bg-white'>
-            <header className='border-b border-slate-200 px-5 pb-3 pt-4'>
-                <p className='text-xs font-semibold uppercase tracking-wide text-amber-700'>{label}</p>
-                <h1 className='mt-1 text-xl font-bold tracking-tight text-slate-950'>{puzzle.title}</h1>
+            <header className='flex items-start gap-3 border-b border-slate-200 px-5 pb-3 pt-4'>
+                <div className='min-w-0 flex-1'>
+                    <p className='text-xs font-semibold uppercase tracking-wide text-amber-700'>{label}</p>
+                    <h1 className='mt-1 text-xl font-bold tracking-tight text-slate-950'>{puzzle.title}</h1>
+                </div>
+                <VoiceButton look='bubble' onReplay={onReplay} />
             </header>
             <div className='min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5'>
                 <p className='text-[15px] font-medium leading-relaxed text-slate-900'><RichText text={puzzle.task} /></p>

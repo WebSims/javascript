@@ -4,6 +4,7 @@ import { runEngine } from '@/core/tests/run'
 import { ExecStep } from '@/core/types'
 import { getTryState } from '@/lessons/beats'
 import { LESSONS, UNITS } from '@/lessons/lessons'
+import { getPuzzleTexts, getPuzzleVerdict } from '@/lessons/lines'
 import { PUZZLES, buildProgram, getPuzzle, getStartOrder, moveLine } from '@/lessons/puzzles'
 import { Puzzle } from '@/lessons/types'
 
@@ -54,6 +55,16 @@ describe.each(PUZZLES)('puzzle $id', puzzle => {
         expect(start).not.toEqual(solved)
         expect(tryProgram(puzzle, start).status).not.toBe('reached')
         expect(getStartOrder(puzzle)).toEqual(start)
+    })
+
+    // The voice of a puzzle is recorded, so what a puzzle can say has to be known ahead.
+    it('knows what it says: its task, its ending, and how the lines do as they start', () => {
+        const texts = getPuzzleTexts(puzzle)
+        expect(texts).toEqual(expect.arrayContaining([puzzle.task, puzzle.hint, puzzle.learned]))
+        const state = tryProgram(puzzle, getStartOrder(puzzle))
+        const isUnreadable = state.status === 'broken' && state.message === ''
+        expect(texts).toContain(getPuzzleVerdict(state, isUnreadable))
+        expect(getPuzzleVerdict({ status: 'reached' }, false)).toBe('')
     })
 
     // Moving one line gives a program that runs in a blink, right or wrong: none goes round
