@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.35.0 (2026-12-21)
+
+Inside a call, the objects the call uses now stand beside its card (under it on a phone), with the heading "Objects this call uses". A value that flies into an object or out of one stays on the screen, and a variable is wired to the object beside it.
+
+### New
+
+- **stage:** show the objects a call uses beside its card, so values that fly to them stay on screen (dfe2f7a)
+
 ## 2.34.0 (2026-12-21)
 
 Practice: the questions of your lessons come back after 1, 3, 7, 16 and 35 days, mistakes on the same day. The path shows how many are ready.
