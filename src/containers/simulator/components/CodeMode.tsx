@@ -12,6 +12,7 @@ import CheatSheetAccordion from './CheatSheetAccordion'
 import { useResponsive } from '@/hooks/useResponsive'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import CodeEditor, { CodeEditorRef } from '@/components/code-editor/CodeEditor'
+import { hasEditorJump } from '@/lib/editorJump'
 
 const CodeMode: React.FC = () => {
   const { isDesktop } = useResponsive()
@@ -20,6 +21,9 @@ const CodeMode: React.FC = () => {
   const codeEditorRef = useRef<CodeEditorRef>(null)
 
   const [isCheatSheetOpen, setIsCheatSheetOpen] = useState(true)
+  // On a phone the parts show first. When the run view sent the learner to a place in the code,
+  // the editor shows first.
+  const [firstTab] = useState(() => hasEditorJump() ? 'EDITOR' : 'PARSED')
 
   const handleTabChange = (value: string) => {
     updateFileContent(activeFile, fileContent)
@@ -62,7 +66,7 @@ const CodeMode: React.FC = () => {
       <ResizablePanel className='p-1'>
         <Tabs
           className='h-full'
-          defaultValue="PARSED"
+          defaultValue={firstTab}
           onValueChange={handleTabChange}
         >
           <TabsList>

@@ -13,6 +13,8 @@ import useEmailReminderTrigger from '@/hooks/useEmailReminderTrigger'
 import { CodeLinkProvider } from '@/contexts/CodeLinkContext'
 import Welcome from '@/components/simulator/start/Welcome'
 import NoCode from '@/components/simulator/start/NoCode'
+import CodeMistake from '@/components/simulator/start/CodeMistake'
+import { askEditorJump, type EditorPlace } from '@/lib/editorJump'
 import { getStarterFiles } from '@/configs/starter'
 import { isWelcomeSeen, markWelcomeSeen, readSavedFiles } from '@/lib/storage'
 
@@ -35,7 +37,7 @@ const examplesMap = getExamplesMap()
 const SimulatorContainer: React.FC = () => {
   const navigate = useNavigate()
   const { exampleId } = useParams()
-  const { files, initializeFiles, activeFile } = useSimulatorStore()
+  const { files, initializeFiles, activeFile, astError } = useSimulatorStore()
   const { currentMode, toggleMode } = useModeToggle()
   const { shouldShowDrawer, dismissDrawer } = useEmailReminderTrigger()
   const isBlank = (files[activeFile] ?? '').trim() === ''
@@ -43,11 +45,17 @@ const SimulatorContainer: React.FC = () => {
   // The welcome note is for a newcomer who has not run anything yet. Closing it, or running
   // the code once, ends it for good.
   const [isWelcomeOpen, setIsWelcomeOpen] = useState(() => !isWelcomeSeen())
-  const hasRun = currentMode === 'RUN' && !isBlank
+  const hasRun = currentMode === 'RUN' && !isBlank && !astError
   if (isWelcomeOpen && hasRun) setIsWelcomeOpen(false)
   useEffect(() => {
     if (hasRun) markWelcomeSeen()
   }, [hasRun])
+
+  // From a mistake the run view points at, the editor opens at that place.
+  const handleFix = (place: EditorPlace | null) => {
+    if (place) askEditorJump(place)
+    toggleMode()
+  }
 
   const handleWelcomeClose = () => {
     markWelcomeSeen()
@@ -92,7 +100,11 @@ const SimulatorContainer: React.FC = () => {
             </div>
           </div>
         )}
-        {currentMode === 'RUN' && (isBlank ? <NoCode onWrite={toggleMode} /> : <RunMode isFree />)}
+        {currentMode === 'RUN' && (
+          isBlank ? <NoCode onWrite={toggleMode} />
+            : astError ? <CodeMistake code={files[activeFile] ?? ''} error={astError} onFix={handleFix} />
+              : <RunMode isFree />
+        )}
       </main>
       <EmailReminder
         isOpen={shouldShowDrawer}

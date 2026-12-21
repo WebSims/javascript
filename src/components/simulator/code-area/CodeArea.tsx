@@ -9,22 +9,13 @@ import { PartInfo, findPartAt, isUnder, readMarked, readPart } from '@/component
 import { RangedNode } from '@/components/code-view/source'
 import StartChoices from '@/components/simulator/start/StartChoices'
 import { cn } from '@/lib/utils'
+import { toFriendlyError } from '@/lib/codeError'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
 
 type ShownCode = {
     code: string
     program: ESTree.Program
-}
-
-// The parser says where it stopped, as "line:column: message" or "message (line:column)".
-// Beginners get the line only.
-const toFriendlyError = (error: string) => {
-    const firstLine = error.split('\n')[0]
-    const before = firstLine.match(/^(\d+):\d+:\s*(.*)$/)
-    if (before) return `Line ${before[1]}: ${before[2]}`
-    const after = firstLine.match(/^(.*?)\s*\((\d+):\d+\)$/)
-    return after ? `Line ${after[2]}: ${after[1]}` : firstLine
 }
 
 // The right side of code mode: the code as parts. Hover a part to see what it is called; the

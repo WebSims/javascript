@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { useNavigate, useParams } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
 import { saveFiles } from '@/lib/storage'
+import { takeEditorJump } from '@/lib/editorJump'
 import EditorLink from './EditorLink'
 import './monacoLoader'
 
@@ -155,6 +156,14 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
         document.fonts?.ready.then(() => monaco.editor.remeasureFonts())
 
         restoreModelSnapshot()
+
+        // The run view asked for a place, like the line of a mistake: the caret goes there.
+        const jump = takeEditorJump()
+        if (jump) {
+            editor.setPosition({ lineNumber: jump.line, column: jump.column })
+            editor.revealLineInCenter(jump.line)
+            editor.focus()
+        }
 
         const model = editor.getModel()
         if (model) {
