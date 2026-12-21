@@ -1,11 +1,11 @@
-import { Suspense, lazy } from 'react'
+import React, { Suspense, lazy } from 'react'
 import { Routes, Route } from 'react-router'
 import MainLayout from './layouts/MainLayout'
 import { Spinner } from './components/ui/spinner'
 
 // The playground brings the engine and its parser, the biggest part of the app. The page of
-// lessons does not need them, so they are a download of their own. On the playground's own
-// addresses the HTML asks for those files at once (see preloadPlayground in vite.config.ts).
+// lessons does not need them, so they are a download of their own. The HTML asks for the files
+// of the page its address names at once (see preloadPages in vite.config.ts).
 const SimulatorPage = lazy(() => import('./containers/simulator/SimulatorPage'))
 
 // A page that shows every part of the code on its own, together, and across its steps.
@@ -31,6 +31,21 @@ const SimulatorWrapper = () => (
   </Suspense>
 )
 
+// While a page of the lessons downloads, the header is there too. It has no Run button: the
+// lessons bring their own buttons.
+const LessonsWrapper = ({ children }: { children: React.ReactNode }) => (
+  <Suspense fallback={
+    <MainLayout headerActions={<></>}>
+      <div role='status' className='flex h-full items-center justify-center gap-2 bg-slate-100 text-slate-500'>
+        <Spinner />
+        Loading the lessons…
+      </div>
+    </MainLayout>
+  }>
+    {children}
+  </Suspense>
+)
+
 const routes = [
   {
     path: "/",
@@ -46,23 +61,23 @@ const routes = [
   },
   {
     path: "/learn",
-    element: <Suspense fallback={null}><LearnPage /></Suspense>
+    element: <LessonsWrapper><LearnPage /></LessonsWrapper>
   },
   {
     path: "/learn/practice",
-    element: <Suspense fallback={null}><PracticePage /></Suspense>
+    element: <LessonsWrapper><PracticePage /></LessonsWrapper>
   },
   {
     path: "/learn/puzzle/:unitId",
-    element: <Suspense fallback={null}><PuzzlePage /></Suspense>
+    element: <LessonsWrapper><PuzzlePage /></LessonsWrapper>
   },
   {
     path: "/learn/bug/:unitId",
-    element: <Suspense fallback={null}><BugPage /></Suspense>
+    element: <LessonsWrapper><BugPage /></LessonsWrapper>
   },
   {
     path: "/learn/:lessonId",
-    element: <Suspense fallback={null}><LessonPage /></Suspense>
+    element: <LessonsWrapper><LessonPage /></LessonsWrapper>
   },
   // Add more routes here as needed, with or without providers
 ]
