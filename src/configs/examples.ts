@@ -231,6 +231,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'await-main',
+        title: 'await in the Main Program',
+        description: 'The main program itself pauses at an await, and a timer runs while it waits',
+        category: 'advanced',
+        active: true
+    },
+    {
         id: 'event-loop',
         title: 'Event Loop: What Runs First',
         description: 'Plain lines, a promise and a timer: see the order they run in, and the queues they wait in',
