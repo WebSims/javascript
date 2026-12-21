@@ -162,8 +162,8 @@ export const useCanvas = (isNarrow: boolean): Canvas => {
 // The camera that shows the whole run.
 export const getOverview = (canvas: Canvas, stage: Size, margins: Margins) => fitCamera(canvas.bounds, stage, margins, 1.2)
 
-// The camera that follows the run, at one step: it shows the call that is running then.
-export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins): Camera => {
+// The camera that follows the run, at one step: it shows the call that is running then, all of it.
+const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins): Camera => {
     const { tree, views, metrics, shelfRect, shelfPlace } = canvas
     const view = views.at(index)
     const layer = view?.layers[view.layers.length - 1]
@@ -259,4 +259,42 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
     const room = (stage.height - margins.top - margins.bottom) / zoom
     const bottom = shelfRect.y + shelfRect.height
     return fitCamera({ ...rect, height: Math.min(Math.max(rect.height, room), bottom - rect.y) }, stage, margins, maxZoom)
+}
+
+// The camera that follows the run, at one step. It shows the call that is running then. On a
+// short screen that can come out too small to read. With `margins.minFont` the camera then shows
+// a part of it, with the code big enough to read: from the line before the one that runs, down
+// to the memory under the code, as far as the screen goes.
+export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins): Camera => {
+    const whole = getWholeCameraAt(canvas, index, stage, margins)
+    const view = canvas.views.at(index)
+    const layer = view?.layers[view.layers.length - 1]
+    const call = layer && canvas.tree.calls.get(layer.id)
+    const place = call && canvas.places.get(call.id)?.card
+    const size = call && canvas.sizes.get(call.id)
+    if (!margins.minFont || !layer || !call || !place || !size) return whole
+
+    const { metrics } = canvas
+    const widest = getFreeWidth(stage, margins) / (size.width * place.scale)
+    const zoom = Math.min(margins.minFont / (metrics.font * place.scale), widest)
+    if (whole.zoom >= zoom) return whole
+
+    // What the whole view shows, from top to bottom, and how much of that fits when it is readable.
+    const free = Math.max(1, stage.height - margins.top - margins.bottom)
+    const shift = (margins.top - margins.bottom) / 2
+    const top = whole.y + (shift - free / 2) / whole.zoom
+    const bottom = top + free / whole.zoom
+    const room = free / zoom
+
+    // Where the line that runs stands on its card: see `linesAt` above.
+    const lineCount = countLines(canvas.code, call.codeRange)
+    const lineIndex = countLines(canvas.code, [call.codeRange[0], layer.focus?.[0] ?? call.codeRange[0]]) - 1
+    const page = CODE.maxLines - 2
+    const first = Math.max(0, Math.min(Math.floor(lineIndex / page) * page, lineCount - CODE.maxLines))
+    const lineTop = place.y + (CARD.header + CARD.pad + CODE.padY + (lineIndex - first) * metrics.line) * place.scale
+
+    // As low as it can be with the line before still in view: what is under the code, like
+    // memory, is worth more than the lines that have run.
+    const from = Math.max(top, Math.min(lineTop - metrics.line * place.scale, bottom - room))
+    return { x: whole.x, y: from + room / 2 - shift / zoom, zoom }
 }

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Volume2, VolumeX } from 'lucide-react'
+import { LocateFixedIcon, ScanIcon, Volume2, VolumeX } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import VoiceButton from '@/voice/VoiceButton'
 import { Toggle } from '@/components/ui/toggle'
@@ -9,6 +9,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 const CAMERA_BUTTON = 'h-auto rounded-md px-3 py-1 pointer-coarse:py-2 font-normal text-slate-600 hover:bg-slate-100 hover:text-slate-600 data-[spacing=0]:rounded-md data-[spacing=0]:first:rounded-md data-[spacing=0]:last:rounded-md data-[state=on]:bg-slate-900 data-[state=on]:text-white data-[state=on]:hover:bg-slate-900 data-[state=on]:hover:text-white'
 
 type StageControlsProps = {
+    // on a narrow screen: one short row at the top, with signs in place of the words
+    isTight?: boolean
     isSoundOn: boolean
     onSoundClick: () => void
     isFollowing: boolean
@@ -17,7 +19,7 @@ type StageControlsProps = {
 }
 
 // The buttons on the canvas: sound, voice, and where the camera looks.
-const StageControls: React.FC<StageControlsProps> = ({ isSoundOn, onSoundClick, isFollowing, onFollowClick, onOverviewClick }) => {
+const StageControls: React.FC<StageControlsProps> = ({ isTight = false, isSoundOn, onSoundClick, isFollowing, onFollowClick, onOverviewClick }) => {
     // A click on the button that is already on gives '': fly there again, e.g. after a drag.
     const handleCameraChange = (value: string) => {
         const choice = value || (isFollowing ? 'follow' : 'overview')
@@ -26,7 +28,7 @@ const StageControls: React.FC<StageControlsProps> = ({ isSoundOn, onSoundClick, 
     }
 
     return (
-        <div className='absolute bottom-3 right-3 flex items-center gap-3 sm:bottom-auto sm:top-3'>
+        <div className={cn('absolute flex items-center sm:bottom-auto sm:right-3 sm:top-3 sm:gap-3', isTight ? 'right-2 top-2 gap-1.5' : 'bottom-3 right-3 gap-3')}>
             <span className='hidden rounded-md bg-slate-100/85 px-2 py-1 text-xs text-slate-500 md:inline'>
                 Drag to move · <span className='pointer-coarse:hidden'>Scroll</span><span className='hidden pointer-coarse:inline'>Pinch</span> to zoom
             </span>
@@ -54,11 +56,11 @@ const StageControls: React.FC<StageControlsProps> = ({ isSoundOn, onSoundClick, 
                 rovingFocus={false}
                 className='cursor-default rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-xs'
             >
-                <ToggleGroupItem value='follow' className={CAMERA_BUTTON}>
-                    Follow
+                <ToggleGroupItem value='follow' aria-label={isTight ? 'Follow' : undefined} title={isTight ? 'Follow the step that runs' : undefined} className={CAMERA_BUTTON}>
+                    {isTight ? <LocateFixedIcon aria-hidden='true' className='size-4.5' /> : 'Follow'}
                 </ToggleGroupItem>
-                <ToggleGroupItem value='overview' className={CAMERA_BUTTON}>
-                    Overview
+                <ToggleGroupItem value='overview' aria-label={isTight ? 'Overview' : undefined} title={isTight ? 'Show the whole run' : undefined} className={CAMERA_BUTTON}>
+                    {isTight ? <ScanIcon aria-hidden='true' className='size-4.5' /> : 'Overview'}
                 </ToggleGroupItem>
             </ToggleGroup>
         </div>

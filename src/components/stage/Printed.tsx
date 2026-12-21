@@ -9,11 +9,13 @@ type PrintedProps = {
     // everything the program has printed so far, oldest first
     lines: string[]
     isNarrow: boolean
+    // on a narrow screen: no buttons stand beside it, so the line can be as wide as the canvas
+    isAlone?: boolean
 }
 
 // What the program printed so far, in a corner of the canvas. On a narrow screen there is no
 // free corner: only the newest line shows, beside the buttons, and a tap opens the rest.
-const Printed: React.FC<PrintedProps> = ({ lines, isNarrow }) => {
+const Printed: React.FC<PrintedProps> = ({ lines, isNarrow, isAlone = false }) => {
     const [isOpen, setIsOpen] = useState(false)
     if (lines.length === 0) return null
 
@@ -41,7 +43,7 @@ const Printed: React.FC<PrintedProps> = ({ lines, isNarrow }) => {
             className={cn(
                 'absolute left-3 cursor-default rounded-xl border border-slate-200 bg-white/95 shadow-sm',
                 // open: over the canvas, above the buttons. Shut: one line beside them.
-                isOpen ? 'bottom-16 right-3 flex max-h-[50%] flex-col' : 'bottom-3 right-61',
+                isOpen ? 'bottom-16 right-3 flex max-h-[50%] flex-col' : isAlone ? 'bottom-2 right-3' : 'bottom-3 right-61',
             )}
         >
             <button

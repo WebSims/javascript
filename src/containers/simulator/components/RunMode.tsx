@@ -26,9 +26,13 @@ type RunModeProps = {
     quietSteps?: number[]
     // true in the playground, where the learner drives the player alone: see PlayerBar
     isFree?: boolean
+    // stands in place of the player, like the small player of a lesson on a phone
+    player?: React.ReactNode
+    // the canvas shares a phone's screen with `children`: see Stage
+    isTight?: boolean
 }
 
-const RunMode: React.FC<RunModeProps> = ({ children, quietSteps, isFree = false }) => {
+const RunMode: React.FC<RunModeProps> = ({ children, quietSteps, isFree = false, player, isTight = false }) => {
     const { isRunning } = useSimulatorStore()
     useStepNarration({ quietSteps })
 
@@ -36,12 +40,12 @@ const RunMode: React.FC<RunModeProps> = ({ children, quietSteps, isFree = false 
         <div className='flex h-full flex-col'>
             <div className='relative min-h-0 flex-1'>
                 <Suspense fallback={<div className='flex h-full items-center justify-center gap-2 text-slate-400'><Spinner />Loading the canvas…</div>}>
-                    <Stage />
+                    <Stage isTight={isTight} />
                 </Suspense>
                 {isRunning && <RunningNote />}
             </div>
             {children}
-            <PlayerBar isFree={isFree} />
+            {player ?? <PlayerBar isFree={isFree} />}
         </div>
     )
 }

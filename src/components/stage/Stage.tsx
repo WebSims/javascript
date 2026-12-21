@@ -23,6 +23,9 @@ import { useGestures } from '@/components/stage/useGestures'
 
 const NARROW_BELOW = 640
 
+// Code is easy to read on a phone from this size on, in pixels.
+const READABLE_FONT = 11.5
+
 // Room kept free around what the camera shows: the key sits on top, and the buttons too, or at
 // the bottom on a narrow screen.
 const MARGINS = {
@@ -31,6 +34,10 @@ const MARGINS = {
     // with the list of what waits to run: at the right side, or under the key on a narrow screen
     roomy: { x: 28, top: 56, bottom: 24, right: QUEUE_PANEL_WIDTH },
     narrowRoomy: { x: 10, top: 84, bottom: 60 },
+    // a narrow screen that is short too: the key and the buttons share one row on top, and the
+    // bottom is kept free only while a printed line stands there
+    tight: { x: 8, top: 58, bottom: 8, minFont: READABLE_FONT },
+    tightPrinted: { x: 8, top: 58, bottom: 62, minFont: READABLE_FONT },
 }
 // From this width on, the camera keeps the right side free for that list.
 const ROOMY_FROM = 900
@@ -67,7 +74,13 @@ type Playhead = {
 // The viewer can drag the canvas and zoom in and out; the player underneath moves through the steps.
 // The canvas follows the player like the picture of a video follows its playhead: every change of
 // step is a film that plays forward or backward, at the speed the player moves.
-const Stage: React.FC = () => {
+type StageProps = {
+    // The canvas shares a phone's screen with something else, like the card of a lesson: on a
+    // narrow screen it keeps as little room as it can for its key and its buttons.
+    isTight?: boolean
+}
+
+const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     const { stepViews, currentStep, simulatorError, runLimit, astError, isRunning, isPlaying, speed } = useSimulatorStore()
     const [sizeRef, stageSize] = useElementSize<HTMLDivElement>()
     const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null)
@@ -80,7 +93,6 @@ const Stage: React.FC = () => {
     // wide screen. The camera keeps that side free when the screen is wide enough for both.
     const hasQueues = stepViews.usesQueues
     const keepsSideFree = hasQueues && stageSize.width >= ROOMY_FROM
-    const margins = isNarrow ? (hasQueues ? MARGINS.narrowRoomy : MARGINS.narrow) : keepsSideFree ? MARGINS.roomy : MARGINS.wide
     const canvas = useCanvas(isNarrow)
 
     const [shown, setShown] = useState<Shown>({ views: stepViews, step: index, film: null, sight: NO_SIGHT, origin: MAIN_ORIGIN })
@@ -89,6 +101,11 @@ const Stage: React.FC = () => {
     const seen = useMemo(() => seeCanvasFrom(canvas, shown.origin), [canvas, shown.origin])
     const view = currentStep ? stepViews.at(shown.step) : undefined
     const before = shown.film ? stepViews.at(shown.step - 1) ?? null : null
+
+    const hasTightLook = isTight && isNarrow && !hasQueues
+    const tightMargins = view && view.output.length > 0 ? MARGINS.tightPrinted : MARGINS.tight
+    const narrowMargins = hasQueues ? MARGINS.narrowRoomy : hasTightLook ? tightMargins : MARGINS.narrow
+    const margins = isNarrow ? narrowMargins : keepsSideFree ? MARGINS.roomy : MARGINS.wide
 
     const overview = useMemo(() => getOverview(canvas, stageSize, margins), [canvas, stageSize, margins])
     const limits = useMemo(() => ({ min: overview.zoom * 0.4, max: 3 / canvas.smallest }), [overview, canvas])
@@ -352,11 +369,15 @@ const Stage: React.FC = () => {
                 </div>
             )}
 
-            <div className='absolute left-2 right-2 top-2 sm:right-56 sm:top-3 md:right-108'>
+            {/* A card that is cut off at the top goes under a strip, not under the key and the buttons. */}
+            {hasTightLook && <div aria-hidden='true' className='pointer-events-none absolute inset-x-0 top-0 h-12.5 border-b border-slate-200 bg-slate-100/95' />}
+
+            <div className={cn('absolute left-2 top-2 sm:right-56 sm:top-3 md:right-108', hasTightLook ? 'right-50 top-3 mask-[linear-gradient(to_right,black_calc(100%-24px),transparent)]' : 'right-2')}>
                 <TypeKey types={canvas.types} />
             </div>
 
             <StageControls
+                isTight={hasTightLook}
                 isSoundOn={isSoundOn}
                 onSoundClick={handleSoundClick}
                 isFollowing={isFollowing}
@@ -366,7 +387,7 @@ const Stage: React.FC = () => {
 
             {view.queues && <QueuePanel queues={view.queues} isNarrow={isNarrow} />}
 
-            <Printed lines={view.output} isNarrow={isNarrow} />
+            <Printed lines={view.output} isNarrow={isNarrow} isAlone={hasTightLook} />
         </div>
     )
 }

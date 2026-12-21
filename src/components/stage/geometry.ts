@@ -365,7 +365,9 @@ export const uniteRects = (rects: Rect[]): Rect => {
 }
 
 // `right` is more room kept free at the right side only, for a list that stands there.
-export type Margins = { x: number, top: number, bottom: number, right?: number }
+// `minFont`: the camera that follows the run keeps the code at least this big on the screen, in
+// pixels, and shows only a part of a card that is too tall for that.
+export type Margins = { x: number, top: number, bottom: number, right?: number, minFont?: number }
 
 // How wide the free part of the screen is.
 export const getFreeWidth = (stage: Size, margins: Margins) => Math.max(1, stage.width - 2 * margins.x - (margins.right ?? 0))
