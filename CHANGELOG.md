@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.26.0 (2026-12-21)
+
+The examples If Statements, For Loop, Properties of an Object, Functions Calling Functions and Classes are now short programs about one idea each. They used to be long lists of edge cases that were written to try the engine; those now live with the engine's tests.
+
+### New
+
+- **examples:** make the first examples short programs a beginner can read (930945f)
+
 ## 2.25.0 (2026-12-21)
 
 The lessons page opens with a quarter of the download it needed before (186 kB, was 707 kB), because the parser now loads only with the playground. The big files that do not change keep their names between releases, so a returning learner's browser does not fetch them again.
