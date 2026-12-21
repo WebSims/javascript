@@ -14,6 +14,18 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.32.0 (2026-12-21)
+
+When JavaScript throws an error, the step now says what it means in this program: which part is undefined and why, what a value that is not a function really is, and which name a misspelled one comes close to.
+
+### New
+
+- **run-view:** explain common runtime errors in plain words, with the cause in this program (37e3a4f)
+
+### Fixes
+
+- **player:** keep a two-line sentence clear of the buttons on a desktop (9f28875)
+
 ## 2.31.0 (2026-12-21)
 
 Play has a speed button: slow, normal or fast, and the choice is kept for the next visit.
