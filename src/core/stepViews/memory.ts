@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { ExecStep, HeapObject, JSValue, Scope } from '@/core/types'
-import type { HeapItem, MemoryCell, ObjectEntry, Shown } from '@/core/stepViews/types'
+import type { Anchor, HeapItem, MemoryCell, ObjectEntry, Shown } from '@/core/stepViews/types'
 import { KeptNumbers, Memory, accessorWords, formatShort, isBuiltin, isTdz, isWritten, listRowKeys, showValue, writtenObject } from '@/core/stepViews/values'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, keyLabel } from '@/core/keys'
 
@@ -149,6 +149,23 @@ export const collectObjects = (step: ExecStep, before: ExecStep | undefined, num
             if (object.locked) item.locked = object.locked
             return item
         })
+}
+
+// Whether an object stands beside the calls with a row for each property or item: a plain
+// object or an array of the program's own.
+const hasRows = (object: HeapObject | undefined): object is HeapObject =>
+    !!object && object.type !== 'function' && !object.builtin && !object.made && !object.promise && !writtenObject(object) && !(object.type === 'object' && object.kind)
+
+// The row of an object that shows a property or an item, as a place a value can fly from or
+// to. null when the object has no such row.
+export const findRow = (memory: Memory, ref: number, property: string | number): Anchor | null => {
+    const object = memory.heap[ref]
+    if (!hasRows(object)) return null
+    const key = String(property)
+    const has = object.type === 'array'
+        ? /^\d+$/.test(key) && Number(key) < object.elements.length
+        : listRowKeys(object).includes(key) && !object.flags?.[key]?.accessor
+    return has ? { layerId: -1, place: 'object', ref, key } : null
 }
 
 // The id of the scope of the variable this step reads, or -1 when it reads none.

@@ -111,6 +111,14 @@ export const formatPrint = (values: JSValue[], heap: Heap) => values
     })
     .join(' ')
 
+// A value as a sentence says what a variable holds. An object or an array is not in the
+// variable itself: the variable holds a link to it.
+export const formatHeld = (value: JSValue | undefined, heap: Heap) => {
+    const object = value?.type === 'reference' ? heap[value.ref] : undefined
+    const isLink = !!object && object.type !== 'function' && !object.builtin && !object.made && !object.promise && !writtenObject(object)
+    return `${isLink ? 'a link to ' : ''}${formatValue(value, heap)}`
+}
+
 // Short form for code and titles: objects and arrays are named, not spelled out
 export const formatShort = (value: JSValue | undefined, heap: Heap) => {
     if (value?.type === 'reference') {

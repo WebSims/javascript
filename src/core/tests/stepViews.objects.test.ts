@@ -149,7 +149,7 @@ describe('step views of private and static parts of a class', () => {
     })
 
     it('names the private field in a sentence, but prints the object the way console.log does', () => {
-        expect(sentences).toContain('account now holds { #balance: 10 }.')
+        expect(sentences).toContain('account now holds a link to { #balance: 10 }.')
         expect(views[views.length - 1].output).toEqual(['{}'])
     })
 })

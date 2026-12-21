@@ -1,9 +1,10 @@
 import * as ESTree from 'estree'
-import { formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
+import { formatHeld, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
-import { findProperty, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
+import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeNative } from '@/core/stepViews/words'
 import { JSValue } from '@/core/types'
+import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
@@ -158,15 +159,86 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const right = renderWithSubs(code, (expression.right as RangedNode).range, frame.subs.values())
         note.sentence = `${src(expression)} means ${name} = ${name} ${operator} ${src(expression.right)}. ${describeBinary(operator, oldText, right, newText).slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}`
     }
-    if (ownerId !== undefined && change.type === 'write_variable' && !isFunctionValue(change.value, heap)) {
-        note.flights.push({
-            kind: 'write',
-            ...show(change.value, memory),
-            from: { layerId: frame.id, place: 'code', range: node.range },
-            to: { layerId: ownerId, place: 'memory', name: change.variableName, scope: change.scopeId },
-        })
+    const to: Anchor | null = change.type === 'write_property'
+        ? findRow(memory, change.ref, change.property)
+        : ownerId !== undefined ? { layerId: ownerId, place: 'memory', name: change.variableName, scope: change.scopeId } : null
+    if (to && !isFunctionValue(change.value, heap)) {
+        note.flights.push({ kind: 'write', ...show(change.value, memory), from: { layerId: frame.id, place: 'code', range: node.range }, to })
     }
     return true
+}
+
+// More values than this do not fly into a new object one by one: the air would be too full.
+const MAX_MADE_FLIGHTS = 6
+
+// `{ name: "Ada" }` or `[1, 2]`: a new object or array is made. Each value flies from the code
+// into its row. Returns false when the step is not that.
+const readMade = (tools: Tools, moment: Moment): boolean => {
+    const { show } = tools
+    const { step, frame, node, memory, heap, valueText, note } = moment
+    const expression = node as ESTree.Expression
+    const change = step.memoryChange
+    if (change.type !== 'create_heap_object') return false
+    if (expression.type !== 'ObjectExpression' && expression.type !== 'ArrayExpression') return false
+    const made = heap[change.ref]
+    const word = expression.type === 'ArrayExpression' ? 'array' : 'object'
+    const parts: (ESTree.Node | null)[] = expression.type === 'ArrayExpression' ? expression.elements : expression.properties
+    note.sentence = parts.length === 0 ? `A new, empty ${word} is made.` : `A new ${word} is made: ${valueText}.`
+    if (!made || parts.length > MAX_MADE_FLIGHTS || parts.some(part => part?.type === 'SpreadElement')) return true
+
+    parts.forEach((part, position) => {
+        if (!part) return
+        let key: string | null = String(position)
+        let from = part as RangedNode
+        if (part.type === 'Property') {
+            const isPlain = part.kind === 'init' && !part.method && !part.computed
+            key = !isPlain ? null : part.key.type === 'Identifier' ? part.key.name : part.key.type === 'Literal' ? String(part.key.value) : null
+            from = part.value as RangedNode
+        }
+        if (key === null) return
+        const held = made.type === 'array' ? made.elements[position] : made.properties[key]
+        const row = findRow(memory, change.ref, key)
+        if (!row || !held || isFunctionValue(held, heap)) return
+        note.flights.push({ kind: 'write', ...show(held, memory), from: { layerId: frame.id, place: 'code', range: from.range }, to: row })
+    })
+    return true
+}
+
+// The name of the property a part like `user.name` or `list[0]` reads, or null when the code
+// does not say it in a way that names a row.
+const getMemberKey = (expression: ESTree.MemberExpression, frame: FrameState): string | null => {
+    const property = expression.property
+    if (!expression.computed) return property.type === 'Identifier' ? property.name : null
+    if (property.type === 'Literal') return String(property.value)
+    const sub = frame.subs.get(rangeKey((property as RangedNode).range))
+    if (sub?.type === 'number') return sub.text
+    if (sub?.type !== 'string') return null
+    try {
+        return String(JSON.parse(sub.text))
+    } catch {
+        return null
+    }
+}
+
+// `user.name`: the value is read from the object the link points to, and flies from its row
+// into the code. The sentence names the part as the code writes it.
+const readMember = (tools: Tools, moment: Moment) => {
+    const { src, show } = tools
+    const { frame, node, memory, heap, value, note } = moment
+    const expression = node as ESTree.MemberExpression
+    const text = src(expression)
+    note.sentence = `${text} is ${formatHeld(value, heap)}.`
+    const target = frame.subs.get(rangeKey((expression.object as RangedNode).range))
+    const key = getMemberKey(expression, frame)
+    if (target?.ref === undefined || key === null) return
+    const row = findRow(memory, target.ref, key)
+    if (row) {
+        note.flights.push({ kind: 'read', ...show(value, memory), from: row, to: { layerId: frame.id, place: 'code', range: node.range } })
+    } else if (value?.type === 'primitive' && value.value === undefined && (target.type === 'object' || target.type === 'array')) {
+        note.sentence = target.type === 'array' && /^\d+$/.test(key)
+            ? `${text} is undefined: the array has no item ${key}.`
+            : `${text} is undefined: the ${target.type} has no ${key}.`
+    }
 }
 
 // A part of the line has its value: the value takes its place in the code.
@@ -233,7 +305,7 @@ export const readEvaluated: Reader = (tools, moment) => {
         const kind = isClassValue(value, heap) ? 'class' : 'function'
         note.sentence = isFunction
             ? `${expression.name} is a ${kind}${where || ' in memory'}.`
-            : `${expression.name} is ${valueText}${where}.`
+            : `${expression.name} is ${formatHeld(value, heap)}${where}.`
     } else if (expression.type === 'Literal') {
         note.sentence = `It is ${valueText}.`
     } else if (expression.type === 'BinaryExpression') {
@@ -258,11 +330,22 @@ export const readEvaluated: Reader = (tools, moment) => {
         const why = locked === 'frozen' ? 'the object is frozen' : locked ? 'the object takes no new properties' : 'this property cannot be changed'
         note.sentence = `Nothing changes: ${why}, so JavaScript skips ${src(expression)}.`
     } else if (expression.type === 'AssignmentExpression') {
-        note.sentence = `${src(expression.left)} now holds ${valueText}.`
+        const held = formatHeld(value, heap)
+        note.sentence = `${src(expression.left)} now holds ${held}.`
         const change = step.memoryChange
+        // A value written into an object flies to the row of its property.
+        const row = change.type === 'write_property' && expression.operator === '=' && !isFunction ? findRow(memory, change.ref, change.property) : null
+        if (row) {
+            note.flights.push({
+                kind: 'write',
+                ...show(value, memory),
+                from: { layerId: frame.id, place: 'code', range: (expression.right as RangedNode).range },
+                to: row,
+            })
+        }
         if (change.type === 'write_variable') {
             const ownerId = findOwner(frames, step, change.scopeIndex, change.scopeId)
-            if (change.scopeIndex < 0 && ownerId !== undefined) note.sentence = `${src(expression.left)} now holds ${valueText}, in ${keptPlace(ownerId, reading)}.`
+            if (change.scopeIndex < 0 && ownerId !== undefined) note.sentence = `${src(expression.left)} now holds ${held}, in ${keptPlace(ownerId, reading)}.`
             if (ownerId !== undefined && expression.operator === '=' && !isFunction) {
                 note.flights.push({
                     kind: 'write',
@@ -272,8 +355,12 @@ export const readEvaluated: Reader = (tools, moment) => {
                 })
             }
         }
+    } else if (readMade(tools, moment)) {
+        // the sentence and the flights are noted
     } else if (isFunction) {
         note.sentence = `${before} is a function.`
+    } else if (expression.type === 'MemberExpression') {
+        readMember(tools, moment)
     } else {
         note.sentence = `${before} is ${valueText}.`
     }
@@ -301,7 +388,7 @@ export const readExecuted: Reader = (tools, moment) => {
         }
     } else if (statement.type === 'VariableDeclaration' && step.memoryChange.type === 'write_variable') {
         const { variableName, value: written, scopeIndex, scopeId } = step.memoryChange
-        note.sentence = `${variableName} now holds ${formatValue(written, heap)}.`
+        note.sentence = `${variableName} now holds ${formatHeld(written, heap)}.`
         const declarator = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)
         const ownerId = findOwner(frames, step, scopeIndex, scopeId)
         if (declarator?.init && ownerId !== undefined && !isFunctionValue(written, heap)) {

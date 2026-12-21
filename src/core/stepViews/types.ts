@@ -82,13 +82,17 @@ export type Layer = {
     uses?: number[]
 }
 
-// A place on a layer that a value can fly from or to: a part of its code, the same part on the
+// A place that a value can fly from or to. On a layer: a part of its code, the same part on the
 // line it is waiting on ('summary'), one of its variables, or the answer it gives back ('result').
+// Or a row of an object.
 export type Anchor =
     | { layerId: number, place: 'code' | 'summary', range: [number, number] }
     // `scope` says which variable is meant when a layer has two of the same name: the id of its scope
     | { layerId: number, place: 'memory', name: string, scope?: number }
     | { layerId: number, place: 'result' }
+    // A row of an object beside the calls: a property, or an item of an array. Objects belong to
+    // no call, so `layerId` is -1.
+    | { layerId: -1, place: 'object', ref: number, key: string }
 
 export type FlightKind = 'read' | 'write' | 'argument' | 'answer'
 
