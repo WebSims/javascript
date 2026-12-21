@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.63.0 (2026-12-21)
+
+On a phone the editor gets the room: the cheat sheet starts shut in the Editor tab, and the choices at the end of a run are no longer cut.
+
+### New
+
+- **phone:** give the editor the room on a phone and keep the end choices whole (b6f517e)
+
 ## 2.62.0 (2026-12-21)
 
 `alert`, `prompt` and `confirm` now work: when you press Run, the browser asks you each question, and the steps show your answers where the program got them. A program that uses `document`, `fetch` or `require` is told why that name is not there.
