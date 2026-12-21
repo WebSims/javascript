@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.49.0 (2026-12-21)
+
+`await` now works in the main program, without an async function around it: the main program pauses on its card, the event loop runs what waits, and the rest of the program comes back from the microtask queue.
+
+### New
+
+- **engine:** run await at the top level of a program (d7bfc62)
+- **examples:** add an example of await in the main program (04562d2)
+
 ## 2.48.0 (2026-12-21)
 
 The menus have a Playground item, so the lessons and the playground are one step apart.
