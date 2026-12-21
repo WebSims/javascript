@@ -39,7 +39,7 @@ const GroupHead: React.FC<GroupHeadProps> = ({ group }) => {
         >
             <span aria-hidden="true" className={cn('h-2 w-2 flex-none rounded-full', tone.dot)} />
             <span className={cn('font-semibold transition-colors duration-200', isOnPath ? tone.ink : 'text-slate-900')}>{group.title}</span>
-            <span className="ml-auto text-xs text-slate-400">{used} of {leaves.length} in your code</span>
+            <span className="ml-auto text-xs text-slate-500">{used} of {leaves.length} in your code</span>
         </button>
     )
 }

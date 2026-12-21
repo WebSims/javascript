@@ -36,6 +36,8 @@ const Header: React.FC<HeaderProps> = ({ actions }) => {
                     variant='ghost'
                     size='icon'
                     aria-label="Open menu"
+                    aria-haspopup="dialog"
+                    aria-expanded={isMobileMenuOpen}
                     onClick={handleMobileMenuToggle}
                 >
                     <MenuIcon className='w-6 h-6' />
@@ -43,25 +45,20 @@ const Header: React.FC<HeaderProps> = ({ actions }) => {
             </div>
 
             <div className='flex w-full items-center gap-6'>
-                <div
-                    className='font-bold lg:text-lg cursor-pointer hover:text-blue-600 transition-colors'
-                    tabIndex={0}
-                    aria-label="Go to home page"
-                    role="button"
+                <Link
+                    to="/"
+                    aria-label="WebSims.org/js, go to the playground"
+                    className='flex flex-col items-start rounded-md font-bold transition-colors hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 lg:text-lg'
                 >
-                    <Link to="/">
-                        <div className="flex flex-col items-start">
-                            <span>WebSims.org/js</span>
-                            <span
-                                className="max-w-48 truncate text-xs text-gray-500 font-normal"
-                                title={appBuild ? `v${appVersion} · ${appBuild}` : undefined}
-                            >
-                                v{appVersion}
-                                {appBuild && <span className="text-amber-600"> · {appBuild}</span>}
-                            </span>
-                        </div>
-                    </Link>
-                </div>
+                    <span>WebSims.org/js</span>
+                    <span
+                        className="max-w-48 truncate text-xs text-gray-500 font-normal"
+                        title={appBuild ? `v${appVersion} · ${appBuild}` : undefined}
+                    >
+                        v{appVersion}
+                        {appBuild && <span className="text-amber-700"> · {appBuild}</span>}
+                    </span>
+                </Link>
                 {isDesktop && <DesktopMenu />}
             </div>
 
@@ -72,8 +69,8 @@ const Header: React.FC<HeaderProps> = ({ actions }) => {
                         size="sm"
                         onClick={toggleMode}
                         className={`w-20 text-white ${currentMode === 'RUN'
-                            ? 'bg-blue-500 hover:bg-blue-600 border-blue-500'
-                            : 'bg-green-500 hover:bg-green-600 border-green-500'
+                            ? 'bg-blue-600 hover:bg-blue-700 border-blue-600'
+                            : 'bg-green-700 hover:bg-green-800 border-green-700'
                             }`}
                     >
                         {currentMode === 'RUN' ? (

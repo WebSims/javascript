@@ -73,7 +73,7 @@ const CheatSheetItems: React.FC<CheatSheetItemsProps> = ({ items }) => {
                             {isLeaf && count > 0 && <Count value={count} className={tone.count} />}
                             {isPicked && <PinIcon aria-label="Kept" className={cn('h-3.5 w-3.5 flex-none', tone.ink)} />}
                             {item.example && (
-                                <code className="ml-auto hidden max-w-[45%] flex-none truncate pl-2 font-code text-xs font-normal text-slate-400 @sm:inline">
+                                <code className="ml-auto hidden max-w-[45%] flex-none truncate pl-2 font-code text-xs font-normal text-slate-500 @sm:inline">
                                     {item.example}
                                 </code>
                             )}

@@ -3,7 +3,7 @@ import { ChevronDownIcon, ChevronUpIcon, BookOpenIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useCodeLink } from '@/hooks/useCodeLink'
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 import CheatSheetBox from '@/components/simulator/cheat-sheet/components/CheatSheetBox'
 import { SHEET } from '@/components/simulator/cheat-sheet/sheet'
@@ -52,7 +52,7 @@ const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, 
                         ) : (
                             <div className="flex items-center gap-2">
                                 <BookOpenIcon className={`${isOpen ? 'h-5 w-5' : 'h-4 w-4'} text-muted-foreground`} />
-                                <h4 className="font-semibold text-foreground">Cheat Sheet</h4>
+                                <h2 className="font-semibold text-foreground">Cheat Sheet</h2>
                             </div>
                         )}
                         <Button
@@ -77,14 +77,18 @@ const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, 
                             <CheatSheet />
                         ) : (
                             <div className="h-full relative">
+                                {/* Every group stays on the page, so a change of tab can fade. */}
                                 {SHEET.map((entry) => (
-                                    <div
+                                    <TabsContent
                                         key={entry.id}
+                                        value={entry.id}
+                                        forceMount
+                                        inert={group !== entry.id}
                                         className={`absolute inset-0 transition-opacity duration-200 ${group === entry.id ? 'opacity-100' : 'opacity-0 pointer-events-none'
                                             }`}
                                     >
                                         <CheatSheetBox group={entry} />
-                                    </div>
+                                    </TabsContent>
                                 ))}
                             </div>
                         )}

@@ -20,7 +20,7 @@ const Welcome: React.FC<WelcomeProps> = ({ onRun, onClose }) => (
             Press <strong className='font-semibold text-slate-950'>Run</strong> and watch the computer go through this code, one small step at a time.
         </p>
         <div className='flex flex-none flex-wrap items-center gap-2'>
-            <Button size='sm' onClick={onRun} className='bg-green-600 text-white hover:bg-green-700'>
+            <Button size='sm' onClick={onRun} className='bg-green-700 text-white hover:bg-green-800'>
                 <PlayIcon aria-hidden='true' fill='currentColor' />
                 Run this code
             </Button>
