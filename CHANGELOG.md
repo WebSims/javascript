@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.72.0 (2026-12-21)
+
+Code with `export` runs: the declaration behind it works like any other line, and a sentence says what export is for. An `import` stops the run with a plain message and its line, since the simulator runs one file on its own. A line like `let a = 1, b = 2` now names the right variable at each step.
+
+### New
+
+- **engine:** run code with export, explain why an import cannot run (bd06034)
+
 ## 2.71.0 (2026-12-21)
 
 An arrow function without { } now shows and says the answer it gives back.
