@@ -6,6 +6,7 @@ import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import MainLayout from '@/layouts/MainLayout'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import Coach from '@/components/learn/Coach'
 import PathTrail, { TrailPoint } from '@/components/learn/PathTrail'
 import Stars from '@/components/learn/Stars'
@@ -77,6 +78,7 @@ const Stat: React.FC<{ icon: React.ReactNode, value: string, label: string }> = 
 
 // The beginner path: every lesson in order on one trail, with what the learner earned so far.
 const LearnPage: React.FC = () => {
+    usePageTitle('Lessons')
     const { isDesktop } = useResponsive()
     const { progress, stats } = useProgress()
     const rootRef = useRef<HTMLDivElement>(null)

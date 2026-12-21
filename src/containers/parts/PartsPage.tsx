@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import * as ESTree from 'estree'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -68,6 +69,7 @@ const Section: React.FC<SectionProps> = ({ title, note, className, children }) =
 // A page for the parts of the code: each part on its own, all of them together, and any part
 // across the steps it takes. It shows that the parts work alone and combined.
 const PartsPage: React.FC = () => {
+    usePageTitle('Parts of the code')
     const [exampleId, setExampleId] = useState(DEFAULT_EXAMPLE)
     const code = EXAMPLES.find(example => example.id === exampleId)?.code ?? ''
     const { ast, error } = useMemo(() => parse(code), [code])

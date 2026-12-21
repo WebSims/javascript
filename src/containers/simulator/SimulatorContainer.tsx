@@ -17,6 +17,8 @@ import CodeMistake from '@/components/simulator/start/CodeMistake'
 import { askEditorJump, type EditorPlace } from '@/lib/editorJump'
 import ShareProgram from '@/components/simulator/share/ShareProgram'
 import { useCodeAddress } from '@/hooks/useCodeAddress'
+import { usePageTitle } from '@/hooks/usePageTitle'
+import { getExampleById } from '@/configs/examples'
 import { STARTER_FILE, getStarterFiles } from '@/configs/starter'
 import { isWelcomeSeen, markWelcomeSeen, readSavedFiles } from '@/lib/storage'
 
@@ -43,6 +45,14 @@ const SimulatorContainer: React.FC = () => {
   const { currentMode, toggleMode } = useModeToggle()
   const { shouldShowDrawer, dismissDrawer } = useEmailReminderTrigger()
   const isBlank = (files[activeFile] ?? '').trim() === ''
+
+  // The tab names the code that is open, and the run view when it shows.
+  const example = exampleId ? getExampleById(exampleId) : undefined
+  usePageTitle(
+    example ? example.title : exampleId ? 'Example' : sharedCode !== null ? 'Shared program' : 'Playground',
+    example && 'Example',
+    currentMode === 'RUN' && 'Run view',
+  )
 
   // The welcome note is for a newcomer who has not run anything yet. Closing it, or running
   // the code once, ends it for good.

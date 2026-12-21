@@ -4,6 +4,7 @@ import { useHotkeys } from 'react-hotkeys-hook'
 import { MapIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import MainLayout from '@/layouts/MainLayout'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import RunMode from '@/containers/simulator/components/RunMode'
 import LessonPanel from '@/components/learn/LessonPanel'
 import LessonPlayer from '@/components/learn/LessonPlayer'
@@ -69,6 +70,7 @@ const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
 const LessonPage: React.FC = () => {
     const { lessonId } = useParams()
     const lesson = getLesson(lessonId)
+    usePageTitle(lesson?.title, 'Lessons')
 
     if (!lesson) return <Navigate to='/learn' replace />
 
