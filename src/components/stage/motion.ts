@@ -121,6 +121,12 @@ export const useMemoryLanding = (layerId: number, name: string, scope: number) =
     return targets.some(target => target.place === 'memory' && target.layerId === layerId && target.name === name && (target.scope === undefined || target.scope === scope)) ? land : 0
 }
 
+// the same for a row of an object
+export const useRowLanding = (ref: number, key: string) => {
+    const { land, targets } = useStageMotion()
+    return targets.some(target => target.place === 'object' && target.ref === ref && target.key === key) ? land : 0
+}
+
 export const useResultLanding = (layerId: number) => {
     const { land, targets } = useStageMotion()
     return targets.some(target => target.place === 'result' && target.layerId === layerId) ? land : 0

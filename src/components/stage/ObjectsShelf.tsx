@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
 import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
 import { getObjectBadge } from '@/components/stage/colors'
-import { TIMING, useFilmParts } from '@/components/stage/motion'
+import { TIMING, useFilmParts, useRowLanding, useStageMotion } from '@/components/stage/motion'
 import Token, { ObjectBadge, TokenText } from '@/components/stage/Token'
 import { fitWas } from '@/components/stage/memoryFit'
 import WasValue from '@/components/stage/WasValue'
@@ -23,11 +23,14 @@ const MAX_KEY_LENGTH = 10
 const MAX_VALUE_LENGTH = 12
 
 type EntryProps = {
+    // the object the entry belongs to
+    objectRef: number
     entry: ObjectEntry
+    // The same entry one step earlier, while the change from that step is on the screen and the
+    // entry was there already.
+    before: ObjectEntry | undefined
     // true when the entry is new or holds another value than one step earlier
     isFresh: boolean
-    // what the step before said the entry held until then: it fades away now
-    wasBefore: ObjectEntry['was']
 }
 
 // The room beside an entry's value for the value it held before, in pixels.
@@ -39,20 +42,42 @@ const getWasRoom = (entry: ObjectEntry, text: string) => {
     return row - name - held - 10
 }
 
-// One entry of an object: a slot with its name on it, like a variable in memory.
-const Entry: React.FC<EntryProps> = ({ entry, isFresh, wasBefore }) => {
-    const valueRef = useRef<HTMLSpanElement>(null)
+// the value an entry holds, as its token
+const EntryValue: React.FC<{ entry: ObjectEntry, isNow: boolean }> = ({ entry, isNow }) => {
     const text = fitValue(entry, MAX_VALUE_LENGTH)
-    const was = entry.was ?? wasBefore
-    const wasText = was ? fitWas(was, getWasRoom(entry, text)) : null
+    return (
+        <Token
+            value={entry}
+            isNow={isNow}
+            className={cn('block leading-5', text.length > 5 || entry.ref !== undefined ? 'text-xs' : 'text-sm', text.length > 10 && 'tracking-tighter')}
+        >
+            <TokenText value={entry} text={text} />
+        </Token>
+    )
+}
 
-    useFilmParts(film => {
+// One entry of an object: a slot with its name on it, like a variable in memory.
+const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
+    const valueRef = useRef<HTMLSpanElement>(null)
+    const oldRef = useRef<HTMLSpanElement>(null)
+    const { film } = useStageMotion()
+    const key = entry.id ?? entry.key
+    const text = fitValue(entry, MAX_VALUE_LENGTH)
+    // What the step before said the entry held until then fades away now.
+    const was = entry.was ?? before?.was
+    const wasText = was ? fitWas(was, getWasRoom(entry, text)) : null
+    // A value that flies here takes its place when it lands. Until then the row holds what it held.
+    const landing = useRowLanding(objectRef, key)
+    const old = film && landing > 0 && isFresh ? before : undefined
+
+    useFilmParts(parts => {
         if (!isFresh) return
-        film.add(
+        parts.add(
             valueRef.current,
-            [{ opacity: 0, transform: 'scale(0.5)' }, { opacity: 1, transform: 'scale(1)' }],
-            { duration: TIMING.pop, easing: 'ease-out' },
+            [{ opacity: 0, transform: `scale(${landing > 0 ? 0.75 : 0.5})` }, { opacity: 1, transform: 'scale(1)' }],
+            { at: landing, duration: TIMING.pop, easing: 'ease-out' },
         )
+        parts.add(oldRef.current, [{ opacity: 1 }, { opacity: 0 }], { at: landing, duration: 60 })
     })
 
     return (
@@ -66,15 +91,16 @@ const Entry: React.FC<EntryProps> = ({ entry, isFresh, wasBefore }) => {
                 {shorten(entry.key, MAX_KEY_LENGTH)}
             </span>
             <span className='flex shrink-0 items-center gap-1.5'>
-                {was && wasText && <WasValue value={was} text={wasText} at={0} isLeaving={!entry.was} />}
-                <span ref={valueRef} className='shrink-0'>
-                    <Token
-                        value={entry}
-                        isNow={entry.changed}
-                        className={cn('block leading-5', text.length > 5 || entry.ref !== undefined ? 'text-xs' : 'text-sm', text.length > 10 && 'tracking-tighter')}
-                    >
-                        <TokenText value={entry} text={text} />
-                    </Token>
+                {was && wasText && <WasValue value={was} text={wasText} at={landing} isLeaving={!entry.was} />}
+                <span data-entry={key} className='relative shrink-0'>
+                    <span ref={valueRef} className='block'>
+                        <EntryValue entry={entry} isNow={entry.changed} />
+                    </span>
+                    {old && (
+                        <span ref={oldRef} aria-hidden='true' className='pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-0'>
+                            <EntryValue entry={old} isNow={false} />
+                        </span>
+                    )}
                 </span>
             </span>
         </li>
@@ -158,7 +184,7 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
 
     return (
         <div ref={cardRef} data-object={object.ref} className='rounded-xl border-2 bg-white px-2 pb-2 shadow-lg' style={{ borderColor: color }}>
-            <div className='flex items-center gap-1.5 text-sm font-bold text-slate-800' style={{ height: SHELF.title }}>
+            <div data-object-title='' className='flex items-center gap-1.5 text-sm font-bold text-slate-800' style={{ height: SHELF.title }}>
                 <ObjectBadge objectRef={object.ref} className='h-4 w-4' />
                 {object.type}
                 {object.from && <span className='min-w-0 truncate font-code text-[11px] font-medium text-slate-500' title={object.from}>{object.from}</span>}
@@ -178,9 +204,10 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
                         return (
                             <Entry
                                 key={entry.id ?? entry.key}
+                                objectRef={object.ref}
                                 entry={entry}
-                                isFresh={!!before && (!old || old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)}
-                                wasBefore={old?.was}
+                                before={old}
+                                isFresh={before !== null && (!old || old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)}
                             />
                         )
                     })}

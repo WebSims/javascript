@@ -165,14 +165,14 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             moment.layers.slice(-2).forEach(layer => details.set(layer.id, 'card'))
         }
         for (const flight of view.flights) {
-            details.set(flight.from.layerId, 'card')
-            details.set(flight.to.layerId, 'card')
+            if (flight.from.place !== 'object') details.set(flight.from.layerId, 'card')
+            if (flight.to.place !== 'object') details.set(flight.to.layerId, 'card')
         }
         // So has a call that closes.
         if (view.leaving) details.set(view.leaving.id, 'card')
         for (const flight of view.flights) {
-            active.add(flight.from.layerId)
-            active.add(flight.to.layerId)
+            if (flight.from.place !== 'object') active.add(flight.from.layerId)
+            if (flight.to.place !== 'object') active.add(flight.to.layerId)
         }
         // So can the memory that a call left behind for a function, when it is used or changes.
         // And the card of a call that has paused, when its memory changes.
@@ -304,6 +304,12 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             height: box.height * place.scale,
         })
         const find = (anchor: Anchor) => {
+            // A row of an object stands among the objects, which belong to no card.
+            if (anchor.place === 'object') {
+                const zone = scene.querySelector<HTMLElement>('[data-zone]')
+                const box = zone && shelf ? getAnchorBox(zone, anchor) : null
+                return zone && shelf && box ? { card: zone, place: shelf, box } : null
+            }
             // The line a caller waits on stands on the tab of the call it waits for.
             const tab = anchor.place === 'summary' ? scene.querySelector<HTMLElement>(`[data-tab-of="${anchor.layerId}"]`) : null
             const card = tab ? tab.closest<HTMLElement>('[data-layer]') : cardOf(anchor.layerId)

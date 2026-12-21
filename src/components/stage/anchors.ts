@@ -45,8 +45,18 @@ const findVariable = (card: HTMLElement, name: string, scope?: number) => {
     return (scope !== undefined && named.find(item => Number(item.dataset.scope) === scope)) || last(named)
 }
 
+// The value of a row of an object, among the objects (`card` is where they all stand). The
+// object's title stands in for a row that is not drawn.
+const findRow = (card: HTMLElement, ref: number, key: string) => {
+    const object = card.querySelector<HTMLElement>(`[data-object="${ref}"]`)
+    if (!object) return null
+    const row = [...object.querySelectorAll<HTMLElement>('[data-entry]')].find(item => item.dataset.entry === key)
+    return row ?? object.querySelector<HTMLElement>('[data-object-title]')
+}
+
 const findAnchor = (card: HTMLElement, anchor: Anchor): HTMLElement | null => {
     if (anchor.place === 'memory') return findVariable(card, anchor.name, anchor.scope)
+    if (anchor.place === 'object') return findRow(card, anchor.ref, anchor.key)
     if (anchor.place === 'result') return card.querySelector<HTMLElement>('[data-result]')
     return findRanged(card, anchor.place, anchor.range) ?? (anchor.place === 'summary' ? card.querySelector<HTMLElement>('[data-title]') : null)
 }
