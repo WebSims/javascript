@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.85.2 (2026-12-21)
+
+The address of the picture that shared links show is now one build setting, ready for a move to another domain.
+
+### Fixes
+
+- **share:** take the address of the share picture from a build setting (3038b76)
+
 ## 2.85.1 (2026-12-21)
 
 A call written over several lines gets its bar under its last line, no longer through the middle of the code.
