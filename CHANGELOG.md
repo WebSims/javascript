@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.81.0 (2026-12-21)
+
+Pages show their header at once while the app loads, shared links get a preview picture, and the site has a home screen icon.
+
+### New
+
+- **share:** give shared links a picture and the site a home screen icon (a692d3a)
+- **perf:** show the header and a loading note from the HTML before the app arrives (ec53243)
+
 ## 2.80.1 (2026-12-21)
 
 A finished long program stays on its last page, and a call bar is no longer drawn on a line of another page.
