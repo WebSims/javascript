@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.48.0 (2026-12-21)
+
+The menus have a Playground item, so the lessons and the playground are one step apart.
+
+### New
+
+- **nav:** add a playground item to the menus (8a9dc10)
+
 ## 2.47.0 (2026-12-21)
 
 With many objects the wires no longer tangle: the wire of the link a step uses is drawn strong, the others step back, and pointing at a link or an object lights up its wires.
