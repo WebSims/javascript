@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.16.0 (2026-12-21)
+
+The beginner path has 10 lessons now. Lesson 3, "Working with text", joins pieces of text and counts their letters. Lesson 4, "A copy, not a link", swaps two values to show that `=` copies a value and never ties two boxes together.
+
+### New
+
+- **lessons:** add lessons on text and on copies of values (4c31e4a)
+
 ## 2.15.0 (2026-12-21)
 
 In the run view of the playground, Play is now the main button. A first visit is told to press Play or Next, Space plays and pauses, and at the end the button plays the run again from the start.
