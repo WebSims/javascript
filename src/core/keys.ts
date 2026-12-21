@@ -28,6 +28,8 @@ export const ITERATOR_METHOD = '[Symbol.iterator]'
 export const ITERATOR_KEY = wellKnownKey('Symbol.iterator')
 // The key of the name an object gives itself for Object.prototype.toString: [object <name>].
 export const TO_STRING_TAG_KEY = wellKnownKey('Symbol.toStringTag')
+// The key of the method an object turns itself into a plain value with, for + and the like.
+export const TO_PRIMITIVE_KEY = wellKnownKey('Symbol.toPrimitive')
 
 // The symbols JavaScript itself provides, by the name code uses for them: Symbol.iterator, ...
 export const WELL_KNOWN_SYMBOLS: Record<string, symbol> = {

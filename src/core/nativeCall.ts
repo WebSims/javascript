@@ -25,7 +25,8 @@ export const isUndefined = (value: JSValue) => value.type === 'primitive' && val
 
 // JavaScript's own value for a primitive, so its own methods can run on it.
 export function toRaw(this: Simulator, value: JSValue): PrimitiveValue {
-    return value.type === 'primitive' ? value.value : this.toString(value)
+    // An object is asked for its plain value: its own valueOf() or toString(), or its text.
+    return value.type === 'primitive' ? value.value : this.toPrimitive(value)
 }
 
 // The errors JavaScript's own code throws, by name. An error of the simulator itself has

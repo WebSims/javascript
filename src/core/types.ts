@@ -446,7 +446,7 @@ export type CoerceHandlerMap = {
     'toInt32': (this: Simulator, jsValue: JSValue) => number,
     'toUint32': (this: Simulator, jsValue: JSValue) => number,
     // `hint` 'number': what the value is in a sum or a comparison, where a date is its moment
-    'toPrimitive': (this: Simulator, jsValue: JSValue, hint?: 'number') => PrimitiveValue,
+    'toPrimitive': (this: Simulator, jsValue: JSValue, hint?: 'number' | 'string') => PrimitiveValue,
     'binaryOperator': (this: Simulator, operator: ESTree.BinaryOperator, left: JSValue, right: JSValue) => JSValuePrimitive,
     'needsRightSide': (this: Simulator, operator: ESTree.LogicalOperator, left: JSValue) => boolean,
     'updateOperator': (this: Simulator, operator: ESTree.UpdateOperator, operand: JSValue, isPrefix: boolean) => { newValue: JSValue, returnValue: JSValue },

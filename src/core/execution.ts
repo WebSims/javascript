@@ -26,6 +26,28 @@ const isNullish = (value: JSValue) => value.type === 'primitive' && (value.value
 
 const nullishName = (value: JSValue) => value.type === 'primitive' && value.value === null ? 'null' : 'undefined'
 
+// The value on top of memval as a plain value, for the code at `node`. An object's own
+// toString() or valueOf() runs for that, and the object stays on memval until it is done.
+function popPlain(this: Simulator, node: ESTree.Node, hint?: 'number' | 'string'): JSValue {
+    const plain = this.toPrimitiveAt(node, this.readMemval(), hint)
+    this.popMemval()
+    return plain
+}
+
+// The two sides of an operator like + or < as plain values, left side first. === and
+// instanceof take objects as they are, and == compares two objects without asking them.
+function toOperands(this: Simulator, operator: string, leftNode: ESTree.Node, rightNode: ESTree.Node, left: JSValue, right: JSValue): [JSValue, JSValue] {
+    if (operator === '===' || operator === '!==' || operator === 'instanceof' || operator === 'in') return [left, right]
+    if (operator === '==' || operator === '!=') {
+        // null and undefined are equal to no object, so the object is not asked.
+        if (left.type === right.type || isNullish(left) || isNullish(right)) return [left, right]
+        return [this.toPrimitiveAt(leftNode, left), this.toPrimitiveAt(rightNode, right)]
+    }
+    const hint = operator === '+' ? undefined : 'number'
+    const plainLeft = this.toPrimitiveAt(leftNode, left, hint)
+    return [plainLeft, this.toPrimitiveAt(rightNode, right, hint)]
+}
+
 /* Helpers shared by the handlers */
 // A helper that runs code is a generator, like the handlers: call it with
 // `yield* helper.call(this, …)`. Add its name to the rule in eslint.config.js, which then
@@ -36,7 +58,7 @@ const nullishName = (value: JSValue) => value.type === 'primitive' && value.valu
 function* evaluateKey(this: Simulator, node: ESTree.MemberExpression, options: TraverseASTOptions): Run<string> {
     if (node.computed) {
         yield* this.traverseExec(node.property, options)
-        return this.toPropertyKey(this.popMemval())
+        return this.toPropertyKey(popPlain.call(this, node.property as ESTree.Node, 'string'))
     }
     if (node.property.type === 'PrivateIdentifier') return `#${node.property.name}`
     if (node.property.type !== 'Identifier') {
@@ -536,7 +558,7 @@ execHandlers["TemplateLiteral"] = function* (astNode, options) {
     let text = astNode.quasis[0].value.cooked ?? ''
     for (const [position, expression] of astNode.expressions.entries()) {
         yield* this.traverseExec(expression, options)
-        const value = this.popMemval()
+        const value = popPlain.call(this, expression, 'string')
         if (value.type === 'primitive' && typeof value.value === 'symbol') {
             this.throwError(astNode, 'TypeError', 'Cannot convert a Symbol value to a string')
         }
@@ -564,14 +586,18 @@ execHandlers["BinaryExpression"] = function* (astNode, options) {
     yield* this.traverseExec(astNode.left, options)
     yield* this.traverseExec(astNode.right, options)
 
-    const evaluatedRight = this.popMemval()
-    const evaluatedLeft = this.popMemval()
+    // Both values stay on memval while an object among them is turned into a plain value.
+    const [evaluatedLeft, evaluatedRight] = toOperands.call(this, astNode.operator, astNode.left, astNode.right, this.readMemval(1), this.readMemval())
+    this.popMemval()
+    this.popMemval()
 
     let evaluatedValue: JSValue
     try {
         evaluatedValue = this.binaryOperatorHandler(astNode.operator, evaluatedLeft, evaluatedRight)
     } catch (error: unknown) {
-        this.throwError(astNode, 'TypeError', error instanceof Error ? error.message : 'Unknown error')
+        // An error from the program's own code, like a toString() that throws, goes on as it is.
+        if (!(error instanceof Error)) throw error
+        this.throwError(astNode, 'TypeError', error.message)
     }
     this.pushMemval(evaluatedValue)
     this.addEvaluatedStep(astNode)
@@ -620,7 +646,8 @@ execHandlers["UnaryExpression"] = function* (astNode, options) {
     } else {
         const isTypeOf = argument.type === 'Identifier' && astNode.operator === 'typeof'
         yield* this.traverseExec(argument, { ...options, typeof: isTypeOf })
-        const evaluatedValue = this.popMemval()
+        const needsNumber = astNode.operator === '+' || astNode.operator === '-' || astNode.operator === '~'
+        const evaluatedValue = needsNumber ? popPlain.call(this, argument, 'number') : this.popMemval()
         this.pushMemval(this.unaryOperatorHandler(astNode.operator, evaluatedValue))
     }
     this.addEvaluatedStep(astNode)
@@ -638,11 +665,12 @@ execHandlers["UpdateExpression"] = function* (astNode, options) {
         if (isNullish(object)) {
             this.throwError(astNode, 'TypeError', `Cannot read properties of ${nullishName(object)} (reading '${keyLabel(key)}')`)
         }
-        const { newValue, returnValue } = this.updateOperatorHandler(astNode.operator, readMember.call(this, argument, object, key), astNode.prefix)
+        const current = this.toPrimitiveAt(astNode, readMember.call(this, argument, object, key), 'number')
+        const { newValue, returnValue } = this.updateOperatorHandler(astNode.operator, current, astNode.prefix)
         writeMember.call(this, argument, astNode, object, key, newValue, options)
         this.pushMemval(returnValue)
     } else if (argument.type === 'Identifier') {
-        const current = readForUpdate.call(this, astNode, argument.name)
+        const current = this.toPrimitiveAt(astNode, readForUpdate.call(this, astNode, argument.name), 'number')
         const { newValue, returnValue } = this.updateOperatorHandler(astNode.operator, current, astNode.prefix)
         assignVariable.call(this, astNode, argument.name, newValue, options)
         this.pushMemval(returnValue)
@@ -669,7 +697,15 @@ execHandlers["AssignmentExpression"] = function* (astNode, options) {
         if (operator === '||' || operator === '&&' || operator === '??') {
             return this.needsRightSide(operator, current) ? yield* getRight.call(this) : current
         }
-        return this.binaryOperatorHandler(operator as ESTree.BinaryOperator, current, yield* getRight.call(this))
+        const right = yield* getRight.call(this)
+        // The value a has now belongs to no piece of code of its own, so the whole `a += b` asks.
+        const sides = toOperands.call(this, operator, astNode, astNode.right, current, right)
+        try {
+            return this.binaryOperatorHandler(operator as ESTree.BinaryOperator, ...sides)
+        } catch (error: unknown) {
+            if (!(error instanceof Error)) throw error
+            return this.throwError(astNode, 'TypeError', error.message)
+        }
     }
 
     if (left.type === "MemberExpression") {

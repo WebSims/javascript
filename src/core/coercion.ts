@@ -1,7 +1,8 @@
 import * as ESTree from "estree"
 import Simulator from "@/core/simulator"
 import { formatRegExp } from "@/core/regexp"
-import { JSValue, HEAP_OBJECT_TYPE, PrimitiveValue, CoerceHandlerMap, JSValuePrimitive, JSValueReference, JS_VALUE_UNDEFINED } from "@/core/types"
+import { TO_PRIMITIVE_KEY } from "@/core/keys"
+import { JSValue, HEAP_OBJECT_TYPE, FunctionObject, PrimitiveValue, CoerceHandlerMap, JSValuePrimitive, JSValueReference, JS_VALUE_UNDEFINED } from "@/core/types"
 
 /**
  * JavaScript Type Coercion Utilities
@@ -29,7 +30,8 @@ coerceHandlers['toString'] = function (jsValue: JSValue): string {
     if (jsValue.type === "primitive") {
         stringResult = String(jsValue.value)
     } else {
-        const primitiveValue = this.toPrimitive(jsValue)
+        const primitiveValue = this.toPrimitive(jsValue, 'string')
+        if (typeof primitiveValue === 'symbol') return this.throwConversionError('Cannot convert a Symbol value to a string')
         stringResult = String(primitiveValue)
     }
 
@@ -61,28 +63,49 @@ coerceHandlers['toUint32'] = function (jsValue: JSValue): number {
     return num >>> 0 // Convert to 32-bit unsigned integer
 }
 
-/**
- * Abstract operation: ToPrimitive
- * Converts an object to a primitive value
- */
-coerceHandlers['toPrimitive'] = function (jsValue: JSValue, hint?: 'number'): PrimitiveValue {
+// An object as a plain value, the way JavaScript asks for it. With a `hint` of 'string' it asks
+// the object's toString() first, otherwise its valueOf() first (a date reads as text unless a
+// number is asked for). A method the program wrote is called, with steps of its own. An object
+// with [Symbol.toPrimitive] is asked that way only.
+coerceHandlers['toPrimitive'] = function (jsValue: JSValue, hint?: 'number' | 'string'): PrimitiveValue {
     if (jsValue.type === "primitive") {
         return jsValue.value
     }
-    // A date is a number where numbers are worked with (a - b, a < b), and a text elsewhere.
-    const date = this.getHeapObject(jsValue.ref).date
-    if (hint === 'number' && date !== undefined) return date
-    return objectToText(this, jsValue.ref, [])
+    const exotic = this.readProperty(jsValue, TO_PRIMITIVE_KEY)
+    if (exotic.type === 'reference' || (exotic.value !== undefined && exotic.value !== null)) {
+        if (!this.isCallable(exotic)) return this.throwConversionError(`${this.toString(exotic)} is not a function`)
+        const answer = this.callConversion('[Symbol.toPrimitive]', exotic, jsValue, [{ type: 'primitive', value: hint ?? 'default' }])
+        if (answer.type === 'primitive') return answer.value
+        return this.throwConversionError('Cannot convert object to primitive value')
+    }
+    const textFirst = hint === 'string' || (hint === undefined && this.getHeapObject(jsValue.ref).date !== undefined)
+    for (const name of textFirst ? ['toString', 'valueOf'] : ['valueOf', 'toString']) {
+        const method = this.readProperty(jsValue, name)
+        if (!this.isCallable(method)) continue
+        const native = (this.getHeapObject(method.ref) as FunctionObject).native
+        // JavaScript's own valueOf gives the object itself back, which is no plain value.
+        if (native === 'Object.prototype.valueOf') continue
+        if (native?.endsWith('.prototype.toString')) return objectToText(this, jsValue.ref, [])
+        const answer = this.callConversion(name, method, jsValue, [])
+        if (answer.type === 'primitive') return answer.value
+    }
+    return this.throwConversionError('Cannot convert object to primitive value')
 }
 
-// An object as text, the way String(value) writes it. `seen` stops an array that holds itself.
+// An object as text, the way JavaScript's own toString() writes it. `seen` stops an array that holds itself.
 const objectToText = (simulator: Simulator, ref: number, seen: number[]): string => {
     const heapObj = simulator.getHeapObject(ref)
     if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY) {
         if (seen.includes(ref)) return ''
         // [1, [2, 3], null] becomes "1,2,3," : null and undefined are left empty.
         return heapObj.elements.map(element => {
-            if (element.type === 'reference') return objectToText(simulator, element.ref, [...seen, ref])
+            if (element.type === 'reference') {
+                const inner = simulator.getHeapObject(element.ref)
+                const ownText = simulator.readProperty(element, 'toString')
+                const isPlainArray = inner.type === HEAP_OBJECT_TYPE.ARRAY && ownText.type === 'reference'
+                    && (simulator.getHeapObject(ownText.ref) as FunctionObject).native === 'Array.prototype.toString'
+                return isPlainArray ? objectToText(simulator, element.ref, [...seen, ref]) : simulator.toString(element)
+            }
             return element.value === null || element.value === undefined ? '' : String(element.value)
         }).join(',')
     }

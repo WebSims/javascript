@@ -143,6 +143,17 @@ export const readHoisting: Reader = (tools, moment) => {
 // The built-ins that take the function they call as their second value: text.replace(/a/, fn).
 const FUNCTION_SECOND = ['Array.from', 'Object.groupBy', 'replace', 'replaceAll']
 
+// The caller of a method no code calls and no built-in asks for: JavaScript itself needs an
+// object as a plain value, for + or a template text.
+const ASKS_ITSELF = 'JavaScript'
+
+// What the asker needs when it calls the method an object turns itself into a plain value with.
+const CONVERSION_ASKS: Record<string, string | undefined> = {
+    toString: 'needs this object as text',
+    valueOf: 'needs this object as a plain value',
+    '[Symbol.toPrimitive]': 'needs this object as a plain value',
+}
+
 // A function is called: who is called, and with what, is kept until its scope opens.
 export const readCall: Reader = (tools, moment) => {
     const { code, members, src } = tools
@@ -233,19 +244,23 @@ export const readCall: Reader = (tools, moment) => {
         params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
         args,
         argRanges,
-        codeRange: fnNode ? [calledBy ? fnNode.range[0] : lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
+        // A callback starts where its function starts, a method (like a toString() JavaScript calls) at its name.
+        codeRange: fnNode ? [calledBy ? headerStart : lineStart(code, fnNode.range[0]), fnNode.range[1]] : [0, 0],
         headerRange: fnNode ? [headerStart, (fnNode.body as RangedNode).range[0] - 1] : null,
         callRange: node.range,
         calledBy,
         isAsync: Boolean(fnNode?.async),
+        // The answer of a call JavaScript makes for `a += b` or `a++` has no code of its own to stand in.
+        keepsCode: calledBy === ASKS_ITSELF && (node.type === 'AssignmentExpression' || node.type === 'UpdateExpression'),
     }
     if (isQueueCaller(calledBy)) {
         note.sentence = `The event loop calls ${title}.`
     } else if (calledBy === 'new Promise') {
         note.sentence = `new Promise calls ${title} right away. ${nameOf(frame, true)} waits until it is done.`
     } else if (calledAs && calledBy) {
-        const asker = calledBy[0].toUpperCase() + calledBy.slice(1)
-        const ask = calledAs === 'next' ? 'asks for the next item' : calledAs === 'return' ? 'needs no more items' : 'asks for an iterator'
+        // A built-in like join keeps its name as code writes it.
+        const asker = CONVERSION_ASKS[calledAs] ? calledBy : calledBy[0].toUpperCase() + calledBy.slice(1)
+        const ask = CONVERSION_ASKS[calledAs] ?? (calledAs === 'next' ? 'asks for the next item' : calledAs === 'return' ? 'needs no more items' : 'asks for an iterator')
         note.sentence = `${asker} ${ask}: it calls ${title}. ${nameOf(frame, true)} waits for the answer.`
     } else {
         note.sentence = calledBy
@@ -280,7 +295,8 @@ export const readScopeClosing: Reader = (tools, moment) => {
         // A generator's last answer goes back inside { value, done }, in the next step.
         // An async function's answer goes into its promise.
         const isPausable = finished.pauseId !== undefined
-        if (step.bubbleUp === 'return' && caller.waitingAt && !finished.calledBy && !finished.keepsCode && !isPausable && !finished.isAsync) {
+        const asksItself = finished.calledBy === ASKS_ITSELF
+        if (step.bubbleUp === 'return' && caller.waitingAt && (!finished.calledBy || asksItself) && !finished.keepsCode && !isPausable && !finished.isAsync) {
             // The answer takes the place of the call right away.
             setSub(caller, caller.waitingAt, show(value, memory))
             if (finished.resultRange) {
@@ -310,6 +326,11 @@ export const readScopeClosing: Reader = (tools, moment) => {
             note.sentence = step.bubbleUp === 'throw'
                 ? `The ${finished.title} card is finished: the error ends this generator.`
                 : `The ${finished.title} card is finished: this generator has nothing more to hand over.${answer === 'undefined' ? '' : ` Its last answer is ${answer}.`}`
+        } else if (asksItself) {
+            const answer = finished.result ?? valueText
+            note.sentence = step.bubbleUp === 'return'
+                ? `The ${finished.title} card is finished. JavaScript uses its answer, ${answer}, in place of the object.`
+                : `The ${finished.title} card is finished.`
         } else if (finished.calledBy) {
             note.sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
         } else {

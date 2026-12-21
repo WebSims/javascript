@@ -185,6 +185,8 @@ class Simulator {
     private awaitingSuper: Set<number>
     // the built-in that runs now, and the call of it in the code: what it reads or calls happens there
     private nativeSite: { node: ESTree.Node, name: string } | null
+    // The code an object is turned into a plain value for, like an operand of +, while that happens.
+    private conversionSite: ESTree.Node | null
     // the symbols used as the name of a property, and the key each one got
     private symbolKeys: Map<symbol, string>
     private symbolsByKey: Map<string, symbol>
@@ -247,6 +249,7 @@ class Simulator {
         this.nextNewTarget = undefined
         this.awaitingSuper = new Set()
         this.nativeSite = null
+        this.conversionSite = null
         this.symbolKeys = new Map(WELL_KNOWN_KEYS)
         this.symbolsByKey = new Map([...WELL_KNOWN_KEYS].map(([symbol, key]) => [key, symbol]))
         this.symbolRegistry = new Map()
@@ -1671,11 +1674,14 @@ class Simulator {
     callNative(callNode: ESTree.Node, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue, isNew: boolean): JSValue {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         const outer = this.nativeSite
+        const conversionSite = this.conversionSite
         this.nativeSite = { node: callNode, name: fn.native as string }
+        this.conversionSite = null
         try {
             return NATIVES[fn.native as string].call(this, { args, thisValue, node: callNode, isNew, callee: fnRef })
         } finally {
             this.nativeSite = outer
+            this.conversionSite = conversionSite
         }
     }
 
@@ -1712,7 +1718,9 @@ class Simulator {
         if (node.generator) return startGenerator.call(this, node, fnRef, thisValue, args.length)
         // The code of the function runs on its own, not as a part of the built-in that called it.
         const nativeSite = this.nativeSite
+        const conversionSite = this.conversionSite
         this.nativeSite = null
+        this.conversionSite = null
         try {
             // An async function runs up to its first await. Its answer is a promise.
             if (node.async) {
@@ -1723,6 +1731,7 @@ class Simulator {
             return this.runToEnd(this.runBody(node, fnRef, thisValue, beforeBody, atEnd))
         } finally {
             this.nativeSite = nativeSite
+            this.conversionSite = conversionSite
         }
     }
 
@@ -2057,8 +2066,40 @@ class Simulator {
     toString(jsValue: JSValue): string {
         return coerceHandlers.toString.call(this, jsValue)
     }
-    toPrimitive(jsValue: JSValue, hint?: 'number'): PrimitiveValue {
+    toPrimitive(jsValue: JSValue, hint?: 'number' | 'string'): PrimitiveValue {
         return coerceHandlers.toPrimitive.call(this, jsValue, hint)
+    }
+
+    // An object as a plain value for the code at `node`: the object's own toString() or
+    // valueOf(), when the program wrote one, is called from there. Any other value stays as it is.
+    toPrimitiveAt(node: ESTree.Node, value: JSValue, hint?: 'number' | 'string'): JSValue {
+        if (value.type === 'primitive') return value
+        const outer = this.conversionSite
+        this.conversionSite = node
+        try {
+            return primitive(this.toPrimitive(value, hint))
+        } finally {
+            this.conversionSite = outer
+        }
+    }
+
+    // Where a conversion happens: the code that asked for it, or the built-in that runs now.
+    private getConversionSite(): ESTree.Node {
+        return this.conversionSite ?? this.nativeSite?.node ?? this.steps[this.steps.length - 1].node as ESTree.Node
+    }
+
+    // Calls the method an object is turned into a plain value with. No code writes this call:
+    // JavaScript makes it, or the built-in that needs the value. The views show it as `name`.
+    callConversion(name: string, method: JSValueReference, target: JSValue, args: JSValue[]): JSValue {
+        const site = this.getConversionSite()
+        const calledBy = this.conversionSite || !this.nativeSite ? 'JavaScript' : shortNative(this.nativeSite.name)
+        const fn = this.getHeapObject(method.ref) as FunctionObject
+        if (fn.node && !fn.classNode) this.noteCalledAs(name)
+        return this.callValue(site, method, args, target, calledBy)
+    }
+
+    throwConversionError(message: string): never {
+        return this.throwError(this.getConversionSite(), 'TypeError', message)
     }
     binaryOperatorHandler(operator: ESTree.BinaryOperator, left: JSValue, right: JSValue): JSValuePrimitive {
         return coerceHandlers.binaryOperator.call(this, operator, left, right)
