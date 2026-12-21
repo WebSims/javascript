@@ -14,6 +14,18 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.55.0 (2026-12-21)
+
+One flow: a unit's last lesson leads on to its puzzle and its bug hunt, and the path marks what is next. Points can no longer be farmed by repeating a lesson.
+
+### New
+
+- **learn:** lessons lead on to the puzzle and the bug hunt of their unit (2e1728b)
+
+### Fixes
+
+- **learn:** no points for answering a lesson again before its questions are due (553e8f0)
+
 ## 2.54.0 (2026-12-21)
 
 A run takes about a fifth fewer steps: a value written out (`5`, `"hi"`, `-1`) is no longer read in two steps, a `{ }` block that declares no names is no longer entered and left, and "This line is done." and "Nothing new to remember here." are gone.
