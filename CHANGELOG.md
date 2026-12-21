@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.70.0 (2026-12-21)
+
+`new Number(5)`, `new String("a")`, `new Boolean(false)` and `Object(5)` make an object around the plain value, as in JavaScript: `typeof` says "object", `===` with the plain value is false, and `new Boolean(false)` counts as true. A function that is not strict gets such an object as `this` when it is called on a plain value.
+
+### New
+
+- **engine:** wrapper objects from new Number, new String, new Boolean and Object() (b9eadf7)
+
 ## 2.69.0 (2026-12-21)
 
 An array can have empty places, as in JavaScript: `[1, , 3]`, `Array(3)`, `delete list[0]`, a write far past the end and a longer `length` leave places that hold nothing. The stage draws them as empty rows, the console prints `[1, empty, 3]`, and forEach, map and the like pass over them.
