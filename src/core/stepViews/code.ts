@@ -245,12 +245,21 @@ export const outermostSubs = (subs: Iterable<Sub>, range: [number, number]) => {
     return result
 }
 
-export const renderWithSubs = (code: string, range: [number, number], subs: Iterable<Sub>) => {
+// The longest code of a link that a sentence keeps as written.
+const MAX_LINK_CODE = 24
+
+export const renderWithSubs = (code: string, range: [number, number], subs: Iterable<Sub>, keepsLinks = false) => {
     let text = ''
     let cursor = range[0]
     for (const sub of outermostSubs(subs, range)) {
-        text += code.slice(cursor, sub.range[0]) + sub.text
+        const written = code.slice(sub.range[0], sub.range[1])
+        text += code.slice(cursor, sub.range[0]) + (keepsLinks && sub.ref !== undefined && written.length <= MAX_LINK_CODE ? written : sub.text)
         cursor = sub.range[1]
     }
     return squash(text + code.slice(cursor, range[1]))
 }
+
+// The code as a sentence says it. A link to an object keeps the code that gave it, like the
+// name `user`: "user.name" tells more than "object.name". Long code does not: it takes the
+// word for the object.
+export const renderInWords = (code: string, range: [number, number], subs: Iterable<Sub>) => renderWithSubs(code, range, subs, true)

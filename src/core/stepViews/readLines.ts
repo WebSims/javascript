@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, readDialog } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
 import { ExecStep, JSValue, isHole } from '@/core/types'
@@ -10,6 +10,7 @@ import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
 import { readNative } from '@/core/stepViews/readQueues'
 import { explainError } from '@/core/stepViews/errorHelp'
+import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -166,7 +167,7 @@ export const readEvaluating: Reader = (tools, moment) => {
     } else if (member) {
         note.sentence = `Read the ${MEMBER_WORDS[member.kind]} ${member.name}.`
     } else {
-        note.sentence = `Work out ${renderWithSubs(code, node.range, frame.subs.values())}.`
+        note.sentence = `Work out ${renderInWords(code, node.range, frame.subs.values())}.`
     }
 }
 
@@ -220,7 +221,7 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         }
     } else {
         const operator = expression.operator.slice(0, -1)
-        const right = renderWithSubs(code, (expression.right as RangedNode).range, frame.subs.values())
+        const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
         note.sentence = `${src(expression)} means ${name} = ${name} ${operator} ${src(expression.right)}. ${describeBinary(operator, oldText, right, newText).slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}`
     }
     const to: Anchor | null = change.type === 'write_property'
@@ -489,7 +490,7 @@ const readValue: Reader = (tools, moment) => {
     // A call already shows its answer, put there when its layer closed.
     const isCall = expression.type === 'CallExpression' || expression.type === 'TaggedTemplateExpression'
     if (isCall || gotten) frame.subs.delete(rangeKey(node.range))
-    const before = renderWithSubs(code, node.range, frame.subs.values())
+    const before = renderInWords(code, node.range, frame.subs.values())
     const isFunction = isFunctionValue(value, heap)
     const builtIn = isBuiltin(value, heap)
     const isPrint = step.nativeCall?.startsWith('console.')
@@ -505,6 +506,11 @@ const readValue: Reader = (tools, moment) => {
     if (!staysAsCode && ((!isFunction && !builtIn) || isCall || expression.type === 'NewExpression')) {
         setSub(frame, node.range, show(value, memory))
     }
+
+    // What `this` is in a constructor or a method, when there is something to say about it.
+    const thisWords = expression.type === 'ThisExpression' && !isGlobalObject(value, heap) && value?.type === 'reference'
+        ? describeThis(frame, frames[frames.length - 2], valueText)
+        : undefined
 
     if (dialog) {
         note.sentence = describeDialog(dialog[1], dialog[0], dialog[2])
@@ -556,8 +562,8 @@ const readValue: Reader = (tools, moment) => {
     } else if (expression.type === 'Literal') {
         note.sentence = `It is ${valueText}.`
     } else if (expression.type === 'BinaryExpression') {
-        const left = renderWithSubs(code, (expression.left as RangedNode).range, frame.subs.values())
-        const right = renderWithSubs(code, (expression.right as RangedNode).range, frame.subs.values())
+        const left = renderInWords(code, (expression.left as RangedNode).range, frame.subs.values())
+        const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
         note.sentence = describeBinary(expression.operator, left, right, valueText)
     } else if (isCall || gotten) {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
@@ -616,7 +622,10 @@ const readValue: Reader = (tools, moment) => {
     } else if (readMade(tools, moment)) {
         // the sentence and the flights are noted
     } else if (isFunction) {
-        note.sentence = `${before} is a function.`
+        const holder = expression.type === 'MemberExpression' ? frame.subs.get(rangeKey((expression.object as RangedNode).range))?.ref : undefined
+        note.sentence = `${before} is a function.${expression.type === 'MemberExpression' ? describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
+    } else if (thisWords !== undefined) {
+        note.sentence = thisWords
     } else if (expression.type === 'MemberExpression') {
         readMember(tools, moment)
     } else {
@@ -692,7 +701,7 @@ export const readExecuted: Reader = (tools, moment) => {
             }
         }
     } else if (statement.type === 'ClassDeclaration') {
-        note.sentence = `The class ${statement.id?.name ?? ''} is ready.`
+        note.sentence = describeClass(statement, tools.src)
     } else if ((statement as ESTree.Node).type === 'PropertyDefinition' && step.memoryChange.type === 'write_property') {
         note.sentence = `${keyLabel(String(step.memoryChange.property))} is set to ${formatValue(step.memoryChange.value, heap)}.`
     } else if (step.bubbleUp === 'throw') {

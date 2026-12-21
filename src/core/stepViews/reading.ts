@@ -49,6 +49,14 @@ export type FrameState = {
     // Where the code of this call stopped for an error that no catch has taken yet: the end of
     // that line.
     failedAt?: number
+    // A constructor: called with `new`, or by the `super(...)` of the class that extends it.
+    // Its `this` is the new object.
+    made?: 'new' | 'super'
+    // A method that was called on an object: that object as the code writes it, like `user`
+    // in user.greet(). Its `this` is that object.
+    calledOn?: string
+    // Set once a sentence has said what `this` is in this call.
+    saidThis?: boolean
 }
 
 // An if or a `? :` that has picked its way. Or a `&&`, `||` or `??` that does not need its
@@ -74,6 +82,8 @@ export type PendingCall = {
     accessor?: 'get' | 'set'
     keepsCode?: boolean
     isAsync?: boolean
+    made?: 'new' | 'super'
+    calledOn?: string
 }
 
 // What the reader knows after a step, and needs to read the next one.

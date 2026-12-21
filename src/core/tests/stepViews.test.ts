@@ -265,7 +265,7 @@ describe('step views of built-ins and classes', () => {
     it('names built-in things instead of spelling them out', () => {
         const sentences = sentencesOf('let r = Math.max(2, 7)\nconst list = [1]\nlist.push(r)')
         expect(sentences).toContain('Math.max(2, 7) is 7.')
-        expect(sentences).toContain('array.push(7) is 2.')
+        expect(sentences).toContain('list.push(7) is 2.')
         expect(sentencesOf('const list = [1]\nconst add = list.push')).toContain('list.push is a function built into JavaScript.')
         // a name built into JavaScript, and a function read from it, take no step
         expect(sentences.filter(sentence => sentence.includes('Math'))).toEqual(['Next: put the value of Math.max(2, 7) in r.', 'Get ready to call Math.max.', 'Math.max(2, 7) is 7.'])
@@ -284,7 +284,7 @@ describe('step views of built-ins and classes', () => {
         const sentences = sentencesOf(code)
         expect(sentences).toContain('map calls function(1). The main program waits until map is done.')
         expect(sentences).toContain('The function(1) card is finished. Its answer, 2, goes back to map.')
-        expect(sentences).toContain('array.map(n => n * 2) is [2, 4].')
+        expect(sentences).toContain('[1, 2].map(n => n * 2) is [2, 4].')
         expect(sentences[sentences.length - 1]).toBe('Done! doubled is [2, 4].')
     })
 
@@ -297,8 +297,8 @@ describe('step views of built-ins and classes', () => {
         const code = 'class Counter {\n  count = 0\n  constructor(start) { this.count = start }\n}\nconst c = new Counter(5)'
         const sentences = sentencesOf(code)
         expect(sentences).toContain('Next: make the class Counter.')
-        expect(sentences).toContain('The class Counter is ready.')
-        expect(sentences).toContain('Call new Counter(5). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('The class Counter is ready: a plan for making objects.')
+        expect(sentences).toContain('new Counter(5) makes a new, empty object. The constructor of Counter fills it. The main program waits.')
         expect(sentences).toContain('Next: give the new object its field count.')
         expect(sentences).toContain('count is set to 0.')
         expect(sentences[sentences.length - 1]).toBe('Done! c is { count: 5 }.')
@@ -312,7 +312,7 @@ describe('step views of built-ins and classes', () => {
 
     it('names super() and call() after what they run', () => {
         const sentences = sentencesOf('class A { constructor(x) { this.x = x } }\nclass B extends A { constructor() { super(1) } }\nconst b = new B()\nfunction hi(greeting) { return greeting + this.x }\nlet r = hi.call(b, "x is ")')
-        expect(sentences).toContain('Call super(1). new B() pauses here and waits for the answer.')
+        expect(sentences).toContain('super(1) runs the constructor of A on the same new object. new B() waits.')
         expect(sentences).toContain('A is a class in memory.')
         expect(sentences).toContain('Call hi("x is "). The main program pauses here and waits for the answer.')
     })
@@ -642,7 +642,7 @@ describe('empty places of an array', () => {
     it('says that forEach and map pass over the empty places', () => {
         const sentences = viewsOf(CODE).map(view => view.sentence)
         expect(sentences).toContain('forEach is done. It gives nothing back. It passed over the empty places.')
-        expect(viewsOf('const twice = [1, , 3].map(n => n * 2)').map(view => view.sentence)).toContain('array.map(n => n * 2) is [2, empty, 6]. It passed over the empty places.')
+        expect(viewsOf('const twice = [1, , 3].map(n => n * 2)').map(view => view.sentence)).toContain('[1, , 3].map(n => n * 2) is [2, empty, 6]. It passed over the empty places.')
         const full = viewsOf('[1, 2].forEach(n => n)').map(view => view.sentence)
         expect(full[full.length - 2]).toBe('forEach is done. It gives nothing back.')
     })

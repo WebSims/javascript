@@ -6,6 +6,7 @@ import { getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
 import { PendingCall, Reader, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
+import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -55,6 +56,8 @@ export const readScopeOpening: Reader = (tools, moment) => {
             accessor: call.accessor,
             keepsCode: call.keepsCode,
             isAsync: call.isAsync,
+            made: call.made,
+            calledOn: call.calledOn,
         })
         if (call.accessor === 'set') note.sentence = `A new card opens for the setter, ${call.title}. ${nameOf(caller, true)} waits until it is done.`
         else if (call.accessor === 'get') note.sentence = `A new card opens for the getter, ${call.title}. ${nameOf(caller, true)} waits for its answer.`
@@ -166,6 +169,9 @@ const CONVERSION_ASKS: Record<string, string | undefined> = {
     [HAS_INSTANCE]: 'asks the right side of instanceof whether the left side counts as one of its own',
 }
 
+// The longest code of an object that a sentence about `this` names it by.
+const MAX_HOLDER = 24
+
 // A function is called: who is called, and with what, is kept until its scope opens.
 export const readCall: Reader = (tools, moment) => {
     const { code, members, src } = tools
@@ -223,6 +229,8 @@ export const readCall: Reader = (tools, moment) => {
     })
     let argRanges = argNodes.map(argument => argument.range)
     let name = ownName ?? 'function'
+    let made: PendingCall['made']
+    let calledOn: string | undefined
     if (calledAs) {
         name = calledAs
     } else if (calledBy) {
@@ -233,8 +241,10 @@ export const readCall: Reader = (tools, moment) => {
         argRanges = []
     } else if (callNode.type === 'NewExpression') {
         name = `new ${callee.type === 'Identifier' ? callee.name : src(callee)}`
+        made = 'new'
     } else if (callee.type === 'Super') {
         name = 'super'
+        made = 'super'
     } else if (callee.type === 'Identifier') {
         name = callee.name
     } else if (callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier') {
@@ -245,6 +255,8 @@ export const readCall: Reader = (tools, moment) => {
             argRanges = method === 'call' ? argRanges.slice(1) : []
         } else {
             name = method
+            const holder = callee.object.type === 'Super' ? '' : src(callee.object)
+            if (holder && holder.length <= MAX_HOLDER && fnObject?.type === 'function' && !fnObject.native) calledOn = holder
         }
     } else if (callee.type === 'MemberExpression' && (callee.property.type as string) === 'PrivateIdentifier') {
         name = src(callee.property)
@@ -262,6 +274,8 @@ export const readCall: Reader = (tools, moment) => {
         callRange: node.range,
         calledBy,
         isAsync: Boolean(fnNode?.async),
+        made,
+        calledOn,
         // The answer of a call JavaScript makes for `a += b` or `a++` has no code of its own to stand in.
         keepsCode: calledBy === ASKS_ITSELF && (node.type === 'AssignmentExpression' || node.type === 'UpdateExpression'),
     }
@@ -274,6 +288,10 @@ export const readCall: Reader = (tools, moment) => {
         const asker = CONVERSION_ASKS[calledAs] ? calledBy : calledBy[0].toUpperCase() + calledBy.slice(1)
         const ask = CONVERSION_ASKS[calledAs] ?? (calledAs === 'next' ? 'asks for the next item' : calledAs === 'return' ? 'needs no more items' : 'asks for an iterator')
         note.sentence = `${asker} ${ask}: it calls ${title}. ${nameOf(frame, true)} waits for the answer.`
+    } else if (made === 'new' && !calledBy && callNode.type === 'NewExpression') {
+        note.sentence = describeNew(title, src(callee), fnObject, frame)
+    } else if (made === 'super' && !calledBy) {
+        note.sentence = describeSuper(title, fnObject, frame)
     } else {
         note.sentence = calledBy
             ? `${calledBy} calls ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
@@ -352,7 +370,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
                 ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
                 : step.bubbleUp === 'throw'
                     ? `The error ends ${finished.title} and goes back to ${nameOf(caller)}.`
-                    : `The ${finished.title} card is finished.`
+                    : finished.made ? describeNewEnd(finished, caller) : `The ${finished.title} card is finished.`
         }
     } else if (change.kind === 'loop') {
         // What the loop made for itself goes with it, unless a function still uses it (said below).
