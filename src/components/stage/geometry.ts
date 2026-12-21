@@ -242,10 +242,17 @@ export const toLines = (code: string, pieces: Piece[]): CodeLine[] => {
     return lines
 }
 
-// Long code is shown one page at a time: the page that holds the line in focus.
-export const pageLines = (lines: CodeLine[]) => {
+// The line a card stays on while nothing on it is in focus: the last line it ran, counted
+// from the first line of its code. So a finished program keeps the page it ended on.
+export const getRestLine = (code: string, layer: Pick<Layer, 'codeRange' | 'lineRange'>) =>
+    layer.lineRange ? countLines(code, [layer.codeRange[0], layer.lineRange[0]]) - 1 : 0
+
+// Long code is shown one page at a time: the page that holds the line in focus, or else the
+// line the card rests on.
+export const pageLines = (lines: CodeLine[], restLine = 0) => {
     const count = Math.min(lines.length, CODE.maxLines)
-    const focusLine = Math.max(0, lines.findIndex(line => line.pieces.some(piece => piece.inFocus)))
+    const inFocus = lines.findIndex(line => line.pieces.some(piece => piece.inFocus))
+    const focusLine = inFocus >= 0 ? inFocus : clamp(restLine, 0, Math.max(0, lines.length - 1))
     const page = CODE.maxLines - 2
     const first = clamp(Math.floor(focusLine / page) * page, 0, lines.length - count)
     return {

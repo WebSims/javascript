@@ -370,7 +370,7 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
 
     // Where the line that runs stands on its card: see `linesAt` above.
     const lineCount = countLines(canvas.code, call.codeRange)
-    const lineIndex = countLines(canvas.code, [call.codeRange[0], layer.focus?.[0] ?? call.codeRange[0]]) - 1
+    const lineIndex = countLines(canvas.code, [call.codeRange[0], layer.focus?.[0] ?? layer.lineRange?.[0] ?? call.codeRange[0]]) - 1
     const page = CODE.maxLines - 2
     const first = Math.max(0, Math.min(Math.floor(lineIndex / page) * page, lineCount - CODE.maxLines))
     const lineTop = place.y + (CARD.header + CARD.pad + CODE.padY + (lineIndex - first) * metrics.line) * place.scale

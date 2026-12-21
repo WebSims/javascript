@@ -2,7 +2,7 @@ import React, { useRef } from 'react'
 import { Repeat } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
-import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, pageLines, toLines, toPieces } from '@/components/stage/geometry'
+import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, getRestLine, pageLines, toLines, toPieces } from '@/components/stage/geometry'
 import { EASING, TIMING, getCodeLanding, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import CodeRow from '@/components/stage/CodeRow'
 import ValueTile from '@/components/stage/ValueTile'
@@ -30,7 +30,7 @@ const isSkipped = (layer: Layer, range: Range) => !!layer.skipped?.some(skipped 
 
 // Where the band behind the lines in focus stands.
 const getBand = (code: string, layer: Layer, marks: Range[], metrics: Metrics) => {
-    const { lines } = pageLines(toLines(code, toPieces(code, layer.codeRange, layer.subs, layer.focus, marks)))
+    const { lines } = pageLines(toLines(code, toPieces(code, layer.codeRange, layer.subs, layer.focus, marks)), getRestLine(code, layer))
     const focusLines = lines.flatMap((line, index) => line.pieces.some(piece => piece.inFocus) ? [index] : [])
     // from the first line with code in focus to the last one, empty lines in between included
     const count = focusLines.length > 0 ? focusLines[focusLines.length - 1] - focusLines[0] + 1 : 0
@@ -83,7 +83,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
     const motion = useStageMotion()
     // The code that is passed over is made of pieces of its own, so it can fade.
     const pieces = toPieces(code, layer.codeRange, layer.subs, layer.focus, [...marks, ...(layer.skipped ?? [])])
-    const { lines, hasLinesAbove, hasLinesBelow } = pageLines(toLines(code, pieces))
+    const { lines, hasLinesAbove, hasLinesBelow } = pageLines(toLines(code, pieces), getRestLine(code, layer))
     // the loops that run, by the number of the line each one starts on
     const lineOf = (position: number) => code.slice(0, position).split('\n').length
     const rounds = new Map((layer.loops ?? []).map(loop => [lineOf(loop.at), loop]))
