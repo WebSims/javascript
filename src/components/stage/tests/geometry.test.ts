@@ -353,6 +353,30 @@ describe('the wire from a link to its object', () => {
         expect(Math.min(...xs(second.path))).toBe(Math.min(...xs(first.path)) - SHELF.lane)
         expect(Math.min(...xs(second.path))).toBeGreaterThan(500 - SHELF.indent)
     })
+
+    it('goes around a variable of the row below, through the nearest gap', () => {
+        const link = { x: 600, y: 20, width: 60, height: 20 }
+        // two variables in the row under the link: the first one stands right under it
+        const under = [{ x: 560, y: 46, width: 120, height: 28 }, { x: 688, y: 46, width: 90, height: 28 }]
+        const straight = routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120 })
+        const around = routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120, under })
+        expect(around.end).toEqual(straight.end)
+        expect(around.path).not.toBe(straight.path)
+        // it starts under the link, turns over the row, and goes down in the gap between the two
+        expect(around.path.startsWith('M 630 40')).toBe(true)
+        const [, , ...rest] = numbers(around.path)
+        const points = rest.reduce<[number, number][]>((list, value, index) => index % 2 === 0 ? [...list, [value, rest[index + 1]]] : list, [])
+        const inRow = points.filter(([, y]) => y > 46 && y < 74)
+        for (const [x] of inRow) expect(under.every(block => x <= block.x || x >= block.x + block.width)).toBe(true)
+        expect(points.some(([x]) => x === 684)).toBe(true)
+    })
+
+    it('goes straight down when no variable is in its way', () => {
+        const link = { x: 600, y: 20, width: 60, height: 20 }
+        const aside = [{ x: 700, y: 46, width: 90, height: 28 }]
+        expect(routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120, under: aside }))
+            .toEqual(routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120 }))
+    })
 })
 
 describe('the ways values travel', () => {

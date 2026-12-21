@@ -501,7 +501,13 @@ type WireOptions = {
     lane: number
     // where the objects begin, from the top
     zoneTop: number
+    // What stands between a variable and the objects under it: the variables of the rows below
+    // it, as memory has on a narrow screen. The wire goes around them.
+    under?: Rect[]
 }
+
+// How far a wire stays from a variable it passes: half the gap between two variables.
+const WIRE_CLEARANCE = 4
 
 const roundTo = (value: number) => Math.round(value * 10) / 10
 
@@ -510,7 +516,7 @@ const roundTo = (value: number) => Math.round(value * 10) / 10
 // - A variable beside the objects: the wire crosses the gap and comes in from the left.
 // - A variable above or under the objects: the wire runs along a lane at their left and comes in from the left.
 // So wires never run over an object, and the two sides tell the two kinds of link apart.
-export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTop }: WireOptions): Wire => {
+export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTop, under = [] }: WireOptions): Wire => {
     const y = object.y + Math.min(SHELF.title / 2, object.height / 2)
     const middle = link.y + link.height / 2
 
@@ -533,10 +539,23 @@ export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTo
     const step = (lane % SHELF.lanes) * SHELF.lane
     const laneX = object.x - 10 - step
     const isAbove = link.y + link.height <= zoneTop
-    const dots: [number, number][] = isAbove
-        ? [[link.x + link.width / 2, link.y + link.height], [link.x + link.width / 2, zoneTop - 14 - step], [laneX, zoneTop - 14 - step], [laneX, y], [end.x, y]]
-        : [[link.x, middle], [laneX, middle], [laneX, y], [end.x, y]]
-    return { end, path: toRoundedPath(dots, 8) }
+    if (!isAbove) return { end, path: toRoundedPath([[link.x, middle], [laneX, middle], [laneX, y], [end.x, y]], 8) }
+    const startX = link.x + link.width / 2
+    const bottom = link.y + link.height
+    const turnY = zoneTop - 14 - step
+    // Straight down, unless a variable of a row below is in the way: then the wire turns in
+    // the gap over that row and goes down through the nearest gap between two variables.
+    const isOver = (x: number, block: Rect) => x > block.x - WIRE_CLEARANCE / 2 && x < block.x + block.width + WIRE_CLEARANCE / 2
+    const below = under.filter(block => block.y >= bottom)
+    const crossed = below.filter(block => isOver(startX, block))
+    const free = below
+        .flatMap(block => [block.x - WIRE_CLEARANCE, block.x + block.width + WIRE_CLEARANCE])
+        .filter(x => !below.some(block => isOver(x, block)))
+        .sort((a, b) => Math.abs(a - startX) - Math.abs(b - startX))[0] as number | undefined
+    const down: [number, number][] = crossed.length > 0 && free !== undefined
+        ? [[startX, bottom], [startX, Math.min(...crossed.map(block => block.y)) - WIRE_CLEARANCE], [free, Math.min(...crossed.map(block => block.y)) - WIRE_CLEARANCE], [free, turnY]]
+        : [[startX, bottom], [startX, turnY]]
+    return { end, path: toRoundedPath([...down, [laneX, turnY], [laneX, y], [end.x, y]], 8) }
 }
 
 type Dot = [number, number]

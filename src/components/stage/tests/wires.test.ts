@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
-import { getWireOpacity, isLinkUsed } from '@/components/stage/wires'
+import { getUsedObjects, getWireOpacity, isLinkUsed } from '@/components/stage/wires'
 
 const viewsOf = (code: string) => buildStepViews(runEngine(code), code)
 
@@ -50,5 +50,29 @@ describe('the link a step uses', () => {
 
     it('is no link of a call that is not there', () => {
         expect(isLinkUsed(find('who is a link'), { layerId: 7, name: 'who', scope: 0 })).toBe(false)
+    })
+})
+
+describe('the objects a step uses', () => {
+    const code = 'const ana = { age: 31 }\nconst ben = { age: 25 }\nlet who = ben\nwho.age = 26\nlet n = 1\n'
+    const views = viewsOf(code)
+    const refOf = (name: string) => views[views.length - 1].layers[0].memory.find(cell => cell.name === name)?.ref
+    const usedAt = (start: string) => {
+        const view = views.find(item => item.sentence.startsWith(start))
+        if (!view) throw new Error(`no step says "${start}"`)
+        return [...getUsedObjects(view)]
+    }
+
+    it('is the object behind a link the step reads', () => {
+        expect(usedAt('ben is a link')).toEqual([refOf('ben')])
+    })
+
+    it('is the object a value flies to', () => {
+        expect(usedAt('who.age now holds 26')).toContain(refOf('ben'))
+        expect(usedAt('who.age now holds 26')).not.toContain(refOf('ana'))
+    })
+
+    it('is none when the step has nothing to do with objects', () => {
+        expect(usedAt('n now holds 1')).toEqual([])
     })
 })

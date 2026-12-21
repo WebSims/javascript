@@ -31,6 +31,7 @@ import {
     uniteRects,
 } from '@/components/stage/geometry'
 import { getMemoryWidth } from '@/components/stage/memoryFit'
+import { getUsedObjects } from '@/components/stage/wires'
 
 // The card the camera follows is never drawn bigger than this.
 const MAX_CARD_SCALE = 1.3
@@ -43,6 +44,9 @@ const KEPT_VIEW_PAD = 16
 // The objects a call uses come into view with it when the view stays nearly as big as it is
 // without them: at least this share of it.
 const OBJECT_VIEW_SHARE = 0.8
+// On a narrow screen the objects stand under the main program. They come into view with it
+// while the view stays at least this big, against the main program alone.
+const NARROW_OBJECT_SHARE = 0.6
 
 // Objects that are too far from a call for that are shown again beside its card, or under it
 // on a narrow screen: a peek at them. This is the room between the card and the peek.
@@ -306,17 +310,29 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
         return fitCamera(uniteRects([own, { ...shelfRect, height: last.y + last.height }]), stage, margins, maxZoom)
     }
 
-    // On a narrow screen they stand under it. The ones this step made or changed come into view,
-    // and so does as much of the others as there is room for.
+    // On a narrow screen they stand under it. The ones this step made, changed or reads come
+    // into view, and so does as much of the others as there is room for.
     const before = new Set((views.at(index - 1)?.objects ?? []).map(object => object.ref))
+    const used = getUsedObjects(view)
     const touched = objects
-        .filter((_, position) => !before.has(view.objects[position].ref) || view.objects[position].entries.some(entry => entry.changed))
+        .filter((_, position) => !before.has(view.objects[position].ref) || used.has(view.objects[position].ref) || view.objects[position].entries.some(entry => entry.changed))
         .map(rect => ({ ...rect, x: rect.x + shelfPlace.x, y: rect.y + shelfPlace.y }))
-    const rect = uniteRects([own, ...touched])
-    const zoom = Math.min(maxZoom, getFreeWidth(stage, margins) / rect.width)
-    const room = (stage.height - margins.top - margins.bottom) / zoom
     const bottom = shelfRect.y + shelfRect.height
-    return fitCamera({ ...rect, height: Math.min(Math.max(rect.height, room), bottom - rect.y) }, stage, margins, maxZoom)
+    // from `top` down: the objects in `rects`, and what else there is room for
+    const fitDown = (top: Rect, rects: Rect[]) => {
+        const rect = uniteRects([top, ...rects])
+        const zoom = Math.min(maxZoom, getFreeWidth(stage, margins) / rect.width)
+        const room = (stage.height - margins.top - margins.bottom) / zoom
+        return fitCamera({ ...rect, height: Math.min(Math.max(rect.height, room), bottom - rect.y) }, stage, margins, maxZoom)
+    }
+    const whole = fitDown(own, touched)
+    const smallest = fitCamera(alone, stage, margins, maxZoom).zoom * NARROW_OBJECT_SHARE
+    if (touched.length === 0 || whole.zoom >= smallest) return whole
+    // The objects of the step stand too far under the card to read its code with them in view.
+    // Then the view starts at the line that runs: that line, memory and the objects. And when
+    // even that is too much, the card stays in view and the objects wait under it.
+    const part = layer?.focus ? fitDown({ ...linesAt(layer.focus[0], true), x: own.x, width: own.width }, touched) : null
+    return part && part.zoom >= smallest ? part : fitDown(own, [])
 }
 
 // The peek at the objects the running call uses, when the camera that follows the run shows one

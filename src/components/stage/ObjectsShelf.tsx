@@ -17,6 +17,9 @@ type ObjectsShelfProps = {
     // Set for a peek: the objects a call uses, shown again beside its card, because they stand
     // too far from it. `isNew` when the peek comes with this step.
     peek?: { isNew: boolean }
+    // Set where the lines between the calls run under the objects, as on a narrow screen: the
+    // objects stand on a plate, and the lines pass behind it.
+    hasPlate?: boolean
 }
 
 // What the object's card says when the program has closed the object for changes.
@@ -222,7 +225,7 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
 
 // Objects, arrays and promises stand on the canvas in one column, apart from the calls, because every call
 // can reach them. A variable does not hold one: it holds a link, drawn with the object's badge.
-const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, peek }) => {
+const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, peek, hasPlate }) => {
     const peekRef = useRef<HTMLDivElement>(null)
 
     // A peek comes in with the card of its call, once the camera is there.
@@ -240,6 +243,7 @@ const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, p
             <div ref={peekRef}>
                 {/* a peek has a frame of its own: these are not new objects, they are the ones that stand further away */}
                 {peek && <div aria-hidden='true' className='absolute -inset-2 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/70' />}
+                {hasPlate && !peek && <div aria-hidden='true' data-plate='' className='absolute -inset-2 rounded-2xl border border-slate-200 bg-slate-100' />}
                 <h3 className='relative flex items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
                     {peek ? <Telescope aria-hidden='true' className='h-4 w-4 text-indigo-500' /> : <Shapes aria-hidden='true' className='h-4 w-4 text-indigo-500' />}
                     {peek ? 'Objects this call uses' : 'Objects'}

@@ -454,12 +454,17 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     })
                     return
                 }
+                // On a narrow screen memory has rows: the wire goes around the variables of the rows below.
+                const own = token.closest('[data-cell]')
+                const under = card && metrics.isNarrow
+                    ? [...card.querySelectorAll<HTMLElement>('[data-cell]')].filter(cell => cell !== own).map(cell => toRect(getBoxWithin(cell, card), place))
+                    : []
                 wires.push({
                     key: `${position}-${ref}`,
                     ...routeWire(
                         toRect(getBoxWithin(token, card ?? zone), place),
                         toRect(getBoxWithin(targets[lane], zone), shelf),
-                        { isFromObject: !card, lane, zoneTop: shelf.y },
+                        { isFromObject: !card, lane, zoneTop: shelf.y, under },
                     ),
                     color: getObjectBadge(ref).color,
                     width: 2 * place.scale,
@@ -570,6 +575,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                         objects={view.objects}
                         previous={start?.objects ?? null}
                         style={{ transform: `translate(${shelf.x}px, ${shelf.y}px) scale(${shelf.scale})` }}
+                        hasPlate={metrics.isNarrow}
                     />
                 )}
                 <CallStems calls={lines} />
