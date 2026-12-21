@@ -1,4 +1,4 @@
-import { EXEC_STEP_TYPE, ExecStep, ExecStepType } from '@/core/types'
+import { EXEC_STEP_TYPE, ExecStep, ExecStepType, RunStop } from '@/core/types'
 
 // The steps as the player shows them: the tag, color and name of each kind of step,
 // the color of a scope by its depth, and the colors of the strip under the slider.
@@ -201,3 +201,9 @@ export const getStripColumns = (steps: ExecStep[], width: number): string[] => {
     }
     return columns
 }
+
+// What the player says about a run the simulator stopped in the middle, at every step before
+// the last one. The last step says why in its own sentence.
+export const getStopNotice = (stopped: RunStop) => stopped.reason === 'same'
+    ? 'This program has a loop that never ends, so the simulator stops it.'
+    : 'This program is too long to follow to its end, so the simulator stops it.'

@@ -68,6 +68,15 @@ export const getUncaughtError = (lastStep: ExecStep | undefined): string | undef
     return value?.type === 'primitive' ? String(value.value).replace(/^Uncaught /, '') : 'an error'
 }
 
+// What to tell the learner when the simulator stopped their program in the middle, because it
+// would not end by itself. undefined for a program that got to its end.
+export const getStopLine = (lastStep: ExecStep | undefined): string | undefined => {
+    if (!lastStep?.stopped) return undefined
+    return lastStep.stopped.reason === 'same'
+        ? 'Your program never ends: its loop goes around again and again, and nothing changes. Play it to see. What should change in each round?'
+        : `Your program was stopped after ${lastStep.index.toLocaleString('en-US')} steps, with no end in sight. Is there a loop that never ends? Play it to see.`
+}
+
 // How the learner's own code is doing.
 export type TryState =
     | { status: 'checking' }
@@ -96,6 +105,9 @@ export const getTryState = ({ draft, astError, simulatorError, isRunning, steps,
     if (simulatorError) return { status: 'broken', message: simulatorError }
     if (stepsCode !== draft) return { status: 'checking' }
     const lastStep = steps[steps.length - 1]
+    // A program that was stopped has no end, whatever its variables hold at that moment.
+    const stop = getStopLine(lastStep)
+    if (stop) return { status: 'broken', message: stop }
     const missed = goals.find(goal => !isGoalReached(goal, lastStep))
     if (!missed) return { status: 'reached' }
     const error = getUncaughtError(lastStep)

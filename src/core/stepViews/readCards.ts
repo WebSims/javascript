@@ -1,10 +1,11 @@
 import * as ESTree from 'estree'
+import type { RunStop } from '@/core/types'
 import type { Layer } from '@/core/stepViews/types'
 import { formatError, formatShort, formatValue, isEmptyScope, isFunctionValue } from '@/core/stepViews/values'
 import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
-import { PendingCall, Reader, nameOf, release } from '@/core/stepViews/reading'
+import { Moment, PendingCall, Reader, Tools, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
 
@@ -393,7 +394,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
     } else if (node.type === 'StaticBlock') {
         note.sentence = 'Leave the static { } block.'
     } else {
-        note.sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : 'Leave the { } block.'
+        note.sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : `Leave the { } block.${describeGone(tools, moment)}`
     }
     // The scope that ends here stays alive when a function made in it can still be reached.
     const ended = before?.memorySnapshot.scopes[change.scopeIndex]
@@ -408,9 +409,50 @@ export const readScopeClosing: Reader = (tools, moment) => {
     }
 }
 
+// The tests that ask a question, like `i < 3` or `!done`: their answer is true or false.
+const ASKS = ['BinaryExpression', 'UnaryExpression', 'LogicalExpression']
+
+// The simulator stopped the program in the middle. The cards stay as they are: nothing has
+// finished. A phone shows two lines of a sentence, so the reason comes first, and the round
+// is left to the card.
+const readStop = ({ src }: Tools, { frame, step, note }: Moment, { reason, loop }: RunStop) => {
+    const test = loop && 'test' in loop.node ? loop.node.test : null
+    if (reason === 'same') {
+        // `while (true)` and `for (;;)` have no test that could turn false.
+        const why = !test || test.type === 'Literal' ? 'Nothing changes and no break ends the loop'
+            : `Nothing changes, so ${src(test)} ${ASKS.includes(test.type) ? 'stays true forever' : 'keeps the loop going'}`
+        note.sentence = `${why}. The simulator stops here.`
+    } else {
+        const steps = `Stopped after ${step.index.toLocaleString('en-US')} steps.`
+        note.sentence = loop ? `${steps} Does the loop on line ${loop.node.loc?.start.line} ever end?` : `${steps} Try it with a smaller number.`
+    }
+    // The test of the loop shows as the place to look, when the loop runs on the top card.
+    if (test && frame.loops?.some(item => item.node === loop?.node)) note.focusOverride = (test as RangedNode).range
+}
+
+// What a { } block made for itself is gone when the code leaves it: which names, and where
+// they lived. '' when it made nothing, or when a function still uses its memory.
+const describeGone = (tools: Tools, moment: Moment): string => {
+    const { step, before, memory } = moment
+    const change = step.memoryChange
+    if (change.type !== 'pop_scope') return ''
+    const scope = before?.memorySnapshot.scopes[change.scopeIndex]
+    const names = scope ? Object.keys(scope.variables) : []
+    if (!scope || names.length === 0 || memory.ended[scope.id]) return ''
+    const word = tools.blockOf(scope.id)
+    const [are, they] = names.length > 1 ? ['are', 'they'] : ['is', 'it']
+    // each round of a loop goes into the block anew
+    const why = word?.endsWith('loop') ? 'each round makes its own' : `${they} lived only inside ${word && word !== 'block' ? `the ${word}` : 'this { } block'}`
+    return ` ${listNames(names)} ${are} gone from memory: ${why}.`
+}
+
 // The run is over.
-export const readScriptEnd: Reader = (_, moment) => {
+export const readScriptEnd: Reader = (tools, moment) => {
     const { frames, step, heap, note } = moment
+    if (step.stopped) {
+        readStop(tools, moment, step.stopped)
+        return
+    }
     if (step.bubbleUp === 'throw') {
         const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
         const printed = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value) : 'Uncaught an error'

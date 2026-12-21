@@ -11,6 +11,7 @@ import { getNextPlaySpeed, getPlaySpeed } from '@/configs/playSpeeds'
 import StepSlider from './StepSlider'
 import StepNote from './StepNote'
 import EndChoices from './EndChoices'
+import StopNotice from './StopNotice'
 
 type PlayerButtonProps = {
     label: string
@@ -224,6 +225,11 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
                 a line of the player. */}
             {canReplay && (
                 <EndChoices className="order-0 w-full pb-1 pt-0.5 short:hidden animate-in fade-in duration-300 motion-reduce:animate-none lg:absolute lg:bottom-full lg:right-3 lg:z-40 lg:mb-3 lg:w-auto lg:rounded-xl lg:border lg:border-slate-200 lg:bg-white lg:p-2 lg:pl-3.5 lg:shadow-lg lg:slide-in-from-bottom-2" />
+            )}
+            {/* In the playground, a run the simulator had to stop says so from its first step, in the
+                same places. A lesson has its coach to say it. */}
+            {isFree && !isAtEnd && !isDisabled && (
+                <StopNotice className="order-0 w-full px-1.5 pb-1 pt-1 short:hidden lg:absolute lg:bottom-full lg:right-3 lg:z-40 lg:mb-3 lg:w-auto lg:max-w-md lg:rounded-xl lg:border lg:border-amber-200 lg:bg-amber-50 lg:p-2 lg:pl-3.5 lg:shadow-lg" />
             )}
             <StepNote className="order-1 w-full short:order-3 short:w-auto short:flex-1 lg:hidden" />
 

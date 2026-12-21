@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { parseCode } from '@/core'
 import { getPatternNames } from '@/core/hoisting'
-import { expectSameAsModule, expectSameAsNode } from '@/core/tests/run'
+import { expectSameAsModule, expectSameAsNode, runEngine } from '@/core/tests/run'
 
 // Every example in the app runs like real JavaScript and ends with the same variables.
 
@@ -36,9 +36,14 @@ const programs = fs.readdirSync(PROGRAMS_DIR)
 // lines are compared and not the variables.
 const WITH_AWAIT = ['await-main', 'for-await', 'async-generator']
 
+// Examples that never end, to show what a program does then: Node would run them forever. The
+// simulator stops them, since no round changes anything.
+const NEVER_END = ['endless-loop']
+
 describe('the examples', () => {
     it.each(examples)('%s', (name, code) => {
-        if (WITH_AWAIT.includes(name)) expectSameAsModule(code)
+        if (NEVER_END.includes(name)) expect(runEngine(code).pop()?.stopped?.reason).toBe('same')
+        else if (WITH_AWAIT.includes(name)) expectSameAsModule(code)
         else expectSameAsNode(code, topLevelNames(code))
     })
 })

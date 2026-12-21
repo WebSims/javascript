@@ -59,3 +59,62 @@ describe('the number of a timer', () => {
         expect(sentences).toContain('A timer is set: done runs after 200 ms. The code does not wait. The arrow function gives back the timer\'s number, 1.')
     })
 })
+
+describe('a property read through a name or a sum', () => {
+    it('says which property it is this time', () => {
+        const sentences = sentencesOf('const cat = { name: "Milo", age: 4, "two words": 1 }\nconst key = "age"\nconst age = cat[key]\nconst list = [5, 6, 7]\nlet i = 1\nconst item = list[i + 1]\nconst odd = cat["two " + "words"]')
+        expect(sentences).toContain('cat[key] is cat.age here: 4.')
+        expect(sentences).toContain('list[i + 1] is list[2] here: 7.')
+        expect(sentences).toContain('cat["two " + "words"] is cat["two words"] here: 1.')
+    })
+
+    it('reads as before when the place is written in the code', () => {
+        const sentences = sentencesOf('const list = [5, 6]\nconst cat = { age: 4 }\nconst a = list[0]\nconst b = cat["age"]')
+        expect(sentences).toContain('list[0] is 5.')
+        expect(sentences).toContain('cat["age"] is 4.')
+    })
+})
+
+describe('a test that compares nothing', () => {
+    it('is asked as "Is x true?"', () => {
+        const sentences = sentencesOf('const list = [1]\nlet done = false\nif (!done) { done = true }\nif (done) { done = false }\nif (done) { done = true } else if (list.length) { done = true }\nif (list.length > 0) { done = false }')
+        expect(sentences).toContain('Next: check the if. Is !done true?')
+        expect(sentences).toContain('Next: check the if. Is done true?')
+        expect(sentences).toContain('Next: check the else if. Is list.length true?')
+        expect(sentences).toContain('Next: check the if. Is list.length > 0?')
+    })
+})
+
+describe('the end of a { } block', () => {
+    it('says which names are gone, and where they lived', () => {
+        const sentences = sentencesOf('let n = 1\nif (n > 0) {\n  const twice = n * 2\n  n = twice\n}\nfor (let i = 0; i < 1; i++) {\n  const tmp = i\n  n += tmp\n}\n{\n  let a = 1\n  let b = 2\n  n += a + b\n}\ntry {\n  null.x\n} catch (error) {\n  n = 0\n}')
+        expect(sentences).toContain('Leave the { } block. twice is gone from memory: it lived only inside the if.')
+        expect(sentences).toContain('Leave the { } block. tmp is gone from memory: each round makes its own.')
+        expect(sentences).toContain('Leave the { } block. a and b are gone from memory: they lived only inside this { } block.')
+        expect(sentences).toContain('Leave the { } block. error is gone from memory: it lived only inside the catch.')
+    })
+})
+
+describe('an error object', () => {
+    it('is said to be made, like any other object', () => {
+        const sentences = sentencesOf('const problem = new Error("no milk")\nconst other = new TypeError("not a number")')
+        expect(sentences).toContain('A new error object is made: Error: no milk.')
+        expect(sentences).toContain('A new error object is made: TypeError: not a number.')
+    })
+})
+
+describe('a call that changes a variable of another card', () => {
+    it('says where that variable lives', () => {
+        const sentences = sentencesOf('let count = 0\nfunction add() { count = count + 1 }\nfunction bump() { count++ }\nfunction more() { count += 2 }\nadd()\nbump()\nmore()\ncount = 9')
+        expect(sentences).toContain('count now holds 1. It lives in the main program\'s memory.')
+        expect(sentences).toContain('count++ adds 1 to count: 1 + 1 is 2. count now holds 2, in the main program\'s memory.')
+        expect(sentences).toContain('count += 2 means count = count + 2. 2 + 2 is 4, so count now holds 4, in the main program\'s memory.')
+        // its own card changes it: nothing to add
+        expect(sentences).toContain('count now holds 9.')
+    })
+
+    it('names the call when the variable is of a call that still runs', () => {
+        const sentences = sentencesOf('function outer() {\n  let n = 0\n  function inner() { n = 5 }\n  inner()\n  return n\n}\nouter()')
+        expect(sentences).toContain('n now holds 5. It lives in outer()\'s memory.')
+    })
+})

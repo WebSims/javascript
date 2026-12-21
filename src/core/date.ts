@@ -62,6 +62,7 @@ export const DATE_NATIVES: Record<string, Native> = {
     // new Date(): now. new Date("2024-03-10") or new Date(milliseconds): that moment.
     // new Date(2024, 2, 10): that day, where months count from 0. Date() without new: now, as text.
     'Date': function (call) {
+        this.unseen++
         if (!call.isNew) return primitive(new Date().toString())
         const first = arg(call, 0)
         const copied = dateOf.call(this, first)
@@ -72,7 +73,10 @@ export const DATE_NATIVES: Record<string, Native> = {
         else time = new Date(toRaw.call(this, first) as string | number).getTime()
         return createDate.call(this, time)
     },
-    'Date.now': function () { return primitive(Date.now()) },
+    'Date.now': function () {
+        this.unseen++
+        return primitive(Date.now())
+    },
     'Date.parse': function (call) { return primitive(Date.parse(this.toString(arg(call, 0)))) },
     'Date.UTC': function (call) { return primitive(Date.UTC(...numbers.call(this, call) as [number])) },
     ...Object.fromEntries(DATE_METHODS.map(method => [`Date.prototype.${method}`, dateMethod(method)])),

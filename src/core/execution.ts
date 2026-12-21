@@ -415,17 +415,24 @@ execHandlers["ForStatement"] = function* (astNode, options) {
             yield* this.traverseExec(astNode.init, inner)
             if (astNode.init.type !== 'VariableDeclaration') this.popMemval()
         }
-        while (true) {
-            if (astNode.test) {
-                yield* this.traverseShown(astNode.test, inner)
-                if (!this.toBoolean(this.popMemval())) break
+        const watch = this.watchLoop()
+        try {
+            while (true) {
+                this.startRound(astNode, watch)
+                if (astNode.test) {
+                    yield* this.traverseShown(astNode.test, inner)
+                    if (!this.toBoolean(this.popMemval())) break
+                }
+                if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
+                if (hasOwnVariables) this.renewCurrentScope()
+                if (astNode.update) {
+                    yield* this.traverseExec(astNode.update, inner)
+                    this.popMemval()
+                }
             }
-            if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
-            if (hasOwnVariables) this.renewCurrentScope()
-            if (astNode.update) {
-                yield* this.traverseExec(astNode.update, inner)
-                this.popMemval()
-            }
+        } catch (signal) {
+            this.leaveLoop(signal, astNode, watch, options)
+            throw signal
         }
     })
 
@@ -436,10 +443,17 @@ execHandlers["WhileStatement"] = function* (astNode, options) {
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
-    while (true) {
-        yield* this.traverseShown(astNode.test, inner)
-        if (!this.toBoolean(this.popMemval())) break
-        if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
+    const watch = this.watchLoop()
+    try {
+        while (true) {
+            this.startRound(astNode, watch)
+            yield* this.traverseShown(astNode.test, inner)
+            if (!this.toBoolean(this.popMemval())) break
+            if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
+        }
+    } catch (signal) {
+        this.leaveLoop(signal, astNode, watch, options)
+        throw signal
     }
     this.addExecutedStep(astNode)
 }
@@ -448,10 +462,17 @@ execHandlers["DoWhileStatement"] = function* (astNode, options) {
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
-    while (true) {
-        if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
-        yield* this.traverseShown(astNode.test, inner)
-        if (!this.toBoolean(this.popMemval())) break
+    const watch = this.watchLoop()
+    try {
+        while (true) {
+            this.startRound(astNode, watch)
+            if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
+            yield* this.traverseShown(astNode.test, inner)
+            if (!this.toBoolean(this.popMemval())) break
+        }
+    } catch (signal) {
+        this.leaveLoop(signal, astNode, watch, options)
+        throw signal
     }
     this.addExecutedStep(astNode)
 }
@@ -595,23 +616,30 @@ execHandlers["ForOfStatement"] = function* (astNode, options) {
     yield* this.runInScope(astNode, SCOPE_KIND.LOOP, this.getCurrentScope().id, () => {
         hoistLoopHead.call(this, astNode.left)
     }, function* () {
-        for (let index = 0; ; index++) {
-            const item = items.next()
-            if (!item) break
-            if (index > 0 && hasOwnVariables) this.renewCurrentScope()
-            let outcome: 'break' | 'next'
-            try {
-                yield* bindLoopHead.call(this, astNode.left, item, inner)
-                outcome = yield* runLoopBody.call(this, astNode.body, inner, labels)
-            } catch (bubbleUp) {
-                // The loop is left early, so the iterator is told that no more items are needed.
-                leaveIteration.call(this, items, bubbleUp)
-                throw bubbleUp
+        const watch = this.watchLoop()
+        try {
+            for (let index = 0; ; index++) {
+                const item = items.next()
+                if (!item) break
+                if (index > 0 && hasOwnVariables) this.renewCurrentScope()
+                watch.rounds++
+                let outcome: 'break' | 'next'
+                try {
+                    yield* bindLoopHead.call(this, astNode.left, item, inner)
+                    outcome = yield* runLoopBody.call(this, astNode.body, inner, labels)
+                } catch (bubbleUp) {
+                    // The loop is left early, so the iterator is told that no more items are needed.
+                    leaveIteration.call(this, items, bubbleUp)
+                    throw bubbleUp
+                }
+                if (outcome === 'break') {
+                    items.close()
+                    break
+                }
             }
-            if (outcome === 'break') {
-                items.close()
-                break
-            }
+        } catch (signal) {
+            this.leaveLoop(signal, astNode, watch, options)
+            throw signal
         }
     })
 

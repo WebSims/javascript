@@ -388,6 +388,15 @@ export type ExecStepType =
     | 'job'
     | 'settle'
 
+// Why the simulator stopped a program in the middle: left alone, it would not end, or not soon.
+export type RunStop = {
+    // 'same': a loop went around again and again and nothing changed, so it can never end.
+    // 'steps': the run got as long as the simulator follows a program.
+    reason: 'same' | 'steps'
+    // the loop that kept the program going, when there is one, and the rounds it had started
+    loop?: { node: ESTree.Node, rounds: number }
+}
+
 // Represents a single step in the code execution simulation
 export type ExecStep = {
     index: number // Sequential step index
@@ -423,6 +432,8 @@ export type ExecStep = {
     // on the last step, when the simulator stopped a timer that renews itself without end, like a
     // setInterval nothing clears: how many times in a row it ran
     timersStopped?: number
+    // on the last step, when the simulator stopped the program in the middle: why
+    stopped?: RunStop
     // on the 'evaluated' step of a call to a built-in function: which one ran, like 'console.log'
     nativeCall?: string
     // on the 'function_call' step of a function that a built-in calls, like the one given to
@@ -452,6 +463,8 @@ export type TraverseASTOptions = {
     chained?: boolean
     // the code of an async generator function: its yield and its return wait for their value
     asyncGenerator?: boolean
+    // the code of a generator function, async or not: it runs when its items are asked for
+    generator?: boolean
 }
 
 // ----- Pausing -----

@@ -77,7 +77,7 @@ export const readExecuting: Reader = (tools, moment) => {
     } else if (statement.type === 'IfStatement') {
         // An if written right after an else is the next question of the same chain.
         const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
-        note.sentence = `Next: check the ${isElseIf ? 'else if' : 'if'}. Is ${src(statement.test)}?`
+        note.sentence = `Next: check the ${isElseIf ? 'else if' : 'if'}.${askTest(statement.test, src)}`
     } else if (statement.type === 'ReturnStatement') {
         note.sentence = statement.argument ? `Next: give back ${src(statement.argument)}.` : 'Next: stop and give back nothing.'
     } else if (statement.type === 'ExpressionStatement') {
@@ -149,6 +149,39 @@ const goToHead = (tools: Tools, moment: Moment) => {
     }
 }
 
+const COMPARISONS = ['<', '>', '<=', '>=', '==', '===', '!=', '!==']
+
+// A test as a question, with a space before it: " Is n > 3?". A test that compares nothing,
+// like a name or a call, is asked as " Is ready true?". '' for a test too long to quote.
+const askTest = (test: ESTree.Node, src: Tools['src']) => {
+    const written = src(test)
+    if (written.length > MAX_QUOTE) return ''
+    return test.type === 'BinaryExpression' && COMPARISONS.includes(test.operator) ? ` Is ${written}?` : ` Is ${written} true?`
+}
+
+// The test of a loop, or the last part of a for, is about to be worked out: the sentence says
+// when the loop does that. null for any other code, and for a test that is only a name or a value.
+const describeLoopPart = (tools: Tools, moment: Moment): string | null => {
+    const { step, node, frame } = moment
+    const loop = tools.heads.get(step.node as ESTree.Node)
+    if (!loop || node.type === 'Identifier' || node.type === 'Literal') return null
+    const rounds = [...(frame.loops ?? [])].reverse().find(item => item.node === loop)?.rounds ?? 0
+    const written = tools.src(node)
+    const asks = askTest(node, tools.src)
+    if ((loop.type === 'ForStatement' || loop.type === 'WhileStatement') && loop.test === (step.node as ESTree.Node)) {
+        if (rounds === 0) return `Before each round, the loop checks its test.${asks}`
+        // the last part of a for has said that the round is over
+        return loop.type === 'ForStatement' && loop.update ? `Then the loop checks its test again.${asks}` : `Round ${rounds} is over. The loop checks its test again.${asks}`
+    }
+    if (loop.type === 'DoWhileStatement' && loop.test === (step.node as ESTree.Node)) {
+        return rounds <= 1 ? `After each round, the loop checks its test.${asks}` : `Round ${rounds} is over. The loop checks its test again.${asks}`
+    }
+    if (loop.type === 'ForStatement' && loop.update === (step.node as ESTree.Node)) {
+        return `Round ${rounds} is over. The for loop runs its last part${written.length > MAX_QUOTE ? '' : `, ${written}`}.`
+    }
+    return null
+}
+
 // A part of the line is about to be worked out.
 export const readEvaluating: Reader = (tools, moment) => {
     const { code, members, src } = tools
@@ -156,7 +189,10 @@ export const readEvaluating: Reader = (tools, moment) => {
     const expression = node as ESTree.Expression
     const member = members.get(step.node as ESTree.Node)
     goToHead(tools, moment)
-    if (expression.type === 'Identifier') {
+    const loopPart = describeLoopPart(tools, moment)
+    if (loopPart) {
+        note.sentence = loopPart
+    } else if (expression.type === 'Identifier') {
         // Only a name built into JavaScript that is a test, like `while (undefined)`.
         note.sentence = `Read ${expression.name}.`
     } else if (expression.type === 'Literal') {
@@ -232,7 +268,11 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
     const oldText = formatValue(old, before.memorySnapshot.heap)
     const newText = formatValue(change.value, heap)
     const ownerId = change.type === 'write_variable' ? findOwner(frames, step, change.scopeIndex, change.scopeId) : undefined
-    const where = change.type === 'write_variable' && change.scopeIndex < 0 && ownerId !== undefined ? `, in ${keptPlace(ownerId, reading)}` : ''
+    // a variable of another card: said where it lives, like a read says where it was found
+    const owner = frames.find(item => item.id === ownerId)
+    const where = change.type !== 'write_variable' || ownerId === undefined ? ''
+        : change.scopeIndex < 0 ? `, in ${keptPlace(ownerId, reading)}`
+            : owner && owner !== frame ? `, in ${nameOf(owner)}'s memory` : ''
     const holds = `${name} now holds ${newText}${where}.`
 
     if (isUpdate) {
@@ -324,6 +364,11 @@ const readMember = (tools: Tools, moment: Moment) => {
     note.sentence = `${text} is ${formatHeld(value, heap)}.`
     const target = frame.subs.get(rangeKey((expression.object as RangedNode).range))
     const key = getMemberKey(expression, frame)
+    // `cat[key]`: which property that is this time.
+    if (expression.computed && expression.property.type !== 'Literal' && key !== null && text.length <= MAX_QUOTE / 2) {
+        const place = /^\d+$/.test(key) ? `[${key}]` : /^[A-Za-z_$][\w$]*$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`
+        note.sentence = `${text} is ${src(expression.object)}${place} here: ${formatHeld(value, heap)}.`
+    }
     if (target?.ref === undefined || key === null) return
     const row = findRow(memory, target.ref, key)
     const held = heap[target.ref]
@@ -572,7 +617,11 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = describePrint(step.nativeCall as string, line, entry?.type === 'table')
             ?? (line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.')
     } else if (step.nativeCall) {
-        if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? describeAnswer(expression, before, valueText, src)
+        // `new Error("no")`: said like any other object that is made
+        const made = step.memoryChange.type === 'create_heap_object' && value?.type === 'reference' ? heap[value.ref] : undefined
+        const isError = made?.type === 'object' && errorName(made, heap) !== undefined
+        if (isError) note.sentence = `A new error object is made: ${valueText}.`
+        else if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? describeAnswer(expression, before, valueText, src)
         note.sentence += describeSkipped(expression, moment)
         // A built-in like push changed an object that another name leads to as well.
         const changed = step.memoryChange
@@ -658,7 +707,10 @@ const readValue: Reader = (tools, moment) => {
         }
         if (change.type === 'write_variable') {
             const ownerId = findOwner(frames, step, change.scopeIndex, change.scopeId)
+            const owner = frames.find(item => item.id === ownerId)
             if (change.scopeIndex < 0 && ownerId !== undefined) note.sentence = `${src(expression.left)} now holds ${held}, in ${keptPlace(ownerId, reading)}.`
+            // a variable of another card: said where it lives, like a read says where it was found
+            else if (owner && owner !== frame && expression.left.type === 'Identifier') note.sentence += ` It lives in ${nameOf(owner)}'s memory.`
             // A property of the global object is a variable of the main program.
             if (expression.left.type === 'MemberExpression') {
                 note.sentence = `${src(expression.left.object)} is the global object, so ${change.variableName} is a variable of the main program: it now holds ${held}.`
