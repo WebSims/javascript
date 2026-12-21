@@ -339,7 +339,12 @@ const HELP: Help[] = [
     {
         name: 'TypeError',
         message: /^Assignment to constant variable\.$/,
-        say: () => 'A variable made with const keeps its value for good. Make it with let if it must change.',
+        say: site => {
+            const { node } = site
+            const target = node.type === 'AssignmentExpression' ? node.left : node.type === 'UpdateExpression' ? node.argument : node
+            const what = target.type === 'Identifier' ? `${target.name} was made with const, so it` : 'A variable made with const'
+            return `${what} keeps its first value for good. Make it with let if it must change.`
+        },
     },
     {
         name: 'TypeError',

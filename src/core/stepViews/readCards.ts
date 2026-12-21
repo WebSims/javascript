@@ -374,7 +374,7 @@ export const readScriptEnd: Reader = (_, moment) => {
         const text = printed.replace(/^Uncaught (\(in promise\) )?/, '')
         note.sentence = printed.startsWith('Uncaught (in promise)')
             ? `The program stopped: a promise was rejected with ${text}, and nothing caught it.`
-            : `The program stopped: nothing caught the error ${text}.`
+            : `The program stopped: nothing caught the error ${text.replace(/\.$/, '')}.`
         frames.forEach(item => { item.status = 'done' })
         return
     }
