@@ -60,6 +60,8 @@ export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
     const [run, setRun] = useState<Run>(NO_RUN)
     const [simulatorError, setSimulatorError] = useState<string | null>(null)
     const [runLimit, setRunLimit] = useState<Limit | null>(null)
+    // the line the run was on when a limit stopped it
+    const [runLimitLine, setRunLimitLine] = useState<number | null>(null)
     // the program that is about to run, with its code
     const [pending, setPending] = useState<{ program: ESTree.Program, code: string } | null>(null)
     // the program the steps were made from
@@ -79,12 +81,14 @@ export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
                 setRun({ steps: runProgram(pending.program, undefined, HOST), code: pending.code })
                 setSimulatorError(null)
                 setRunLimit(null)
+                setRunLimitLine(null)
                 ranRef.current = pending.program
                 handleRun()
             } catch (error) {
                 console.error('Simulator error:', error)
                 setSimulatorError(error instanceof Error ? error.message : 'Unknown error')
                 setRunLimit(error instanceof LimitError ? error.limit : null)
+                setRunLimitLine(error instanceof LimitError ? error.line : null)
                 setRun(NO_RUN)
             }
             // Another program may be waiting by now.
@@ -106,6 +110,7 @@ export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
         stepViews,
         simulatorError,
         runLimit,
+        runLimitLine,
         // true from the moment a program is about to run until its steps are there
         isRunning: pending !== null,
     }

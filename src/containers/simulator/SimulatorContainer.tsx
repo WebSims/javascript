@@ -14,6 +14,7 @@ import { CodeLinkProvider } from '@/contexts/CodeLinkContext'
 import Welcome from '@/components/simulator/start/Welcome'
 import NoCode from '@/components/simulator/start/NoCode'
 import CodeMistake from '@/components/simulator/start/CodeMistake'
+import RunStopped from '@/components/simulator/start/RunStopped'
 import { askEditorJump, type EditorPlace } from '@/lib/editorJump'
 import ShareProgram from '@/components/simulator/share/ShareProgram'
 import { useCodeAddress } from '@/hooks/useCodeAddress'
@@ -41,7 +42,7 @@ const examplesMap = getExamplesMap()
 const SimulatorContainer: React.FC = () => {
   const navigate = useNavigate()
   const { exampleId, sharedCode, isOwn, ownPath } = useCodeAddress()
-  const { files, initializeFiles, activeFile, astError } = useSimulatorStore()
+  const { files, initializeFiles, activeFile, astError, simulatorError, runLimit, runLimitLine, isRunning } = useSimulatorStore()
   const { currentMode, toggleMode } = useModeToggle()
   const { shouldShowDrawer, dismissDrawer } = useEmailReminderTrigger()
   const isBlank = (files[activeFile] ?? '').trim() === ''
@@ -118,7 +119,8 @@ const SimulatorContainer: React.FC = () => {
         {currentMode === 'RUN' && (
           isBlank ? <NoCode onWrite={toggleMode} />
             : astError ? <CodeMistake code={files[activeFile] ?? ''} error={astError} onFix={handleFix} />
-              : <RunMode isFree />
+              : simulatorError && !isRunning ? <RunStopped code={files[activeFile] ?? ''} message={simulatorError} limit={runLimit} line={runLimitLine} onChange={handleFix} />
+                : <RunMode isFree />
         )}
       </main>
       <EmailReminder

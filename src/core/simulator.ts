@@ -99,11 +99,14 @@ export type Limit = 'steps' | 'memory' | 'depth'
 // often, with the code: the run is only too long or too big to show.
 export class LimitError extends Error {
     limit: Limit
+    // the line of the code the run was on when it was stopped, when that is known
+    line: number | null
 
-    constructor(limit: Limit, message: string) {
+    constructor(limit: Limit, message: string, line: number | null = null) {
         super(message)
         this.name = 'LimitError'
         this.limit = limit
+        this.line = line
     }
 }
 
@@ -558,14 +561,14 @@ class Simulator {
     addStep(astNode: ESTree.BaseNode, type: ExecStepType, bubbleUp?: BubbleUp) {
         const { maxSteps, memoryBudget } = this.limits
         if (this.stepCounter >= maxSteps) {
-            throw new LimitError('steps', `This code takes more than ${maxSteps.toLocaleString('en-US')} steps, so it was stopped. Is there a loop that never ends? If not, try it with a smaller number.`)
+            throw new LimitError('steps', `This code takes more than ${maxSteps.toLocaleString('en-US')} steps, so it was stopped. Is there a loop that never ends? If not, try it with a smaller number.`, astNode.loc?.start.line ?? null)
         }
         const memorySnapshot = this.createMemorySnapshot()
         if (this.keptValues > memoryBudget) {
             // Every call that waits stays in the memory of each later step, so deep calls fill it fast.
             throw new LimitError('memory', this.callDepth > DEEP_CALLS
                 ? `This code has ${this.callDepth.toLocaleString('en-US')} calls waiting inside each other, and every step keeps all of them. That is more than the simulator can keep, so it was stopped. Is there a function that calls itself without end? If not, try it with a smaller number.`
-                : 'This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.')
+                : 'This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.', astNode.loc?.start.line ?? null)
         }
         const step: ExecStep = {
             index: this.stepCounter++,

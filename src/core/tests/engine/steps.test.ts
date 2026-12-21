@@ -262,6 +262,18 @@ describe('errors in the steps', () => {
         expect(runEngine('let i = 0\nwhile (i < 3) { i++ }', { maxSteps: 200 }).length).toBeLessThan(200)
     })
 
+    it('says which line the run was on when it was stopped', () => {
+        const code = 'let n = 0\n\nwhile (true) {\n  n = n + 1\n}\nlet after = 1'
+        let line: number | null = null
+        try {
+            runEngine(code, { maxSteps: 300 })
+        } catch (error) {
+            line = (error as { line: number | null }).line
+        }
+        // somewhere in the loop: its check or its body
+        expect(line === 3 || line === 4).toBe(true)
+    })
+
     it('stops at the limit inside try, catch and finally too', () => {
         const code = 'let rounds = 0\ntry {\n  while (true) { rounds++ }\n} catch (e) {\n  rounds = -1\n} finally {\n  rounds = -2\n}'
         expect(() => runEngine(code, { maxSteps: 500 })).toThrow('more than 500 steps')
