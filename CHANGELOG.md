@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.41.1 (2026-12-21)
+
+Comments and the names of called functions are easier to read in code mode.
+
+### Fixes
+
+- **a11y:** give comments and called function names enough contrast in code mode (43f0e6a)
+
 ## 2.41.0 (2026-12-21)
 
 Long variable names and values in memory are shown whole: the memory panel grows with the program and a row shares its width between name and value.
