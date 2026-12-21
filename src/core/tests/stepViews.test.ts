@@ -522,3 +522,44 @@ describe('step views of a tagged template', () => {
         expect(sentences[sentences.length - 1]).toBe('Done! who is "Ana", a is "Hi Ana", b is "a\\\\nAna".')
     })
 })
+
+describe('the console beyond console.log', () => {
+    const lastOutput = (code: string) => {
+        const views = viewsOf(code)
+        return views[views.length - 1].output
+    }
+
+    it('draws console.table as a table, a row for each item', () => {
+        expect(lastOutput('console.table([{ name: "Ana", age: 30 }, { name: "Bo", admin: true }])')).toEqual([[
+            '┌─────────┬───────┬─────┬───────┐',
+            '│ (index) │ name  │ age │ admin │',
+            '├─────────┼───────┼─────┼───────┤',
+            '│ 0       │ "Ana" │ 30  │       │',
+            '│ 1       │ "Bo"  │     │ true  │',
+            '└─────────┴───────┴─────┴───────┘',
+        ].join('\n')])
+    })
+
+    it('keeps only the asked columns, and puts plain values under Values', () => {
+        expect(lastOutput('console.table([{ a: 1, b: 2 }], ["b"])\nconsole.table(["x", 2])')).toEqual([
+            ['┌─────────┬───┐', '│ (index) │ b │', '├─────────┼───┤', '│ 0       │ 2 │', '└─────────┴───┘'].join('\n'),
+            ['┌─────────┬────────┐', '│ (index) │ Values │', '├─────────┼────────┤', '│ 0       │ "x"    │', '│ 1       │ 2      │', '└─────────┴────────┘'].join('\n'),
+        ])
+    })
+
+    it('moves the lines of a group in', () => {
+        expect(lastOutput('console.group("Totals")\nconsole.log("sum", 3)\nconsole.group()\nconsole.log("deep")\nconsole.groupEnd()\nconsole.groupEnd()\nconsole.log("out")')).toEqual(['Totals', '  sum 3', '    deep', 'out'])
+    })
+
+    it('says what each of them does', () => {
+        const sentences = viewsOf('console.table([{ a: 1 }])\nconsole.group("G")\nconsole.groupEnd()\nconsole.count()\nconsole.assert(1 > 2, "no")\nconsole.assert(true)\nconsole.time()\nconsole.timeEnd()').map(view => view.sentence)
+        expect(sentences).toContain('Print the list as a table on the screen: a row for each item, a column for each property.')
+        expect(sentences).toContain('Print G as the name of a group. The lines printed after it are moved in.')
+        expect(sentences).toContain('The group ends: the next printed lines are not moved in any more.')
+        expect(sentences).toContain('Count one more for this label, and print default: 1 on the screen.')
+        expect(sentences).toContain('The check is false, so console.assert prints Assertion failed: no.')
+        expect(sentences).toContain('The check is true, so console.assert prints nothing.')
+        expect(sentences).toContain('Start a stopwatch. console.timeEnd will print how long it ran.')
+        expect(sentences).toContain('Print how long the stopwatch has run: default: 0ms. The clock here only moves while the program waits for a timer.')
+    })
+})

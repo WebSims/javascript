@@ -283,7 +283,7 @@ const engineLogs = (steps: ExecStep[], failed: boolean): Plain[][] => {
     for (const step of steps) {
         const { heap } = step.memorySnapshot
         for (const entry of step.consoleAdded ?? []) {
-            logs.push([entry.type, ...entry.values.map(value => engineToPlain(value, heap))])
+            logs.push([entry.indent ? `${entry.type} in ${entry.indent}` : entry.type, ...entry.values.map(value => engineToPlain(value, heap))])
         }
     }
     // The last line of a failed run is the engine's own "Uncaught …" report.
@@ -329,8 +329,9 @@ type NodeTimer = {
 // with the same time run in the order they were set. A wait under 1 ms counts as 1 ms, as in Node.
 export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
     const logs: Plain[][] = []
-    const print = (type: string, values: unknown[]) => {
-        logs.push([type, ...[...values].map(value => nodeToPlain(value))])
+    // `groups`: how many console.group are open around the line.
+    const print = (type: string, values: unknown[], groups = 0) => {
+        logs.push([groups ? `${type} in ${groups}` : type, ...[...values].map(value => nodeToPlain(value))])
     }
     const timers: NodeTimer[] = []
     let clock = 0
@@ -352,17 +353,61 @@ export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
         if (running && running.id === id) running.cleared = true
     }
     // structuredClone comes from the browser or Node, not from JavaScript itself: a new context lacks it.
-    const sandbox: Record<string, unknown> = { print, structuredClone, setTimeout: set(false), setInterval: set(true), clearTimeout: clear, clearInterval: clear }
+    const sandbox: Record<string, unknown> = { print, readClock: () => clock, structuredClone, setTimeout: set(false), setInterval: set(true), clearTimeout: clear, clearInterval: clear }
     const context = vm.createContext(sandbox, { microtaskMode: 'afterEvaluate' })
     // queueMicrotask is Node's own, not the language's: a new context has none.
     vm.runInContext('globalThis.queueMicrotask = fn => { Promise.resolve().then(fn) }', context)
     // The console's functions are made inside the context too. A promise job runs in the queue of
     // the place its function was made in: `.then(console.log)` with a function from outside the
     // context would print after everything else, or never.
+    // table, group, count, assert and time are written out here as Node's console does them: what
+    // is compared is the kind of each print, its values and how far a group moves it in. The
+    // stopwatch reads the same jumping clock as the timers.
     vm.runInContext(`{
         const print = globalThis.print
+        const readClock = globalThis.readClock
         delete globalThis.print
-        globalThis.console = Object.fromEntries(${JSON.stringify(PRINTS)}.map(type => [type, (...values) => { print(type, values) }]))
+        delete globalThis.readClock
+        let groups = 0
+        const counts = new Map()
+        const watches = new Map()
+        const labelOf = value => value === undefined ? 'default' : String(value)
+        const out = (type, values) => { print(type, values, groups) }
+        const openGroup = (...values) => { if (values.length > 0) out('log', values); groups++ }
+        const readWatch = stops => (label, ...values) => {
+            const key = labelOf(label)
+            if (!watches.has(key)) return
+            const text = key + ': ' + (readClock() - watches.get(key)) + 'ms'
+            if (stops) watches.delete(key)
+            out('log', stops ? [text] : [text, ...values])
+        }
+        globalThis.console = {
+            ...Object.fromEntries(${JSON.stringify(PRINTS)}.map(type => [type, (...values) => { out(type, values) }])),
+            dir: (...values) => { out('log', values.slice(0, 1)) },
+            table: (...values) => {
+                const isData = typeof values[0] === 'object' && values[0] !== null
+                out(isData ? 'table' : 'log', isData ? values.slice(0, 2) : values)
+            },
+            group: openGroup,
+            groupCollapsed: openGroup,
+            groupEnd: () => { groups = Math.max(0, groups - 1) },
+            count: label => {
+                const key = labelOf(label)
+                counts.set(key, (counts.get(key) ?? 0) + 1)
+                out('log', [key + ': ' + counts.get(key)])
+            },
+            countReset: label => { counts.delete(labelOf(label)) },
+            assert: (check, ...values) => {
+                if (check) return
+                if (typeof values[0] === 'string') values[0] = 'Assertion failed: ' + values[0]
+                else values.unshift('Assertion failed')
+                out('warn', values)
+            },
+            time: label => { if (!watches.has(labelOf(label))) watches.set(labelOf(label), readClock()) },
+            timeEnd: readWatch(true),
+            timeLog: readWatch(false),
+            clear: () => {},
+        }
     }`, context)
     try {
         vm.runInContext(code, context, { timeout: 2000 })

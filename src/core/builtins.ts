@@ -231,6 +231,29 @@ const print = (type: 'log' | 'info' | 'warn' | 'error' | 'debug'): Native => fun
     return UNDEFINED
 }
 
+// The label of a counter or a stopwatch of the console: 'default' when none is given.
+function consoleLabel(this: Simulator, call: NativeCall): string {
+    const label = arg(call, 0)
+    return isUndefined(label) ? 'default' : this.toString(label)
+}
+
+// console.timeEnd and console.timeLog: how long the stopwatch has run, on the simulator's own
+// clock. Code takes no time there: only waiting for a timer does.
+const printTime = (stops: boolean): Native => function (call) {
+    const label = consoleLabel.call(this, call)
+    const start = this.consoleState.timers.get(label)
+    if (start === undefined) return UNDEFINED
+    if (stops) this.consoleState.timers.delete(label)
+    this.addConsoleOutput('log', [primitive(`${label}: ${this.getClock() - start}ms`), ...(stops ? [] : call.args.slice(1))])
+    return UNDEFINED
+}
+
+const openGroup: Native = function (call) {
+    if (call.args.length > 0) this.addConsoleOutput('log', call.args)
+    this.consoleState.groups++
+    return UNDEFINED
+}
+
 export const NATIVES: Record<string, Native> = {
     /* console */
     'console.log': print('log'),
@@ -238,6 +261,50 @@ export const NATIVES: Record<string, Native> = {
     'console.warn': print('warn'),
     'console.error': print('error'),
     'console.debug': print('debug'),
+    'console.dir': function (call) {
+        this.addConsoleOutput('log', call.args.slice(0, 1))
+        return UNDEFINED
+    },
+    // A list of objects as a table: a row per item, a column per property.
+    'console.table': function (call) {
+        const isData = arg(call, 0).type === 'reference' && !this.isCallable(arg(call, 0))
+        this.addConsoleOutput(isData ? 'table' : 'log', isData ? call.args.slice(0, 2) : call.args)
+        return UNDEFINED
+    },
+    'console.group': openGroup,
+    'console.groupCollapsed': openGroup,
+    'console.groupEnd': function () {
+        this.consoleState.groups = Math.max(0, this.consoleState.groups - 1)
+        return UNDEFINED
+    },
+    'console.count': function (call) {
+        const label = consoleLabel.call(this, call)
+        const count = (this.consoleState.counts.get(label) ?? 0) + 1
+        this.consoleState.counts.set(label, count)
+        this.addConsoleOutput('log', [primitive(`${label}: ${count}`)])
+        return UNDEFINED
+    },
+    'console.countReset': function (call) {
+        this.consoleState.counts.delete(consoleLabel.call(this, call))
+        return UNDEFINED
+    },
+    // Prints only when the check fails.
+    'console.assert': function (call) {
+        if (this.toBoolean(arg(call, 0))) return UNDEFINED
+        const [first, ...rest] = call.args.slice(1)
+        const said = first?.type === 'primitive' && typeof first.value === 'string'
+        this.addConsoleOutput('warn', said ? [primitive(`Assertion failed: ${String(first.value)}`), ...rest] : [primitive('Assertion failed'), ...call.args.slice(1)])
+        return UNDEFINED
+    },
+    'console.time': function (call) {
+        const label = consoleLabel.call(this, call)
+        if (!this.consoleState.timers.has(label)) this.consoleState.timers.set(label, this.getClock())
+        return UNDEFINED
+    },
+    'console.timeEnd': printTime(true),
+    'console.timeLog': printTime(false),
+    // The printed lines stay: every step can still be stepped back to.
+    'console.clear': function () { return UNDEFINED },
 
     /* Math */
     ...Object.fromEntries(([
@@ -745,7 +812,7 @@ export const BUILTIN_OBJECTS: BuiltinObject[] = [
     { name: 'Error.prototype', methods: ['toString'], values: { name: 'Error', message: '' } },
     { name: 'Iterator.prototype', methods: ['next', ITERATOR_METHOD] },
     { name: 'Generator.prototype', methods: ['next', 'return', 'throw', ITERATOR_METHOD] },
-    { name: 'console', methods: ['log', 'info', 'warn', 'error', 'debug'] },
+    { name: 'console', methods: methodsOf('console') },
     {
         name: 'Math',
         methods: methodsOf('Math'),

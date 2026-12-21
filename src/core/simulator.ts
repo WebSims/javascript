@@ -204,6 +204,9 @@ class Simulator {
     private nativeSite: { node: ESTree.Node, name: string } | null
     // The code an object is turned into a plain value for, like an operand of +, while that happens.
     private conversionSite: ESTree.Node | null
+    // what the console remembers between calls: the groups that are open (console.group), the
+    // counters by label (console.count) and when each stopwatch started (console.time)
+    consoleState: { groups: number, counts: Map<string, number>, timers: Map<string, number> }
     // how many calls of the program's functions are running or waiting inside each other now
     private callDepth: number
     // how many runs (see drive) are inside each other on the simulator's own stack now
@@ -271,6 +274,7 @@ class Simulator {
         this.awaitingSuper = new Set()
         this.nativeSite = null
         this.conversionSite = null
+        this.consoleState = { groups: 0, counts: new Map(), timers: new Map() }
         this.callDepth = 0
         this.nestedRuns = 0
         this.symbolKeys = new Map(WELL_KNOWN_KEYS)
@@ -909,9 +913,14 @@ class Simulator {
         return this.isInstanceOf(value, this.prototypes['Error.prototype'])
     }
 
+    // The time on the simulator's own clock, in milliseconds. It moves only when a timer is waited for.
+    getClock(): number {
+        return this.loop.clock
+    }
+
     /* Console */
     addConsoleOutput(type: ConsoleEntry['type'], values: JSValue[]) {
-        const consoleEntry = { type, values }
+        const consoleEntry: ConsoleEntry = this.consoleState.groups > 0 ? { type, values, indent: this.consoleState.groups } : { type, values }
         this.noteExtra({ consoleAdded: [...this.stepExtra?.consoleAdded ?? [], consoleEntry] })
         return consoleEntry
     }

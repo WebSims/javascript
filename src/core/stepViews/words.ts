@@ -45,5 +45,34 @@ const NATIVE_WORDS: Record<string, (code: string, value: string) => string> = {
     'Set.prototype.add': (code, value) => `${code} puts the value in the set, if it is not there yet. The set is now ${value}.`,
 }
 
+// What a function of the console does, other than plainly printing its values. `line` is what
+// it printed, or '' when it printed nothing. null for console.log and the like.
+export const describePrint = (name: string, line: string, isTable: boolean): string | null => {
+    switch (name) {
+        case 'console.table':
+            return isTable ? 'Print the list as a table on the screen: a row for each item, a column for each property.' : null
+        case 'console.group':
+        case 'console.groupCollapsed':
+            return line ? `Print ${line} as the name of a group. The lines printed after it are moved in.` : 'Start a group: the lines printed after this are moved in.'
+        case 'console.groupEnd':
+            return 'The group ends: the next printed lines are not moved in any more.'
+        case 'console.count':
+            return `Count one more for this label, and print ${line} on the screen.`
+        case 'console.countReset':
+            return 'Set the counter of this label back to 0.'
+        case 'console.assert':
+            return line ? `The check is false, so console.assert prints ${line}.` : 'The check is true, so console.assert prints nothing.'
+        case 'console.time':
+            return 'Start a stopwatch. console.timeEnd will print how long it ran.'
+        case 'console.timeEnd':
+        case 'console.timeLog':
+            return line ? `Print how long the stopwatch has run: ${line}. The clock here only moves while the program waits for a timer.` : 'No stopwatch with this label runs, so nothing is printed.'
+        case 'console.clear':
+            return 'console.clear() empties the console. Here the printed lines stay, so you can still step back.'
+        default:
+            return null
+    }
+}
+
 export const describeNative = (name: string, code: string, value: string): string | null =>
     Object.prototype.hasOwnProperty.call(NATIVE_WORDS, name) ? NATIVE_WORDS[name](code, value) : null

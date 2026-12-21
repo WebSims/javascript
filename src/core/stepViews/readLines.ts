@@ -2,7 +2,7 @@ import * as ESTree from 'estree'
 import { formatHeld, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
-import { describeBinary, describeNative } from '@/core/stepViews/words'
+import { describeBinary, describeNative, describePrint } from '@/core/stepViews/words'
 import { JSValue } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
@@ -306,7 +306,8 @@ export const readEvaluated: Reader = (tools, moment) => {
     if (isPrint) {
         const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
         const line = entry ? formatPrint(entry.values, heap) : ''
-        note.sentence = line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.'
+        note.sentence = describePrint(step.nativeCall as string, line, entry?.type === 'table')
+            ?? (line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.')
     } else if (step.nativeCall) {
         if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? `${before} is ${valueText}.`
     } else if (builtIn) {

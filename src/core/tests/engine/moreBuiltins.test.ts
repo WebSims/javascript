@@ -185,6 +185,18 @@ describe('structuredClone', () => {
     ])('%s', (_, code, names) => expectSameAsNode(code, names))
 })
 
+describe('the other functions of the console', () => {
+    it.each([
+        ['console.table of a list of objects', 'const users = [{ name: "Ana", age: 30 }, { name: "Bo" }]\nconsole.table(users)\nconsole.table(users, ["name"])\nusers[0].age = 31\nconsole.table(users)'],
+        ['console.table of plain values is a plain print', 'console.table(5)\nconsole.table("text", 2)\nconsole.table(null)\nconsole.table()'],
+        ['console.group moves the next lines in', 'console.log("a")\nconsole.group("Group")\nconsole.log("b")\nconsole.group()\nconsole.warn("c")\nconsole.groupEnd()\nconsole.log("d")\nconsole.groupEnd()\nconsole.groupEnd()\nconsole.log("e")\nconsole.groupCollapsed("Shut", 1)\nconsole.error("f")'],
+        ['console.count counts by label', 'for (let i = 0; i < 3; i++) console.count()\nconsole.count("other")\nconsole.count(undefined)\nconsole.countReset()\nconsole.count()\nconsole.count(5)\nconsole.count({})'],
+        ['console.assert prints only when the check fails', 'console.assert(true, "no")\nconsole.assert(1 > 2, "one is not more than two", 1, 2)\nconsole.assert(0)\nconsole.assert("", { a: 1 }, "x")\nconsole.assert()'],
+        ['console.time reads the clock of the timers', 'console.time()\nconsole.time("b")\nconsole.timeEnd("unknown")\nconsole.timeLog("b", "so far")\nsetTimeout(() => { console.timeLog("b", 1); console.timeEnd() }, 300)\nsetTimeout(() => { console.timeEnd("b"); console.timeEnd("b") }, 1000)'],
+        ['console.dir prints its first value, console.clear prints nothing', 'console.dir({ a: 1 }, { depth: 0 })\nconsole.clear()\nconsole.log(typeof console.table, typeof console.group)'],
+    ])('%s', (_, code) => expectSameAsNode(code))
+})
+
 describe('JSON with functions of the program', () => {
     it.each([
         ['toJSON says what is written for an object', 'class Money { constructor(n) { this.n = n } toJSON(key) { return `${key}:$${this.n}` } }\nconsole.log(JSON.stringify({ price: new Money(5), list: [new Money(1)] }), JSON.stringify(new Money(2)))\nconst d = { toJSON() { return "custom" } }\nconsole.log(JSON.stringify(d), JSON.stringify({ d }), JSON.stringify([d]))'],

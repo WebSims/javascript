@@ -1,4 +1,4 @@
-import { ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope } from '@/core/types'
+import { ConsoleEntry, ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope } from '@/core/types'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, isSpecialKey, keyLabel } from '@/core/keys'
 import type { Shown, ValueType } from '@/core/stepViews/types'
 
@@ -110,6 +110,56 @@ export const formatPrint = (values: JSValue[], heap: Heap) => values
         return `Promise { ${state.status === 'rejected' ? '<rejected> ' : ''}${formatValue(state.value, heap, 1, true)} }`
     })
     .join(' ')
+
+// The rows of console.table as lines of text: a row for each item of the list (or property of
+// the object), a column for each property of the items. `only` is the list of columns to keep.
+const formatTable = (data: JSValue, only: JSValue | undefined, heap: Heap): string => {
+    const object = data.type === 'reference' ? heap[data.ref] : undefined
+    if (!object || object.type === 'function' || (object.type === 'object' && object.kind)) return formatPrint([data], heap)
+    const rows: [string, JSValue][] = object.type === 'array'
+        ? object.elements.map((item, index) => [String(index), item])
+        : listRowKeys(object).filter(key => !object.flags?.[key]?.hidden && !isPrivateKey(key)).map(key => [keyLabel(key), object.properties[key]])
+    const asked = only?.type === 'reference' ? heap[only.ref] : undefined
+    const columns: string[] = []
+    let hasValues = false
+    const cells = rows.map(([, item]) => {
+        const inner = item.type === 'reference' ? heap[item.ref] : undefined
+        const row = new Map<string, string>()
+        if (!inner || inner.type === 'function') {
+            hasValues = true
+            row.set(VALUES, formatValue(item, heap, 1, true))
+            return row
+        }
+        const entries: [string, JSValue][] = inner.type === 'array'
+            ? inner.elements.map((value, index) => [String(index), value])
+            : listRowKeys(inner).filter(key => !inner.flags?.[key]?.hidden && !isPrivateKey(key)).map(key => [keyLabel(key), inner.properties[key]])
+        for (const [key, value] of entries) {
+            if (!columns.includes(key)) columns.push(key)
+            row.set(key, formatValue(value, heap, 1, true))
+        }
+        return row
+    })
+    const kept = asked?.type === 'array'
+        ? asked.elements.map(item => item.type === 'primitive' ? String(item.value) : '')
+        : [...columns, ...(hasValues ? [VALUES] : [])]
+    const table = [['(index)', ...kept], ...rows.map(([index], position) => [index, ...kept.map(column => cells[position].get(column) ?? '')])]
+    const widths = table[0].map((_, column) => Math.max(...table.map(row => row[column].length)))
+    const line = (left: string, middle: string, right: string) => `${left}${widths.map(width => '─'.repeat(width + 2)).join(middle)}${right}`
+    const write = (row: string[]) => `│ ${row.map((cell, column) => cell.padEnd(widths[column])).join(' │ ')} │`
+    return [line('┌', '┬', '┐'), write(table[0]), line('├', '┼', '┤'), ...table.slice(1).map(write), line('└', '┴', '┘')].join('\n')
+}
+
+// The column of console.table for the items that are plain values, not objects.
+const VALUES = 'Values'
+
+// What one print puts on the screen. A table is drawn with lines. Inside a group
+// (console.group) every line is moved in.
+export const formatEntry = (entry: ConsoleEntry, heap: Heap): string => {
+    const text = entry.type === 'table' ? formatTable(entry.values[0], entry.values[1], heap) : formatPrint(entry.values, heap)
+    if (!entry.indent) return text
+    const space = '  '.repeat(entry.indent)
+    return text.split('\n').map(line => space + line).join('\n')
+}
 
 // A value as a sentence says what a variable holds. An object or an array is not in the
 // variable itself: the variable holds a link to it.

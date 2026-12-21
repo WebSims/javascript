@@ -307,8 +307,11 @@ export type MemvalChange = {
 
 // ----- Console -----
 export type ConsoleEntry = {
-    type: "log" | "error" | 'info' | 'warn' | 'debug' | 'table' | 'group' | 'groupEnd' | 'groupCollapsed',
+    // 'table' is console.table: its values are the rows and, when given, the list of columns
+    type: "log" | "error" | 'info' | 'warn' | 'debug' | 'table',
     values: JSValue[]
+    // how many groups (console.group) are open around the line: it is moved in that far
+    indent?: number
 }
 
 // ----- Bubble Up -----

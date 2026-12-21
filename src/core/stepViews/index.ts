@@ -3,7 +3,7 @@ import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope } from '@/core
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueType } from '@/core/stepViews/types'
-import { Memory, formatPrint, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
+import { Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
 import { HEADED, Member, RangedNode, findBlockWords, findHeads, findMembers, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { collectObjects, countRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
@@ -442,7 +442,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const note = read(reading, step, before, false)
         const { frames } = reading
         note.flights.forEach(flight => types.add(flight.type))
-        for (const entry of step.consoleAdded ?? []) printed.push(formatPrint(entry.values, heap))
+        for (const entry of step.consoleAdded ?? []) printed.push(formatEntry(entry, heap))
         if (step.scopeIndex > maxScopeIndex) maxScopeIndex = step.scopeIndex
 
         // A call paused or was woken up: it is still the same call.
