@@ -4,7 +4,7 @@ import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueType } from '@/core/stepViews/types'
 import { Memory, formatPrint, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
-import { HEADED, Member, RangedNode, findHeads, findMembers, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { HEADED, Member, RangedNode, findBlockWords, findHeads, findMembers, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { collectObjects, countRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
@@ -74,6 +74,7 @@ const READERS: Record<ExecStepType, Reader> = {
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
     const members = steps.length ? findMembers(steps[0].node as ESTree.Node, code) : new Map<ESTree.Node, Member>()
+    const blockWords = steps.length ? findBlockWords(steps[0].node as ESTree.Node) : new Map<ESTree.Node, string>()
     // Each printed line, written as it was when printed: a later change to the object does not change it.
     const printed: string[] = []
     const types = new Set<ValueType>()
@@ -86,6 +87,9 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     // order they ended. Filled in while the steps are read for the first time.
     const owners = new Map<number, number>()
     const numbers = new Map<number, number>()
+    // The scopes that belong to a part of the code, like a loop: what that part is, by the id
+    // of the scope. Filled in while the steps are read for the first time.
+    const blocks = new Map<number, string>()
 
     const keptOf = new WeakMap<Memory, Kept | null>()
     const findKept = (memory: Memory): Kept | null => {
@@ -150,6 +154,8 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const readName = readScope === scope.id && step.node.type === 'Identifier' ? (step.node as ESTree.Identifier).name : null
         return Object.entries(scope.variables).map(([name, variable]) => {
             const cell = toCell(name, variable.value, scope.id, step.memorySnapshot, numbers, changed.has(`${scope.id}:${name}`), readName === name)
+            const block = blocks.get(scope.id)
+            if (block) cell.block = block
             if (cell.changed && cell.type !== 'empty') {
                 // what it held until this step
                 const before = steps[step.index - 1]
@@ -186,7 +192,19 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         for (const scope of kept?.byOwner.get(frame.id) ?? []) {
             if (kept?.alive.has(scope.id)) memory.push(...toCells(scope, step, changed, readScope, numbers.get(scope.id)))
         }
-        for (const { scope } of groups[depth] || []) memory.push(...toCells(scope, step, changed, readScope))
+        // A variable of a block stands in front of one of the same name around it.
+        const inFront = new Map<string, string>()
+        const held: MemoryCell[][] = []
+        for (const { scope } of [...(groups[depth] || [])].reverse()) {
+            const cells = toCells(scope, step, changed, readScope)
+            for (const cell of cells) {
+                const hiddenBy = inFront.get(cell.name)
+                if (hiddenBy) cell.hiddenBy = hiddenBy
+            }
+            for (const cell of cells) if (cell.block && !inFront.has(cell.name)) inFront.set(cell.name, cell.block)
+            held.unshift(cells)
+        }
+        memory.push(...held.flat())
         const node = step.node as RangedNode
         const isFunctionBody = frame.headerRange !== null && ['push_scope', 'hoisting'].includes(step.type) && node.range[0] > frame.headerRange[1] && node.range[0] <= frame.headerRange[1] + 2
         let nodeFocus = node.range && isInside(node.range, frame.codeRange) && node.type !== 'Program' ? node.range : null
@@ -223,7 +241,8 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
     }
 
-    const tools: Tools = { code, heads, members, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, toLayer }
+    const blockOf = (scopeId: number | undefined) => scopeId === undefined ? undefined : blocks.get(scopeId)
+    const tools: Tools = { code, heads, members, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, blockOf, toLayer }
 
     // Reads one step: moves `reading` on by it, and says what the step does. `before` is the
     // step before it. The card of a call that closes is only built when `wantsLeaving`.
@@ -393,6 +412,21 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                 if (!isEmptyScope(ended[id])) numbers.set(Number(id), numbers.size)
                 keptCells.set(closing.id, (keptCells.get(closing.id) ?? 0) + Object.keys(ended[id].variables).length)
             }
+        }
+
+        // A scope that belongs to a loop, an if or another part of the code: its variables say so.
+        // A loop gets a fresh copy of its scope for each round, which is still the same part.
+        if (step.memoryChange.type === 'push_scope' && step.memoryChange.scope.type === 'block') {
+            const words = blockWords.get(step.node as ESTree.Node) ?? (step.node.type === 'BlockStatement' ? 'block' : undefined)
+            if (words) blocks.set(step.memoryChange.scope.id, words)
+        } else if (before && scopes !== before.memorySnapshot.scopes) {
+            scopes.forEach((scope, index) => {
+                const old = before.memorySnapshot.scopes[index]
+                if (old && old.id !== scope.id && scope.type === 'block' && old.type === 'block' && scope.parentId === old.parentId && !blocks.has(scope.id)) {
+                    const words = blocks.get(old.id)
+                    if (words) blocks.set(scope.id, words)
+                }
+            })
         }
 
         const note = read(reading, step, before, false)

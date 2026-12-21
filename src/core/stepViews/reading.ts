@@ -135,6 +135,8 @@ export type Tools = {
     // where a variable lives that is not in a scope on the stack, for a sentence
     keptPlace: (owner: number, reading: Reading) => string
     findKept: (memory: Memory) => Kept | null
+    // what the part of the code is that a scope belongs to, like 'for loop', when it is such a part
+    blockOf: (scopeId: number | undefined) => string | undefined
     toLayer: (frame: FrameState, depth: number, isTop: boolean, step: ExecStep, groups: ReturnType<typeof groupScopesByLayer>, readScope: number, focusOverride: [number, number] | null) => Layer
 }
 

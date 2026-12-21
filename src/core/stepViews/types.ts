@@ -29,6 +29,12 @@ export type MemoryCell = {
     was?: Shown
     // the id of the scope the variable lives in
     scope: number
+    // Set on a variable that lives only inside a part of the code: what that part is, in a word
+    // or two, like 'for loop', 'if' or 'block'.
+    block?: string
+    // Set on a variable that cannot be used for now: a variable of the same name, made in a
+    // part of the code that runs now, stands in front of it. Says what that part is, like `block`.
+    hiddenBy?: string
     // Set when that scope has ended and the variable lives on, because a function written
     // there can still use it (a closure). Kept scopes are numbered in the order they ended.
     kept?: number

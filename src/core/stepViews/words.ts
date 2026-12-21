@@ -19,6 +19,10 @@ export const describeBinary = (operator: string, left: string, right: string, va
     return `${left} ${operator} ${right} is ${value}.`
 }
 
+// Every name in a sentence: `count`, `count and step`, `count, step and total`.
+export const listAll = (names: string[]) =>
+    names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
 // Up to three names in a sentence: `count`, `count and step`, `count, step and more`.
 export const listNames = (names: string[]) => {
     if (names.length <= 2) return names.join(' and ')

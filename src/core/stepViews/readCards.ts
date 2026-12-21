@@ -1,9 +1,9 @@
 import * as ESTree from 'estree'
 import type { Layer } from '@/core/stepViews/types'
-import { formatShort, formatValue, isEmptyScope, isFunctionValue } from '@/core/stepViews/values'
+import { formatError, formatShort, formatValue, isEmptyScope, isFunctionValue } from '@/core/stepViews/values'
 import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
-import { listNames } from '@/core/stepViews/words'
+import { listAll, listNames } from '@/core/stepViews/words'
 import { PendingCall, Reader, nameOf } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 
@@ -109,7 +109,13 @@ export const readHoisting: Reader = (tools, moment) => {
     }
 
     const params = declarations.filter(d => d.declarationType === 'param')
-    if (params.length) {
+    const block = tools.blockOf(memory.scopes[declarations[0]?.scopeIndex]?.id)
+    if (params.length && block === 'catch') {
+        // The error that was thrown lands in the name the catch gives it.
+        const others = declarations.filter(d => d.declarationType !== 'param').map(d => d.variableName)
+        note.sentence = `The catch gets the error as ${params[0].variableName}: ${formatError(params[0].initialValue, heap)}.`
+        if (others.length) note.sentence += ` It also makes room for ${listAll(others)}.`
+    } else if (params.length) {
         const inputs = params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}`).join(' and ')
         note.sentence = `${frame.title} gets its own memory: ${inputs}.`
         const caller = frames[frames.length - 2]
@@ -124,7 +130,11 @@ export const readHoisting: Reader = (tools, moment) => {
             })
         })
     } else if (names.length) {
-        note.sentence = `Make room for ${names.join(', ')} here.`
+        // A variable made in a loop or a block is gone when that part of the code is done.
+        const lives = names.length > 1 ? 'They live' : 'It lives'
+        note.sentence = block
+            ? `Make room for ${listAll(names)}. ${lives} only inside ${block === 'block' ? 'this { } block' : `the ${block}`}.`
+            : `Make room for ${names.join(', ')} here.`
     } else {
         note.sentence = 'Nothing new to remember here.'
     }

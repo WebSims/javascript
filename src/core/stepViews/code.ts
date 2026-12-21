@@ -38,6 +38,50 @@ export const findHeads = (program: ESTree.Node) => {
     return heads
 }
 
+const LOOP_WORDS: Record<string, string> = {
+    ForStatement: 'for loop',
+    ForOfStatement: 'for loop',
+    ForInStatement: 'for loop',
+    WhileStatement: 'while loop',
+    DoWhileStatement: 'do-while loop',
+}
+
+// The parts of the code that have variables of their own, each with what it is in a word or
+// two: a loop, the { } of an if, a catch. A { } block that stands alone is not listed.
+export const findBlockWords = (program: ESTree.Node) => {
+    const words = new Map<ESTree.Node, string>()
+    const name = (node: ESTree.Node | null | undefined, word: string) => { if (node) words.set(node, word) }
+    const visit = (node: unknown) => {
+        if (!node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(visit)
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        const loop = LOOP_WORDS[item.type]
+        if (loop) {
+            name(item, loop)
+            name((item as ESTree.ForStatement).body, loop)
+        }
+        if (item.type === 'IfStatement') {
+            name(item.consequent, 'if')
+            if (item.alternate?.type === 'BlockStatement') name(item.alternate, 'else')
+        }
+        if (item.type === 'TryStatement') {
+            name(item.block, 'try')
+            name(item.handler?.body, 'catch')
+            name(item.finalizer, 'finally')
+        }
+        if (item.type === 'SwitchStatement') name(item, 'switch')
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+        }
+    }
+    visit(program)
+    return words
+}
+
 // What a function written inside an object or a class is: a method, a getter or a setter, and its name.
 // `start` is where it is written: its function starts later, at the `(` after the name.
 export type Member = { kind: 'method' | 'get' | 'set', name: string, start: number }
