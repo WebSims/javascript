@@ -13,12 +13,13 @@ const errorOf = (code: string) => {
 
 describe('readCodeError', () => {
     it.each([
-        ['let a = 1\nfor (let i = 1; i <= 3; i++ {\n  a = a + i\n}', 2, 'A ( is missing its ).'],
+        ['let a = 1\nfor (let i = 1; i <= 3; i++ {\n  a = a + i\n}', 2, 'This ( is missing its ).'],
         ['let name = "Sam\nlet b = 2', 1, 'A text is missing its closing quote.'],
         ['let s = `abc', 1, 'A text is missing its closing backtick.'],
-        ['let a = 1\nif (a > 0) {\n  a = 2\n', 4, 'A { is missing its }.'],
-        ['let a = [1, 2\nlet b = 3', 2, 'A [ is missing its ].'],
-        ['console.log("hi"', 1, 'A ( is missing its ).'],
+        ['let a = 1\nif (a > 0) {\n  a = 2\n', 2, 'This { is missing its }.'],
+        ['let a = [1, 2\nlet b = 3', 1, 'This [ is missing its ].'],
+        ['console.log("hi"', 1, 'This ( is missing its ).'],
+        ['let fruit = (1 + 2\n\nfunction double(amount) {\n  return amount * 2\n}', 1, 'This ( is missing its ).'],
         ['a = {x: 1, y 2}', 1, 'Inside { }, a name and its value need a : between them.'],
         ['let x = 3 3', 1, 'The computer did not expect this here. Something may be missing just before it.'],
         ['let a = = 5', 1, 'The computer expected a value here.'],
@@ -27,7 +28,7 @@ describe('readCodeError', () => {
         ['const a', 1, 'A const needs its value on the same line.'],
         ['let class = 1', 1, 'A name is missing here, or this word cannot be used as a name.'],
     ])('says in plain words what is wrong with %j', (code, line, message) => {
-        const error = readCodeError(errorOf(code))
+        const error = readCodeError(errorOf(code), code)
         expect(error.line).toBe(line)
         expect(error.message).toBe(message)
         expect(error.raw).not.toBe('')
@@ -38,11 +39,28 @@ describe('readCodeError', () => {
         expect(readCodeError(errorOf('let x = 3 3')).column).toBe(11)
     })
 
-    it('gives the line where a block was opened, when the mistake shows up later', () => {
-        expect(readCodeError(errorOf('let a = 1\nif (a > 0) {\n  a = 2\n')).startLine).toBe(2)
-        expect(readCodeError(errorOf('let x = 3 3')).startLine).toBeNull()
-        // the note of a text without its end is on the same line
-        expect(readCodeError(errorOf('let name = "Sam')).startLine).toBeNull()
+    it('points at the bracket that is never closed, and says where the parser stopped', () => {
+        // the parser stops at the end of the code, two lines after the {
+        expect(readCodeError(errorOf('let a = 1\nif (a > 0) {\n  a = 2\n'))).toMatchObject({ line: 2, column: 12, noticedLine: 4 })
+        // it stops at `function`, which is fine code
+        expect(readCodeError(errorOf('let fruit = (1 + 2\n\nfunction double() {}'))).toMatchObject({ line: 1, column: 13, noticedLine: 3 })
+        // a bracket that is opened and missed on one line
+        expect(readCodeError(errorOf('let a = (1 + 2 let b')).noticedLine).toBeNull()
+        expect(readCodeError(errorOf('let x = 3 3')).noticedLine).toBeNull()
+        expect(readCodeError(errorOf('let name = "Sam')).noticedLine).toBeNull()
+    })
+
+    it('finds the bracket in the code when the parser gives no place for it', () => {
+        const call = 'let a = 1\nconsole.log("hi (", a // (\nlet b = 2'
+        expect(readCodeError(errorOf(call), call)).toMatchObject({ message: 'This ( is missing its ).', line: 2, column: 12, noticedLine: 3 })
+        const loop = 'for (let i = 1; i <= 3; i++ {\n  a = [i, (i)]\n}'
+        expect(readCodeError(errorOf(loop), loop)).toMatchObject({ line: 1, column: 5, noticedLine: null })
+        const comment = '/* ( */ let list = [1, `(${1}`, f(2)\nlet b'
+        expect(readCodeError(errorOf(comment), comment)).toMatchObject({ message: 'This [ is missing its ].', line: 1, column: 20 })
+    })
+
+    it('still names the bracket when the parser gives no place for it', () => {
+        expect(readCodeError("')' expected (2:4)")).toMatchObject({ message: 'A ( is missing its ).', line: 2, column: 5, noticedLine: null })
     })
 
     it('keeps the words of a mistake it does not know', () => {
@@ -60,10 +78,10 @@ describe('toFriendlyError', () => {
 })
 
 describe('getCodeExcerpt', () => {
-    it('shows the line of the mistake and the lines before it', () => {
-        const code = 'let a = 1\nlet b = 2\nlet c = 3\nlet x = 3 3\nlet d = 4'
+    it('shows the line of the mistake, two lines before it and one after it', () => {
+        const code = 'let a = 1\nlet b = 2\nlet c = 3\nlet x = 3 3\nlet d = 4\nlet e = 5'
         expect(getCodeExcerpt(code, readCodeError(errorOf(code)))).toEqual({
-            lines: [{ number: 2, text: 'let b = 2' }, { number: 3, text: 'let c = 3' }, { number: 4, text: 'let x = 3 3' }],
+            lines: [{ number: 2, text: 'let b = 2' }, { number: 3, text: 'let c = 3' }, { number: 4, text: 'let x = 3 3' }, { number: 5, text: 'let d = 4' }],
             markLine: 4,
             markColumn: 11,
         })
@@ -74,6 +92,11 @@ describe('getCodeExcerpt', () => {
         const excerpt = getCodeExcerpt(code, readCodeError(errorOf(code)))
         expect(excerpt?.lines).toEqual([{ number: 1, text: 'if (true) {' }])
         expect(excerpt?.markLine).toBe(1)
+    })
+
+    it('marks the bracket that is never closed', () => {
+        const code = 'let a = 1\nlet fruit = (a + 2\n\nfunction double() {}'
+        expect(getCodeExcerpt(code, readCodeError(errorOf(code)))).toMatchObject({ markLine: 2, markColumn: 13 })
     })
 
     it('has nothing to show without a place', () => {

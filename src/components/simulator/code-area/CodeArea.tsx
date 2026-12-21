@@ -9,7 +9,8 @@ import { PartInfo, findPartAt, isUnder, readMarked, readPart } from '@/component
 import { RangedNode } from '@/components/code-view/source'
 import StartChoices from '@/components/simulator/start/StartChoices'
 import { cn } from '@/lib/utils'
-import { toFriendlyError } from '@/lib/codeError'
+import { readCodeError, toFriendlyError } from '@/lib/codeError'
+import type { EditorPlace } from '@/lib/editorJump'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
 
@@ -23,7 +24,12 @@ type ShownCode = {
 // the part picked. Pointing at a cheat sheet entry washes every part of that kind with color.
 // While the code has a mistake, the last code that worked stays on screen, faded, under a note
 // that says where the mistake is.
-const CodeArea: React.FC = () => {
+type CodeAreaProps = {
+    // shows a place of the code in the editor, like the place of a mistake
+    onShowPlace?: (place: EditorPlace) => void
+}
+
+const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
     const { astOfCode, astError, files, activeFile, codeAreaRef } = useSimulatorStore()
     const { isDesktop } = useResponsive()
     const { spot, pick, parts, caret, setHover, setPick, togglePick, pickByCaret, setParts } = useCodeLink()
@@ -35,6 +41,13 @@ const CodeArea: React.FC = () => {
         setShown({ code, program: astOfCode })
     }
     const isEmpty = !astError && code.trim() === ''
+    const mistake = astError ? readCodeError(astError, code) : null
+    // past the end of the code, the place is the end of its last line
+    const mistakePlace = mistake && mistake.line !== null
+        ? mistake.line > code.split('\n').length
+            ? { line: code.split('\n').length, column: code.split('\n').slice(-1)[0].length + 1 }
+            : { line: mistake.line, column: mistake.column ?? 1 }
+        : null
     const shownCode = !isEmpty && shown ? shown.code : ''
 
     // Tell the cheat sheet and the editor which parts are on screen.
@@ -94,10 +107,19 @@ const CodeArea: React.FC = () => {
                 )}
             </div>
             <div role='region' aria-label='Parts of the code' tabIndex={0} className='min-h-0 w-full flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600'>
-                {astError && (
-                    <p role='alert' className='sticky left-0 top-0 z-20 border-b border-rose-100 bg-rose-50 px-4 py-2 text-sm text-rose-700 animate-in fade-in slide-in-from-top-2 duration-200'>
-                        {toFriendlyError(astError)}
-                    </p>
+                {mistake && (
+                    <div role='alert' className='sticky left-0 top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rose-100 bg-rose-50 px-4 py-2 text-sm text-rose-700 animate-in fade-in slide-in-from-top-2 duration-200'>
+                        <p className='min-w-0'>{toFriendlyError(astError ?? '', code)}</p>
+                        {mistakePlace && onShowPlace && (
+                            <button
+                                type='button'
+                                onClick={() => onShowPlace(mistakePlace)}
+                                className='flex-none rounded-md border border-rose-200 bg-white px-2 py-0.5 text-xs font-medium text-rose-700 hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600'
+                            >
+                                Show me where
+                            </button>
+                        )}
+                    </div>
                 )}
                 <div ref={codeAreaRef} className={cn('min-h-full min-w-fit px-4 pb-6 pt-7 transition-opacity', astError && 'opacity-40')} onClick={handleBlankClick}>
                     {isEmpty && (

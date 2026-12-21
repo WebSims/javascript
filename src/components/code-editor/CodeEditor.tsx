@@ -9,14 +9,28 @@ import { useNavigate } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
 import { saveFiles } from '@/lib/storage'
 import { useCodeAddress } from '@/hooks/useCodeAddress'
-import { takeEditorJump } from '@/lib/editorJump'
+import { onEditorJump, takeEditorJump } from '@/lib/editorJump'
 import EditorLink from './EditorLink'
+import EditorMistake from './EditorMistake'
 import './monacoLoader'
 
 const MODEL_PATH = "file:///main-editor-content.js"
 
 // The same colors as the parts on the right: numbers, text and true/false match their value tokens.
+// The caret goes to a place that was asked for, like the line of a mistake.
+const goToPlace = (editor: MonacoEditor.IStandaloneCodeEditor) => {
+    const jump = takeEditorJump()
+    if (!jump) return
+    editor.setPosition({ lineNumber: jump.line, column: jump.column })
+    editor.revealLineInCenterIfOutsideViewport(jump.line)
+    editor.focus()
+}
+
 const handleEditorWillMount: BeforeMount = (monaco) => {
+    // Mistakes are marked by EditorMistake, in plain words and at the place the engine's own
+    // reader of the code gives. Monaco's checks would mark them a second time, in other words.
+    monaco.typescript?.javascriptDefaults.setDiagnosticsOptions({ noSyntaxValidation: true, noSemanticValidation: true })
+
     monaco.editor.defineTheme('websims', {
         base: 'vs',
         inherit: true,
@@ -111,6 +125,11 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
         }
     }))
 
+    // A place asked for while the editor is open, like from the parts beside it.
+    useEffect(() => onEditorJump(() => {
+        if (editorRef.current) goToPlace(editorRef.current)
+    }), [])
+
     // Add refs for files and activeFile to avoid stale closure in Monaco actions
     const filesRef = useRef(files)
     const activeFileRef = useRef(activeFile)
@@ -158,13 +177,8 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
 
         restoreModelSnapshot()
 
-        // The run view asked for a place, like the line of a mistake: the caret goes there.
-        const jump = takeEditorJump()
-        if (jump) {
-            editor.setPosition({ lineNumber: jump.line, column: jump.column })
-            editor.revealLineInCenter(jump.line)
-            editor.focus()
-        }
+        // The run view asked for a place before the editor opened.
+        goToPlace(editor)
 
         const model = editor.getModel()
         if (model) {
@@ -302,6 +316,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
             </Tabs>
             <div className="min-h-0 grow">
                 {mounted && <EditorLink editor={mounted.editor} monaco={mounted.monaco} />}
+                {mounted && <EditorMistake editor={mounted.editor} monaco={mounted.monaco} />}
                 <Editor
                     path={MODEL_PATH}
                     language="javascript"

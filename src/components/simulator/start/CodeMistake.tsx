@@ -15,7 +15,7 @@ type CodeMistakeProps = {
 // The run view of code with a mistake in it: there is nothing to play, so it says what is
 // wrong in plain words, shows the place, and leads back to it in the editor.
 const CodeMistake: React.FC<CodeMistakeProps> = ({ code, error, onFix }) => {
-    const mistake = readCodeError(error)
+    const mistake = readCodeError(error, code)
     const excerpt = getCodeExcerpt(code, mistake)
     const place = excerpt ? { line: excerpt.markLine, column: excerpt.markColumn } : null
 
@@ -28,23 +28,31 @@ const CodeMistake: React.FC<CodeMistakeProps> = ({ code, error, onFix }) => {
                         {mistake.line === null ? 'There is a mistake in the code' : `There is a mistake on line ${excerpt?.markLine ?? mistake.line}`}
                     </h2>
                     <p className='mt-1 text-slate-700'>{mistake.message}</p>
-                    {mistake.startLine !== null && (
-                        <p className='mt-1 text-sm text-slate-600'>It may have started on line {mistake.startLine}.</p>
+                    {mistake.noticedLine !== null && (
+                        <p className='mt-1 text-sm text-slate-600'>
+                            {mistake.noticedLine > code.split('\n').length
+                                ? 'The computer only noticed at the end of the code.'
+                                : `The computer only noticed on line ${mistake.noticedLine}.`}
+                        </p>
                     )}
                 </div>
 
                 {excerpt && (
                     <pre aria-label='The lines around the mistake' className='overflow-x-auto rounded-xl bg-slate-50 py-3 pl-2 pr-4 font-code text-sm leading-6 text-slate-900'>
                         {excerpt.lines.map(line => (
-                            <div key={line.number} className={line.number === excerpt.markLine ? 'bg-rose-50' : undefined}>
-                                <span aria-hidden='true' className='inline-block w-8 select-none pr-3 text-right text-slate-500'>{line.number}</span>
-                                {line.text || ' '}
-                            </div>
+                            <React.Fragment key={line.number}>
+                                <div className={line.number === excerpt.markLine ? 'bg-rose-50' : undefined}>
+                                    <span aria-hidden='true' className='inline-block w-8 select-none pr-3 text-right text-slate-500'>{line.number}</span>
+                                    {line.text || ' '}
+                                </div>
+                                {line.number === excerpt.markLine && (
+                                    <div aria-hidden='true' className='bg-rose-50 font-bold leading-4 text-rose-600'>
+                                        <span className='inline-block w-8' />
+                                        {' '.repeat(excerpt.markColumn - 1)}^
+                                    </div>
+                                )}
+                            </React.Fragment>
                         ))}
-                        <div aria-hidden='true' className='font-bold leading-4 text-rose-600'>
-                            <span className='inline-block w-8' />
-                            {' '.repeat(excerpt.markColumn - 1)}^
-                        </div>
                     </pre>
                 )}
 

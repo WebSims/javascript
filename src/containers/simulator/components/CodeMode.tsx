@@ -12,7 +12,7 @@ import CheatSheetAccordion from './CheatSheetAccordion'
 import { useResponsive } from '@/hooks/useResponsive'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import CodeEditor, { CodeEditorRef } from '@/components/code-editor/CodeEditor'
-import { hasEditorJump } from '@/lib/editorJump'
+import { askEditorJump, hasEditorJump, type EditorPlace } from '@/lib/editorJump'
 
 const CodeMode: React.FC = () => {
   const { isDesktop } = useResponsive()
@@ -23,9 +23,16 @@ const CodeMode: React.FC = () => {
   const [isCheatSheetOpen, setIsCheatSheetOpen] = useState(true)
   // On a phone the parts show first. When the run view sent the learner to a place in the code,
   // the editor shows first.
-  const [firstTab] = useState(() => hasEditorJump() ? 'EDITOR' : 'PARSED')
+  const [tab, setTab] = useState(() => hasEditorJump() ? 'EDITOR' : 'PARSED')
+
+  // The parts point at a place, like a mistake: the editor goes there. On a phone it opens first.
+  const handleShowPlace = (place: EditorPlace) => {
+    askEditorJump(place)
+    setTab('EDITOR')
+  }
 
   const handleTabChange = (value: string) => {
+    setTab(value)
     updateFileContent(activeFile, fileContent)
     if (value === "EDITOR") {
       // Use setTimeout to ensure the tab content is rendered before focusing
@@ -45,7 +52,7 @@ const CodeMode: React.FC = () => {
             </ResizablePanel>
             <ResizableHandle withHandle className="bg-slate-100 hover:bg-slate-200 transition-colors" />
             <ResizablePanel>
-              <CodeArea />
+              <CodeArea onShowPlace={handleShowPlace} />
             </ResizablePanel>
           </ResizablePanelGroup >
         </ResizablePanel>
@@ -66,7 +73,7 @@ const CodeMode: React.FC = () => {
       <ResizablePanel className='p-1'>
         <Tabs
           className='h-full'
-          defaultValue={firstTab}
+          value={tab}
           onValueChange={handleTabChange}
         >
           <TabsList>
@@ -78,7 +85,7 @@ const CodeMode: React.FC = () => {
               <CodeEditor ref={codeEditorRef} />
             </TabsContent>
             <TabsContent value="PARSED" className='h-full overflow-auto'>
-              <CodeArea />
+              <CodeArea onShowPlace={handleShowPlace} />
             </TabsContent>
           </div>
         </Tabs>
