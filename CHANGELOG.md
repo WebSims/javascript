@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.16.1 (2026-12-21)
+
+On phones, the note about using a computer no longer interrupts a first visit: it waits for a later visit and shows once. Its email button now opens the learner's own mail app with the link, where it used to say an email was sent when none was.
+
+### Fixes
+
+- **phone:** show the computer reminder once, after the first run, with a real mail link (87912f4)
+
 ## 2.16.0 (2026-12-21)
 
 The beginner path has 10 lessons now. Lesson 3, "Working with text", joins pieces of text and counts their letters. Lesson 4, "A copy, not a link", swaps two values to show that `=` copies a value and never ties two boxes together.
