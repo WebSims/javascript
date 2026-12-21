@@ -142,9 +142,9 @@ export type CodeExcerpt = {
     markColumn: number
 }
 
-// The lines around a mistake: up to two before it and one after it. A mistake past the end
-// of the code is marked at the end of the last line.
-export const getCodeExcerpt = (code: string, error: CodeError, before = 2, after = 1): CodeExcerpt | null => {
+// The lines around a place of the code, like a mistake: up to two before it and one after it.
+// A mistake past the end of the code is marked at the end of the last line.
+export const getCodeExcerpt = (code: string, error: Pick<CodeError, 'line' | 'column'>, before = 2, after = 1): CodeExcerpt | null => {
     if (error.line === null) return null
     const all = code.split('\n')
     const markLine = Math.min(error.line, all.length)

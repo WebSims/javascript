@@ -393,7 +393,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
             )}
 
             {/* A card that is cut off at the top goes under a strip, not under the key and the buttons. */}
-            {hasTightLook && <div aria-hidden='true' className='pointer-events-none absolute inset-x-0 top-0 h-12.5 border-b border-slate-200 bg-slate-100/95' />}
+            {isNarrow && <div aria-hidden='true' className={cn('pointer-events-none absolute inset-x-0 top-0 border-b border-slate-200 bg-slate-100/95', hasTightLook ? 'h-12.5' : 'h-10')} />}
 
             <div className={cn('absolute left-2 top-2 sm:right-56 sm:top-3 md:right-108', hasTightLook ? 'right-50 top-3 mask-[linear-gradient(to_right,black_calc(100%-24px),transparent)]' : 'right-2')}>
                 <TypeKey types={canvas.types} />

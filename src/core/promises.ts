@@ -68,6 +68,9 @@ type Timer = {
     delay: number
     repeats: boolean
     cleared: boolean
+    // how many timers in a row led to this one: 1 for a timer the main program set, one more
+    // for a timer set while another ran, and for each new wait of a setInterval
+    round: number
 }
 
 // The two functions that settle a promise share this: only the first call of either counts.
@@ -118,6 +121,10 @@ export type EventLoop = {
     unhandled: Set<HeapRef>
     // the error that stopped the program came out of a promise
     inPromise: boolean
+    // the round of the timer that ran last: 0 until the first one runs
+    round: number
+    // set when the run was stopped because timers kept setting new timers: after how many rounds
+    stoppedAfter: number | null
 }
 
 export const createEventLoop = (): EventLoop => ({
@@ -132,6 +139,8 @@ export const createEventLoop = (): EventLoop => ({
     resolvers: new Map(),
     unhandled: new Set(),
     inPromise: false,
+    round: 0,
+    stoppedAfter: null,
 })
 
 // Most programs never use a queue. Their steps all share this.
@@ -479,7 +488,7 @@ function addTimer(this: Simulator, call: NativeCall, repeats: boolean): JSValue 
         // JavaScript waits at least 1 millisecond, also when asked for 0.
         time: loop.clock + Math.max(1, delay),
     }
-    insertTimer(loop, { info, timerId, fn, args: call.args.slice(2), delay, repeats, cleared: false })
+    insertTimer(loop, { info, timerId, fn, args: call.args.slice(2), delay, repeats, cleared: false, round: loop.round + 1 })
     this.touchQueues()
     return primitive(timerId)
 }
@@ -509,6 +518,7 @@ function clearTimer(this: Simulator, call: NativeCall): JSValue {
 function runTimer(this: Simulator, timer: Timer) {
     const { loop } = this
     loop.clock = Math.max(loop.clock, timer.info.time as number)
+    loop.round = timer.round
     loop.runningTimer = timer
     loop.running = timer.info
     this.touchQueues()
@@ -524,7 +534,7 @@ function runTimer(this: Simulator, timer: Timer) {
     this.touchQueues()
     // A timer set with setInterval waits again, unless the program cleared it.
     if (timer.repeats && !timer.cleared) {
-        insertTimer(loop, { ...timer, info: { ...timer.info, id: ++loop.lastJobId, time: loop.clock + Math.max(1, timer.delay) } })
+        insertTimer(loop, { ...timer, round: timer.round + 1, info: { ...timer.info, id: ++loop.lastJobId, time: loop.clock + Math.max(1, timer.delay) } })
         this.touchQueues()
     }
 }
@@ -551,8 +561,15 @@ export function runEventLoop(this: Simulator) {
             this.thrownValue = (getState(this, promise) as { value: JSValue }).value
             throw BUBBLE_UP_TYPE.THROW
         }
-        const timer = loop.timers.shift()
+        const timer = loop.timers[0] as Timer | undefined
         if (!timer) return
+        // Timers that keep setting new timers would never end: the run stops here, with what
+        // still waits left in its queue.
+        if (timer.round > this.limits.maxTimerRounds) {
+            loop.stoppedAfter = this.limits.maxTimerRounds
+            return
+        }
+        loop.timers.shift()
         runTimer.call(this, timer)
     }
 }

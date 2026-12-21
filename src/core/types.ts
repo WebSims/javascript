@@ -5,13 +5,21 @@ import * as ESTree from "estree"
 export const JS_VALUE_TDZ = { type: "primitive", value: "not_initialized" } as const
 export const JS_VALUE_UNDEFINED = { type: "primitive", value: undefined } as const
 export const JS_VALUE_NAN = { type: "primitive", value: NaN } as const
+// A position of an array that holds no item, as the middle of [1, , 3], the positions of
+// Array(3), or what `delete list[1]` leaves. Code that reads it gets undefined, but it is not an
+// item: forEach skips it and `1 in list` is false. It lives only in the `elements` of an array.
+// A value that leaves the array is plain undefined (see pushMemval and createArray).
+export const JS_VALUE_HOLE = { type: "primitive", value: undefined, hole: true } as const
 
 export type PrimitiveValue = ESTree.Literal["value"] | symbol
 export type HeapRef = number
 
-export type JSValuePrimitive = { type: "primitive"; value: PrimitiveValue }
+// `hole` marks an empty position of an array: see JS_VALUE_HOLE.
+export type JSValuePrimitive = { type: "primitive"; value: PrimitiveValue; hole?: true }
 export type JSValueReference = { type: "reference"; ref: HeapRef }
 export type JSValue = JSValuePrimitive | JSValueReference
+
+export const isHole = (value: JSValue | undefined): boolean => value !== undefined && value.type === 'primitive' && value.hole === true
 // Consider adding symbol/bigint if needed by the code you simulate
 
 // ----- Heap Object -----
@@ -49,6 +57,9 @@ export type ClassMember =
     // a #private method, getter or setter
     | { kind: 'method' | 'get' | 'set', key: string, fn: HeapRef }
 
+// A plain value that an object can be put around: see `wraps`.
+export type Wrapped = string | number | boolean | symbol | bigint
+
 interface BaseObject {
     // Under a text: a property. Under a special key (see keys.ts): a property named by a symbol,
     // a #private field, an entry of a Map or Set.
@@ -74,6 +85,9 @@ interface BaseObject {
     holds?: JSValue[]
     // a regular expression like /\d+/g: what it looks for, and where its next search starts
     regex?: RegExpSlot
+    // set on the object that `new Number(5)`, `new String("a")`, `new Boolean(false)` or
+    // `Object(1)` makes: the plain value it wraps
+    wraps?: Wrapped
     // a Date: its moment, in milliseconds since the start of 1970. NaN for a date that is not valid.
     date?: number
     // set on an iterator or a generator of JavaScript's own, which a call like list.entries()
@@ -399,6 +413,9 @@ export type ExecStep = {
     // it lives in a scope that has ended (kept alive by a function written inside it), and the
     // id of that scope
     lookup?: { name: string, scopeIndex: number, scopeId: number }
+    // on the last step, when the simulator stopped a timer that renews itself without end, like a
+    // setInterval nothing clears: how many times in a row it ran
+    timersStopped?: number
     // on the 'evaluated' step of a call to a built-in function: which one ran, like 'console.log'
     nativeCall?: string
     // on the 'function_call' step of a function that a built-in calls, like the one given to

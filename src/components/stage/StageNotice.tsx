@@ -14,11 +14,13 @@ type StageNoticeProps = {
     isSyntaxError: boolean
     // the limit the run was stopped at, if that is why there is nothing to show
     limit: Limit | null
+    // more to say or to do, under the message
+    children?: React.ReactNode
 }
 
 // What the canvas says in place of a run it can't show. A run that went over a limit was stopped
 // on purpose: that is no fault, and says so.
-const StageNotice: React.FC<StageNoticeProps> = ({ message, isSyntaxError, limit }) => {
+const StageNotice: React.FC<StageNoticeProps> = ({ message, isSyntaxError, limit, children }) => {
     const heading = isSyntaxError ? 'This code has a syntax error' : limit ? LIMIT_HEADINGS[limit] : "This code can't run in the simulator yet"
 
     return (
@@ -29,6 +31,7 @@ const StageNotice: React.FC<StageNoticeProps> = ({ message, isSyntaxError, limit
                     {heading}
                 </h2>
                 <p className={cn('wrap-anywhere', limit ? 'text-slate-700' : 'font-mono text-sm text-red-700')}>{message}</p>
+                {children}
             </div>
         </div>
     )

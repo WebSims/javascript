@@ -28,7 +28,7 @@ export const readScriptStart: Reader = (tools, moment) => {
 }
 
 // A scope opens: the card of a call, or a block inside a card.
-export const readScopeOpening: Reader = (_, moment) => {
+export const readScopeOpening: Reader = (tools, moment) => {
     const { reading, frames, frame, step, node, heap, note } = moment
     const change = step.memoryChange
     if (change.type !== 'push_scope') return
@@ -64,7 +64,13 @@ export const readScopeOpening: Reader = (_, moment) => {
     } else if (change.kind === 'loop') {
         note.sentence = 'Start the loop.'
     } else if (change.kind === 'catch') {
-        note.sentence = 'Go into the catch block.'
+        // The error passes over what is left of the try, from the line that stopped on.
+        const tried = tools.deciders.catches.get(node as ESTree.Node)
+        const rest: [number, number] | null = tried && frame.failedAt !== undefined ? [frame.failedAt, (tried.block as RangedNode).range[1] - 1] : null
+        const isLeft = rest !== null && rest[0] >= (tried?.block as RangedNode).range[0] && /[^\s}]/.test(tools.code.slice(...rest))
+        if (tried) frame.choices = [...(frame.choices ?? []).filter(choice => choice.node !== tried), { node: tried, skipped: isLeft ? rest : null, isOver: false }]
+        frame.failedAt = undefined
+        note.sentence = isLeft ? 'Jump to the catch block. The rest of the try is skipped.' : 'Jump to the catch block.'
     } else if (node.type === 'ClassBody') {
         // The scope of a class's own (static) parts has the class as `this`.
         note.sentence = isFunctionValue(change.scope.thisValue, heap)
@@ -285,6 +291,10 @@ export const readScopeClosing: Reader = (tools, moment) => {
     if (change.kind === 'function') {
         const finished = frames[frames.length - 1]
         const caller = frames[frames.length - 2]
+        // An arrow function without { } has no return: the value of its one expression is its
+        // answer (readShortAnswer). It goes back like the answer of a return.
+        const isShort = (node as ESTree.Node).type !== 'BlockStatement' && !step.bubbleUp && !(value?.type === 'primitive' && value.value === undefined)
+        const gaveBack = step.bubbleUp === 'return' || isShort
         // The card that closes, as the step before left it.
         if (wantsLeaving && before) {
             const leaving: Layer = { ...toLayer(finished, frames.length - 1, true, before, groupScopesByLayer(before.memorySnapshot.scopes), getReadScope(before), null), status: 'returning', focus: null }
@@ -302,7 +312,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         // An async function's answer goes into its promise.
         const isPausable = finished.pauseId !== undefined
         const asksItself = finished.calledBy === ASKS_ITSELF
-        if (step.bubbleUp === 'return' && caller.waitingAt && (!finished.calledBy || asksItself) && !finished.keepsCode && !isPausable && !finished.isAsync) {
+        if (gaveBack && caller.waitingAt && (!finished.calledBy || asksItself) && !finished.keepsCode && !isPausable && !finished.isAsync) {
             // The answer takes the place of the call right away.
             setSub(caller, caller.waitingAt, show(value, memory))
             if (finished.resultRange) {
@@ -321,8 +331,8 @@ export const readScopeClosing: Reader = (tools, moment) => {
         } else if (finished.isAsync) {
             reading.closedAsync = finished.title
             note.sentence = step.bubbleUp === 'throw'
-                ? `An error ends ${finished.title}. It does not go to the code that called it: it goes into the promise of ${finished.title}.`
-                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, does not go back to a line of code: it goes into the promise of ${finished.title}.`
+                ? `An error ends ${finished.title}. It goes into the promise of ${finished.title}, not to the code that called it.`
+                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes into the promise of ${finished.title}.`
         } else if (callbackEnd) {
             note.sentence = callbackEnd
         } else if (isPausable) {
@@ -338,9 +348,11 @@ export const readScopeClosing: Reader = (tools, moment) => {
         } else if (finished.calledBy) {
             note.sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
         } else {
-            note.sentence = step.bubbleUp === 'return'
+            note.sentence = gaveBack
                 ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
-                : `The ${finished.title} card is finished.`
+                : step.bubbleUp === 'throw'
+                    ? `The error ends ${finished.title} and goes back to ${nameOf(caller)}.`
+                    : `The ${finished.title} card is finished.`
         }
     } else if (change.kind === 'loop') {
         // What the loop made for itself goes with it, unless a function still uses it (said below).
@@ -390,6 +402,15 @@ export const readScriptEnd: Reader = (_, moment) => {
     if (frames[0]?.awaitsAt) {
         // The main program waits at an await of its own, and nothing is left that could wake it.
         note.sentence = 'The program ends here: the main program still waits at its await, but nothing is left that could give the promise a value.'
+        frames.forEach(item => { item.status = 'done' })
+        return
+    }
+    if (step.timersStopped !== undefined) {
+        // A setInterval that nothing clears, or a function that sets a timer for itself each time.
+        const rounds = step.timersStopped
+        note.sentence = step.memorySnapshot.queues.timers[0]?.kind === 'interval'
+            ? `The simulator stops here: setInterval ran its function ${rounds} times, and it never stops on its own.`
+            : `The simulator stops here: ${rounds} timers in a row each set the next one. That is its limit.`
         frames.forEach(item => { item.status = 'done' })
         return
     }

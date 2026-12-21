@@ -103,7 +103,8 @@ const DesktopMenu: React.FC = () => {
                             currentExample ? "text-blue-600 focus:text-blue-600" : ""
                         )}
                     >
-                        Examples
+                        {/* An open example is named here: nothing else on the page says which one runs. */}
+                        {currentExample ? <span className='max-w-64 truncate'>Example: {currentExample.title}</span> : 'Examples'}
                     </NavigationMenuTrigger>
                     <NavigationMenuContent>
                         <div className="grid max-h-[calc(100dvh-5rem)] w-[720px] grid-cols-2 gap-x-4 gap-y-6 overflow-y-auto p-4 xl:w-[1040px] xl:grid-cols-4">

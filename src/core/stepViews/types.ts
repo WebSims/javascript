@@ -81,6 +81,8 @@ export type Layer = {
     status: LayerStatus
     waitingFor?: string
     result?: Shown
+    // An error stopped the code of this call, and no catch of the call has taken it.
+    failed?: boolean
     // Set on a call that is over while its memory lives on: who can still use it (KeptMemory.users).
     keptFor?: string[]
     // Set on a call of a function that was written in a call that is over: the ids of the calls
@@ -125,6 +127,8 @@ export type ObjectEntry = Shown & {
     isPrivate?: boolean
     // the value cannot be changed
     isReadonly?: boolean
+    // a place of an array that holds nothing at all, not even undefined
+    isEmpty?: boolean
 }
 
 // What kind of thing an object is. A WeakMap shows as a 'map' and a WeakSet as a 'set'.

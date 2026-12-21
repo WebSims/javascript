@@ -432,7 +432,7 @@ describe('other shapes of kept memory', () => {
         expect(done.kept.get(first.id)).toMatchObject({ users: ['a'], cells: [{ name: 'n', value: '1', kept: 0 }] })
         expect(done.kept.get(second.id)).toMatchObject({ users: ['b'], cells: [{ name: 'n', value: '2', kept: 1 }] })
         expect(done.layers[0].memory.filter(cell => cell.keeps !== undefined).map(cell => [cell.name, cell.keeps])).toEqual([['a', 0], ['b', 1]])
-        const read = views.find(view => view.sentence === 'n is 2, found in the memory kept from make(2).')
+        const read = views.find(view => view.sentence.startsWith('n is 2, found in the memory kept from make(2).'))
         expect(read?.flights[0].from).toMatchObject({ layerId: second.id, place: 'memory', name: 'n' })
     })
 
@@ -601,7 +601,7 @@ describe('this without an object', () => {
         const sentences = viewsOf('const user = { name: "Ana", greet() { return this.name } }\nconst greet = user.greet\ngreet()\nconst same = this === globalThis\nconst arrow = () => this\narrow()').map(view => view.sentence)
         expect(sentences).toContain('this is the global object here, globalThis: greet() was called on its own, not as a method of an object.')
         expect(sentences).toContain('this is the global object here, globalThis: the main program works on no object.')
-        expect(sentences).toContain('this is the global object here, globalThis: an arrow function uses the this of the code around it, and that code works on no object.')
+        expect(sentences).toContain('this is the global object here, globalThis: an arrow function uses the this of the code around it, and that code works on no object. The arrow function gives that back.')
         expect(sentences).toContain('globalThis is the global object: its properties are the names all the code knows, like console, and the variables the main program makes with var.')
     })
 
@@ -609,5 +609,112 @@ describe('this without an object', () => {
         const views = viewsOf('function Counter() { this.count = 0 }\nCounter()')
         const write = views.find(view => view.sentence === 'this is the global object, so count is a variable of the main program: it now holds 0.')
         expect(write?.flights.map(flight => [flight.kind, flight.to])).toEqual([['write', { layerId: 0, place: 'memory', name: 'count', scope: 0 }]])
+    })
+})
+
+describe('empty places of an array', () => {
+    const CODE = 'const list = [1, , 3]\nlist[5] = 6\ndelete list[0]\nconsole.log(list)\nconst got = list[1]\nlist.length = 8\nlist.length = 2\nlist.length = 0\nconst seats = Array(2)\nseats.forEach(seat => console.log(seat))\nconst user = { age: 3 }\ndelete user.age'
+
+    it('writes an empty place as the console does', () => {
+        const views = viewsOf(CODE)
+        const sentences = views.map(view => view.sentence)
+        expect(sentences).toContain('A new array is made: [1, empty, 3].')
+        expect(sentences).toContain('Print [empty × 2, 3, empty × 2, 6] on the screen.')
+        expect(sentences).toContain('Array(2) is [empty × 2].')
+        expect(views[views.length - 1].output).toContain('[empty × 2, 3, empty × 2, 6]')
+    })
+
+    it('says what a write, a new length and delete do to the places', () => {
+        const sentences = viewsOf(CODE).map(view => view.sentence)
+        expect(sentences).toContain('list[5] now holds 6. Nothing was put in places 3 and 4: they stay empty.')
+        expect(sentences).toContain('list[0] is taken out. Place 0 stays, empty: the array keeps its length, 6.')
+        expect(sentences).toContain('list.length now holds 8. The array gets longer: places 6 and 7 are empty.')
+        expect(sentences).toContain('list.length now holds 2. The array is cut: it keeps its first 2 items.')
+        expect(sentences).toContain('list.length now holds 0. The array loses all its items.')
+        expect(sentences).toContain('user.age is taken out of the object.')
+    })
+
+    it('says why a read gives undefined, and lets no value fly from the empty row', () => {
+        const read = viewsOf(CODE).find(view => view.sentence === 'list[1] is undefined: place 1 of the array is empty.')
+        expect(read?.flights).toEqual([])
+    })
+
+    it('says that forEach and map pass over the empty places', () => {
+        const sentences = viewsOf(CODE).map(view => view.sentence)
+        expect(sentences).toContain('forEach is done. It gives nothing back. It passed over the empty places.')
+        expect(viewsOf('const twice = [1, , 3].map(n => n * 2)').map(view => view.sentence)).toContain('array.map(n => n * 2) is [2, empty, 6]. It passed over the empty places.')
+        const full = viewsOf('[1, 2].forEach(n => n)').map(view => view.sentence)
+        expect(full[full.length - 2]).toBe('forEach is done. It gives nothing back.')
+    })
+
+    it('draws an empty place as a row without a value', () => {
+        const views = viewsOf('const list = [1, , 3]\ndelete list[2]\nlist[1] = 2')
+        const rowsAt = (sentence: string) => views.find(view => view.sentence.startsWith(sentence))?.objects[0].entries.map(entry => [entry.key, entry.text, entry.isEmpty ?? false, entry.changed])
+        expect(rowsAt('A new array is made')).toEqual([['0', '1', false, false], ['1', 'empty', true, false], ['2', '3', false, false]])
+        expect(rowsAt('list[2] is taken out')).toEqual([['0', '1', false, false], ['1', 'empty', true, false], ['2', 'empty', true, true]])
+        expect(views.find(view => view.sentence.startsWith('list[2] is taken out'))?.objects[0].entries[2].was).toMatchObject({ text: '3', type: 'number' })
+        const filled = views.find(view => view.sentence === 'list[1] now holds 2.')
+        expect(filled?.objects[0].entries[1]).toMatchObject({ key: '1', text: '2', changed: true })
+        expect(filled?.objects[0].entries[1].was).toBeUndefined()
+    })
+})
+
+describe('an object around a plain value', () => {
+    const CODE = 'const count = new Number(5)\nconst no = new Boolean(false)\nif (no) console.log(typeof count)\nconst word = Object("hi")\nword.extra = 1\nconsole.log(word)\nconst plain = Number("5")\nfunction kind() { return this }\nkind.call("hi")'
+
+    it('says what new Number and its family make', () => {
+        const sentences = viewsOf(CODE).map(view => view.sentence)
+        expect(sentences).toContain('new Number(5) makes an object that holds 5, not a plain number.')
+        expect(sentences).toContain('new Boolean(false) makes an object that holds false. Every object counts as true.')
+        expect(sentences).toContain('Object("hi") makes an object that holds "hi", not a plain text.')
+        expect(sentences).toContain('Number("5") is 5.')
+        expect(sentences).toContain('no is [Boolean: false]. That counts as true. Run the code inside the if.')
+        expect(sentences).toContain('typeof [Number: 5] is "object".')
+    })
+
+    it('writes it as the console does, with what the program added', () => {
+        const views = viewsOf(CODE)
+        expect(views[views.length - 1].output).toEqual(['object', '[String: "hi"] { extra: 1 }'])
+        const last = views[views.length - 1].layers[0].memory
+        expect(last.filter(cell => cell.type !== 'function').map(cell => [cell.name, cell.value, cell.type])).toEqual([
+            ['count', '[Number: 5]', 'object'], ['no', '[Boolean: false]', 'object'], ['word', '[String: "hi"] { extra: 1 }', 'object'], ['plain', '5', 'number'],
+        ])
+        // Like a date, it is one value to the reader: no card of rows beside the program.
+        expect(views[views.length - 1].objects).toEqual([])
+    })
+
+    it('says that this is an object in a function that is not strict', () => {
+        expect(viewsOf(CODE).map(view => view.sentence)).toContain('this is [String: "hi"], an object that holds "hi".')
+    })
+})
+
+describe('step views of code with export', () => {
+    it('says what export does, and runs the line like any other', () => {
+        const views = viewsOf('export const price = 5\nexport default price * 2\nexport class Cart {}\nexport function half(n) { return n / 2 }')
+        const sentences = views.map(view => view.sentence)
+        expect(sentences).toContain('Next: put the value of 5 in price. export lets other files use it.')
+        expect(sentences).toContain('price now holds 5.')
+        expect(sentences).toContain('Next: work out price * 2, the value this file exports.')
+        expect(sentences).toContain('5 * 2 is 10.')
+        expect(sentences).toContain('Next: make the class Cart. export lets other files use it.')
+        expect(sentences[2]).toBe('First, the computer reads all the code. It saves the function half in memory. It makes room for price and Cart, empty for now.')
+    })
+
+    it('shows the value of export default in its line', () => {
+        const views = viewsOf('const price = 5\nexport default price * 2')
+        const worked = views.find(view => view.sentence === '5 * 2 is 10.')
+        expect(worked?.layers[0].subs.map(sub => sub.text)).toEqual(['10'])
+    })
+})
+
+describe('a line that makes several variables', () => {
+    it('names the variable each step makes', () => {
+        const sentences = viewsOf('let a = 1, b = a + 1, c\nfor (let i = 0; i < 2; i++) var x = i, y = x * 2').map(view => view.sentence)
+        expect(sentences.filter(sentence => sentence.startsWith('Next: put') || sentence.startsWith('Next: create'))).toEqual([
+            'Next: put the value of 1 in a.', 'Next: put the value of a + 1 in b.', 'Next: create c.',
+            'Next: put the value of 0 in i.',
+            'Next: put the value of i in x.', 'Next: put the value of x * 2 in y.',
+            'Next: put the value of i in x.', 'Next: put the value of x * 2 in y.',
+        ])
     })
 })

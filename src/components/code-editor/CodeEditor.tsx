@@ -1,6 +1,6 @@
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { BeforeMount, Editor, OnMount } from '@monaco-editor/react'
-import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import type { editor as MonacoEditor, IDisposable, Uri as MonacoUri } from 'monaco-editor'
 import type * as MonacoType from 'monaco-editor'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from 'radix-ui/tabs'
@@ -14,7 +14,14 @@ import EditorLink from './EditorLink'
 import EditorMistake from './EditorMistake'
 import EditorLeave, { EDITOR_LABEL } from './EditorLeave'
 import CodeOrigin from './CodeOrigin'
-import './monacoLoader'
+import { loadMonaco } from './monacoLoader'
+import { Spinner } from '@/components/ui/spinner'
+
+// The editor shows once Monaco is there.
+const LoadedEditor = lazy(async () => {
+    await loadMonaco()
+    return { default: Editor }
+})
 
 const MODEL_PATH = "file:///main-editor-content.js"
 
@@ -97,6 +104,13 @@ interface InternalMonacoModel extends MonacoEditor.ITextModel {
     }
 }
 
+const EditorLoading = () => (
+    <div role='status' className='flex h-full items-center justify-center gap-2 text-sm text-slate-500'>
+        <Spinner />
+        Loading the editor…
+    </div>
+)
+
 export interface CodeEditorRef {
     focus: () => void
 }
@@ -141,6 +155,10 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     useEffect(() => onEditorJump(() => {
         if (editorRef.current) goToPlace(editorRef.current)
     }), [])
+
+    // The editor's actions are set up once: they run the newest toggle, with the address of now.
+    const toggleModeRef = useRef(toggleMode)
+    useEffect(() => { toggleModeRef.current = toggleMode })
 
     // Add refs for files and activeFile to avoid stale closure in Monaco actions
     const filesRef = useRef(files)
@@ -241,7 +259,22 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                     monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyR,
                 ],
                 run: () => {
-                    toggleMode()
+                    toggleModeRef.current()
+                },
+            })
+
+            // Ctrl or Cmd with Enter runs the code, as in most code playgrounds. Without this
+            // the editor would add a line.
+            editor.addAction({
+                id: 'runCode',
+                label: 'Run the Code',
+                keybindings: [
+                    monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter,
+                ],
+                contextMenuGroupId: 'navigation',
+                contextMenuOrder: 1,
+                run: () => {
+                    toggleModeRef.current()
                 },
             })
         }
@@ -335,16 +368,19 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                 {mounted && <EditorLink editor={mounted.editor} monaco={mounted.monaco} />}
                 {mounted && <EditorMistake editor={mounted.editor} monaco={mounted.monaco} />}
                 {mounted && <EditorLeave editor={mounted.editor} monaco={mounted.monaco} />}
-                <Editor
-                    path={MODEL_PATH}
-                    language="javascript"
-                    defaultValue={fileContent}
-                    onChange={handleEditorChange}
-                    beforeMount={handleEditorWillMount}
-                    onMount={handleEditorDidMount}
-                    theme='websims'
-                    options={EDITOR_OPTIONS}
-                />
+                <Suspense fallback={<EditorLoading />}>
+                    <LoadedEditor
+                        path={MODEL_PATH}
+                        language="javascript"
+                        defaultValue={fileContent}
+                        onChange={handleEditorChange}
+                        beforeMount={handleEditorWillMount}
+                        onMount={handleEditorDidMount}
+                        theme='websims'
+                        options={EDITOR_OPTIONS}
+                        loading={<EditorLoading />}
+                    />
+                </Suspense>
             </TabsContent>
         </Tabs>
     )

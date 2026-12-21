@@ -19,10 +19,10 @@ const CodeOrigin: React.FC = () => {
     }
 
     if (!isOwn) {
-        const title = exampleId ? getExampleById(exampleId)?.title : undefined
+        const example = exampleId ? getExampleById(exampleId) : undefined
         return (
-            <p className='ml-auto min-w-0 truncate px-3 text-xs text-slate-500' title={title}>
-                {exampleId ? 'Example' : 'Shared program'} · a change makes it yours
+            <p className='ml-auto min-w-0 truncate px-3 text-xs text-slate-500' title={example?.description}>
+                {exampleId ? <>Example{example && <>: <span className='font-medium text-slate-700'>{example.title}</span></>}</> : 'Shared program'} · a change makes it yours
             </p>
         )
     }

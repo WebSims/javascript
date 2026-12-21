@@ -83,6 +83,12 @@ coerceHandlers['toPrimitive'] = function (jsValue: JSValue, hint?: 'number' | 's
         const method = this.readProperty(jsValue, name)
         if (!this.isCallable(method)) continue
         const native = (this.getHeapObject(method.ref) as FunctionObject).native
+        // A wrapper object like new Number(5) answers with the plain value inside it.
+        const { wraps } = this.getHeapObject(jsValue.ref)
+        if (native && wraps !== undefined) {
+            if (name === 'valueOf' || typeof wraps === 'symbol') return wraps
+            return String(wraps)
+        }
         // JavaScript's own valueOf gives the object itself back, which is no plain value.
         if (native === 'Object.prototype.valueOf') continue
         if (native?.endsWith('.prototype.toString')) return objectToText(this, jsValue.ref, [])

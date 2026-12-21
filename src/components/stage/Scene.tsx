@@ -1,11 +1,11 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 import { findLayer, getCallAt } from '@/core/runTree'
-import { CARD, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, countLines, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeCall, routeThrow, routeWire } from '@/components/stage/geometry'
+import { CARD, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, countLines, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeCallLine, routeThrow, routeWire } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
-import { getKeptColor, getLayerColor, getObjectBadge } from '@/components/stage/colors'
+import { OVER_COLOR, getKeptColor, getLayerColor, getObjectBadge } from '@/components/stage/colors'
 import { Sight } from '@/components/stage/sight'
 import LayerCard, { FarCard } from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
@@ -57,6 +57,8 @@ type Measured = {
 type Site = Point & { width: number }
 
 const NO_SITES = new Map<number, Site>()
+// how thick the line of a call is, on a card drawn at its full size
+const CALL_LINE_WIDTH = 5
 
 type LayerColor = ReturnType<typeof getLayerColor>
 
@@ -242,7 +244,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             // as it is now, while it is on the stack or paused
             const live = findLayer(view, id) ?? view.paused.get(id) ?? null
             const { height } = size
-            const color = colors(call.scopeIndex)
+            // A call that is over turns gray: the colors are for the calls that are still open.
+            const color = live ? colors(call.scopeIndex) : OVER_COLOR
             if (detail !== 'card') {
                 // A call that is over shows the answer it gave back.
                 const result = live ? (live.status === 'returning' ? live.result : undefined) : call.result
@@ -374,7 +377,11 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             if (!site) continue
             const line = getEnds(pair, site, metrics.line)
             const drop = TREE.rise * place.scale
-            if (active.has(id)) ends.set(id, { top: { x: line.to.x, y: place.y }, bottom: line.from, drop })
+            // as the line is drawn: with the arrow on the tab while the caller's line stands there
+            const hasTab = !!getWaiter(id, view) && !!scene.querySelector(`[data-layer="${id}"]`)
+            const width = CALL_LINE_WIDTH * place.scale
+            // an answer goes up the line: straight above the card for as long as the line is
+            if (active.has(id)) ends.set(id, { top: { x: line.to.x, y: place.y }, bottom: line.from, drop: place.y - routeCallLine(line.from, line.to, drop, hasTab, width).turn })
 
             // The code around a call changed: the line follows the call to where it is written now.
             const old = first.get(id)
@@ -386,7 +393,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             const timing = { at: lands ? TIMING.flight - TIMING.morph : 0, duration: TIMING.morph, easing: EASING.move }
             film.add(
                 scene.querySelector(`[data-call-line="${id}"]`),
-                [before, line].map(moment => ({ d: `path("${routeCall(moment.from, moment.to, drop)}")` })),
+                [before, line].map(moment => ({ d: `path("${routeCallLine(moment.from, moment.to, drop, hasTab, width).path}")` })),
                 timing,
             )
             const stem = scene.querySelector(`[data-call-stem="${id}"]`)
@@ -454,12 +461,17 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     })
                     return
                 }
+                // On a narrow screen memory has rows: the wire goes around the variables of the rows below.
+                const own = token.closest('[data-cell]')
+                const under = card && metrics.isNarrow
+                    ? [...card.querySelectorAll<HTMLElement>('[data-cell]')].filter(cell => cell !== own).map(cell => toRect(getBoxWithin(cell, card), place))
+                    : []
                 wires.push({
                     key: `${position}-${ref}`,
                     ...routeWire(
                         toRect(getBoxWithin(token, card ?? zone), place),
                         toRect(getBoxWithin(targets[lane], zone), shelf),
-                        { isFromObject: !card, lane, zoneTop: shelf.y },
+                        { isFromObject: !card, lane, zoneTop: shelf.y, under },
                     ),
                     color: getObjectBadge(ref).color,
                     width: 2 * place.scale,
@@ -532,8 +544,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             to,
             drop: TREE.rise * place.scale,
             hasTab,
-            color: colors(call.scopeIndex).backgroundColor,
-            width: 5 * place.scale,
+            color: isOverAt(id, view) ? OVER_COLOR.backgroundColor : colors(call.scopeIndex).backgroundColor,
+            width: CALL_LINE_WIDTH * place.scale,
             isOver: isOverAt(id, view),
             stem: top !== null && cards.has(parentId) ? { top, span, scale: callerPlace.scale } : null,
             was: start && active.has(id) && (isNew || hadTab !== hasTab) ? { isNew, hadTab } : null,
@@ -570,6 +582,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                         objects={view.objects}
                         previous={start?.objects ?? null}
                         style={{ transform: `translate(${shelf.x}px, ${shelf.y}px) scale(${shelf.scale})` }}
+                        hasPlate={metrics.isNarrow}
                     />
                 )}
                 <CallStems calls={lines} />

@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import Simulator, { describeNode, primitive } from '@/core/simulator'
-import { FunctionObject, HEAP_OBJECT_TYPE, JS_VALUE_UNDEFINED, JSValue, JSValueReference } from '@/core/types'
+import { FunctionObject, HEAP_OBJECT_TYPE, JS_VALUE_UNDEFINED, JSValue, JSValueReference, isHole } from '@/core/types'
 import { ITERATOR_KEY, ITERATOR_METHOD } from '@/core/keys'
 
 // How JavaScript goes through the items of something, one at a time (the iterator protocol).
@@ -84,7 +84,9 @@ export function openIterator(this: Simulator, node: ESTree.Node, value: JSValue,
         if (array.type === HEAP_OBJECT_TYPE.ARRAY) {
             // The array is read again for each item, so items added on the way are visited too.
             let index = 0
-            return { next: () => index < array.elements.length ? { done: false, value: array.elements[index++] } : DONE }
+            // An empty position is handed over as undefined.
+            const itemAt = (position: number) => isHole(array.elements[position]) ? JS_VALUE_UNDEFINED : array.elements[position]
+            return { next: () => index < array.elements.length ? { done: false, value: itemAt(index++) } : DONE }
         }
     }
 

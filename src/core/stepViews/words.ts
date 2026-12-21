@@ -29,9 +29,23 @@ export const listNames = (names: string[]) => {
     return `${names.slice(0, 2).join(', ')} and more`
 }
 
+// `new Number(5)`, `new String("a")`, `Object(5)`: the object around a plain value. `value` is
+// how that object is written, like [Number: 5]. null when the call gave a plain value.
+const describeWrapper = (code: string, value: string): string | null => {
+    const made = /^\[(Number|String|Boolean|Symbol|BigInt): (.*)\]$/.exec(value)
+    if (!made) return null
+    const [, kind, inner] = made
+    if (kind === 'Boolean') return `${code} makes an object that holds ${inner}. Every object counts as true.`
+    return `${code} makes an object that holds ${inner}, not a plain ${kind === 'String' ? 'text' : kind === 'Number' ? 'number' : 'value'}.`
+}
+
 // What some built-in functions do, said in place of "… is …". `code` is the call as the line
 // shows it, `value` its answer.
-const NATIVE_WORDS: Record<string, (code: string, value: string) => string> = {
+const NATIVE_WORDS: Record<string, (code: string, value: string) => string | null> = {
+    'Number': describeWrapper,
+    'String': describeWrapper,
+    'Boolean': describeWrapper,
+    'Object': describeWrapper,
     'Object.freeze': code => `${code} freezes the object: from now on its properties cannot change.`,
     'Object.seal': code => `${code} seals the object: no property can be added or removed, but values can still change.`,
     'Object.preventExtensions': code => `${code} closes the object: no new property can be added.`,
@@ -42,6 +56,7 @@ const NATIVE_WORDS: Record<string, (code: string, value: string) => string> = {
     'Set': (code, value) => `${code} makes a set, ${value}: a list where each value is kept only once.`,
     'Map.prototype.set': (code, value) => `${code} saves the value under its key. The map is now ${value}.`,
     'Map.prototype.get': (code, value) => value === 'undefined' ? `${code} is undefined: the map has no such key.` : `${code} is ${value}, the value saved under that key.`,
+    'Array.prototype.forEach': () => 'forEach is done. It gives nothing back.',
     'Set.prototype.add': (code, value) => `${code} puts the value in the set, if it is not there yet. The set is now ${value}.`,
 }
 

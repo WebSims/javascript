@@ -33,6 +33,8 @@ function prepare(this: Simulator, call: NativeCall, rules: Rules, holder: JSValu
     }
     const object = this.getHeapObject(value.ref)
     if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return SKIP
+    // A wrapper object is written as the plain value inside it.
+    if (object.wraps !== undefined) return prepare.call(this, call, { replacer: null, only: null }, holder, key, primitive(object.wraps), seen)
     if (seen.includes(value.ref)) return this.throwError(call.node, 'TypeError', 'Converting circular structure to JSON')
     const inner = [...seen, value.ref]
     if (object.type === HEAP_OBJECT_TYPE.ARRAY) {

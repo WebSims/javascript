@@ -5,7 +5,7 @@ import type { Sub } from '@/core/stepViews/types'
 
 export type RangedNode = ESTree.Node & { range: [number, number] }
 
-export const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement', 'ClassDeclaration']
+export const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement', 'ClassDeclaration', 'ExportDefaultDeclaration']
 
 // Statements whose line is only their head, like `while (n > 0)`: the code inside runs as lines of its own.
 export const HEADED = ['IfStatement', 'WhileStatement', 'DoWhileStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement', 'SwitchStatement']
@@ -63,29 +63,51 @@ export type ChoiceNode = ESTree.IfStatement | ESTree.ConditionalExpression
 
 // The other places where a value decides which code runs: the left side of `&&`, `||` and
 // `??`, which can make the right side needless, and the value after each `case` of a switch.
-// Each with the code it decides.
+// Each with the code it decides. And the places where an error decides it: the try whose catch
+// takes an error of a piece of code, the try of each catch, and the try of each finally (by the
+// first statement inside it).
 export type Deciders = {
     lefts: Map<ESTree.Node, ESTree.LogicalExpression>
     cases: Map<ESTree.Node, { statement: ESTree.SwitchStatement, case: ESTree.SwitchCase }>
+    guards: Map<ESTree.Node, ESTree.TryStatement>
+    catches: Map<ESTree.Node, ESTree.TryStatement>
+    finals: Map<ESTree.Node, ESTree.TryStatement>
+    // the one expression of each arrow function written without { }: its value is the answer
+    shorts: Set<ESTree.Node>
 }
 
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set() })
+
 export const findDeciders = (program: ESTree.Node): Deciders => {
-    const deciders: Deciders = { lefts: new Map(), cases: new Map() }
-    const visit = (node: unknown) => {
+    const deciders = makeDeciders()
+    // guard: the nearest try with a catch around the code, inside the same function
+    const visit = (node: unknown, guard: ESTree.TryStatement | undefined) => {
         if (!node || typeof node !== 'object') return
         if (Array.isArray(node)) {
-            node.forEach(visit)
+            node.forEach(part => { visit(part, guard) })
             return
         }
         const item = node as ESTree.Node
         if (typeof item.type !== 'string') return
         if (item.type === 'LogicalExpression') deciders.lefts.set(item.left, item)
         if (item.type === 'SwitchStatement') item.cases.forEach(part => { if (part.test) deciders.cases.set(part.test, { statement: item, case: part }) })
+        if (guard) deciders.guards.set(item, guard)
+        if (item.type === 'ArrowFunctionExpression' && item.body.type !== 'BlockStatement') deciders.shorts.add(item.body)
+        if (item.type === 'TryStatement') {
+            if (item.handler) deciders.catches.set(item.handler, item).set(item.handler.body, item)
+            if (item.finalizer?.body.length) deciders.finals.set(item.finalizer.body[0], item)
+            // an error in a try without catch goes on to the next try around it, after its finally
+            visit(item.block, item.handler ? item : guard)
+            visit(item.handler, guard)
+            visit(item.finalizer, guard)
+            return
+        }
+        const inside = FUNCTIONS.includes(item.type) ? undefined : guard
         for (const [key, value] of Object.entries(item)) {
-            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, inside)
         }
     }
-    visit(program)
+    visit(program, undefined)
     return deciders
 }
 

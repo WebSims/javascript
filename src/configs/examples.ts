@@ -154,6 +154,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'empty-places',
+        title: 'Empty Places in an Array',
+        description: 'A place that holds nothing: a skipped comma, a write far past the end, delete. The length counts it, forEach passes over it',
+        category: 'classes',
+        active: true
+    },
+    {
         id: 'frozen-object',
         title: 'Frozen Objects',
         description: 'An object that can no longer change after Object.freeze',
@@ -206,6 +213,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         id: 'wtf',
         title: 'JavaScript WTF',
         description: 'Surprising answers when JavaScript turns one type of value into another',
+        category: 'advanced',
+        active: true
+    },
+    {
+        id: 'wrapper-objects',
+        title: 'Number or new Number?',
+        description: 'new Number(5) makes an object around the number: typeof says "object", === says false, and new Boolean(false) counts as true',
         category: 'advanced',
         active: true
     },

@@ -23,3 +23,16 @@ export const isLinkUsed = (view: StepView, source: WireSource) => {
     if (entry?.changed) return true
     return view.flights.some(flight => [flight.from, flight.to].some(anchor => anchor.place === 'object' && anchor.ref === source.ref && anchor.key === source.key))
 }
+
+// The objects a step uses, by their refs: the running call reads or changes a variable that
+// links to one, or a value flies to or from one of its rows.
+export const getUsedObjects = (view: StepView): Set<number> => {
+    const used = new Set<number>()
+    for (const cell of view.layers[view.layers.length - 1]?.memory ?? []) {
+        if (cell.ref !== undefined && (cell.read || cell.changed)) used.add(cell.ref)
+    }
+    for (const flight of view.flights) {
+        for (const anchor of [flight.from, flight.to]) if (anchor.place === 'object') used.add(anchor.ref)
+    }
+    return used
+}

@@ -5,6 +5,10 @@ import { FlightKind, ValueType } from '@/core/stepViews'
 export const getLayerColor = (scopeIndex: number, maxScopeIndex: number) =>
     getStepColorByDepth(scopeIndex, Math.max(maxScopeIndex, 1), scopeIndex > 0)
 
+// A call that is over is gray: its card, its far look and its line. Only the calls that still
+// run, wait or rest have the color of their depth.
+export const OVER_COLOR: ReturnType<typeof getLayerColor> = { ...getLayerColor(1, 1), backgroundColor: '#94a3b8', textColor: '#0f172a' }
+
 // The outline of a value's token.
 //   pill: round ends             box: square corners        hexagon: pointed ends
 //   tab: a cap with ƒ in front   dashed: an empty outline   link: a badge that points to an object

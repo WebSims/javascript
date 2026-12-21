@@ -39,16 +39,23 @@ export type FrameState = {
     // Set on the main program while it waits at an await of its own: the place of that await.
     // What the event loop runs meanwhile opens on top of its card.
     awaitsAt?: [number, number]
+    // `let a = 1, b = 2` makes its variables one after the other: the statement, and which
+    // of its variables is being made now.
+    declaring?: { node: ESTree.Node, index: number }
     // The loops it is in, the inner one last: for each, how many rounds it has started.
     loops?: { node: LoopNode, rounds: number }[]
     // The ifs and the `? :` whose test has its value while the code they decide is still running.
     choices?: Choice[]
+    // Where the code of this call stopped for an error that no catch has taken yet: the end of
+    // that line.
+    failedAt?: number
 }
 
 // An if or a `? :` that has picked its way. Or a `&&`, `||` or `??` that does not need its
-// right side, or a switch with a case that did not match.
+// right side, a switch with a case that did not match, or a try: an error passes over the
+// rest of its block, and no error passes over its catch.
 export type Choice = {
-    node: ChoiceNode | ESTree.LogicalExpression | ESTree.SwitchStatement
+    node: ChoiceNode | ESTree.LogicalExpression | ESTree.SwitchStatement | ESTree.TryStatement
     // the code it passes over. null when nothing is passed over: an if without else that runs.
     skipped: [number, number] | null
     // The if has finished in this step: it still shows what it skipped, and is gone at the next step.

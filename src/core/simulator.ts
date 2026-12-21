@@ -1,6 +1,8 @@
 import * as ESTree from 'estree'
 import {
     JS_VALUE_UNDEFINED,
+    JS_VALUE_HOLE,
+    isHole,
     JS_VALUE_NAN,
     BUBBLE_UP_TYPE,
     SCOPE_KIND,
@@ -40,9 +42,10 @@ import {
     Resume,
     Pause,
     WaitPause,
+    Wrapped,
 } from "@/core/types"
 import { execHandlers } from './execution'
-import { declaresNames, hoistDeclarations, usesArguments } from './hoisting'
+import { declaresNames, hoistDeclarations, isModuleStatement, usesArguments } from './hoisting'
 import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, COLLECTION_NAMES, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
@@ -67,6 +70,11 @@ export const MEMORY_BUDGET = 20000000
 // calls. Here every waiting call stays in the memory of every later step, so the stop comes sooner.
 export const MAX_CALL_DEPTH = 1000
 
+// How many times in a row a timer may set the next one: a setInterval that nothing clears, or
+// a function that calls setTimeout on itself. In a browser such a program never ends. Here the
+// run stops after this many rounds, so there is something to watch: a countdown from 100 fits.
+export const MAX_TIMER_ROUNDS = 200
+
 // How many of those calls can be made by JavaScript itself and not by a call in the code: a
 // callback of map, a getter, a constructor, a toString() that + asks for. Each of them does use
 // the stack the simulator itself runs on, which holds 100 to 350 of them (see drive).
@@ -79,6 +87,7 @@ export type Limits = {
     maxSteps: number
     memoryBudget: number
     maxCallDepth: number
+    maxTimerRounds: number
 }
 
 // The person in front of the program, for the boxes a browser shows: prompt and confirm ask
@@ -88,6 +97,13 @@ export type Host = {
     prompt?: (message: string, suggested: string) => string | null
     confirm?: (message: string) => boolean
 }
+
+// The built-in that makes the wrapper object of each kind of plain value.
+const WRAPPER_NAMES: Record<string, string> = { string: 'String', number: 'Number', boolean: 'Boolean', symbol: 'Symbol', bigint: 'BigInt' }
+
+// The longest array JavaScript knows, and the longest one the simulator keeps.
+const MAX_LENGTH = 2 ** 32 - 1
+const MAX_ARRAY_LENGTH = 100_000
 
 // How many boxes one run asks the person: a loop that never ends would ask forever.
 const MAX_QUESTIONS = 20
@@ -99,12 +115,41 @@ export type Limit = 'steps' | 'memory' | 'depth'
 // often, with the code: the run is only too long or too big to show.
 export class LimitError extends Error {
     limit: Limit
+    // the line of the code the run was on when it was stopped, when that is known
+    line: number | null
 
-    constructor(limit: Limit, message: string) {
+    constructor(limit: Limit, message: string, line: number | null = null) {
         super(message)
         this.name = 'LimitError'
         this.limit = limit
+        this.line = line
     }
+}
+
+// Code the simulator cannot run: an import, or a part of JavaScript it does not know yet.
+export class CannotRunError extends Error {
+    // the line of the code that cannot run, when that is known
+    line: number | null
+
+    constructor(message: string, node?: ESTree.BaseNode) {
+        super(message)
+        this.name = 'CannotRunError'
+        this.line = node?.loc?.start.line ?? null
+    }
+}
+
+// How a message names a part of the code the simulator does not run, where the name of the
+// part itself would say little.
+const JSX_MESSAGE = 'This code has JSX: tags like <div> inside the code. JSX is not plain JavaScript, so the simulator cannot run it.'
+const UNKNOWN_PARTS: Record<string, string> = {
+    WithStatement: "This code uses with, which the simulator can't run. JavaScript itself forbids it in strict code.",
+    JSXElement: JSX_MESSAGE,
+    JSXFragment: JSX_MESSAGE,
+}
+
+// Stops the run at code the simulator does not run yet. `what` names it, like "for await".
+export const throwCannotRun = (node: ESTree.BaseNode, what: string = node.type): never => {
+    throw new CannotRunError(UNKNOWN_PARTS[what] ?? `This code uses ${what}, which the simulator can't run yet.`, node)
 }
 
 // Thrown inside an expression like a?.b when a is null or undefined: the rest of it is skipped.
@@ -182,7 +227,7 @@ export type PausedCall = {
 
 class Simulator {
     private ast: ESTree.Program
-    private limits: Limits
+    readonly limits: Limits
     private steps: ExecStep[]
     // the scopes that are running now, the main program first: what the views show
     protected scopes: Scope[]
@@ -225,7 +270,9 @@ class Simulator {
     private lineStart: ESTree.BaseNode | undefined
     private host: Host
     private questionsLeft: number
-    private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded' | 'accessor' | 'job' | 'settled'> | null
+    // the program has an import or an export: it is a module, which is always strict
+    private isModule = false
+    private stepExtra: Pick<ExecStep, 'lookup' | 'timersStopped' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded' | 'accessor' | 'job' | 'settled'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
     private globals: Record<string, JSValue>
@@ -281,7 +328,7 @@ class Simulator {
         this.ast = ast
         this.host = host
         this.questionsLeft = MAX_QUESTIONS
-        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, ...limits }
+        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, maxTimerRounds: MAX_TIMER_ROUNDS, ...limits }
         this.steps = []
         this.scopes = []
         this.scopesById = {}
@@ -437,7 +484,9 @@ class Simulator {
     /* Run */
     run(): ExecStep[] {
         const program = this.ast
-        const strict = this.hasUseStrict(program.body)
+        // Code with an import or an export is a module, and a module is always strict.
+        this.isModule = program.body.some(isModuleStatement)
+        const strict = this.isModule || this.hasUseStrict(program.body)
         this.addScriptExecutionStep(program)
         let bubbleUp: BubbleUp | undefined
         try {
@@ -448,6 +497,7 @@ class Simulator {
             }))
             // The main program is over, or waits at an await. What waits in the queues runs now.
             runEventLoop.call(this)
+            if (this.loop.stoppedAfter !== null) this.noteExtra({ timersStopped: this.loop.stoppedAfter })
         } catch (error) {
             if (isHostOverflow(error)) {
                 throw new LimitError('depth', 'This code calls functions inside other functions, deeper than the simulator can follow, so it was stopped. Is there a function that calls itself without end?')
@@ -558,14 +608,14 @@ class Simulator {
     addStep(astNode: ESTree.BaseNode, type: ExecStepType, bubbleUp?: BubbleUp) {
         const { maxSteps, memoryBudget } = this.limits
         if (this.stepCounter >= maxSteps) {
-            throw new LimitError('steps', `This code takes more than ${maxSteps.toLocaleString('en-US')} steps, so it was stopped. Is there a loop that never ends? If not, try it with a smaller number.`)
+            throw new LimitError('steps', `This code takes more than ${maxSteps.toLocaleString('en-US')} steps, so it was stopped. Is there a loop that never ends? If not, try it with a smaller number.`, astNode.loc?.start.line ?? null)
         }
         const memorySnapshot = this.createMemorySnapshot()
         if (this.keptValues > memoryBudget) {
             // Every call that waits stays in the memory of each later step, so deep calls fill it fast.
             throw new LimitError('memory', this.callDepth > DEEP_CALLS
                 ? `This code has ${this.callDepth.toLocaleString('en-US')} calls waiting inside each other, and every step keeps all of them. That is more than the simulator can keep, so it was stopped. Is there a function that calls itself without end? If not, try it with a smaller number.`
-                : 'This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.')
+                : 'This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.', astNode.loc?.start.line ?? null)
         }
         const step: ExecStep = {
             index: this.stepCounter++,
@@ -854,14 +904,25 @@ class Simulator {
         return classRef
     }
 
-    createArray(elements: JSValue[]): JSValueReference {
-        this.createHeapObject({ elements })
+    // A new array of these items. An empty position among them becomes undefined, unless
+    // `keepsHoles`: a copy like slice() keeps the empty positions of the array it copies.
+    createArray(elements: JSValue[], keepsHoles = false): JSValueReference {
+        this.createHeapObject({ elements: keepsHoles ? elements : elements.map(item => isHole(item) ? JS_VALUE_UNDEFINED : item) })
         return { type: 'reference', ref: this.lastRef }
     }
 
     createObject(properties: Record<string, JSValue>, proto?: HeapRef | null): JSValueReference {
         this.createHeapObject({ properties, proto })
         return { type: 'reference', ref: this.lastRef }
+    }
+
+    // The object around a plain value, as `new Number(5)` and `Object("a")` make it: it takes its
+    // methods from the same place as the plain value does, but it is an object, with all that
+    // follows (typeof says "object", it counts as true, two of them are never equal).
+    createWrapper(value: Wrapped): JSValueReference {
+        const made = this.createObject({}, this.getPrototypeRef(primitive(value)) ?? undefined)
+        this.heap[made.ref].wraps = value
+        return made
     }
 
     // What a tagged template like tag`a${1}b` gives its function first: the pieces of text, with
@@ -896,7 +957,11 @@ class Simulator {
         const made = this.heap[copy.ref]
         if (object.regex) made.regex = { ...object.regex }
         if (object.date !== undefined) made.date = object.date
-        if (object.regex || object.date !== undefined || this.isError(value)) made.proto = this.getPrototypeRef(value)
+        if (object.wraps !== undefined) {
+            if (typeof object.wraps === 'symbol') return this.throwError(node, 'DataCloneError', `${this.describeReceiver(value)} could not be cloned.`)
+            made.wraps = object.wraps
+        }
+        if (object.regex || object.date !== undefined || object.wraps !== undefined || this.isError(value)) made.proto = this.getPrototypeRef(value)
         if (object.type === HEAP_OBJECT_TYPE.ARRAY && made.type === HEAP_OBJECT_TYPE.ARRAY) {
             made.elements = object.elements.map(item => this.cloneDeep(node, item, copies))
         }
@@ -974,6 +1039,7 @@ class Simulator {
         const object = this.heap[value.ref]
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return undefined
         if (object.date !== undefined) return new Date(object.date)
+        if (object.wraps !== undefined) return object.wraps
         const inner = [...seen, value.ref]
         if (object.type === HEAP_OBJECT_TYPE.ARRAY) return object.elements.map(item => this.toRaw(item, inner))
         // A getter runs, so its answer is written out like any other value.
@@ -1161,6 +1227,8 @@ class Simulator {
         // Without an object to work on, `this` is the global object: in the main program, and in
         // a function called on its own. Strict code (a class, "use strict") gets undefined there.
         const fn = this.getCurrentFunction()
+        // The main program of a module (code with an import or an export) has no `this` either.
+        if (!fn && this.isModule) return JS_VALUE_UNDEFINED
         return fn?.strict ? found ?? JS_VALUE_UNDEFINED : this.getGlobalObject()
     }
 
@@ -1200,8 +1268,9 @@ class Simulator {
         }
         const heapObj = this.heap[value.ref]
         if (heapObj.builtin === GLOBAL_OBJECT && this.readGlobalName(key) !== undefined) return true
-        if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && (key === 'length' || (this.isArrayIndex(key) && Number(key) < heapObj.elements.length))) return true
+        if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && (key === 'length' || (this.isArrayIndex(key) && Number(key) < heapObj.elements.length && !isHole(heapObj.elements[Number(key)])))) return true
         if (heapObj.regex && key === 'lastIndex') return true
+        if (typeof heapObj.wraps === 'string' && (key === 'length' || (this.isArrayIndex(key) && Number(key) < heapObj.wraps.length))) return true
         return hasOwn(heapObj.properties, key)
     }
 
@@ -1269,9 +1338,17 @@ class Simulator {
                 const known = this.readGlobalName(key)
                 if (known) return known
             }
+            // new String("abc") has the letters and the length of its text.
+            if (typeof heapObj.wraps === 'string') {
+                if (key === 'length') return primitive(heapObj.wraps.length)
+                if (this.isArrayIndex(key) && Number(key) < heapObj.wraps.length) return primitive(heapObj.wraps[Number(key)])
+            }
             if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY) {
                 if (key === 'length') return primitive(heapObj.elements.length)
-                if (this.isArrayIndex(key)) return heapObj.elements[Number(key)] ?? JS_VALUE_UNDEFINED
+                if (this.isArrayIndex(key)) {
+                    const item = heapObj.elements[Number(key)]
+                    return !item || isHole(item) ? JS_VALUE_UNDEFINED : item
+                }
             }
             if (hasOwn(heapObj.properties, key)) return this.readOwn(value.ref, key, node, receiver)
             if (key === 'prototype' && heapObj.type === HEAP_OBJECT_TYPE.FUNCTION && !heapObj.native && !heapObj.bound && this.isConstructor(value)) {
@@ -1335,6 +1412,7 @@ class Simulator {
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return '[object Function]'
         if (object.kind) return `[object ${COLLECTION_NAMES[object.kind]}]`
         if (object.date !== undefined) return '[object Date]'
+        if (object.wraps !== undefined) return `[object ${WRAPPER_NAMES[typeof object.wraps]}]`
         if (object.regex) return '[object RegExp]'
         if (object.promise) return '[object Promise]'
         if (object.made) return object.made === 'generator' ? '[object Generator]' : '[object Array Iterator]'
@@ -1353,6 +1431,13 @@ class Simulator {
         return false
     }
 
+    // An array keeps every place, also the empty ones, in the memory of each step: a huge one
+    // like `list[1e9] = 1` cannot be kept.
+    checkArrayLength(length: number) {
+        if (length <= MAX_ARRAY_LENGTH) return
+        throw new LimitError('memory', `This code makes an array with ${length.toLocaleString('en-US')} places. That is more than the simulator can keep, so it was stopped. Try it with a smaller number.`)
+    }
+
     // Puts a value in an object, whatever was there. Code that changes a property with `=`
     // goes through setProperty, which asks the object first.
     writeProperty(ref: number, property: string, value: JSValue) {
@@ -1364,12 +1449,15 @@ class Simulator {
             heapObj.regex = { ...heapObj.regex, lastIndex: this.toNumber(value) }
         } else if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && this.isArrayIndex(property)) {
             const index = Number(property)
-            while (heapObj.elements.length < index) heapObj.elements.push(JS_VALUE_UNDEFINED)
-            heapObj.elements[index] = value
+            this.checkArrayLength(index + 1)
+            // A write past the end leaves the positions in between empty.
+            while (heapObj.elements.length < index) heapObj.elements.push(JS_VALUE_HOLE)
+            heapObj.elements[index] = isHole(value) ? JS_VALUE_UNDEFINED : value
         } else if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && property === 'length') {
             const length = this.toNumber(value)
+            this.checkArrayLength(length)
             heapObj.elements.length = Math.min(heapObj.elements.length, length)
-            while (heapObj.elements.length < length) heapObj.elements.push(JS_VALUE_UNDEFINED)
+            while (heapObj.elements.length < length) heapObj.elements.push(JS_VALUE_HOLE)
         } else {
             heapObj.properties[property] = value
         }
@@ -1405,7 +1493,15 @@ class Simulator {
         // A property of a text or a number cannot be changed.
         if (target.type !== 'reference') return
         const object = this.heap[target.ref]
+        if (object.type === HEAP_OBJECT_TYPE.ARRAY && key === 'length') {
+            const length = this.toNumber(value)
+            if (!Number.isInteger(length) || length < 0 || length > MAX_LENGTH) return this.throwError(node, 'RangeError', 'Invalid array length')
+        }
         const has = isOwn || this.hasOwnKey(target, key)
+        // The letters and the length of new String("abc") are fixed, as the text itself is.
+        if (has && typeof object.wraps === 'string' && !hasOwn(object.properties, key)) {
+            return fail(`Cannot assign to read only property '${keyLabel(key)}' of object '[object String]'`)
+        }
         if (has && object.locked === 'frozen') return fail(`Cannot assign to read only property '${keyLabel(key)}' of object '${this.describeObject(target)}'`)
         if (!has && object.locked) return fail(`Cannot add property ${keyLabel(key)}, object is not extensible`)
         this.writeProperty(target.ref, key, value)
@@ -1414,7 +1510,8 @@ class Simulator {
     deleteProperty(ref: number, property: string) {
         const heapObj = this.heap[ref]
         if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && this.isArrayIndex(property)) {
-            if (Number(property) < heapObj.elements.length) heapObj.elements[Number(property)] = JS_VALUE_UNDEFINED
+            // The array keeps its length: the position is empty from now on.
+            if (Number(property) < heapObj.elements.length) heapObj.elements[Number(property)] = JS_VALUE_HOLE
         } else {
             delete heapObj.properties[property]
             this.setFlags(ref, property, undefined)
@@ -1514,10 +1611,11 @@ class Simulator {
             return withHidden ? [...indexes, 'length'] : indexes
         }
         const heapObj = this.heap[value.ref]
-        const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.map((_, index) => String(index)) : []
+        const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.flatMap((item, index) => isHole(item) ? [] : [String(index)])
+            : typeof heapObj.wraps === 'string' ? Array.from(heapObj.wraps, (_, index) => String(index)) : []
         const flags = heapObj.flags
         const names = Object.keys(heapObj.properties).filter(key => !isSpecialKey(key) && (withHidden || !flags?.[key]?.hidden))
-        if (withHidden && heapObj.type === HEAP_OBJECT_TYPE.ARRAY) names.unshift('length')
+        if (withHidden && (heapObj.type === HEAP_OBJECT_TYPE.ARRAY || typeof heapObj.wraps === 'string')) names.unshift('length')
         return [...indexes, ...names]
     }
 
@@ -1716,7 +1814,9 @@ class Simulator {
     }
 
     /* Memval */
-    pushMemval(value: Memval) {
+    // An empty position of an array is no value: what code gets from it is undefined.
+    pushMemval(given: Memval) {
+        const value = isHole(given) ? JS_VALUE_UNDEFINED : given
         this.memval.push(value)
         this.noteMemvalChange({ type: "push", value })
     }
@@ -1776,9 +1876,7 @@ class Simulator {
     // inside code that can pause, `this.runToEnd(this.traverseExec(…))` where it cannot.
     traverseExec(astNode: ESTree.Node, options: TraverseASTOptions): Run {
         const handler = this.execHandlers[astNode.type] as NodeHandler<typeof astNode> | undefined
-        if (!handler) {
-            throw new Error(`This code uses ${astNode.type}, which the simulator can't run yet.`)
-        }
+        if (!handler) return throwCannotRun(astNode)
         return handler.call(this, astNode, options)
     }
 
@@ -1957,6 +2055,9 @@ class Simulator {
         const conversionSite = this.conversionSite
         this.nativeSite = { node: callNode, name: fn.native as string }
         this.conversionSite = null
+        // A method of texts, numbers and the like works on the plain value inside a wrapper object.
+        const wraps = thisValue.type === 'reference' ? this.heap[thisValue.ref].wraps : undefined
+        if (wraps !== undefined && (fn.native as string).startsWith(`${WRAPPER_NAMES[typeof wraps]}.prototype.`)) thisValue = primitive(wraps)
         try {
             return NATIVES[fn.native as string].call(this, { args, thisValue, node: callNode, isNew, callee: fnRef })
         } finally {
@@ -1989,7 +2090,7 @@ class Simulator {
         this.openCall(callNode, fnRef, args, calledBy)
 
         // A generator function does not run its code now: it gives a generator to run it with.
-        if (node.generator && node.async) throw new Error("This code uses async generators, which the simulator can't run yet.")
+        if (node.generator && node.async) throwCannotRun(node, 'async generators')
         if (node.generator) return startGenerator.call(this, node, fnRef, thisValue, args.length)
         // The code of the function runs on its own, not as a part of the built-in that called it.
         const nativeSite = this.nativeSite
@@ -2055,6 +2156,10 @@ class Simulator {
         const body = node.body
         const options: TraverseASTOptions = { strict: fn.strict }
         const isArrow = node.type === 'ArrowFunctionExpression'
+        // Code that is not strict always gets an object as `this`: a plain value is wrapped in one.
+        if (!isArrow && !fn.strict && thisValue.type === 'primitive' && thisValue.value !== undefined && thisValue.value !== null) {
+            thisValue = this.createWrapper(thisValue.value as Wrapped)
+        }
         try {
             yield* this.runInScope(body, SCOPE_KIND.FUNCTION, fn.scopeId, function* () {
                 this.scopeCallees[this.getCurrentScope().id] = fnRef.ref

@@ -67,6 +67,9 @@ const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) 
         if (landing > 0) film.add(pillRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: landing, duration: 200 })
     })
 
+    if (layer.failed && (layer.status === 'returning' || layer.status === 'done' || isOver)) {
+        return <span data-failed='' className='rounded-full bg-rose-500 px-3 py-0.5 text-sm font-semibold text-white shadow-xs'>ended by an error</span>
+    }
     if (layer.result && (layer.status === 'returning' || isOver)) {
         return (
             <span
@@ -135,7 +138,7 @@ type FarLookProps = {
 const FarLook: React.FC<FarLookProps> = ({ title, isMain, result, color, isBare, style }) => (
     <div
         aria-hidden='true'
-        className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-6 rounded-2xl'
+        className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-6 rounded-2xl transition-colors duration-500'
         style={{ backgroundColor: color.backgroundColor, color: color.textColor, ...style }}
     >
         {!isBare && <span className={cn('max-w-full truncate px-6 text-6xl font-bold', !isMain && 'font-code')}>{shorten(title, 16)}</span>}
@@ -314,7 +317,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                         style={{ height: getHeight(hasMemory) }}
                     >
                         <header
-                            className='flex items-center gap-3 px-4'
+                            className='flex items-center gap-3 px-4 transition-colors duration-500'
                             style={{ height: CARD.header, backgroundColor: color.backgroundColor, color: color.textColor }}
                         >
                             <h3 data-title='' className={cn('min-w-0 truncate text-lg font-bold', layer.depth > 0 && 'font-code')}>

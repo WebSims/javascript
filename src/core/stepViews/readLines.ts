@@ -3,7 +3,7 @@ import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuil
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
-import { ExecStep, JSValue } from '@/core/types'
+import { ExecStep, JSValue, isHole } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
@@ -56,10 +56,17 @@ export const readExecuting: Reader = (tools, moment) => {
         frame.root = node
         frame.subs.clear()
     }
+    // `export` in front of a declaration changes nothing in this file.
+    const isExported = /\bexport\s+(default\s+)?$/.test(code.slice(0, node.range[0]))
+    const exportNote = isExported ? ' export lets other files use it.' : ''
     if (statement.type === 'VariableDeclaration') {
-        const declarator = statement.declarations[0]
+        // Each variable of `let a = 1, b = 2` has its own step: the one after the last one made.
+        const isNext = frame.declaring?.node === (statement as ESTree.Node) && moment.before?.type === 'executed' && (moment.before.node as ESTree.Node) === (statement as ESTree.Node)
+        const index = isNext && frame.declaring ? (frame.declaring.index + 1) % statement.declarations.length : 0
+        frame.declaring = { node: statement, index }
+        const declarator = statement.declarations[index]
         const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
-        note.sentence = declarator?.init ? `Next: put the value of ${src(declarator.init)} in ${name}.` : `Next: create ${name}.`
+        note.sentence = (declarator?.init ? `Next: put the value of ${src(declarator.init)} in ${name}.` : `Next: create ${name}.`) + exportNote
     } else if (statement.type === 'IfStatement') {
         // An if written right after an else is the next question of the same chain.
         const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
@@ -89,7 +96,10 @@ export const readExecuting: Reader = (tools, moment) => {
     } else if (statement.type === 'TryStatement') {
         note.sentence = 'Next: try the code inside try.'
     } else if (statement.type === 'ClassDeclaration') {
-        note.sentence = `Next: make the class ${statement.id?.name ?? ''}.`
+        note.sentence = `Next: make the class ${statement.id?.name ?? ''}.${exportNote}`
+    } else if ((statement as ESTree.Node).type === 'ExportDefaultDeclaration') {
+        const exported = (statement as unknown as ESTree.ExportDefaultDeclaration).declaration
+        note.sentence = `Next: work out ${squash(src(exported as ESTree.Node))}, the value this file exports.`
     } else if ((statement as ESTree.Node).type === 'PropertyDefinition') {
         const field = statement as unknown as ESTree.PropertyDefinition
         note.sentence = field.static
@@ -98,6 +108,17 @@ export const readExecuting: Reader = (tools, moment) => {
     } else {
         note.sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
     }
+    // The first line of a finally. It runs after the try and its catch, whatever happened.
+    const ended = tools.deciders.finals.get(statement)
+    if (ended) note.sentence = passCatch(frame, ended) ? 'No error, so the catch is skipped. The finally block always runs.' : `The finally block always runs. ${note.sentence}`
+}
+
+// A try has run its block without an error: its catch is passed over. False when the try
+// has picked its way before, by an error.
+const passCatch = (frame: FrameState, statement: ESTree.TryStatement) => {
+    if (!statement.handler || frame.choices?.some(choice => choice.node === statement)) return false
+    frame.choices = [...(frame.choices ?? []), { node: statement, skipped: (statement.handler as RangedNode).range, isOver: false }]
+    return true
 }
 
 const MEMBER_WORDS = { method: 'method', get: 'getter', set: 'setter' }
@@ -275,13 +296,55 @@ const readMember = (tools: Tools, moment: Moment) => {
     const key = getMemberKey(expression, frame)
     if (target?.ref === undefined || key === null) return
     const row = findRow(memory, target.ref, key)
-    if (row) {
+    const held = heap[target.ref]
+    if (row && held?.type === 'array' && isHole(held.elements[Number(key)])) {
+        note.sentence = `${text} is undefined: place ${key} of the array is empty.`
+    } else if (row) {
         note.flights.push({ kind: 'read', ...show(value, memory), from: row, to: { layerId: frame.id, place: 'code', range: node.range } })
     } else if (value?.type === 'primitive' && value.value === undefined && (target.type === 'object' || target.type === 'array')) {
         note.sentence = target.type === 'array' && /^\d+$/.test(key)
             ? `${text} is undefined: the array has no item ${key}.`
             : `${text} is undefined: the ${target.type} has no ${key}.`
     }
+}
+
+// The places from `from` up to `to`, as a sentence names them: "place 3", "places 3 and 4", "places 3 to 6".
+const namePlaces = (from: number, to: number) =>
+    from === to ? `place ${from}` : `places ${from} ${to === from + 1 ? 'and' : 'to'} ${to}`
+
+// What a write to an array does to its length, in words: a write past the end leaves empty
+// places before it, a new length makes the array longer or cuts it. '' when the length stays.
+const describeResize = (change: ExecStep['memoryChange'], moment: Moment): string => {
+    const { heap, before } = moment
+    if (change.type !== 'write_property') return ''
+    const old = before?.memorySnapshot.heap[change.ref]
+    const array = heap[change.ref]
+    if (old?.type !== 'array' || array?.type !== 'array') return ''
+    const was = old.elements.length
+    const now = array.elements.length
+    if (change.property === 'length') {
+        if (now > was) return ` The array gets longer: ${namePlaces(was, now - 1)} ${now - was === 1 ? 'is' : 'are'} empty.`
+        if (now < was) return now === 0 ? ' The array loses all its items.' : ` The array is cut: it keeps its first ${now === 1 ? 'item' : `${now} items`}.`
+        return ''
+    }
+    const index = Number(change.property)
+    if (!Number.isInteger(index) || index <= was) return ''
+    return ` Nothing was put in ${namePlaces(was, index - 1)}: ${index - was === 1 ? 'it stays' : 'they stay'} empty.`
+}
+
+// The methods of an array that call a function for each item, and call it for no empty place.
+const SKIPS_EMPTY = ['forEach', 'map', 'filter', 'reduce', 'reduceRight', 'some', 'every', 'flatMap']
+
+// A note for a call like `list.forEach(…)` on an array with empty places: the method passes
+// over them. '' for any other call.
+const describeSkipped = (expression: ESTree.Node, { frame, heap }: Moment): string => {
+    if (expression.type !== 'CallExpression' || expression.callee.type !== 'MemberExpression') return ''
+    const { object, property, computed } = expression.callee
+    if (computed || property.type !== 'Identifier' || !SKIPS_EMPTY.includes(property.name)) return ''
+    const target = frame.subs.get(rangeKey((object as RangedNode).range))
+    const array = target?.ref !== undefined ? heap[target.ref] : undefined
+    if (array?.type !== 'array' || !array.elements.some(isHole)) return ''
+    return ' It passed over the empty places.'
 }
 
 // What JavaScript takes for false where it needs a yes or a no. Everything else is taken for true.
@@ -349,6 +412,31 @@ const readCase = (tools: Tools, moment: Moment) => {
     note.sentence = `${asked.text} is not ${valueText}. ${!isLast ? 'Try the next case.' : hasDefault ? 'No case matches, so default runs.' : 'No case matches, so the switch does nothing.'}`
 }
 
+// From this many letters on, a sentence gets no more explanation added.
+const LONG_SENTENCE = 80
+
+// The one expression of an arrow function without { } has its value: that is the answer of
+// the call, as if a return had given it back. Not when it is undefined: then there is no
+// answer to show, as after a function that ends without a return.
+const readShortAnswer = (tools: Tools, moment: Moment) => {
+    const { step, frame, node, memory, value, valueText, note } = moment
+    if (!tools.deciders.shorts.has(step.node as ESTree.Node) || step.bubbleUp || !value || frame.id === 0) return
+    if (value.type === 'primitive' && value.value === undefined) return
+    frame.status = 'returning'
+    frame.result = valueText
+    frame.resultShown = tools.show(value, memory)
+    tools.noteType(frame.resultShown.type)
+    frame.resultRange = node.range
+    // After a long sentence only the fact is said: a phone shows two lines.
+    note.sentence += note.sentence.length > LONG_SENTENCE ? ' The arrow function gives that back.' : ' No { }, so the arrow function gives that back.'
+    note.flights.push({
+        kind: 'answer',
+        ...frame.resultShown,
+        from: { layerId: frame.id, place: 'code', range: node.range },
+        to: { layerId: frame.id, place: 'result' },
+    })
+}
+
 // The test of a loop has its value: the next round starts, or the loop ends. The sentence
 // counts the rounds.
 const readLoopTest = (tools: Tools, moment: Moment) => {
@@ -379,6 +467,7 @@ export const readEvaluated: Reader = (tools, moment) => {
     readCase(tools, moment)
     readChoice(tools, moment)
     readLoopTest(tools, moment)
+    readShortAnswer(tools, moment)
 }
 
 const readValue: Reader = (tools, moment) => {
@@ -410,9 +499,9 @@ const readValue: Reader = (tools, moment) => {
 
     // Plain values stay as written. An assignment stays too: only its right side turns into a value.
     // console.log(…) stays too: what it prints goes to the screen, not into the code.
-    // So does `count++` on a line of its own: nothing uses its value.
+    // So do `count++` and `delete user.age` on a line of their own: nothing uses their value.
     const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint || dialog?.[1] === 'alert'
-        || (expression.type === 'UpdateExpression' && isOnItsOwn(frame, node.range))
+        || ((expression.type === 'UpdateExpression' || (expression.type === 'UnaryExpression' && expression.operator === 'delete')) && isOnItsOwn(frame, node.range))
     if (!staysAsCode && ((!isFunction && !builtIn) || isCall || expression.type === 'NewExpression')) {
         setSub(frame, node.range, show(value, memory))
     }
@@ -426,6 +515,7 @@ const readValue: Reader = (tools, moment) => {
             ?? (line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.')
     } else if (step.nativeCall) {
         if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? `${before} is ${valueText}.`
+        note.sentence += describeSkipped(expression, moment)
     } else if (isGlobalObject(value, heap) && (expression.type === 'ThisExpression' || expression.type === 'Identifier')) {
         // `this` with no object to work on, or globalThis by its name.
         if (expression.type !== 'ThisExpression') {
@@ -485,8 +575,8 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = `Nothing changes: ${why}, so JavaScript skips ${src(expression)}.`
     } else if (expression.type === 'AssignmentExpression') {
         const held = formatHeld(value, heap)
-        note.sentence = `${src(expression.left)} now holds ${held}.`
         const change = step.memoryChange
+        note.sentence = `${src(expression.left)} now holds ${held}.${describeResize(change, moment)}`
         // A value written into an object flies to the row of its property.
         const row = change.type === 'write_property' && expression.operator === '=' && !isFunction ? findRow(memory, change.ref, change.property) : null
         if (row) {
@@ -513,6 +603,16 @@ const readValue: Reader = (tools, moment) => {
                 })
             }
         }
+    } else if (expression.type === 'UnaryExpression' && expression.operator === 'delete' && step.memoryChange.type === 'delete_property') {
+        const { ref, property } = step.memoryChange
+        const object = heap[ref]
+        const name = src(expression.argument)
+        note.sentence = object?.type === 'array' && /^\d+$/.test(String(property))
+            ? `${name} is taken out. Place ${property} stays, empty: the array keeps its length, ${object.elements.length}.`
+            : `${name} is taken out of the object.`
+    } else if (expression.type === 'ThisExpression' && value?.type === 'reference' && heap[value.ref]?.wraps !== undefined) {
+        // A function that is not strict gets a plain value as an object: kind.call("hi").
+        note.sentence = `this is ${valueText}, an object that holds ${formatValue({ type: 'primitive', value: heap[value.ref].wraps }, heap)}.`
     } else if (readMade(tools, moment)) {
         // the sentence and the flights are noted
     } else if (isFunction) {
@@ -538,12 +638,18 @@ export const readExecuted: Reader = (tools, moment) => {
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const statement = node as ESTree.Statement
     if (LOOPS.includes(statement.type) && frame.loops) frame.loops = frame.loops.filter(loop => loop.node !== (statement as ESTree.Node))
-    // An if or a switch is over, and so is every choice made inside it: the ifs of an
+    // A try that ends without an error, and has no finally, passes over its catch only now.
+    const isCalm = statement.type === 'TryStatement' && !step.bubbleUp && passCatch(frame, statement)
+    // An if, a switch or a try is over, and so is every choice made inside it: the ifs of an
     // `else if` chain end with the first one.
-    if (statement.type === 'IfStatement' || statement.type === 'SwitchStatement') {
+    if (statement.type === 'IfStatement' || statement.type === 'SwitchStatement' || statement.type === 'TryStatement') {
         frame.choices?.forEach(choice => { if (isInside((choice.node as RangedNode).range, node.range)) choice.isOver = true })
     }
+    // The whole line stops, not only the call in it that failed.
+    if (step.bubbleUp === 'throw') frame.failedAt = frame.root && isInside(node.range, frame.root.range) ? frame.root.range[1] : node.range[1]
     if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
+        // a return inside a finally puts an end to an error on its way out
+        frame.failedAt = undefined
         frame.status = 'returning'
         frame.result = valueText
         frame.resultShown = show(value, memory)
@@ -606,7 +712,15 @@ export const readExecuted: Reader = (tools, moment) => {
             const help = explainError({ name, message, node, memory, src: tools.src })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
-            note.sentence = 'Something went wrong here, so this part of the code stops.'
+            // The error comes from a call this line made, or from inside this statement.
+            // Or it leaves a try that could not take it: its catch failed, or it has none.
+            const isGuarded = tools.deciders.guards.has(statement)
+            if (statement.type === 'TryStatement') note.sentence = isGuarded
+                ? 'The error leaves this try, into another try. Its catch is next.'
+                : 'The error leaves this try. No try is around, so this code stops too.'
+            else note.sentence = isGuarded
+                ? 'The error arrives here, inside a try. Its catch is next.'
+                : 'The error arrives here. No try is around, so this code stops too.'
         }
     } else if (step.bubbleUp === 'break') {
         note.sentence = 'Jump out now.'
@@ -619,6 +733,8 @@ export const readExecuted: Reader = (tools, moment) => {
         note.sentence = 'The switch is finished. Go to the next line.'
     } else if (statement.type === 'IfStatement') {
         note.sentence = 'The if is finished. Go to the next line.'
+    } else if (statement.type === 'TryStatement' && !step.bubbleUp) {
+        note.sentence = isCalm ? 'No error, so the catch is skipped. The try is finished.' : 'The try is finished. Go to the next line.'
     } else {
         note.sentence = 'This line is done.'
     }

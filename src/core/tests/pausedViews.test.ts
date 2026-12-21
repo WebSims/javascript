@@ -47,7 +47,7 @@ describe('the views of a call that pauses', () => {
 
     it('pauses the card before its first line when a generator function is called', () => {
         const view = views[(first.pauses as number[])[0]]
-        expect(view.sentence).toBe('count() is a generator function, so its code does not run yet. Its card pauses before the first line, and the main program gets a generator to wake it with.')
+        expect(view.sentence).toBe('count() is a generator function: its code does not run yet. The main program gets a generator to wake it with.')
         expect(view.layers.map(layer => layer.title)).toEqual(['Main program'])
         expect(view.paused.get(first.id)?.status).toBe('paused')
         expect(views[view.index + 2].sentence).toBe('it now holds a generator.')

@@ -14,7 +14,7 @@ const isolation = {
 // Every page is a download of its own, so the page of lessons stays small and the playground
 // does not wait for the lessons (see App.tsx). The HTML asks for the files of the page its
 // address names at once, without waiting for the first script to run and ask for them.
-// The first match wins; the last one is the playground, on every other address.
+// The first match wins. An address that matches none is the page for lost addresses (App.tsx).
 const PAGES: [address: string, file: string][] = [
   ['^/learn/?$', '/learn/LearnPage.tsx'],
   ['^/learn/practice/?$', '/learn/PracticePage.tsx'],
@@ -22,7 +22,7 @@ const PAGES: [address: string, file: string][] = [
   ['^/learn/bug/', '/learn/BugPage.tsx'],
   ['^/learn/', '/learn/LessonPage.tsx'],
   ['^/parts/?$', '/parts/PartsPage.tsx'],
-  ['', '/simulator/SimulatorPage.tsx'],
+  ['^/(examples/[^/]+/?)?$', '/simulator/SimulatorPage.tsx'],
 ]
 
 const preloadPages = (): Plugin => ({

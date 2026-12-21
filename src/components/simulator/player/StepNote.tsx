@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { getStepTag, getStepClassName, getStepTooltip } from '@/components/simulator/player/steps'
@@ -9,7 +10,8 @@ type StepNoteProps = {
 
 // What the step does, in one sentence, on a line of its own. It is the player's note on a phone
 // or a tablet, where there is no room for it under the slider. It keeps the room of two lines,
-// so the player keeps its height from step to step. A longer sentence is cut: a tap opens it.
+// so the player keeps its height from step to step. A longer sentence is cut: a tap opens it,
+// and a small "more" under the step count says so.
 const StepNote: React.FC<StepNoteProps> = ({ className }) => {
     const { steps, stepViews, currentStep, astError, isRunning } = useSimulatorStore()
     const textRef = useRef<HTMLSpanElement>(null)
@@ -57,7 +59,16 @@ const StepNote: React.FC<StepNoteProps> = ({ className }) => {
                 >
                     {sentence}
                 </span>
-                {hasStep && <span className='shrink-0 text-xs tabular-nums text-gray-500'>{index + 1}/{steps.length}</span>}
+                {hasStep && (
+                    <span className='flex min-w-10 shrink-0 flex-col items-end gap-0.5'>
+                        <span className='text-xs tabular-nums text-gray-500'>{index + 1}/{steps.length}</span>
+                        {isCut && (
+                            <span data-more className='flex items-center text-[11px] font-semibold leading-3 text-blue-600'>
+                                more<ChevronUpIcon aria-hidden='true' className='h-3 w-3' />
+                            </span>
+                        )}
+                    </span>
+                )}
             </button>
 
             {/* The whole sentence, over the canvas: the player keeps its height. */}
@@ -70,6 +81,9 @@ const StepNote: React.FC<StepNoteProps> = ({ className }) => {
                 >
                     {tag}
                     <span className='min-w-0 flex-1 wrap-anywhere text-[15px] font-medium leading-5 text-gray-900'>{sentence}</span>
+                    <span className='flex shrink-0 items-center text-[11px] font-semibold leading-5 text-blue-600'>
+                        less<ChevronDownIcon aria-hidden='true' className='h-3 w-3' />
+                    </span>
                 </button>
             )}
         </div>

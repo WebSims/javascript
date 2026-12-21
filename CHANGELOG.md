@@ -14,6 +14,127 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.77.0 (2026-12-21)
+
+The header and the editor name the example that is open.
+
+### New
+
+- **nav:** name the open example in the header and above the editor (be77722)
+
+## 2.76.1 (2026-12-21)
+
+On a phone, the key and the event loop chip stay readable when a card goes under them.
+
+### Fixes
+
+- **stage:** keep the key and the event loop chip readable over a card on a phone (3fcb727)
+
+## 2.76.0 (2026-12-21)
+
+Ctrl + Enter (⌘ Enter on a Mac) runs the code, and the Run button says so.
+
+### New
+
+- **playground:** run the code with Ctrl or Cmd and Enter (5db7a72)
+
+## 2.75.0 (2026-12-21)
+
+The async, promise and timer steps say the same in fewer words, and a cut sentence on a phone shows "more".
+
+### New
+
+- **stage:** say the async, promise and timer steps in fewer words (26a1472)
+- **player:** show that a cut sentence has more on a phone (297c5ef)
+
+## 2.74.0 (2026-12-21)
+
+A program whose timers never stop can be watched: a `setInterval` that nothing clears, or a function that sets a timer for itself each time, now ends after 200 rounds with a sentence that says why. Before, it ran into the step limit and showed no run at all.
+
+### New
+
+- **engine:** end a run whose timers never stop after 200 rounds (640d5ba)
+
+## 2.73.0 (2026-12-21)
+
+An address that leads nowhere shows a page that says so and leads to the playground and the lessons, where the screen was empty before.
+
+### New
+
+- **nav:** show a page for addresses that lead nowhere (bcee831)
+
+## 2.72.1 (2026-12-21)
+
+The code editor comes with the app instead of a CDN: no more editor errors on some loads, and it works where CDNs are blocked.
+
+### Fixes
+
+- **editor:** ship the editor with the app instead of loading it from a CDN (a47f78c)
+
+## 2.72.0 (2026-12-21)
+
+Code with `export` runs: the declaration behind it works like any other line, and a sentence says what export is for. An `import` stops the run with a plain message and its line, since the simulator runs one file on its own. A line like `let a = 1, b = 2` now names the right variable at each step.
+
+### New
+
+- **engine:** run code with export, explain why an import cannot run (bd06034)
+
+## 2.71.0 (2026-12-21)
+
+An arrow function without { } now shows and says the answer it gives back.
+
+### New
+
+- **stage:** show and say the answer of an arrow function without braces (ee5086d)
+
+## 2.70.1 (2026-12-21)
+
+The line of a call comes in straight above a sharp arrow, and a finished call turns gray.
+
+### Fixes
+
+- **stage:** bring a call's line in straight above a sharp arrow, and turn a finished call gray (1c0e3d4)
+
+## 2.70.0 (2026-12-21)
+
+`new Number(5)`, `new String("a")`, `new Boolean(false)` and `Object(5)` make an object around the plain value, as in JavaScript: `typeof` says "object", `===` with the plain value is false, and `new Boolean(false)` counts as true. A function that is not strict gets such an object as `this` when it is called on a plain value.
+
+### New
+
+- **engine:** wrapper objects from new Number, new String, new Boolean and Object() (b9eadf7)
+
+## 2.69.0 (2026-12-21)
+
+An array can have empty places, as in JavaScript: `[1, , 3]`, `Array(3)`, `delete list[0]`, a write far past the end and a longer `length` leave places that hold nothing. The stage draws them as empty rows, the console prints `[1, empty, 3]`, and forEach, map and the like pass over them.
+
+### New
+
+- **engine:** keep empty places in arrays (901cecd)
+
+## 2.68.0 (2026-12-21)
+
+On a phone the object a step uses comes into view, wires go around the variables of the second memory row, and call lines pass behind the objects.
+
+### New
+
+- **stage:** show the object a step uses on a phone, and keep wires and call lines off the things between (c094a3e)
+
+## 2.67.0 (2026-12-21)
+
+A loop that never ends is no longer a dead end: the notice shows the line the computer was on and a button leads back to the code.
+
+### New
+
+- **playground:** show the line of a run that was stopped and lead back to the code (58e56fd)
+
+## 2.66.0 (2026-12-21)
+
+An error now says where it goes: which call it ends, which catch takes it, what a try skips; a call an error ended shows a red pill.
+
+### New
+
+- **stage:** say where an error goes, fade what a try skips, mark a call an error ended (0ff04ff)
+
 ## 2.65.0 (2026-12-21)
 
 Two new lessons, a list of objects and a function that remembers (closures), and a puzzle and a bug hunt for the last unit.

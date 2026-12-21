@@ -1,4 +1,4 @@
-import { ConsoleEntry, ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope } from '@/core/types'
+import { ConsoleEntry, ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope, Wrapped, isHole } from '@/core/types'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, isSpecialKey, keyLabel } from '@/core/keys'
 import type { Shown, ValueType } from '@/core/stepViews/types'
 
@@ -18,11 +18,19 @@ const formatDate = (time: number) => {
     return `Date ${day}${clock}`
 }
 
+// The object around a plain value, written as the console writes it: [Number: 5], [String: "a"].
+const formatWrapper = (wraps: Wrapped): string => {
+    const kind = typeof wraps
+    const text = kind === 'string' ? JSON.stringify(wraps) : kind === 'bigint' ? `${String(wraps)}n` : String(wraps)
+    return `[${kind === 'bigint' ? 'BigInt' : kind[0].toUpperCase() + kind.slice(1)}: ${text}]`
+}
+
 // An object that is one value to the reader, like a regular expression or a date: it is shown
 // by its text, where it is used, and not as an object with properties.
 export const writtenObject = (object: HeapObject | undefined): string | undefined => {
     if (object?.regex) return `/${object.regex.source}/${object.regex.flags}`
     if (object?.date !== undefined) return formatDate(object.date)
+    if (object?.wraps !== undefined) return formatWrapper(object.wraps)
     return undefined
 }
 
@@ -42,7 +50,13 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, a
     if (object.type === 'function') return object.classNode ? 'class' : 'function'
     if (object.builtin) return object.builtin
     const written = writtenObject(object)
-    if (written) return written
+    if (written) {
+        // What the program added to such an object follows, as the console writes it.
+        const added = depth > 0 ? [] : listRowKeys(object)
+            .filter(key => !object.flags?.[key]?.hidden && !(asPrinted && isPrivateKey(key)))
+            .map(key => `${keyLabel(key)}: ${formatValue(object.properties[key], heap, depth + 1, asPrinted)}`)
+        return added.length ? `${written} { ${added.join(', ')} }` : written
+    }
     if (object.made) return object.made === 'iterator' ? 'an iterator' : 'a generator'
     if (object.promise) {
         if (depth > 0) return 'a promise'
@@ -61,7 +75,7 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, a
     }
     if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
     if (object.type === 'array') {
-        return `[${object.elements.map(element => formatValue(element, heap, depth + 1, asPrinted)).join(', ')}]`
+        return `[${formatItems(object.elements, element => formatValue(element, heap, depth + 1, asPrinted)).join(', ')}]`
     }
     if (object.type === 'object' && object.kind) {
         const name = COLLECTION_WORDS[object.kind]
@@ -137,13 +151,37 @@ export const formatPrint = (values: JSValue[], heap: Heap) => values
     })
     .join(' ')
 
+// How a place of an array that holds nothing is written.
+export const EMPTY_PLACE = 'empty'
+
+// The items of an array as texts. A place that holds nothing at all (`[1, , 3]` has one) is
+// written as the browser's console writes it: `empty`, or `empty × 3` for three in a row.
+const formatItems = (elements: JSValue[], format: (element: JSValue) => string): string[] => {
+    const texts: string[] = []
+    let empty = 0
+    const closeRun = () => {
+        if (empty > 0) texts.push(empty === 1 ? EMPTY_PLACE : `${EMPTY_PLACE} × ${empty}`)
+        empty = 0
+    }
+    for (const element of elements) {
+        if (isHole(element)) {
+            empty++
+        } else {
+            closeRun()
+            texts.push(format(element))
+        }
+    }
+    closeRun()
+    return texts
+}
+
 // The rows of console.table as lines of text: a row for each item of the list (or property of
 // the object), a column for each property of the items. `only` is the list of columns to keep.
 const formatTable = (data: JSValue, only: JSValue | undefined, heap: Heap): string => {
     const object = data.type === 'reference' ? heap[data.ref] : undefined
     if (!object || object.type === 'function' || (object.type === 'object' && object.kind)) return formatPrint([data], heap)
     const rows: [string, JSValue][] = object.type === 'array'
-        ? object.elements.map((item, index) => [String(index), item])
+        ? object.elements.flatMap((item, index): [string, JSValue][] => isHole(item) ? [] : [[String(index), item]])
         : listRowKeys(object).filter(key => !object.flags?.[key]?.hidden && !isPrivateKey(key)).map(key => [keyLabel(key), object.properties[key]])
     const asked = only?.type === 'reference' ? heap[only.ref] : undefined
     const columns: string[] = []
@@ -157,7 +195,7 @@ const formatTable = (data: JSValue, only: JSValue | undefined, heap: Heap): stri
             return row
         }
         const entries: [string, JSValue][] = inner.type === 'array'
-            ? inner.elements.map((value, index) => [String(index), value])
+            ? inner.elements.flatMap((value, index): [string, JSValue][] => isHole(value) ? [] : [[String(index), value]])
             : listRowKeys(inner).filter(key => !inner.flags?.[key]?.hidden && !isPrivateKey(key)).map(key => [keyLabel(key), inner.properties[key]])
         for (const [key, value] of entries) {
             if (!columns.includes(key)) columns.push(key)

@@ -14,6 +14,8 @@ import { CodeLinkProvider } from '@/contexts/CodeLinkContext'
 import Welcome from '@/components/simulator/start/Welcome'
 import NoCode from '@/components/simulator/start/NoCode'
 import CodeMistake from '@/components/simulator/start/CodeMistake'
+import RunStopped from '@/components/simulator/start/RunStopped'
+import LostPage from '@/containers/lost/LostPage'
 import { askEditorJump, type EditorPlace } from '@/lib/editorJump'
 import ShareProgram from '@/components/simulator/share/ShareProgram'
 import { useCodeAddress } from '@/hooks/useCodeAddress'
@@ -41,17 +43,19 @@ const examplesMap = getExamplesMap()
 const SimulatorContainer: React.FC = () => {
   const navigate = useNavigate()
   const { exampleId, sharedCode, isOwn, ownPath } = useCodeAddress()
-  const { files, initializeFiles, activeFile, astError } = useSimulatorStore()
+  const { files, initializeFiles, activeFile, astError, simulatorError, runLimit, runLimitLine, isRunning } = useSimulatorStore()
   const { currentMode, toggleMode } = useModeToggle()
   const { shouldShowDrawer, dismissDrawer } = useEmailReminderTrigger()
   const isBlank = (files[activeFile] ?? '').trim() === ''
 
   // The tab names the code that is open, and the run view when it shows.
   const example = exampleId ? getExampleById(exampleId) : undefined
+  // an address like /examples/typo names no example
+  const isLost = !!exampleId && !examplesMap[exampleId]
   usePageTitle(
-    example ? example.title : exampleId ? 'Example' : sharedCode !== null ? 'Shared program' : 'Playground',
+    example ? example.title : exampleId ? 'Example not found' : sharedCode !== null ? 'Shared program' : 'Playground',
     example && 'Example',
-    currentMode === 'RUN' && 'Run view',
+    currentMode === 'RUN' && !isLost && 'Run view',
   )
 
   // The welcome note is for a newcomer who has not run anything yet. Closing it, or running
@@ -101,6 +105,9 @@ const SimulatorContainer: React.FC = () => {
     navigate
   })
 
+  // Say so, in place of an empty editor.
+  if (isLost) return <LostPage isExample />
+
   return (
     <MainLayout headerTools={<ShareProgram />}>
       <main className='h-full'>
@@ -118,7 +125,8 @@ const SimulatorContainer: React.FC = () => {
         {currentMode === 'RUN' && (
           isBlank ? <NoCode onWrite={toggleMode} />
             : astError ? <CodeMistake code={files[activeFile] ?? ''} error={astError} onFix={handleFix} />
-              : <RunMode isFree />
+              : simulatorError && !isRunning ? <RunStopped code={files[activeFile] ?? ''} message={simulatorError} limit={runLimit} line={runLimitLine} onChange={handleFix} />
+                : <RunMode isFree />
         )}
       </main>
       <EmailReminder

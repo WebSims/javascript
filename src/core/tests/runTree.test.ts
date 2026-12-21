@@ -128,7 +128,7 @@ describe('skipping calls in the player', () => {
         const failed = createStepViews(runEngine(code), code)
         const a = [...failed.tree.calls.values()].find(call => call.title === 'a()')
         const b = [...failed.tree.calls.values()].find(call => call.title === 'b()')
-        expect(failed.at(getStepOut(failed, a?.firstStep ?? 0))?.sentence).toBe('The a() card is finished.')
+        expect(failed.at(getStepOut(failed, a?.firstStep ?? 0))?.sentence).toBe('The error ends a() and goes back to b().')
         expect(getStepOver(failed, (b?.firstStep ?? 0) - 1)).toBe((b?.lastStep ?? 0) + 1)
     })
 })

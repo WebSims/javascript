@@ -23,8 +23,10 @@ import {
     moveCamera,
     pageLines,
     routeAnswer,
+    ARROW,
     routeArrowHead,
     routeCall,
+    routeCallLine,
     routeThrow,
     routeWire,
     toLines,
@@ -353,6 +355,30 @@ describe('the wire from a link to its object', () => {
         expect(Math.min(...xs(second.path))).toBe(Math.min(...xs(first.path)) - SHELF.lane)
         expect(Math.min(...xs(second.path))).toBeGreaterThan(500 - SHELF.indent)
     })
+
+    it('goes around a variable of the row below, through the nearest gap', () => {
+        const link = { x: 600, y: 20, width: 60, height: 20 }
+        // two variables in the row under the link: the first one stands right under it
+        const under = [{ x: 560, y: 46, width: 120, height: 28 }, { x: 688, y: 46, width: 90, height: 28 }]
+        const straight = routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120 })
+        const around = routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120, under })
+        expect(around.end).toEqual(straight.end)
+        expect(around.path).not.toBe(straight.path)
+        // it starts under the link, turns over the row, and goes down in the gap between the two
+        expect(around.path.startsWith('M 630 40')).toBe(true)
+        const [, , ...rest] = numbers(around.path)
+        const points = rest.reduce<[number, number][]>((list, value, index) => index % 2 === 0 ? [...list, [value, rest[index + 1]]] : list, [])
+        const inRow = points.filter(([, y]) => y > 46 && y < 74)
+        for (const [x] of inRow) expect(under.every(block => x <= block.x || x >= block.x + block.width)).toBe(true)
+        expect(points.some(([x]) => x === 684)).toBe(true)
+    })
+
+    it('goes straight down when no variable is in its way', () => {
+        const link = { x: 600, y: 20, width: 60, height: 20 }
+        const aside = [{ x: 700, y: 46, width: 90, height: 28 }]
+        expect(routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120, under: aside }))
+            .toEqual(routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120 }))
+    })
 })
 
 describe('the ways values travel', () => {
@@ -365,6 +391,33 @@ describe('the ways values travel', () => {
     it('brings the line of a call in straight where the tab of the card stands', () => {
         // the bend ends at the top of the tab, 30 above the card
         expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 180 }, 30)).toBe('M 100 50 C 100 100 300 100 300 150 L 300 180')
+    })
+
+    it('brings the line of a call in straight above its arrow, and ends it inside the head', () => {
+        const from = { x: 100, y: 50 }
+        const to = { x: 300, y: 280 }
+        const width = 5
+        // the caller's line stands on the tab: the arrow points at the tab
+        const onTab = routeCallLine(from, to, 30, true, width)
+        expect(onTab.tip).toEqual({ x: 300, y: 250 })
+        const [, , , , , , turnX, turnY, endX, endY] = numbers(onTab.path)
+        // straight down for the length of the head and more
+        expect([turnX, endX]).toEqual([300, 300])
+        expect(turnY).toBe(onTab.turn)
+        expect(endY - turnY).toBeGreaterThan(width * ARROW.length)
+        // the line stops inside the head: the tip is the head's alone
+        expect(endY).toBeLessThan(onTab.tip.y)
+        expect(endY).toBeGreaterThan(onTab.tip.y - width * ARROW.length)
+        // the tab is gone: the arrow drops onto the card, and the line with it
+        const onCard = routeCallLine(from, to, 30, false, width)
+        expect(onCard.tip).toEqual({ x: 300, y: 280 })
+        expect(onCard.turn).toBe(onTab.turn)
+        expect(numbers(onCard.path).slice(-1)[0]).toBe(endY + 30)
+    })
+
+    it('keeps half of a short way for the bend', () => {
+        const short = routeCallLine({ x: 100, y: 200 }, { x: 300, y: 270 }, 30, true, 5)
+        expect(short.turn).toBe(220)
     })
 
     it('ends the line of a call in an arrow head that points down at the card', () => {
