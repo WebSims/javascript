@@ -36,6 +36,8 @@ export type FrameState = {
     isAsync?: boolean
     // Set once an async call has paused: the code that called it has its promise and went on.
     hasLeft?: boolean
+    // The for...of loops it is in, the inner one last: for each, how many rounds it has started.
+    loops?: { node: ESTree.ForOfStatement, rounds: number }[]
 }
 
 export type PendingCall = {
@@ -67,7 +69,7 @@ export type Reading = {
     closedAsync: string | null
 }
 
-const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs) })
+const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs), loops: frame.loops?.map(loop => ({ ...loop })) })
 
 export const copyReading = (reading: Reading): Reading => ({
     ...reading,

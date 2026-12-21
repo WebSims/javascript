@@ -14,10 +14,37 @@ import { explainError } from '@/core/stepViews/errorHelp'
 // The steps inside a card: a statement runs, a part of it gets its value.
 
 // A statement is about to run: it becomes the line the card is on.
+// The for...of loop that gives this variable its value each round, when the call is in one.
+const findLoopOf = (frame: FrameState, left: ESTree.Node) => [...(frame.loops ?? [])].reverse().find(loop => loop.node.left === left)
+
+const isSameValue = (a: JSValue | undefined, b: JSValue) =>
+    !!a && (a.type === 'reference' ? b.type === 'reference' && a.ref === b.ref : b.type === 'primitive' && Object.is(a.value, b.value))
+
+// Where the item of this round of a for...of loop comes from: the item of the array the loop
+// goes through, when that array is in a variable and still holds the item there.
+const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory'], written: JSValue) => {
+    const { right } = loop.node
+    if (right.type !== 'Identifier') return null
+    const scope = memory.scopes[findScopeIndexOf(memory.scopes, right.name)]
+    const list = scope?.variables[right.name].value
+    const array = list?.type === 'reference' ? memory.heap[list.ref] : undefined
+    const index = loop.rounds - 1
+    if (list?.type !== 'reference' || array?.type !== 'array' || !isSameValue(array.elements[index], written)) return null
+    const row = findRow(memory, list.ref, index)
+    return row && { row, index, name: right.name }
+}
+
 export const readExecuting: Reader = (tools, moment) => {
     const { code, src } = tools
     const { node, frame, note } = moment
     const statement = node as ESTree.Statement
+    // A for...of loop starts, or starts its next round with the variable in its head.
+    if (statement.type === 'ForOfStatement') {
+        frame.loops = [...(frame.loops ?? []).filter(loop => loop.node !== statement), { node: statement, rounds: 0 }]
+    } else {
+        const loop = findLoopOf(frame, statement)
+        if (loop) loop.rounds++
+    }
     if (LINE_ROOTS.includes(statement.type) || HEADED.includes(statement.type)) {
         frame.root = node
         frame.subs.clear()
@@ -372,6 +399,7 @@ export const readExecuted: Reader = (tools, moment) => {
     const { show, noteType, findOwner } = tools
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const statement = node as ESTree.Statement
+    if (statement.type === 'ForOfStatement' && frame.loops) frame.loops = frame.loops.filter(loop => loop.node !== statement)
     if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
         frame.status = 'returning'
         frame.result = valueText
@@ -399,6 +427,20 @@ export const readExecuted: Reader = (tools, moment) => {
                 from: { layerId: frame.id, place: 'code', range: (declarator.init as RangedNode).range },
                 to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId },
             })
+        }
+        // The variable of a for...of loop gets the item of this round: it comes out of the array.
+        const loop = declarator && !declarator.init ? findLoopOf(frame, statement) : undefined
+        const item = loop ? findLoopItem(loop, memory, written) : null
+        if (item) {
+            note.sentence = `${variableName} now holds ${formatHeld(written, heap)}, the ${item.index === 0 ? 'first' : 'next'} item of ${item.name}.`
+            if (ownerId !== undefined && !isFunctionValue(written, heap)) {
+                note.flights.push({
+                    kind: 'write',
+                    ...show(written, memory),
+                    from: item.row,
+                    to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId },
+                })
+            }
         }
     } else if (statement.type === 'ClassDeclaration') {
         note.sentence = `The class ${statement.id?.name ?? ''} is ready.`
