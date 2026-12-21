@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.23.0 (2026-12-21)
+
+A lesson now uses the whole screen of a phone. The header and the big player make room for the canvas, the coach talks first and the question comes at the next press, and the camera keeps the code big enough to read: when a card is too tall it shows the line that runs and what is under it.
+
+### New
+
+- **stage:** keep the code readable on a narrow canvas that is short too (3ea53f6)
+- **lessons:** give a lesson the whole screen of a phone (522db68)
+
 ## 2.22.0 (2026-12-21)
 
 An object now turns itself into text or a number with its own `toString()`, `valueOf()` or `[Symbol.toPrimitive]()`, and the run view shows that call as a card of its own.
