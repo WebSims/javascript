@@ -80,15 +80,20 @@ const SimulatorContainer: React.FC = () => {
 
   return (
     <MainLayout>
-      {currentMode === 'CODE' && (
-        <div className='flex h-full flex-col'>
-          {isWelcomeOpen && !isBlank && <Welcome onRun={toggleMode} onClose={handleWelcomeClose} />}
-          <div className='min-h-0 flex-1'>
-            <CodeLinkProvider><CodeMode /></CodeLinkProvider>
+      <main className='h-full'>
+        <h1 className='sr-only'>
+          {currentMode === 'RUN' ? 'Run view: watch the code run step by step' : 'Playground: write JavaScript and see its parts'}
+        </h1>
+        {currentMode === 'CODE' && (
+          <div className='flex h-full flex-col'>
+            {isWelcomeOpen && !isBlank && <Welcome onRun={toggleMode} onClose={handleWelcomeClose} />}
+            <div className='min-h-0 flex-1'>
+              <CodeLinkProvider><CodeMode /></CodeLinkProvider>
+            </div>
           </div>
-        </div>
-      )}
-      {currentMode === 'RUN' && (isBlank ? <NoCode onWrite={toggleMode} /> : <RunMode isFree />)}
+        )}
+        {currentMode === 'RUN' && (isBlank ? <NoCode onWrite={toggleMode} /> : <RunMode isFree />)}
+      </main>
       <EmailReminder
         isOpen={shouldShowDrawer}
         onClose={dismissDrawer}

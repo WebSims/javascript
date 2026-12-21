@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { XIcon, BookOpenIcon, GraduationCapIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -39,12 +39,36 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
         onClose()
     }
 
-    const handleHomeKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            handleHomeClick()
+    // The open menu takes the keyboard: it starts on the close button, Escape shuts it, and the
+    // button that opened it gets the keyboard back.
+    // Tab goes round inside the menu.
+    const menuRef = useRef<HTMLDivElement>(null)
+    const closeRef = useRef<HTMLButtonElement>(null)
+    const openerRef = useRef<HTMLElement | null>(null)
+    useEffect(() => {
+        if (!isOpen) return
+        openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        closeRef.current?.focus()
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') onClose()
+            if (event.key !== 'Tab' || !menuRef.current) return
+            const stops = menuRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')
+            const first = stops[0]
+            const last = stops[stops.length - 1]
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault()
+                last?.focus()
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault()
+                first?.focus()
+            }
         }
-    }
+        document.addEventListener('keydown', handleKeyDown)
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown)
+            openerRef.current?.focus()
+        }
+    }, [isOpen, onClose])
 
     const currentExample = exampleId ? getExampleById(exampleId) : null
 
@@ -59,8 +83,14 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                 />
             )}
 
-            {/* Menu Drawer */}
-            <div className={`
+            {/* Menu Drawer. While it is shut it is off screen, and the keyboard skips it. */}
+            <div
+                ref={menuRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Menu"
+                inert={!isOpen}
+                className={`
                 fixed top-0 left-0 h-full w-80 max-w-[85vw] bg-background border-r border-border z-50 
                 transform transition-transform duration-300 ease-in-out lg:hidden
                 ${isOpen ? 'translate-x-0' : '-translate-x-full'}
@@ -68,17 +98,16 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                 <div className="flex flex-col h-full">
                     {/* Header */}
                     <div className="flex items-center justify-between p-4 border-b border-border">
-                        <div
+                        <button
+                            type="button"
                             className="font-bold text-lg cursor-pointer hover:text-blue-600 transition-colors"
                             onClick={handleHomeClick}
-                            onKeyDown={handleHomeKeyDown}
-                            tabIndex={0}
-                            aria-label="Go to home page"
-                            role="button"
+                            aria-label="WebSims.org/js, go to the playground"
                         >
                             WebSims.org/js
-                        </div>
+                        </button>
                         <Button
+                            ref={closeRef}
                             variant="ghost"
                             size="icon"
                             onClick={onClose}
@@ -100,7 +129,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                                 <GraduationCapIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
                                 <span>
                                     <span className="block text-sm font-medium">Learn</span>
-                                    <span className="block text-xs text-blue-900/70">Short lessons for beginners</span>
+                                    <span className="block text-xs text-blue-900/80">Short lessons for beginners</span>
                                 </span>
                             </button>
                         </div>
@@ -132,6 +161,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                                                     ${!example.active ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
                                                 `}
                                                 aria-label={`Load ${example.title} example`}
+                                                aria-current={example.id === currentExample?.id ? 'page' : undefined}
                                             >
                                                 <div className="font-medium">{example.title}</div>
                                                 <div className="text-xs text-muted-foreground mt-1">

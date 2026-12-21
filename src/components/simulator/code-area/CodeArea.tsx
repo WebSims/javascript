@@ -84,7 +84,7 @@ const CodeArea: React.FC = () => {
     return (
         <div className='flex h-full w-full flex-col bg-white'>
             <div className={cn('h-9 flex-none items-center justify-between gap-3 border-b border-slate-100 px-4 text-sm', isDesktop ? 'flex' : 'hidden')}>
-                <h3 className='font-medium text-slate-700'>Parts of the code</h3>
+                <h2 className='font-medium text-slate-700'>Parts of the code</h2>
                 {picked ? (
                     <button
                         type='button'
@@ -96,13 +96,13 @@ const CodeArea: React.FC = () => {
                         <XIcon aria-hidden='true' className='h-3.5 w-3.5 flex-none' />
                     </button>
                 ) : (
-                    <p className='flex min-w-0 items-center gap-1.5 text-xs text-slate-400'>
+                    <p className='flex min-w-0 items-center gap-1.5 text-xs text-slate-500'>
                         <MousePointerClickIcon aria-hidden='true' className='h-3.5 w-3.5 flex-none' />
                         <span className='truncate'>Point at a part to see its name. Click to keep it.</span>
                     </p>
                 )}
             </div>
-            <div className='min-h-0 w-full flex-1 overflow-auto'>
+            <div role='region' aria-label='Parts of the code' tabIndex={0} className='min-h-0 w-full flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600'>
                 {astError && (
                     <p role='alert' className='sticky left-0 top-0 z-20 border-b border-rose-100 bg-rose-50 px-4 py-2 text-sm text-rose-700 animate-in fade-in slide-in-from-top-2 duration-200'>
                         {toFriendlyError(astError)}
