@@ -37,14 +37,14 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     {
         id: 'if-statement',
         title: 'If Statements',
-        description: 'Code that runs only when a condition is true',
+        description: 'Code that runs only when a condition is true, and what runs when it is not',
         category: 'basics',
         active: true
     },
     {
         id: 'for-loop',
         title: 'For Loop',
-        description: 'A block of code that repeats while a counter goes up',
+        description: 'A block of code that repeats while a counter goes up, and adds the counter to a total',
         category: 'basics',
         active: true
     },
@@ -58,7 +58,7 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     {
         id: 'function-call',
         title: 'Functions Calling Functions',
-        description: 'Functions that call each other, and what happens when one throws an error',
+        description: 'A function that calls another function twice and adds up the two answers',
         category: 'functions',
         active: true
     },
@@ -106,8 +106,8 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     },
     {
         id: 'property',
-        title: 'Property Access',
-        description: 'Reading and writing the values inside an object by name',
+        title: 'Properties of an Object',
+        description: 'Reading, changing and adding the values inside an object and a list',
         category: 'classes',
         active: true
     },
@@ -141,8 +141,8 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     },
     {
         id: 'class',
-        title: 'Class Definition',
-        description: 'A blueprint for objects, with methods, getters and a child class',
+        title: 'Classes',
+        description: 'A blueprint for objects with a method, and a child class that adds one more',
         category: 'classes',
         active: true
     },

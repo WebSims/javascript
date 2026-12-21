@@ -24,8 +24,22 @@ const examples = fs.readdirSync(EXAMPLES_DIR)
         .filter(file => file.endsWith('.js'))
         .map(file => [name, fs.readFileSync(path.join(EXAMPLES_DIR, name, file), 'utf8')]))
 
+// Programs that were examples once. They walk through odd corners of the language, which is
+// good for the engine and hard on a beginner, so the menu got easier ones in their place.
+const PROGRAMS_DIR = path.resolve(__dirname, '../programs')
+
+const programs = fs.readdirSync(PROGRAMS_DIR)
+    .filter(file => file.endsWith('.js'))
+    .map(file => [file, fs.readFileSync(path.join(PROGRAMS_DIR, file), 'utf8')])
+
 describe('the examples', () => {
     it.each(examples)('%s', (_, code) => {
+        expectSameAsNode(code, topLevelNames(code))
+    })
+})
+
+describe('the programs that were examples', () => {
+    it.each(programs)('%s', (_, code) => {
         expectSameAsNode(code, topLevelNames(code))
     })
 })

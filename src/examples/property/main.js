@@ -1,11 +1,13 @@
-c = j = 1;
-[[]][0][1] = 1
-const a = {}
-{
-    const x = {}
-    a.xBoxOne = x
-    y = x
-}
-const fn = (a, b) => a + b
-a[fn('x', 'Box') + 'One'].y = 1
-a.b = a.xBoxOne['y'].x
+const cat = { name: "Milo", age: 3 }
+
+const name = cat.name
+cat.age = cat.age + 1
+cat.color = "grey"
+
+const key = "age"
+const age = cat[key]
+
+const toys = ["ball", "mouse"]
+const first = toys[0]
+toys[1] = "feather"
+cat.toys = toys

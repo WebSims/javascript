@@ -11,17 +11,21 @@ import { runEngine } from '@/core/tests/run'
 
 const EXAMPLES_DIR = path.resolve(__dirname, '../../examples')
 
-// Examples that use parts of JavaScript the engine cannot run yet.
-const NOT_YET = ['class']
-
 const examples: [string, string][] = fs.readdirSync(EXAMPLES_DIR)
-    .filter(name => !NOT_YET.includes(name))
     .flatMap(name => fs.readdirSync(path.join(EXAMPLES_DIR, name))
         .filter(file => file.endsWith('.js'))
         .map((file): [string, string] => [name, fs.readFileSync(path.join(EXAMPLES_DIR, name, file), 'utf8')]))
 
+// Programs that were examples once: longer, and full of odd corners of the language. The big
+// class program is left out, as it was while it was an example.
+const PROGRAMS_DIR = path.resolve(__dirname, './programs')
+const oldExamples: [string, string][] = fs.readdirSync(PROGRAMS_DIR)
+    .filter(file => file.endsWith('.js') && file !== 'class.js')
+    .map((file): [string, string] => [`old ${file}`, fs.readFileSync(path.join(PROGRAMS_DIR, file), 'utf8')])
+
 const programs: [string, string][] = [
     ...examples,
+    ...oldExamples,
     ['deep calls', 'function fib(n) {\n  if (n <= 1) {\n    return n\n  }\n  return fib(n - 1) + fib(n - 2)\n}\n\nlet result = fib(9)\n'],
     ['objects that grow and shrink', 'const list = []\nfor (let i = 0; i < 6; i++) {\n  list.push({ id: i, tags: [i, i + 1] })\n}\nlist.pop()\ndelete list[0].tags\nconst user = { name: "Ana", pet: null }\nuser.age = 30\nconsole.log(list.length, user)\n'],
     ['callbacks and prints', 'const scores = [3, 8, 5]\nconst doubled = scores.map(function (score) {\n  console.log(score)\n  return score * 2\n})\nconst total = doubled.reduce((sum, score) => sum + score, 0)\nconsole.log(total)\n'],

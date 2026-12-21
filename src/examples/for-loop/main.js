@@ -1,6 +1,5 @@
-i = 10
-let x = 0
-x = i++
-for (let i = 0; i <= 3; i++) {
-    i
+let total = 0
+
+for (let i = 1; i <= 3; i++) {
+  total = total + i
 }
