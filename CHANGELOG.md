@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.34.0 (2026-12-21)
+
+Practice: the questions of your lessons come back after 1, 3, 7, 16 and 35 days, mistakes on the same day. The path shows how many are ready.
+
+### New
+
+- **learn:** practice that brings the questions of past lessons back, mistakes first (26ee3c2)
+
 ## 2.33.0 (2026-12-21)
 
 The playground has a share button: it makes a link that opens your program, in the run view too.
