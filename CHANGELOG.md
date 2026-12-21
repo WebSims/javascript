@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.29.0 (2026-12-21)
+
+The beginner path has 14 lessons in 5 units now. New: "True or false" (`===`, `&&`, `||`), "Loop until it is done" (`while`), "Every call has its own memory" (what a function is given, and its own boxes) and "Visit every item" (`for...of`). On the path every unit has a heading that says how many of its lessons are done.
+
+### New
+
+- **lessons:** add lessons on true or false, while loops, the memory of a call and for...of, in units (6873577)
+- **learn:** show the units of the path with a heading each (759a193)
+
 ## 2.28.0 (2026-12-21)
 
 A function can now call itself 1,000 calls deep. One that never stops gets JavaScript's own "Maximum call stack size exceeded" error, with a sentence that says what it means, where the simulator used to crash near 400 calls.
