@@ -1,4 +1,6 @@
 // The example programs of the menu. Their code is in src/examples/<id>/.
+// The groups are in the order of the menu, and inside a group the easiest example comes first:
+// a new example goes where a learner is ready for it, not at the end.
 export const examplesCategories = [
     'basics',
     'functions',
@@ -6,20 +8,58 @@ export const examplesCategories = [
     'advanced'
 ] as const
 
+export type ExampleCategory = (typeof examplesCategories)[number]
+
+// What the menu calls each group.
+export const CATEGORY_TITLES: Record<ExampleCategory, string> = {
+    basics: 'Basics',
+    functions: 'Functions',
+    classes: 'Objects and classes',
+    advanced: 'Going further',
+}
+
 export interface ExampleConfig {
     id: string
     title: string
     description: string
-    category: (typeof examplesCategories)[number]
+    category: ExampleCategory
     active: boolean
-} 
+}
 
 export const EXAMPLES_CONFIG: ExampleConfig[] = [
     {
         id: 'binary',
-        title: 'Binary Operations',
+        title: 'Math and Logic',
         description: 'Math and true/false values, solved one piece at a time',
         category: 'basics',
+        active: true
+    },
+    {
+        id: 'if-statement',
+        title: 'If Statements',
+        description: 'Code that runs only when a condition is true',
+        category: 'basics',
+        active: true
+    },
+    {
+        id: 'for-loop',
+        title: 'For Loop',
+        description: 'A block of code that repeats while a counter goes up',
+        category: 'basics',
+        active: true
+    },
+    {
+        id: 'bubble-sort',
+        title: 'Bubble Sort: Swap in Place',
+        description: 'Two items of a list change places in one line, until the list is in order',
+        category: 'basics',
+        active: true
+    },
+    {
+        id: 'function-call',
+        title: 'Functions Calling Functions',
+        description: 'Functions that call each other, and what happens when one throws an error',
+        category: 'functions',
         active: true
     },
     {
@@ -30,23 +70,37 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
-        id: 'class',
-        title: 'Class Definition',
-        description: 'A blueprint for objects, with methods, getters and a child class',
-        category: 'classes',
-        active: false
-    },
-    {
-        id: 'for-loop',
-        title: 'For Loop',
-        description: 'A block of code that repeats while a counter goes up',
-        category: 'basics',
+        id: 'closure',
+        title: 'Closure: a Counter',
+        description: 'A function that remembers a variable after the call that made it has ended',
+        category: 'functions',
         active: true
     },
     {
-        id: 'function-call',
-        title: 'Function Execution',
-        description: 'Functions that call each other, and what happens when one throws an error',
+        id: 'module-pattern',
+        title: 'Module Pattern',
+        description: 'A counter that keeps its number hidden inside a function',
+        category: 'functions',
+        active: true
+    },
+    {
+        id: 'bind',
+        title: 'this and bind',
+        description: 'A method taken off its object forgets who this is, and bind ties it back',
+        category: 'functions',
+        active: true
+    },
+    {
+        id: 'generator',
+        title: 'Generator: a Countdown',
+        description: 'A function that pauses at every yield and goes on when it is asked for the next value',
+        category: 'functions',
+        active: true
+    },
+    {
+        id: 'tagged-template',
+        title: 'Tagged Templates',
+        description: 'A function that gets the pieces of a text and the values between them',
         category: 'functions',
         active: true
     },
@@ -54,7 +108,56 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         id: 'property',
         title: 'Property Access',
         description: 'Reading and writing the values inside an object by name',
-        category: 'advanced',
+        category: 'classes',
+        active: true
+    },
+    {
+        id: 'object',
+        title: 'Object Relationships',
+        description: 'Objects that point at each other, like a family tree',
+        category: 'classes',
+        active: true
+    },
+    {
+        id: 'copies',
+        title: 'Same Object or a Copy?',
+        description: 'Two names for one object, a copy one level deep, a copy all the way down, and a frozen object',
+        category: 'classes',
+        active: true
+    },
+    {
+        id: 'frozen-object',
+        title: 'Frozen Objects',
+        description: 'An object that can no longer change after Object.freeze',
+        category: 'classes',
+        active: true
+    },
+    {
+        id: 'map-set',
+        title: 'Map and Set',
+        description: 'A set keeps each value once, a map keeps a value for each key',
+        category: 'classes',
+        active: true
+    },
+    {
+        id: 'class',
+        title: 'Class Definition',
+        description: 'A blueprint for objects, with methods, getters and a child class',
+        category: 'classes',
+        active: true
+    },
+    {
+        id: 'getter-setter',
+        title: 'Getters and Setters',
+        description: 'A property that runs a function when you read it or give it a value',
+        category: 'classes',
+        active: true
+    },
+    {
+        id: 'private-field',
+        title: 'Private Fields',
+        description: 'A value with a # that only the code inside its class can touch',
+        category: 'classes',
         active: true
     },
     {
@@ -72,76 +175,6 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
-        id: 'if-statement',
-        title: 'If Statements',
-        description: 'Code that runs only when a condition is true',
-        category: 'basics',
-        active: true
-    },
-    {
-        id: 'object',
-        title: 'Object Relationships',
-        description: 'Objects that point at each other, like a family tree',
-        category: 'basics',
-        active: true
-    },
-    {
-        id: 'closure',
-        title: 'Closure: a Counter',
-        description: 'A function that remembers a variable after the call that made it has ended',
-        category: 'functions',
-        active: true
-    },
-    {
-        id: 'generator',
-        title: 'Generator: a Countdown',
-        description: 'A function that pauses at every yield and goes on when it is asked for the next value',
-        category: 'functions',
-        active: true
-    },
-    {
-        id: 'iterator',
-        title: 'Iterator: a Range to Loop Over',
-        description: 'An object that hands out its items one by one, so a loop, spread and destructuring can use it',
-        category: 'advanced',
-        active: true
-    },
-    {
-        id: 'module-pattern',
-        title: 'Module Pattern',
-        description: 'A counter that keeps its number hidden inside a function',
-        category: 'functions',
-        active: true
-    },
-    {
-        id: 'bubble-sort',
-        title: 'Bubble Sort: Swap in Place',
-        description: 'Two items of a list change places in one line, until the list is in order',
-        category: 'basics',
-        active: true
-    },
-    {
-        id: 'copies',
-        title: 'Same Object or a Copy?',
-        description: 'Two names for one object, a copy one level deep, a copy all the way down, and a frozen object',
-        category: 'basics',
-        active: true
-    },
-    {
-        id: 'bind',
-        title: 'this and bind',
-        description: 'A method taken off its object forgets who this is, and bind ties it back',
-        category: 'functions',
-        active: true
-    },
-    {
-        id: 'tagged-template',
-        title: 'Tagged Templates',
-        description: 'A function that gets the pieces of a text and the values between them',
-        category: 'functions',
-        active: true
-    },
-    {
         id: 'regex',
         title: 'Regular Expressions',
         description: 'Patterns that find, check and replace parts of a text',
@@ -156,9 +189,9 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
-        id: 'event-loop',
-        title: 'Event Loop: What Runs First',
-        description: 'Plain lines, a promise and a timer: see the order they run in, and the queues they wait in',
+        id: 'iterator',
+        title: 'Iterator: a Range to Loop Over',
+        description: 'An object that hands out its items one by one, so a loop, spread and destructuring can use it',
         category: 'advanced',
         active: true
     },
@@ -177,30 +210,9 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
-        id: 'getter-setter',
-        title: 'Getters and Setters',
-        description: 'A property that runs a function when you read it or give it a value',
-        category: 'classes',
-        active: true
-    },
-    {
-        id: 'private-field',
-        title: 'Private Fields',
-        description: 'A value with a # that only the code inside its class can touch',
-        category: 'classes',
-        active: true
-    },
-    {
-        id: 'map-set',
-        title: 'Map and Set',
-        description: 'A set keeps each value once, a map keeps a value for each key',
-        category: 'advanced',
-        active: true
-    },
-    {
-        id: 'frozen-object',
-        title: 'Frozen Objects',
-        description: 'An object that can no longer change after Object.freeze',
+        id: 'event-loop',
+        title: 'Event Loop: What Runs First',
+        description: 'Plain lines, a promise and a timer: see the order they run in, and the queues they wait in',
         category: 'advanced',
         active: true
     }
@@ -209,3 +221,22 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
 export const getExampleById = (id: string): ExampleConfig | undefined => {
     return EXAMPLES_CONFIG.find(example => example.id === id)
 }
+
+export type ExampleGroup = {
+    category: ExampleCategory
+    title: string
+    examples: ExampleConfig[]
+}
+
+// The examples as the menu shows them: group after group, each in the order of the list above.
+export const getExampleGroups = (): ExampleGroup[] => examplesCategories.map(category => ({
+    category,
+    title: CATEGORY_TITLES[category],
+    examples: EXAMPLES_CONFIG.filter(example => example.category === category),
+}))
+
+// Where an example opens: in the run view when the learner is in the run view.
+export const getExamplePath = (id: string, isRunning: boolean) => ({
+    pathname: `/examples/${id}`,
+    search: isRunning ? '?mode=run' : '',
+})

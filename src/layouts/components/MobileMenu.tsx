@@ -2,8 +2,10 @@ import React from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { XIcon, BookOpenIcon, GraduationCapIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { EXAMPLES_CONFIG, type ExampleConfig, examplesCategories, getExampleById } from '@/configs/examples'
+import { getExampleById, getExampleGroups } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
+
+const EXAMPLE_GROUPS = getExampleGroups()
 
 interface MobileMenuProps {
     isOpen: boolean
@@ -45,19 +47,6 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
     }
 
     const currentExample = exampleId ? getExampleById(exampleId) : null
-
-    const groupedExamples = EXAMPLES_CONFIG.reduce((acc, example) => {
-        if (!acc[example.category]) {
-            acc[example.category] = []
-        }
-        acc[example.category].push(example)
-        return acc
-    }, {} as Record<string, ExampleConfig[]>)
-
-    const categoryLabels = examplesCategories.reduce((acc, category) => {
-        acc[category] = category.charAt(0).toUpperCase() + category.slice(1)
-        return acc
-    }, {} as Record<(typeof examplesCategories)[number], string>)
 
     return (
         <>
@@ -123,10 +112,10 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                                 <span className="font-medium text-sm">Examples</span>
                             </div>
 
-                            {Object.entries(groupedExamples).map(([category, examples]) => (
+                            {EXAMPLE_GROUPS.map(({ category, title, examples }) => (
                                 <div key={category} className="mb-4">
                                     <h3 className="text-sm font-medium text-muted-foreground mb-2 uppercase tracking-wide">
-                                        {categoryLabels[category as keyof typeof categoryLabels]}
+                                        {title}
                                     </h3>
                                     <div className="space-y-1">
                                         {examples.map((example) => (

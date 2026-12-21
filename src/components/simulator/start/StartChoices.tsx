@@ -2,7 +2,7 @@ import React from 'react'
 import { Link } from 'react-router'
 import { GraduationCapIcon, SparklesIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { getExampleById } from '@/configs/examples'
+import { getExampleById, getExamplePath } from '@/configs/examples'
 import { FIRST_EXAMPLES } from '@/configs/starter'
 import { useStarter } from './useStarter'
 
@@ -36,7 +36,7 @@ const StartChoices: React.FC<StartChoicesProps> = ({ isRunning = false }) => {
                 {examples.map(example => example && (
                     <Link
                         key={example.id}
-                        to={{ pathname: `/examples/${example.id}`, search: isRunning ? '?mode=run' : '' }}
+                        to={getExamplePath(example.id, isRunning)}
                         className='font-medium text-blue-700 underline-offset-4 hover:underline'
                     >
                         {example.title}

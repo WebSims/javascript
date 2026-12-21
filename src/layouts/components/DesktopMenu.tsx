@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import {
     NavigationMenu,
@@ -9,78 +9,68 @@ import {
     NavigationMenuTrigger,
     navigationMenuTriggerStyle,
 } from '@/components/ui/navigation-menu'
-import { EXAMPLES_CONFIG, type ExampleConfig, examplesCategories, getExampleById } from '@/configs/examples'
+import { type ExampleCategory, type ExampleConfig, getExampleById, getExampleGroups, getExamplePath } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
-import { BookOpenIcon, CodeIcon, ZapIcon, LayersIcon, GraduationCapIcon } from 'lucide-react'
+import { BlocksIcon, BoxesIcon, GraduationCapIcon, RocketIcon, type LucideIcon, ZapIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+
+const CATEGORY_ICONS: Record<ExampleCategory, LucideIcon> = {
+    basics: BlocksIcon,
+    functions: ZapIcon,
+    classes: BoxesIcon,
+    advanced: RocketIcon,
+}
+
+const EXAMPLE_GROUPS = getExampleGroups()
+// the example a beginner opens first
+const FIRST_EXAMPLE = EXAMPLE_GROUPS[0]?.examples[0]?.id
+
+type ExampleLinkProps = {
+    example: ExampleConfig
+    isCurrent: boolean
+    isRunning: boolean
+}
+
+const ExampleLink: React.FC<ExampleLinkProps> = ({ example, isCurrent, isRunning }) => (
+    <li>
+        <NavigationMenuLink asChild active={isCurrent}>
+            <Link
+                to={example.active ? getExamplePath(example.id, isRunning) : '#'}
+                aria-current={isCurrent ? 'page' : undefined}
+                aria-disabled={!example.active || undefined}
+                className={cn(
+                    'block select-none rounded-md px-2.5 py-2 no-underline',
+                    isCurrent && 'bg-blue-50 text-blue-900 ring-1 ring-inset ring-blue-200',
+                    !example.active && 'cursor-not-allowed opacity-50',
+                )}
+            >
+                <span className='flex items-center gap-2 text-sm font-medium leading-5'>
+                    {example.title}
+                    {example.id === FIRST_EXAMPLE && !isCurrent && (
+                        <span className='shrink-0 whitespace-nowrap rounded-full bg-green-100 px-1.5 text-[11px] font-semibold leading-4 text-green-800'>Start here</span>
+                    )}
+                </span>
+                <span className='mt-0.5 line-clamp-2 text-xs leading-snug text-muted-foreground'>{example.description}</span>
+            </Link>
+        </NavigationMenuLink>
+    </li>
+)
 
 const DesktopMenu: React.FC = () => {
     const { exampleId } = useParams()
     const { currentMode } = useModeToggle()
     const isLearning = useLocation().pathname.startsWith('/learn')
-
-    const getExampleUrl = (exampleId: string) => {
-        const example = getExampleById(exampleId)
-        if (example && example.active) {
-            return currentMode === 'RUN'
-                ? {
-                    pathname: `/examples/${exampleId}`,
-                    search: "?mode=run"
-                }
-                : {
-                    pathname: `/examples/${exampleId}`
-                }
-        }
-        return '#'
-    }
-
     const currentExample = exampleId ? getExampleById(exampleId) : null
+    // what pressed the Examples button last: a mouse, a finger or a pen
+    const pointerRef = useRef('')
 
-    const groupedExamples = EXAMPLES_CONFIG.reduce((acc, example) => {
-        if (!acc[example.category]) {
-            acc[example.category] = []
-        }
-        acc[example.category].push(example)
-        return acc
-    }, {} as Record<string, ExampleConfig[]>)
-
-    const categoryLabels = examplesCategories.reduce((acc, category) => {
-        acc[category] = category.charAt(0).toUpperCase() + category.slice(1)
-        return acc
-    }, {} as Record<(typeof examplesCategories)[number], string>)
-
-    const categoryIcons = {
-        basics: CodeIcon,
-        functions: ZapIcon,
-        classes: LayersIcon,
-        advanced: BookOpenIcon
+    // The menu opens when the mouse comes over its button. A mouse click on the open menu's
+    // button would shut it again, so that click is dropped. The keyboard and a finger have no
+    // way to come over the button: their press opens and shuts the menu.
+    const handleTriggerClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+        const isOpen = event.currentTarget.dataset.state === 'open'
+        if (isOpen && event.detail > 0 && pointerRef.current === 'mouse') event.preventDefault()
     }
-
-    const ListItem = React.forwardRef<
-        React.ElementRef<typeof Link>,
-        React.ComponentPropsWithoutRef<typeof Link>
-    >(({ className, title, children, ...props }, ref) => {
-        return (
-            <li>
-                <NavigationMenuLink asChild>
-                    <Link
-                        ref={ref}
-                        className={cn(
-                            "block select-none space-y-1 rounded-md p-3 leading-none no-underline outline-hidden transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
-                            className
-                        )}
-                        {...props}
-                    >
-                        <div className="text-sm font-medium leading-none">{title}</div>
-                        <p className="line-clamp-2 text-sm leading-snug text-muted-foreground">
-                            {children}
-                        </p>
-                    </Link>
-                </NavigationMenuLink>
-            </li>
-        )
-    })
-    ListItem.displayName = "ListItem"
 
     return (
         <NavigationMenu delayDuration={100} className='z-50'>
@@ -95,7 +85,8 @@ const DesktopMenu: React.FC = () => {
                 </NavigationMenuItem>
                 <NavigationMenuItem>
                     <NavigationMenuTrigger
-                        onClick={(e) => e.preventDefault()}
+                        onPointerDown={(event) => { pointerRef.current = event.pointerType }}
+                        onClick={handleTriggerClick}
                         className={cn(
                             navigationMenuTriggerStyle(),
                             currentExample ? "text-blue-600 focus:text-blue-600" : ""
@@ -104,37 +95,26 @@ const DesktopMenu: React.FC = () => {
                         Examples
                     </NavigationMenuTrigger>
                     <NavigationMenuContent>
-                        <div className="grid max-h-[calc(100vh-5rem)] w-[800px] grid-cols-2 gap-10 overflow-y-auto p-6">
-                            {Object.entries(groupedExamples).map(([category, examples]) => {
-                                const IconComponent = categoryIcons[category as keyof typeof categoryIcons]
+                        <div className="grid max-h-[calc(100dvh-5rem)] w-[720px] grid-cols-2 gap-x-4 gap-y-6 overflow-y-auto p-4 xl:w-[1040px] xl:grid-cols-4">
+                            {EXAMPLE_GROUPS.map(({ category, title, examples }) => {
+                                const Icon = CATEGORY_ICONS[category]
                                 return (
-                                    <div key={category} className="space-y-3">
-                                        <div className="flex items-center gap-2">
-                                            <IconComponent className="w-4 h-4 text-muted-foreground" />
-                                            <h3 className="text-md font-semibold text-foreground">
-                                                {categoryLabels[category as keyof typeof categoryLabels]}
-                                            </h3>
-                                        </div>
-                                        <ul className="grid w-full grid-cols-1 gap-1">
-                                            {examples.map((example) => (
-                                                <ListItem
+                                    <section key={category} aria-labelledby={`examples-${category}`}>
+                                        <h3 id={`examples-${category}`} className="mb-1 flex items-center gap-2 px-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                            <Icon aria-hidden="true" className="h-4 w-4" />
+                                            {title}
+                                        </h3>
+                                        <ul className="grid grid-cols-1 gap-0.5">
+                                            {examples.map(example => (
+                                                <ExampleLink
                                                     key={example.id}
-                                                    title={example.title}
-                                                    to={getExampleUrl(example.id)}
-                                                    className={cn(
-                                                        "cursor-pointer ml-8",
-                                                        example.id === currentExample?.id
-                                                            ? "bg-blue-50 text-blue-900 border border-blue-200"
-                                                            : "",
-                                                        !example.active && "opacity-50 cursor-not-allowed"
-                                                    )}
-                                                    aria-label={`Load ${example.title} example`}
-                                                >
-                                                    {example.description}
-                                                </ListItem>
+                                                    example={example}
+                                                    isCurrent={example.id === currentExample?.id}
+                                                    isRunning={currentMode === 'RUN'}
+                                                />
                                             ))}
                                         </ul>
-                                    </div>
+                                    </section>
                                 )
                             })}
                         </div>
