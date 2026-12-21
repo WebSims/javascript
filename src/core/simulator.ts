@@ -81,6 +81,17 @@ export type Limits = {
     maxCallDepth: number
 }
 
+// The person in front of the program, for the boxes a browser shows: prompt and confirm ask
+// them. Without one, every box is closed with OK: prompt gives the text it suggests, confirm true.
+export type Host = {
+    // the text typed in, or null for Cancel
+    prompt?: (message: string, suggested: string) => string | null
+    confirm?: (message: string) => boolean
+}
+
+// How many boxes one run asks the person: a loop that never ends would ask forever.
+const MAX_QUESTIONS = 20
+
 // The limit a run went over.
 export type Limit = 'steps' | 'memory' | 'depth'
 
@@ -212,6 +223,8 @@ class Simulator {
     private stepMemvalChanges: MemvalChange[]
     // what the next step also tells the views
     private lineStart: ESTree.BaseNode | undefined
+    private host: Host
+    private questionsLeft: number
     private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded' | 'accessor' | 'job' | 'settled'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
@@ -260,12 +273,14 @@ class Simulator {
     private queuesChanged: boolean
 
     /* Constructor */
-    constructor(ast: ESTree.Program, limits: Partial<Limits> = {}) {
+    constructor(ast: ESTree.Program, limits: Partial<Limits> = {}, host: Host = {}) {
         if (!ast) {
             throw new Error("Invalid AST provided to Simulator constructor.")
         }
 
         this.ast = ast
+        this.host = host
+        this.questionsLeft = MAX_QUESTIONS
         this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, ...limits }
         this.steps = []
         this.scopes = []
@@ -1005,6 +1020,26 @@ class Simulator {
     // The time on the simulator's own clock, in milliseconds. It moves only when a timer is waited for.
     getClock(): number {
         return this.loop.clock
+    }
+
+    /* Boxes of the browser */
+    // alert, prompt and confirm: the box lands in the list of printed lines, and what the person
+    // answered is what the call gives back.
+    showDialog(kind: 'alert' | 'prompt' | 'confirm', message: string, suggested = ''): JSValue {
+        const canAsk = this.questionsLeft > 0
+        let answer: JSValue | undefined
+        if (kind === 'prompt') {
+            const ask = canAsk ? this.host.prompt : undefined
+            if (ask) this.questionsLeft--
+            answer = primitive(ask ? ask(message, suggested) : suggested)
+        } else if (kind === 'confirm') {
+            const ask = canAsk ? this.host.confirm : undefined
+            if (ask) this.questionsLeft--
+            answer = primitive(ask ? ask(message) : true)
+        }
+        const values = [primitive(message), primitive(kind), ...(answer ? [answer] : [])]
+        this.noteExtra({ consoleAdded: [...this.stepExtra?.consoleAdded ?? [], { type: 'dialog', values }] })
+        return answer ?? JS_VALUE_UNDEFINED
     }
 
     /* Console */

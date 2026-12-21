@@ -1,8 +1,8 @@
 import * as ESTree from 'estree'
-import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
+import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
-import { describeBinary, describeNative, describePrint } from '@/core/stepViews/words'
+import { describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
 import { JSValue } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
@@ -402,17 +402,22 @@ const readValue: Reader = (tools, moment) => {
     const isFunction = isFunctionValue(value, heap)
     const builtIn = isBuiltin(value, heap)
     const isPrint = step.nativeCall?.startsWith('console.')
+    // alert, prompt or confirm: a box of the browser
+    const box = step.nativeCall ? step.consoleAdded?.find(entry => entry.type === 'dialog') : undefined
+    const dialog = box ? readDialog(box) : null
 
     // Plain values stay as written. An assignment stays too: only its right side turns into a value.
     // console.log(…) stays too: what it prints goes to the screen, not into the code.
     // So does `count++` on a line of its own: nothing uses its value.
-    const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint
+    const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint || dialog?.[1] === 'alert'
         || (expression.type === 'UpdateExpression' && isOnItsOwn(frame, node.range))
     if (!staysAsCode && ((!isFunction && !builtIn) || isCall || expression.type === 'NewExpression')) {
         setSub(frame, node.range, show(value, memory))
     }
 
-    if (isPrint) {
+    if (dialog) {
+        note.sentence = describeDialog(dialog[1], dialog[0], dialog[2])
+    } else if (isPrint) {
         const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
         const line = entry ? formatPrint(entry.values, heap) : ''
         note.sentence = describePrint(step.nativeCall as string, line, entry?.type === 'table')

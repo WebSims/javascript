@@ -354,6 +354,16 @@ export const NATIVES: Record<string, Native> = {
         const value = toRaw.call(this, arg(call, 0))
         return primitive(runOwn(this, call.node, () => BigInt(value as string | number | bigint | boolean)))
     },
+    // alert, prompt, confirm: the boxes a browser shows on top of the page.
+    'alert': function (call) {
+        return this.showDialog('alert', call.args.length ? this.toString(arg(call, 0)) : '')
+    },
+    'prompt': function (call) {
+        return this.showDialog('prompt', call.args.length ? this.toString(arg(call, 0)) : '', call.args.length > 1 ? this.toString(arg(call, 1)) : '')
+    },
+    'confirm': function (call) {
+        return this.showDialog('confirm', call.args.length ? this.toString(arg(call, 0)) : '')
+    },
     // structuredClone(user): a copy all the way down. Changing the copy never changes the original.
     'structuredClone': function (call) {
         if (!call.args.length) return this.throwError(call.node, 'TypeError', "Failed to execute 'structuredClone': 1 argument required, but only 0 present.")
@@ -856,6 +866,9 @@ export const BUILTIN_FUNCTIONS: BuiltinFunction[] = [
     { name: 'Boolean', prototype: 'Boolean.prototype' },
     { name: 'BigInt', prototype: 'BigInt.prototype' },
     { name: 'structuredClone' },
+    { name: 'alert' },
+    { name: 'prompt' },
+    { name: 'confirm' },
     { name: 'encodeURIComponent' },
     { name: 'decodeURIComponent' },
     { name: 'encodeURI' },

@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import * as ESTree from 'estree'
-import { Limit, LimitError, NO_STEP_VIEWS, StepViews, createStepViews, runProgram } from '@/core'
+import { Host, Limit, LimitError, NO_STEP_VIEWS, StepViews, createStepViews, runProgram } from '@/core'
 import { ExecStep } from '@/core/types'
 
 // The steps of a program and the code they came from.
@@ -38,6 +38,13 @@ const guard = <Args extends unknown[], Result>(build: (...args: Args) => Result)
     }
 }
 
+// prompt() and confirm() in the program ask the person with the browser's own boxes, while the
+// program runs. The steps then show each answer where the program got it.
+const HOST: Host = {
+    prompt: (message, suggested) => window.prompt(message, suggested),
+    confirm: message => window.confirm(message),
+}
+
 type RunOptions = {
     mode: 'CODE' | 'RUN'
     program: ESTree.Program | null
@@ -69,7 +76,7 @@ export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
         if (!pending) return
         return afterPaint(() => {
             try {
-                setRun({ steps: runProgram(pending.program), code: pending.code })
+                setRun({ steps: runProgram(pending.program, undefined, HOST), code: pending.code })
                 setSimulatorError(null)
                 setRunLimit(null)
                 ranRef.current = pending.program
