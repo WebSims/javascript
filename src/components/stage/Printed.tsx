@@ -42,8 +42,9 @@ const Printed: React.FC<PrintedProps> = ({ lines, isNarrow, isAlone = false }) =
             data-no-drag=''
             className={cn(
                 'absolute left-3 cursor-default rounded-xl border border-slate-200 bg-white/95 shadow-sm',
-                // open: over the canvas, above the buttons. Shut: one line beside them.
-                isOpen ? 'bottom-16 right-3 flex max-h-[50%] flex-col' : isAlone ? 'bottom-2 right-3' : 'bottom-3 right-61',
+                // Open: over the canvas, above the buttons. Shut: one line beside them. On a small
+                // screen the buttons stand at the bottom right and are 200px wide (see StageControls).
+                isOpen ? 'bottom-16 right-3 flex max-h-[50%] flex-col' : isAlone ? 'bottom-2 right-3' : 'bottom-3 right-52 sm:right-3',
             )}
         >
             <button
