@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryCell, Shown } from '@/core/stepViews'
 import { MEMORY } from '@/components/stage/geometry'
-import { NARROW_WAS_ROOM, fitWas, getCaption, getWasRoom, layNarrowCells } from '@/components/stage/memoryFit'
+import { NARROW_WAS_ROOM, fitCell, fitWas, getCaption, getMemoryWidth, getWasRoom, layNarrowCells } from '@/components/stage/memoryFit'
 
 const cell = (name: string, value: string, more: Partial<MemoryCell> = {}): MemoryCell =>
     ({ name, value, type: value === '' ? 'empty' : 'number', changed: false, read: false, scope: 0, ...more })
@@ -28,9 +28,59 @@ describe('the old value beside a new one', () => {
     })
 
     it('has less room beside a long name or a long value', () => {
-        expect(getWasRoom(cell('i', '7'))).toBeGreaterThan(getWasRoom(cell('counter', '7')))
-        expect(getWasRoom(cell('i', '7'))).toBeGreaterThan(getWasRoom(cell('i', '1234567')))
-        expect(getWasRoom(cell('i', '7'))).toBeLessThan(MEMORY.width)
+        expect(getWasRoom(cell('i', '7'), MEMORY.width)).toBeGreaterThan(getWasRoom(cell('counter', '7'), MEMORY.width))
+        expect(getWasRoom(cell('i', '7'), MEMORY.width)).toBeGreaterThan(getWasRoom(cell('i', '1234567'), MEMORY.width))
+        expect(getWasRoom(cell('i', '7'), MEMORY.width)).toBeLessThan(MEMORY.width)
+        expect(getWasRoom(cell('i', '7'), MEMORY.maxWidth)).toBeGreaterThan(getWasRoom(cell('i', '7'), MEMORY.width))
+    })
+})
+
+describe('a name and a value in a row of memory beside the code', () => {
+    const text = (value: string) => cell('x', value, { type: 'string' })
+
+    it('are both whole when they fit, however long the name is', () => {
+        const temperature = cell('temperature', '12')
+        expect(fitCell(temperature, temperature, MEMORY.width)).toEqual({ name: 'temperature', text: '12' })
+        const clothes = { ...text('"t-shirt"'), name: 'clothes' }
+        expect(fitCell(clothes, clothes, MEMORY.width)).toEqual({ name: 'clothes', text: '"t-shirt"' })
+    })
+
+    it('cut the value first, and the name only when that is not enough', () => {
+        const long = { ...text('"a long piece of text"'), name: 'message' }
+        const cut = fitCell(long, long, MEMORY.width)
+        expect(cut.name).toBe('message')
+        expect(cut.text.endsWith('…')).toBe(true)
+        expect(cut.text.length).toBeGreaterThanOrEqual(5)
+        const both = { ...text('"a long piece of text"'), name: 'aVeryLongNameForAText' }
+        const fit = fitCell(both, both, MEMORY.width)
+        expect(fit.name.endsWith('…')).toBe(true)
+        expect(fit.text.endsWith('…')).toBe(true)
+    })
+
+    it('never cut a word like function: the name gives way', () => {
+        const named = cell('calculateTheWholeTotal', 'function', { type: 'function', ref: 1 })
+        const fit = fitCell(named, named, MEMORY.width)
+        expect(fit.text).toBe('function')
+        expect(fit.name.endsWith('…')).toBe(true)
+        expect(fitCell(named, named, MEMORY.maxWidth).name.length).toBeGreaterThan(fit.name.length)
+    })
+
+    it('keep the short forms of a narrow screen when no width is given', () => {
+        const temperature = cell('temperature', '12')
+        expect(fitCell(temperature, temperature)).toEqual({ name: 'temperat…', text: '12' })
+    })
+
+    it('make memory wider for a long name with its value, up to a limit', () => {
+        expect(getMemoryWidth(2)).toBe(MEMORY.width)
+        expect(getMemoryWidth(16)).toBeGreaterThan(MEMORY.width)
+        expect(getMemoryWidth(16)).toBeLessThan(MEMORY.maxWidth)
+        expect(getMemoryWidth(60)).toBe(MEMORY.maxWidth)
+    })
+
+    it('leave room for the old value beside the longest value', () => {
+        const clothes = { ...text('"jacket"'), name: 'clothes', was: { text: '"t-shirt"', type: 'string' as const } }
+        const width = getMemoryWidth('clothes'.length + '"t-shirt"'.length)
+        expect(fitWas(clothes.was, getWasRoom(clothes, width))).not.toBeNull()
     })
 })
 

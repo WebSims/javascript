@@ -239,14 +239,14 @@ describe('the main program in the middle of the screen', () => {
         const shut = getCameraAt(canvas, firstWithMemory - 1, stage, margins)
         const open = getCameraAt(canvas, firstWithMemory, stage, margins)
         expect(open.x).toBeCloseTo(card.x + canvas.metrics.cardWidth / 2)
-        expect(open.x - shut.x).toBeCloseTo(getMemoryRoom(false) / 2)
+        expect(open.x - shut.x).toBeCloseTo(getMemoryRoom(canvas.metrics) / 2)
         expect(open.zoom).toBe(shut.zoom)
     })
 
     it('gives a main program that never holds a variable no room for memory', () => {
         const plain = layOut('1 + 2\n')
         const size = plain.canvas.sizes.get(plain.views.tree.rootId as number)
-        expect(size?.width).toBe(plain.canvas.metrics.cardWidth - getMemoryRoom(false))
+        expect(size?.width).toBe(plain.canvas.metrics.cardWidth - getMemoryRoom(plain.canvas.metrics))
         expect(canvas.sizes.get(rootId)?.width).toBe(canvas.metrics.cardWidth)
     })
 

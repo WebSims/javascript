@@ -32,7 +32,9 @@ export const CARD = {
 }
 
 export const MEMORY = {
+    // Memory beside the code is this wide, and wider when long names or values need it.
     width: 208,
+    maxWidth: 276,
     head: 36,
     row: 44,
     padBottom: 10,
@@ -82,6 +84,8 @@ export type Metrics = {
     char: number
     line: number
     cardWidth: number
+    // how wide memory is beside the code, on a wide screen
+    memoryWidth: number
     isNarrow: boolean
 }
 
@@ -133,7 +137,7 @@ const isWithin = (start: number, end: number, focus: Range | null) =>
     !!focus && start >= focus[0] && end <= focus[1]
 
 // The room memory takes beside the code. On a narrow screen memory stands under the code.
-export const getMemoryRoom = (isNarrow: boolean) => isNarrow ? 0 : MEMORY.gap + MEMORY.width
+export const getMemoryRoom = (metrics: Pick<Metrics, 'isNarrow' | 'memoryWidth'>) => metrics.isNarrow ? 0 : MEMORY.gap + metrics.memoryWidth
 
 // On a narrow screen two variables fit in a row. A call that ever holds more gets a second row.
 export const getNarrowRows = (cellCount: number) => cellCount > 2 ? MEMORY.narrowRows : 1
@@ -145,9 +149,9 @@ export const getNarrowHeight = (rows: number) => MEMORY.narrowHeight + (rows - 1
 export const getMemoryDrop = (isNarrow: boolean, cellCount = 0) => isNarrow ? MEMORY.gap + getNarrowHeight(getNarrowRows(cellCount)) : 0
 
 // The code font is as big as the longest line allows, and the card is as wide as the code needs.
-export const getMetrics = (code: string, isNarrow: boolean): Metrics => {
+export const getMetrics = (code: string, isNarrow: boolean, memoryWidth: number = MEMORY.width): Metrics => {
     const longest = Math.max(16, ...code.split('\n').map(line => line.length)) + 3
-    const beside = 2 * CARD.pad + getMemoryRoom(isNarrow)
+    const beside = 2 * CARD.pad + getMemoryRoom({ isNarrow, memoryWidth })
     const minWidth = isNarrow ? CARD.narrowMin : CARD.wideMin
     const maxWidth = isNarrow ? CARD.narrowMax : CARD.wideMax
     const room = maxWidth - beside - CODE.gutter - CODE.padRight
@@ -159,6 +163,7 @@ export const getMetrics = (code: string, isNarrow: boolean): Metrics => {
         char,
         line: font * CODE.lineRatio,
         cardWidth: clamp(Math.ceil(codeWidth + beside), minWidth, maxWidth),
+        memoryWidth,
         isNarrow,
     }
 }
@@ -170,7 +175,7 @@ export const isMemoryOpen = (layer: Layer) => layer.depth > 0 || layer.memory.le
 
 // How wide a card is drawn: `metrics.cardWidth` with memory, and only as wide as its code without.
 export const getCardWidth = (metrics: Metrics, hasMemory: boolean) =>
-    metrics.cardWidth - (hasMemory ? 0 : getMemoryRoom(metrics.isNarrow))
+    metrics.cardWidth - (hasMemory ? 0 : getMemoryRoom(metrics))
 
 // Splits the code into plain parts, parts that already have a value, and the part in focus.
 // `marks` are extra ranges that must become parts of their own, so a value can fly to or from them.

@@ -189,7 +189,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
     const lookBefore = previous ? getLook(previous, was ? was.isOver : isOver) : look
 
     const { isNarrow } = metrics
-    const memoryRoom = getMemoryRoom(isNarrow)
+    const memoryRoom = getMemoryRoom(metrics)
     const hasMemory = isMemoryOpen(layer)
     const hadMemory = previous ? isMemoryOpen(previous) : hasMemory
     const lineCount = countLines(code, layer.codeRange)
@@ -202,7 +202,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
     // or above it on a narrow screen.
     const shut = isNarrow
         ? { transform: `translateY(${-(MEMORY.gap + narrowHeight)}px)`, clipPath: `inset(${narrowHeight}px -40px -40px -40px)` }
-        : { transform: `translateX(${-memoryRoom}px)`, clipPath: `inset(-40px -40px -40px ${MEMORY.width}px)` }
+        : { transform: `translateX(${-memoryRoom}px)`, clipPath: `inset(-40px -40px -40px ${metrics.memoryWidth}px)` }
 
     useFilmParts(film => {
         // Memory opens: the card grows to the right, or down on a narrow screen, and memory
@@ -268,9 +268,9 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
         }
         : {
             // Placed from the left: it keeps its place while the card grows.
-            left: metrics.cardWidth - CARD.pad - MEMORY.width,
+            left: metrics.cardWidth - CARD.pad - metrics.memoryWidth,
             top: CARD.header + CARD.pad,
-            width: MEMORY.width,
+            width: metrics.memoryWidth,
             maxHeight: Math.max(bodyHeight, MEMORY.head),
             ...(hasMemory ? null : shut),
         }
@@ -327,7 +327,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                         {/* As wide as the card with memory: the code keeps its width while the card grows. */}
                         <div className='flex' style={{ width: metrics.cardWidth, padding: CARD.pad, gap: MEMORY.gap, height: height - CARD.header }}>
                             <CodeSheet layer={layer} previous={previous} code={code} metrics={metrics} marks={marks} />
-                            {!isNarrow && <div className='shrink-0' style={{ width: MEMORY.width }} />}
+                            {!isNarrow && <div className='shrink-0' style={{ width: metrics.memoryWidth }} />}
                         </div>
                     </section>
                 </div>
@@ -348,7 +348,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                             layer={layer}
                             previous={previous}
                             isNarrow={isNarrow}
-                            width={isNarrow ? metrics.cardWidth - 2 * CARD.pad : MEMORY.width}
+                            width={isNarrow ? metrics.cardWidth - 2 * CARD.pad : metrics.memoryWidth}
                             rows={narrowRows}
                             style={memoryStyle}
                         />

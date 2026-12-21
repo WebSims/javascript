@@ -30,6 +30,7 @@ import {
     seePlaceFrom,
     uniteRects,
 } from '@/components/stage/geometry'
+import { getMemoryWidth } from '@/components/stage/memoryFit'
 
 // The card the camera follows is never drawn bigger than this.
 const MAX_CARD_SCALE = 1.3
@@ -80,7 +81,7 @@ export type Canvas = {
 }
 
 export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean): Canvas => {
-    const metrics = getMetrics(code, isNarrow)
+    const metrics = getMetrics(code, isNarrow, getMemoryWidth(views.widestCell))
     const { tree, maxScopeIndex } = views
     const sizes = new Map<number, Size>()
     // Many calls run the same code: its lines are counted once.

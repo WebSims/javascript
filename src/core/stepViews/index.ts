@@ -348,6 +348,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const keptCells = new Map<number, number>()
     const keys: { index: number, reading: Reading }[] = []
     let maxScopeIndex = 0
+    let widestCell = 0
     let usesQueues = false
 
     // The variables a scope holds, counted once: a snapshot shares a scope until it changes.
@@ -355,10 +356,20 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const countCells = (scope: Scope, heap: Heap) => {
         let count = cellCounts.get(scope)
         if (count === undefined) {
-            const variables = Object.values(scope.variables)
-            count = variables.length
+            const names = Object.keys(scope.variables)
+            count = names.length
             cellCounts.set(scope, count)
-            for (const variable of variables) if (!isTdz(variable.value)) types.add(getValueType(variable.value, heap))
+            for (const name of names) {
+                const { value } = scope.variables[name]
+                let held = 0
+                if (!isTdz(value)) {
+                    const type = getValueType(value, heap)
+                    types.add(type)
+                    // A text is shown with its quotes, and a link as the word on it with its badge.
+                    held = value.type !== 'primitive' ? type.length + 2 : typeof value.value === 'string' ? value.value.length + 2 : formatValue(value, heap).length
+                }
+                if (name.length + held > widestCell) widestCell = name.length + held
+            }
         }
         return count
     }
@@ -608,7 +619,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         return layer
     }
 
-    return { length: steps.length, at, tree, lastOf, types, maxScopeIndex, usesQueues, shelfLoads }
+    return { length: steps.length, at, tree, lastOf, types, maxScopeIndex, usesQueues, shelfLoads, widestCell }
 }
 
 // A run with no steps.

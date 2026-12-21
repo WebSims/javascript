@@ -204,4 +204,7 @@ export type StepViews = {
     // the objects at their fullest. Objects never go away, so there is one entry for each number
     // of objects the run ever had, with the most rows they had then.
     shelfLoads: ShelfLoad[]
+    // The most characters the name of a variable and the text of its value ever have together:
+    // memory is made wide enough to show both. A link counts as the word on it.
+    widestCell: number
 }
