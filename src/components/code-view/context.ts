@@ -65,11 +65,11 @@ export const RING_ROOMS: Record<Look, [number, number]> = {
 // use the colors of their value tokens on the stage.
 export const INK = {
     keyword: 'font-medium text-indigo-700',
-    comment: 'italic text-slate-400',
+    comment: 'italic text-slate-500',
     plain: 'text-slate-500',
     name: 'text-slate-900',
     declaration: 'font-semibold text-slate-900',
-    function: 'font-medium text-teal-700',
+    function: 'font-medium text-teal-800',
     number: 'text-sky-700',
     string: 'text-rose-700',
     boolean: 'text-violet-700',
