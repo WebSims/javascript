@@ -291,6 +291,10 @@ export const readScopeClosing: Reader = (tools, moment) => {
     if (change.kind === 'function') {
         const finished = frames[frames.length - 1]
         const caller = frames[frames.length - 2]
+        // An arrow function without { } has no return: the value of its one expression is its
+        // answer (readShortAnswer). It goes back like the answer of a return.
+        const isShort = (node as ESTree.Node).type !== 'BlockStatement' && !step.bubbleUp && !(value?.type === 'primitive' && value.value === undefined)
+        const gaveBack = step.bubbleUp === 'return' || isShort
         // The card that closes, as the step before left it.
         if (wantsLeaving && before) {
             const leaving: Layer = { ...toLayer(finished, frames.length - 1, true, before, groupScopesByLayer(before.memorySnapshot.scopes), getReadScope(before), null), status: 'returning', focus: null }
@@ -308,7 +312,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         // An async function's answer goes into its promise.
         const isPausable = finished.pauseId !== undefined
         const asksItself = finished.calledBy === ASKS_ITSELF
-        if (step.bubbleUp === 'return' && caller.waitingAt && (!finished.calledBy || asksItself) && !finished.keepsCode && !isPausable && !finished.isAsync) {
+        if (gaveBack && caller.waitingAt && (!finished.calledBy || asksItself) && !finished.keepsCode && !isPausable && !finished.isAsync) {
             // The answer takes the place of the call right away.
             setSub(caller, caller.waitingAt, show(value, memory))
             if (finished.resultRange) {
@@ -344,7 +348,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         } else if (finished.calledBy) {
             note.sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
         } else {
-            note.sentence = step.bubbleUp === 'return'
+            note.sentence = gaveBack
                 ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
                 : step.bubbleUp === 'throw'
                     ? `The error ends ${finished.title} and goes back to ${nameOf(caller)}.`

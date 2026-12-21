@@ -402,6 +402,27 @@ const readCase = (tools: Tools, moment: Moment) => {
     note.sentence = `${asked.text} is not ${valueText}. ${!isLast ? 'Try the next case.' : hasDefault ? 'No case matches, so default runs.' : 'No case matches, so the switch does nothing.'}`
 }
 
+// The one expression of an arrow function without { } has its value: that is the answer of
+// the call, as if a return had given it back. Not when it is undefined: then there is no
+// answer to show, as after a function that ends without a return.
+const readShortAnswer = (tools: Tools, moment: Moment) => {
+    const { step, frame, node, memory, value, valueText, note } = moment
+    if (!tools.deciders.shorts.has(step.node as ESTree.Node) || step.bubbleUp || !value || frame.id === 0) return
+    if (value.type === 'primitive' && value.value === undefined) return
+    frame.status = 'returning'
+    frame.result = valueText
+    frame.resultShown = tools.show(value, memory)
+    tools.noteType(frame.resultShown.type)
+    frame.resultRange = node.range
+    note.sentence += ' No { }, so the arrow function gives that back.'
+    note.flights.push({
+        kind: 'answer',
+        ...frame.resultShown,
+        from: { layerId: frame.id, place: 'code', range: node.range },
+        to: { layerId: frame.id, place: 'result' },
+    })
+}
+
 // The test of a loop has its value: the next round starts, or the loop ends. The sentence
 // counts the rounds.
 const readLoopTest = (tools: Tools, moment: Moment) => {
@@ -432,6 +453,7 @@ export const readEvaluated: Reader = (tools, moment) => {
     readCase(tools, moment)
     readChoice(tools, moment)
     readLoopTest(tools, moment)
+    readShortAnswer(tools, moment)
 }
 
 const readValue: Reader = (tools, moment) => {

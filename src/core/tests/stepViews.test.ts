@@ -432,7 +432,7 @@ describe('other shapes of kept memory', () => {
         expect(done.kept.get(first.id)).toMatchObject({ users: ['a'], cells: [{ name: 'n', value: '1', kept: 0 }] })
         expect(done.kept.get(second.id)).toMatchObject({ users: ['b'], cells: [{ name: 'n', value: '2', kept: 1 }] })
         expect(done.layers[0].memory.filter(cell => cell.keeps !== undefined).map(cell => [cell.name, cell.keeps])).toEqual([['a', 0], ['b', 1]])
-        const read = views.find(view => view.sentence === 'n is 2, found in the memory kept from make(2).')
+        const read = views.find(view => view.sentence.startsWith('n is 2, found in the memory kept from make(2).'))
         expect(read?.flights[0].from).toMatchObject({ layerId: second.id, place: 'memory', name: 'n' })
     })
 
@@ -601,7 +601,7 @@ describe('this without an object', () => {
         const sentences = viewsOf('const user = { name: "Ana", greet() { return this.name } }\nconst greet = user.greet\ngreet()\nconst same = this === globalThis\nconst arrow = () => this\narrow()').map(view => view.sentence)
         expect(sentences).toContain('this is the global object here, globalThis: greet() was called on its own, not as a method of an object.')
         expect(sentences).toContain('this is the global object here, globalThis: the main program works on no object.')
-        expect(sentences).toContain('this is the global object here, globalThis: an arrow function uses the this of the code around it, and that code works on no object.')
+        expect(sentences).toContain('this is the global object here, globalThis: an arrow function uses the this of the code around it, and that code works on no object. No { }, so the arrow function gives that back.')
         expect(sentences).toContain('globalThis is the global object: its properties are the names all the code knows, like console, and the variables the main program makes with var.')
     })
 

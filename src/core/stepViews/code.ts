@@ -72,9 +72,11 @@ export type Deciders = {
     guards: Map<ESTree.Node, ESTree.TryStatement>
     catches: Map<ESTree.Node, ESTree.TryStatement>
     finals: Map<ESTree.Node, ESTree.TryStatement>
+    // the one expression of each arrow function written without { }: its value is the answer
+    shorts: Set<ESTree.Node>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set() })
 
 export const findDeciders = (program: ESTree.Node): Deciders => {
     const deciders = makeDeciders()
@@ -90,6 +92,7 @@ export const findDeciders = (program: ESTree.Node): Deciders => {
         if (item.type === 'LogicalExpression') deciders.lefts.set(item.left, item)
         if (item.type === 'SwitchStatement') item.cases.forEach(part => { if (part.test) deciders.cases.set(part.test, { statement: item, case: part }) })
         if (guard) deciders.guards.set(item, guard)
+        if (item.type === 'ArrowFunctionExpression' && item.body.type !== 'BlockStatement') deciders.shorts.add(item.body)
         if (item.type === 'TryStatement') {
             if (item.handler) deciders.catches.set(item.handler, item).set(item.handler.body, item)
             if (item.finalizer?.body.length) deciders.finals.set(item.finalizer.body[0], item)
