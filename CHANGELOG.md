@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.19.0 (2026-12-21)
+
+The examples menu lists the easiest example of each group first, shows all four groups at once on a wide screen, and opens by keyboard and by touch, where it used to open only under a mouse. The Class example is on again.
+
+### New
+
+- **examples:** order the examples menu easy first and open it by keyboard and touch (2ae2fad)
+
 ## 2.18.0 (2026-12-21)
 
 The engine is now measured against real JavaScript: `npm run audit` runs 465 short programs in the engine and in Node and lists what differs. The first round fixes a crash when an error is thrown into a paused generator, makes `for...in` visit inherited properties, requires `super()` before `this`, and adds `new.target`, set math like `union`, `Map.groupBy`, `Promise.withResolvers` and `AggregateError`.
