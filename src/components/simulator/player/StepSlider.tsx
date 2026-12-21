@@ -137,10 +137,12 @@ const StepSlider: React.FC = () => {
         )
     }
 
+    // On a desktop the sentence stands under the slider. A sentence of two lines makes the
+    // player taller: the slider keeps its height, so the sentence stays clear of the buttons.
     return (
-        <div className="lg:flex lg:flex-col h-9 lg:h-24 w-full">
+        <div className="lg:flex lg:flex-col h-9 lg:h-auto lg:min-h-24 w-full">
             {/* Extended hover area for desktop only */}
-            <div className="relative h-full lg:pt-6 lg:ml-68">
+            <div className="relative h-full lg:h-15 lg:shrink-0 lg:pt-6 lg:ml-68">
                 {!isMobile && (
                     <div
                         className="absolute z-20 left-0 right-0 inset-0 h-full"
