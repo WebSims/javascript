@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.14.0 (2026-12-21)
+
+A first visit to the playground opens on a small starter program with a welcome note that says what Run does. An empty editor and an empty run view offer the starter, the lessons and three easy examples.
+
+### New
+
+- **playground:** open a first visit on a starter program with a welcome note (dd60037)
+
 ## 2.13.0 (2026-12-19)
 
 The simulator now runs getters and setters, #private fields and methods, static parts and class fields, Symbol, Map and Set, and Object.freeze, and shows each one on the stage. The Class example is on, and four new examples present them: Getters and Setters, Private Fields, Map and Set, and Frozen Objects.
