@@ -27,8 +27,8 @@ const MAIN = 'the main program'
 const whyWait = ({ before, frame, node, memory }: Moment, title: string) => {
     const known = new Set(before?.memorySnapshot.queues.jobs.map(job => job.id))
     const isQueued = memory.queues.jobs.some(job => job.kind === 'await' && !known.has(job.id))
-    if (!awaitsPromise(frame, node)) return `An await always waits a turn, even for a value that is ready: the rest of ${title} goes to the microtask queue.`
-    if (isQueued) return `The promise is done already, but an await always waits a turn: the rest of ${title} goes to the microtask queue.`
+    if (!awaitsPromise(frame, node)) return `An await always waits a turn, even for a ready value: the rest of ${title} goes to the microtask queue.`
+    if (isQueued) return 'The promise is done already, but an await always waits a turn in the microtask queue.'
     return 'The promise it waits for is still pending.'
 }
 
@@ -45,7 +45,8 @@ export const readPause: Reader = (tools, moment) => {
         frame.waitingAt = node.range
         frame.awaitsAt = node.range
         reading.asyncCalls.set(change.id, MAIN)
-        note.sentence = `The main program pauses at this await${frame.hasLeft ? ' again' : ''}. ${whyWait(moment, MAIN)} Meanwhile the event loop runs what waits, one at a time.`
+        // What the event loop does meanwhile is said the first time only: a phone shows two lines.
+        note.sentence = `The main program pauses at this await${frame.hasLeft ? ' again' : ''}. ${whyWait(moment, MAIN)}${frame.hasLeft ? '' : ' Meanwhile the event loop runs what waits.'}`
         frame.hasLeft = true
         return
     }
@@ -71,12 +72,12 @@ export const readPause: Reader = (tools, moment) => {
         const next = isFirst
             ? `${frame.calledBy ? capitalize(frame.calledBy) : nameOf(caller, true)} gets a promise for its answer and goes on.`
             : 'The event loop goes on with what waits next.'
-        note.sentence = `${title} pauses at this await${isFirst ? '' : ' again'}. ${why} Its card leaves the stack and keeps its memory. ${next}`
+        note.sentence = `${title} pauses at this await${isFirst ? '' : ' again'}. ${why} ${next}`
     } else if (change.at === 'start') {
         // A generator function was called: nothing of its code has run.
         frame.waitingAt = frame.headerRange
         if (caller && answersAt && !frame.calledBy) setSub(caller, answersAt, show(value, memory))
-        note.sentence = `${frame.title} is a generator function, so its code does not run yet. Its card pauses before the first line, and ${nameOf(caller)} gets a generator to wake it with.`
+        note.sentence = `${frame.title} is a generator function: its code does not run yet. ${nameOf(caller, true)} gets a generator to wake it with.`
     } else {
         const expression = node as unknown as ESTree.YieldExpression
         const handed = expression.type === 'YieldExpression' && expression.argument && !expression.delegate ? (expression.argument as RangedNode).range : node.range
@@ -136,10 +137,10 @@ export const readResume: Reader = (tools, moment) => {
         caller.waitingAt = null
         const next = `${startTurn(moment)}Next from the microtask queue: the rest of ${title}.`
         if (change.how === 'throw') {
-            note.sentence = `${next} The promise it waited for was rejected: ${title} comes back on the stack, and its await throws the error.`
+            note.sentence = `${next} The promise it waited for was rejected: its await throws the error.`
         } else {
             const why = awaitsPromise(woken, node) ? 'The promise it waited for is fulfilled: it' : 'It'
-            note.sentence = `${next} ${why} comes back on the stack and goes on right after its await.`
+            note.sentence = `${next} ${why} goes on right after its await.`
         }
         return
     }

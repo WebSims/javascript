@@ -37,7 +37,7 @@ describe('the views of an async function', () => {
 
     it('takes the card off the stack at the await, and gives the caller a promise', () => {
         const view = findStep('greet("Ana") pauses at this await.')
-        expect(view.sentence).toBe('greet("Ana") pauses at this await. The promise it waits for is still pending. Its card leaves the stack and keeps its memory. The main program gets a promise for its answer and goes on.')
+        expect(view.sentence).toBe('greet("Ana") pauses at this await. The promise it waits for is still pending. The main program gets a promise for its answer and goes on.')
         expect(view.layers.map(layer => layer.title)).toEqual(['Main program'])
         expect(view.paused.get(greet.id)?.status).toBe('paused')
         expect(view.layers[0].subs.map(sub => sub.type)).toEqual(['promise'])
@@ -45,7 +45,7 @@ describe('the views of an async function', () => {
     })
 
     it('lists the timer while it waits, with the time it is due at', () => {
-        const view = findStep('A timer is set: resolve will run when 1000 ms have passed.')
+        const view = findStep('A timer is set: resolve runs after 1000 ms.')
         expect(view.queues).toEqual({
             jobs: [],
             timers: [{ id: 1, label: 'setTimeout: resolve', time: 1000, isNew: true }],
@@ -56,8 +56,8 @@ describe('the views of an async function', () => {
     })
 
     it('says when the event loop takes over, and moves the clock to the timer', () => {
-        const view = findStep('The main program has no more lines to run.')
-        expect(view.sentence).toBe('The main program has no more lines to run. Now the event loop takes over: it runs what waits, one at a time. The microtask queue is empty, so the clock jumps to 1000 ms: a timer of setTimeout is due. It calls resolve().')
+        const view = findStep('The main program has no more lines.')
+        expect(view.sentence).toBe('The main program has no more lines. Now the event loop runs what waits, one at a time. The microtask queue is empty, so the clock jumps to 1000 ms. A timer is due: it calls resolve().')
         expect(view.queues?.clock).toBe(1000)
         expect(view.queues?.running).toMatchObject({ label: 'setTimeout: resolve' })
         expect(view.queues?.timers).toEqual([])
@@ -77,7 +77,7 @@ describe('the views of an async function', () => {
 
     it('brings the card back when its turn comes, and the await gets the value', () => {
         const view = findStep('Next from the microtask queue: the rest of greet("Ana").')
-        expect(view.sentence).toBe('Next from the microtask queue: the rest of greet("Ana"). The promise it waited for is fulfilled: it comes back on the stack and goes on right after its await.')
+        expect(view.sentence).toBe('Next from the microtask queue: the rest of greet("Ana"). The promise it waited for is fulfilled: it goes on right after its await.')
         expect(view.layers.map(layer => `${layer.title} ${layer.status}`)).toEqual(['Main program waiting', 'greet("Ana") running'])
         expect(view.paused.size).toBe(0)
         expect(views[view.index + 1].sentence).toBe('The await becomes undefined: the value the promise was fulfilled with.')
@@ -85,7 +85,7 @@ describe('the views of an async function', () => {
 
     it('sends the answer of the function into its promise, and the callback of then to the queue', () => {
         const closed = findStep('The greet("Ana") card is finished.')
-        expect(closed.sentence).toBe('The greet("Ana") card is finished. Its answer, "Bye Ana", does not go back to a line of code: it goes into the promise of greet("Ana").')
+        expect(closed.sentence).toBe('The greet("Ana") card is finished. Its answer, "Bye Ana", goes into the promise of greet("Ana").')
         expect(closed.flights).toEqual([])
         expect(views[closed.index + 1].sentence).toBe('The promise of greet("Ana") is fulfilled with "Bye Ana". The function given to then waited for it and goes to the microtask queue.')
         expect(views[closed.index + 2].sentence).toBe('Next from the microtask queue: the function given to then. It gets "Bye Ana", the value of the promise it waited for.')
@@ -154,13 +154,13 @@ async function main() {
 main()
 `)
         findStep('A new card opens for main(). It is an async function: it runs like any other call until its first await.')
-        findStep('An error ends load(-1). It does not go to the code that called it: it goes into the promise of load(-1).')
+        findStep('An error ends load(-1). It goes into the promise of load(-1), not to the code that called it.')
         findStep('The promise of load(-1) is rejected with Error: bad id. Nothing waits for it.')
-        findStep('main() pauses at this await. The promise is done already, but an await always waits a turn: the rest of main() goes to the microtask queue.')
-        findStep('The main program has no more lines to run. Now the event loop takes over: it runs what waits, one at a time. Next from the microtask queue: the rest of main(). The promise it waited for was rejected: main() comes back on the stack, and its await throws the error.')
+        findStep('main() pauses at this await. The promise is done already, but an await always waits a turn in the microtask queue.')
+        findStep('The main program has no more lines. Now the event loop runs what waits, one at a time. Next from the microtask queue: the rest of main(). The promise it waited for was rejected: its await throws the error.')
         findStep('The promise was rejected, so the await throws its error here.')
-        findStep('load(1) pauses at this await. An await always waits a turn, even for a value that is ready: the rest of load(1) goes to the microtask queue.')
-        findStep('main() pauses at this await again. The promise it waits for is still pending. Its card leaves the stack and keeps its memory. The event loop goes on with what waits next.')
+        findStep('load(1) pauses at this await. An await always waits a turn, even for a ready value: the rest of load(1) goes to the microtask queue.')
+        findStep('main() pauses at this await again. The promise it waits for is still pending. The event loop goes on with what waits next.')
         findStep('The await becomes 5.')
     })
 
@@ -173,14 +173,14 @@ const id = setInterval(function tick() {
 setTimeout(console.log, 150, 'between')
 queueMicrotask(() => console.log('micro'))
 `)
-        const set = findStep('A timer is set: tick will run every 100 ms, until clearInterval stops it.')
+        const set = findStep('A timer is set: tick runs every 100 ms, until clearInterval stops it.')
         expect(views[set.index].queues?.timers.map(timer => timer.label)).toEqual(['setInterval: tick'])
-        findStep('() => console.log(\'micro\') goes to the microtask queue. It runs as soon as the code that runs now is over, before any timer.')
-        findStep('The main program has no more lines to run. Now the event loop takes over: it runs what waits, one at a time. Next from the microtask queue: the function given to queueMicrotask')
-        findStep('The microtask queue is empty, so the clock jumps to 100 ms: a timer of setInterval is due. Its function, tick, runs now.')
+        findStep('The function goes to the microtask queue. It runs right after this code, before any timer.')
+        findStep('The main program has no more lines. Now the event loop runs what waits, one at a time. Next from the microtask queue: the function given to queueMicrotask')
+        findStep('The microtask queue is empty, so the clock jumps to 100 ms. A timer is due: tick runs now.')
         findStep('The event loop calls tick().')
         findStep('The tick() card is finished. Nothing uses its answer.')
-        findStep('The microtask queue is empty, so the clock jumps to 150 ms: a timer of setTimeout is due. It calls console.log("between"). It prints between.')
+        findStep('The microtask queue is empty, so the clock jumps to 150 ms. A timer is due: it calls console.log("between"). It prints between.')
         findStep('The timer is stopped: its function will not run again.')
         expect(views[views.length - 1].output).toEqual(['micro', 'between'])
     })
@@ -224,12 +224,12 @@ console.log(cups)
     it('pauses on its card while the event loop runs what waits', () => {
         const { views, findStep } = read(TEA)
         const pause = findStep('The main program pauses at this await.')
-        expect(pause.sentence).toBe('The main program pauses at this await. The promise it waits for is still pending. Meanwhile the event loop runs what waits, one at a time.')
+        expect(pause.sentence).toBe('The main program pauses at this await. The promise it waits for is still pending. Meanwhile the event loop runs what waits.')
         expect(pause.layers.map(layer => [layer.id, layer.status])).toEqual([[0, 'paused']])
         expect(pause.queues?.running).toBe('waits')
         // The timer's function opens on top of the main program, which keeps waiting.
         const job = findStep('The microtask queue is empty, so the clock jumps to 50 ms', pause.index)
-        expect(job.sentence).not.toContain('The main program has no more lines to run')
+        expect(job.sentence).not.toContain('The main program has no more lines')
         const closed = findStep('The function() card is finished.', job.index)
         expect(closed.layers.map(layer => [layer.id, layer.status])).toEqual([[0, 'paused']])
         expect(views[closed.index].queues?.timers.map(timer => timer.label)).toEqual(['setTimeout: resolve'])
@@ -244,7 +244,7 @@ console.log(cups)
         expect(resume.layers.map(layer => layer.status)).toEqual(['running'])
         expect(resume.queues?.running).toMatchObject({ label: 'rest of the main program' })
         const again = findStep('The main program pauses at this await again.', resume.index)
-        expect(again.sentence).toBe('The main program pauses at this await again. An await always waits a turn, even for a value that is ready: the rest of the main program goes to the microtask queue. Meanwhile the event loop runs what waits, one at a time.')
+        expect(again.sentence).toBe('The main program pauses at this await again. An await always waits a turn, even for a ready value: the rest of the main program goes to the microtask queue.')
         expect(findStep('The await becomes 1.', again.index).index).toBe(again.index + 2)
         expect(findStep('Done!').sentence).toBe('Done! cups is 2.')
     })

@@ -331,8 +331,8 @@ export const readScopeClosing: Reader = (tools, moment) => {
         } else if (finished.isAsync) {
             reading.closedAsync = finished.title
             note.sentence = step.bubbleUp === 'throw'
-                ? `An error ends ${finished.title}. It does not go to the code that called it: it goes into the promise of ${finished.title}.`
-                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, does not go back to a line of code: it goes into the promise of ${finished.title}.`
+                ? `An error ends ${finished.title}. It goes into the promise of ${finished.title}, not to the code that called it.`
+                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes into the promise of ${finished.title}.`
         } else if (callbackEnd) {
             note.sentence = callbackEnd
         } else if (isPausable) {

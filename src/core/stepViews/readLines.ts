@@ -412,6 +412,9 @@ const readCase = (tools: Tools, moment: Moment) => {
     note.sentence = `${asked.text} is not ${valueText}. ${!isLast ? 'Try the next case.' : hasDefault ? 'No case matches, so default runs.' : 'No case matches, so the switch does nothing.'}`
 }
 
+// From this many letters on, a sentence gets no more explanation added.
+const LONG_SENTENCE = 80
+
 // The one expression of an arrow function without { } has its value: that is the answer of
 // the call, as if a return had given it back. Not when it is undefined: then there is no
 // answer to show, as after a function that ends without a return.
@@ -424,7 +427,8 @@ const readShortAnswer = (tools: Tools, moment: Moment) => {
     frame.resultShown = tools.show(value, memory)
     tools.noteType(frame.resultShown.type)
     frame.resultRange = node.range
-    note.sentence += ' No { }, so the arrow function gives that back.'
+    // After a long sentence only the fact is said: a phone shows two lines.
+    note.sentence += note.sentence.length > LONG_SENTENCE ? ' The arrow function gives that back.' : ' No { }, so the arrow function gives that back.'
     note.flights.push({
         kind: 'answer',
         ...frame.resultShown,

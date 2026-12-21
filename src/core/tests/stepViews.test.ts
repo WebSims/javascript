@@ -601,7 +601,7 @@ describe('this without an object', () => {
         const sentences = viewsOf('const user = { name: "Ana", greet() { return this.name } }\nconst greet = user.greet\ngreet()\nconst same = this === globalThis\nconst arrow = () => this\narrow()').map(view => view.sentence)
         expect(sentences).toContain('this is the global object here, globalThis: greet() was called on its own, not as a method of an object.')
         expect(sentences).toContain('this is the global object here, globalThis: the main program works on no object.')
-        expect(sentences).toContain('this is the global object here, globalThis: an arrow function uses the this of the code around it, and that code works on no object. No { }, so the arrow function gives that back.')
+        expect(sentences).toContain('this is the global object here, globalThis: an arrow function uses the this of the code around it, and that code works on no object. The arrow function gives that back.')
         expect(sentences).toContain('globalThis is the global object: its properties are the names all the code knows, like console, and the variables the main program makes with var.')
     })
 

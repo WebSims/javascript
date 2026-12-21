@@ -13,6 +13,9 @@ const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1)
 
 const shortCode = (text: string) => text.length > MAX_CODE ? `${text.slice(0, MAX_CODE - 1)}…` : text
 
+// Whether a function is known by a name, not by its code.
+const isName = (text: string) => /^[\w$.]+$/.test(text)
+
 // The built-ins that call a function later, from a queue. The main program is over by then.
 const QUEUE_CALLERS = ['then', 'catch', 'finally', 'setTimeout', 'setInterval', 'queueMicrotask']
 
@@ -88,7 +91,7 @@ export const viewQueues = (tools: Tools, step: ExecStep, before: ExecStep | unde
 // Said once, at the first step that runs something from a queue: the main program is over.
 export const startTurn = ({ before, frames }: Moment) =>
     before && !before.memorySnapshot.queues.running && !frames[0]?.awaitsAt
-        ? 'The main program has no more lines to run. Now the event loop takes over: it runs what waits, one at a time. '
+        ? 'The main program has no more lines. Now the event loop runs what waits, one at a time. '
         : ''
 
 // A promise by a name the viewer can find on the screen: the variable that holds it, or else
@@ -175,10 +178,12 @@ export const readJob: Reader = (tools, moment) => {
         const { clock } = step.memorySnapshot.queues
         const was = before?.memorySnapshot.queues.clock ?? 0
         const due = clock > was
-            ? `The microtask queue is empty, so the clock jumps to ${clock} ms: a timer of ${method} is due.`
-            : `Another timer of ${method} is due at ${clock} ms.`
+            ? `The microtask queue is empty, so the clock jumps to ${clock} ms. A timer is due`
+            : `Another timer is due at ${clock} ms`
         const args = (job.args ?? []).map(item => formatShort(item, heap)).join(', ')
-        note.sentence = `${turn}${due} ${isNative ? `It calls ${fn}(${args}).${describePrint(moment)}` : `Its function, ${fn}, runs now.`}`
+        // A function without a name is not quoted: its card opens at the next step.
+        const runs = isNative ? `it calls ${fn}(${args}).${describePrint(moment)}` : `${isName(fn) ? fn : 'its function'} runs now.`
+        note.sentence = `${turn}${due}: ${runs}`
         return
     }
     const next = `${turn}Next from the microtask queue: `
@@ -213,8 +218,11 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
     const state = value?.type === 'reference' ? heap[value.ref]?.promise : undefined
     const added = findNew(step, before)
     const firstArgument = call.arguments?.[0] as ESTree.Node | undefined
-    let fn = firstArgument ? shortCode(tools.src(firstArgument)) : 'The function'
-    if (firstArgument?.type === 'FunctionExpression' && firstArgument.id) fn = firstArgument.id.name
+    // The function by its name. One without a name is not quoted: it is on the line that runs.
+    let fn = firstArgument ? shortCode(tools.src(firstArgument)) : 'the function'
+    if (firstArgument?.type === 'FunctionExpression' || firstArgument?.type === 'ArrowFunctionExpression') {
+        fn = firstArgument.type === 'FunctionExpression' && firstArgument.id ? firstArgument.id.name : 'the function'
+    }
 
     if (native === 'Promise') {
         if (state?.status === 'fulfilled') note.sentence = `${code} is a new promise. It is fulfilled already, with ${formatValue(state.value, heap)}.`
@@ -222,12 +230,12 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
         else note.sentence = `${code} is a new promise. It is pending: it has no value yet.`
     } else if (native === 'Promise.prototype.then' || native === 'Promise.prototype.catch' || native === 'Promise.prototype.finally') {
         const method = native.slice('Promise.prototype.'.length)
-        const back = `${method} gives back a new promise, for what comes out of it.`
+        const back = `${method} gives back a new promise`
         const when = method === 'then' ? 'when the promise is fulfilled' : method === 'catch' ? 'only if the promise is rejected' : 'when the promise is done, fulfilled or rejected'
         const job = added.jobs[0]
-        if (job?.kind === 'pass') note.sentence = `The promise is ${job.status} already, and ${method} got no function for that: a job that only passes it on goes to the microtask queue. ${back}`
-        else if (job) note.sentence = `The promise has its ${job.status === 'rejected' ? 'error' : 'value'} already, so the function goes straight to the microtask queue. It runs after the code that runs now. ${back}`
-        else note.sentence = `${method} keeps the function for later: it runs ${when}. The code does not wait and goes on. ${back}`
+        if (job?.kind === 'pass') note.sentence = `The promise is ${job.status} already, and ${method} got no function for that: a job that only passes it on goes to the microtask queue. ${back}, for what comes out of it.`
+        else if (job) note.sentence = `The promise has its ${job.status === 'rejected' ? 'error' : 'value'} already, so the function goes to the microtask queue: it runs after this code. ${back}, for the function's answer.`
+        else note.sentence = `${method} keeps the function for later: it runs ${when}. ${back}, for the function's answer.`
     } else if (native === 'resolve' || native === 'reject') {
         note.sentence = before?.type === 'settle'
             ? `${native} gives nothing back. The code goes on with what comes next.`
@@ -237,8 +245,9 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
         const delay = timer?.delay ?? 0
         const when = native === 'setInterval'
             ? `every ${Math.max(1, delay)} ms, until clearInterval stops it`
-            : delay > 0 ? `when ${delay} ms have passed` : 'as soon as it can: after the code that runs now and every promise job'
-        note.sentence = `A timer is set: ${fn} will run ${when}. The code does not wait and goes on. ${native} gives back the number of the timer, ${valueText}.`
+            : delay > 0 ? `after ${delay} ms` : 'as soon as it can, after this code and every promise job'
+        const goesOn = native === 'setTimeout' && delay <= 0 ? '' : ' The code does not wait.'
+        note.sentence = `A timer is set: ${fn} runs ${when}.${goesOn} ${native} gives back the timer's number, ${valueText}.`
     } else if (native === 'clearTimeout' || native === 'clearInterval') {
         const old = before?.memorySnapshot.queues
         const isGone = (old?.timers.length ?? 0) > step.memorySnapshot.queues.timers.length || step.memorySnapshot.queues.running?.kind === 'interval'
@@ -246,7 +255,7 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
             ? `The timer is stopped: its function will not run${native === 'clearInterval' ? ' again' : ''}.`
             : 'No such timer waits any more, so nothing changes.'
     } else if (native === 'queueMicrotask') {
-        note.sentence = `${fn} goes to the microtask queue. It runs as soon as the code that runs now is over, before any timer.`
+        note.sentence = `${capitalize(fn)} goes to the microtask queue. It runs right after this code, before any timer.`
     } else if (native === 'Promise.resolve' && state?.status === 'fulfilled') {
         note.sentence = `Promise.resolve gives a promise that is fulfilled already, with ${formatValue(state.value, heap)}.`
     } else if (native === 'Promise.reject' && state?.status === 'rejected') {
