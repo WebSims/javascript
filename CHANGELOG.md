@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.51.0 (2026-12-21)
+
+Bug hunts: after each of the first four units, watch a program go wrong, find the line with the bug and pick the fix.
+
+### New
+
+- **learn:** a bug hunt after each unit, find the wrong line and fix it (6708f80)
+
 ## 2.50.1 (2026-12-21)
 
 On a phone the printed line no longer lies over the sound button: the camera buttons show signs there and leave it room.
