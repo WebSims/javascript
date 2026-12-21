@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.22.0 (2026-12-21)
+
+An object now turns itself into text or a number with its own `toString()`, `valueOf()` or `[Symbol.toPrimitive]()`, and the run view shows that call as a card of its own.
+
+### New
+
+- **engine:** call an object's own toString, valueOf and Symbol.toPrimitive where a plain value is needed (e949060)
+- **examples:** add the toString and valueOf example (aff1d64)
+
 ## 2.20.1 (2026-12-21)
 
 Text on the Run and Code buttons, the grey hints and the editor's line numbers are dark enough to read. A screen reader gets a named step slider, a main region and a page heading, and the phone menu works by keyboard.
