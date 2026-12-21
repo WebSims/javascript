@@ -61,6 +61,34 @@ export const findHeads = (program: ESTree.Node) => {
 // A part of the code that picks one of two ways to go on: an if, or a `test ? a : b`.
 export type ChoiceNode = ESTree.IfStatement | ESTree.ConditionalExpression
 
+// The other places where a value decides which code runs: the left side of `&&`, `||` and
+// `??`, which can make the right side needless, and the value after each `case` of a switch.
+// Each with the code it decides.
+export type Deciders = {
+    lefts: Map<ESTree.Node, ESTree.LogicalExpression>
+    cases: Map<ESTree.Node, { statement: ESTree.SwitchStatement, case: ESTree.SwitchCase }>
+}
+
+export const findDeciders = (program: ESTree.Node): Deciders => {
+    const deciders: Deciders = { lefts: new Map(), cases: new Map() }
+    const visit = (node: unknown) => {
+        if (!node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(visit)
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        if (item.type === 'LogicalExpression') deciders.lefts.set(item.left, item)
+        if (item.type === 'SwitchStatement') item.cases.forEach(part => { if (part.test) deciders.cases.set(part.test, { statement: item, case: part }) })
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+        }
+    }
+    visit(program)
+    return deciders
+}
+
 // The test of each if and of each `? :`, with the if or the `? :` it decides.
 export const findTests = (program: ESTree.Node) => {
     const tests = new Map<ESTree.Node, ChoiceNode>()

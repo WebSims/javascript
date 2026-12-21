@@ -50,7 +50,8 @@ export const readExecuting: Reader = (tools, moment) => {
         if (loop) loop.rounds++
     }
     // An if the code has left without finishing it, by a break or an error, is over too.
-    if (frame.choices) frame.choices = frame.choices.filter(choice => isInside(node.range, (choice.node as RangedNode).range))
+    // So is one that starts again: a `continue` took the code out of it in the last round.
+    if (frame.choices) frame.choices = frame.choices.filter(choice => choice.node !== (statement as ESTree.Node) && isInside(node.range, (choice.node as RangedNode).range))
     if (LINE_ROOTS.includes(statement.type) || HEADED.includes(statement.type)) {
         frame.root = node
         frame.subs.clear()
@@ -306,6 +307,46 @@ const readChoice = (tools: Tools, moment: Moment) => {
     }
 }
 
+// The left side of `&&`, `||` or `??` has its value. When that value decides the answer,
+// JavaScript does not look at the right side: it is passed over. The sentence says which way it goes.
+const readLeftSide = (tools: Tools, moment: Moment) => {
+    const { step, frame, value, note } = moment
+    const logic = tools.deciders.lefts.get(step.node as ESTree.Node)
+    if (!logic || !value || step.bubbleUp) return
+    const isYes = isTaken(value)
+    const isEmpty = value.type === 'primitive' && (value.value === null || value.value === undefined)
+    const isDecided = logic.operator === '&&' ? !isYes : logic.operator === '||' ? isYes : !isEmpty
+    const does = isDecided ? 'skips the right side' : 'goes on to the right side'
+    if (isDecided) frame.choices = [...(frame.choices ?? []), { node: logic, skipped: (logic.right as RangedNode).range, isOver: false }]
+    const isPlain = value.type === 'primitive' && typeof value.value === 'boolean'
+    // "Yes, so it is true." comes before: a second "so" would stutter
+    const lead = note.sentence.includes(', so ') ? 'Then' : 'So'
+    if (logic.operator === '??') note.sentence += isDecided ? ` That is a value, so the ?? ${does}.` : ` That is no value, so the ?? ${does}.`
+    else note.sentence += isPlain ? ` ${lead} the ${logic.operator} ${does}.` : ` That counts as ${isYes}, so the ${logic.operator} ${does}.`
+}
+
+// The value after a `case` is read: the switch compares it with its own value. A case that
+// does not match is passed over. The sentence says whether it matches, and what runs if none does.
+const readCase = (tools: Tools, moment: Moment) => {
+    const { step, frame, node, value, valueText, note } = moment
+    const found = tools.deciders.cases.get(step.node as ESTree.Node)
+    const asked = found && frame.subs.get(rangeKey((found.statement.discriminant as RangedNode).range))
+    if (!found || !asked || !value || step.bubbleUp) return
+    const shown = tools.show(value, moment.memory)
+    const isMatch = shown.type === asked.type && shown.text === asked.text && shown.ref === asked.ref && shown.text !== 'NaN'
+    // The value of the case stays as written: the code of a switch is not an equation to solve.
+    frame.subs.delete(rangeKey(node.range))
+    if (isMatch) {
+        note.sentence = `${asked.text} is ${valueText}: this case matches. The code runs from here.`
+        return
+    }
+    frame.choices = [...(frame.choices ?? []), { node: found.statement, skipped: (found.case as RangedNode).range, isOver: false }]
+    const tested = found.statement.cases.filter(part => part.test)
+    const isLast = tested[tested.length - 1] === found.case
+    const hasDefault = found.statement.cases.some(part => !part.test)
+    note.sentence = `${asked.text} is not ${valueText}. ${!isLast ? 'Try the next case.' : hasDefault ? 'No case matches, so default runs.' : 'No case matches, so the switch does nothing.'}`
+}
+
 // The test of a loop has its value: the next round starts, or the loop ends. The sentence
 // counts the rounds.
 const readLoopTest = (tools: Tools, moment: Moment) => {
@@ -327,11 +368,13 @@ const readLoopTest = (tools: Tools, moment: Moment) => {
 // A part of the line has its value: the value takes its place in the code.
 export const readEvaluated: Reader = (tools, moment) => {
     const { frame, node } = moment
-    // A `? :` has its answer: nothing of it is left to pass over.
-    if (node.type === 'ConditionalExpression' && frame.choices) frame.choices = frame.choices.filter(choice => choice.node !== (moment.step.node as ESTree.Node))
+    // A `? :` or a `&&` has its answer: nothing of it is left to pass over.
+    if ((node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') && frame.choices) frame.choices = frame.choices.filter(choice => choice.node !== (moment.step.node as ESTree.Node))
     // A name or a property is read in one step, so the head of a loop can start here.
     goToHead(tools, moment)
     readValue(tools, moment)
+    readLeftSide(tools, moment)
+    readCase(tools, moment)
     readChoice(tools, moment)
     readLoopTest(tools, moment)
 }
@@ -480,7 +523,7 @@ export const readExecuted: Reader = (tools, moment) => {
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const statement = node as ESTree.Statement
     if (LOOPS.includes(statement.type) && frame.loops) frame.loops = frame.loops.filter(loop => loop.node !== (statement as ESTree.Node))
-    if (statement.type === 'IfStatement') frame.choices?.forEach(choice => { if (choice.node === (step.node as ESTree.Node)) choice.isOver = true })
+    if (statement.type === 'IfStatement' || statement.type === 'SwitchStatement') frame.choices?.forEach(choice => { if (choice.node === (step.node as ESTree.Node)) choice.isOver = true })
     if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
         frame.status = 'returning'
         frame.result = valueText
