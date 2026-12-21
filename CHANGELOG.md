@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.86.0 (2026-12-21)
+
+Step sentences no longer quote long code or list every variable: a phone shows them whole.
+
+### New
+
+- **sentences:** keep long code, long lists and timer numbers out of the step sentence (f2b84e6)
+
 ## 2.85.2 (2026-12-21)
 
 The address of the picture that shared links show is now one build setting, ready for a move to another domain.
