@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.88.0 (2026-12-21)
+
+A new unit, Modern JavaScript: lessons on const, arrow functions, map and filter, and a lock on const boxes in memory.
+
+### New
+
+- **learn:** add a unit on modern javascript: const, arrow functions, map and filter (06b6738)
+
 ## 2.87.1 (2026-12-21)
 
 A tab that was open before a new release no longer goes blank when it moves to another page: it loads the new release, and a page that fails says so.
