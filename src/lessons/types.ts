@@ -86,6 +86,15 @@ export type Lesson = {
     challenge: Challenge
 }
 
+// A group of lessons on the path that belong together.
+export type Unit = {
+    id: string
+    title: string
+    // one line for the path
+    summary: string
+    lessons: Lesson[]
+}
+
 // What the learner earned in a lesson. Each one is a star.
 export type LessonProgress = {
     // watched to the end

@@ -1,17 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { runEngine } from '@/core/tests/run'
 import { buildStepViews } from '@/core/stepViews'
-import { LESSONS, getLesson, getLessonNumber } from '@/lessons/lessons'
+import { LESSONS, UNITS, getLesson, getLessonNumber } from '@/lessons/lessons'
 import { addDay, countStars, getDay, getNextUp, getStreak, mergeProgress } from '@/lessons/progress'
 import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, getNextLine, getUncaughtError, isCodeLine, isGoalReached, isPickComplete, isPickRight, readVariable, shuffle } from '@/lessons/beats'
 
 describe('the beginner path', () => {
-    it('has 10 lessons, each with its own id', () => {
-        expect(LESSONS).toHaveLength(10)
-        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(10)
+    it('has 14 lessons, each with its own id', () => {
+        expect(LESSONS).toHaveLength(14)
+        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(14)
         expect(getLesson('loops')?.title).toBe('Do it again')
         expect(getLesson('nope')).toBeUndefined()
         expect(getLessonNumber('variables')).toBe(1)
+    })
+
+    it('is cut into units that hold every lesson once', () => {
+        expect(UNITS.map(unit => unit.lessons.length)).toEqual([4, 4, 2, 3, 1])
+        expect(new Set(UNITS.map(unit => unit.id)).size).toBe(UNITS.length)
+        expect(UNITS.flatMap(unit => unit.lessons)).toEqual(LESSONS)
+        expect(LESSONS[0].id).toBe('variables')
+        expect(LESSONS[LESSONS.length - 1].id).toBe('recursion')
     })
 })
 

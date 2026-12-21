@@ -1,4 +1,4 @@
-import { Lesson } from '@/lessons/types'
+import { Lesson, Unit } from '@/lessons/types'
 
 // The beginner path, in order. Every lesson is a short program that the run view plays, cut
 // into parts. Each part starts at a step of the run, found by the code it is on, so the texts
@@ -363,6 +363,85 @@ if (temperature > 25) {
     },
 }
 
+const LOGIC: Lesson = {
+    id: 'logic',
+    title: 'True or false',
+    summary: 'Compare values, and join two questions with and, or.',
+    words: ['===', '&&', '||'],
+    code: `let age = 10
+let hasTicket = true
+
+let isTen = age === 10
+let canRide = hasTicket && age >= 8
+let isFree = age < 5 || age > 64
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'An `if` asks a yes-or-no question. The answer is a value like any other: `true` or `false`. It is called a **boolean**. This program keeps three of them in boxes.',
+        },
+        {
+            at: { on: 'let isTen = age === 10' },
+            say: 'You know `=`: it fills a box. Three of them in a row, `===`, ask a question: **are these two the same?**',
+            question: {
+                kind: 'choice',
+                ask: 'What will `isTen` hold?',
+                choices: ['10', 'true', 'false'],
+                answer: 'true',
+                why: '`age` holds 10, and 10 is the same as 10. The answer to a question is always `true` or `false`, never the number itself.',
+                proof: { variable: 'isTen', value: 'true' },
+            },
+        },
+        {
+            at: { on: 'let canRide = hasTicket && age >= 8' },
+            say: '`&&` joins two questions into one. Its answer is `true` only when **both** sides are `true`. Read it as "and": you have a ticket and you are 8 or older.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `canRide` hold?',
+                choices: ['8', 'false', 'true'],
+                answer: 'true',
+                why: '`hasTicket` holds `true`. And 10 is greater than or equal to 8, so the right side is `true` too. Both sides are true.',
+                proof: { variable: 'canRide', value: 'true' },
+            },
+        },
+        {
+            at: { on: 'let isFree = age < 5 || age > 64' },
+            say: '`||` is read as "or". Its answer is `true` when **at least one** side is `true`. The ride is free for small children or for people over 64.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['canRide', 'isFree'],
+                extras: ['10', '64'],
+                why: '10 is not less than 5, and 10 is not greater than 64. Both sides are `false`, so the answer is `false`. `canRide` keeps its `true`.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'Three questions, three booleans. An `if` can use any of them to decide what to run.',
+        },
+    ],
+    learned: [
+        '`===` asks: are these two values the same?',
+        '`&&` is "and": `true` only when both sides are `true`.',
+        '`||` is "or": `true` when at least one side is `true`.',
+        'A boolean can be kept in a box, like any other value.',
+    ],
+    challenge: {
+        task: 'Make the ride free. Pick an age so that `isFree` ends as `true`.',
+        hint: 'Free means younger than 5 or older than 64. Careful: 5 is not less than 5.',
+        goal: { variable: 'isFree', equals: 'true' },
+        template: `let age = ___
+let hasTicket = true
+
+let isTen = age === 10
+let canRide = hasTicket && age >= 8
+let isFree = age < 5 || age > 64
+`,
+        tiles: ['5', '30', '70', '64'],
+        answer: ['70'],
+    },
+}
+
 const LOOPS: Lesson = {
     id: 'loops',
     title: 'Do it again',
@@ -454,6 +533,95 @@ console.log(sum)
     },
 }
 
+const WHILE: Lesson = {
+    id: 'while',
+    title: 'Loop until it is done',
+    summary: 'Repeat a block while a question stays true.',
+    words: ['while'],
+    code: `let water = 10
+let sips = 0
+
+while (water > 0) {
+  water = water - 4
+  sips = sips + 1
+}
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'A `for` loop counts its rounds. A `while` loop does not count. It goes on **while its question is true**. This one empties a glass of water: every sip takes 4 away.',
+        },
+        {
+            at: { on: 'while (water > 0) {' },
+            say: 'Before every round the computer asks the question in the brackets: is `water > 0`? Right now `water` holds 10.',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: '10 is greater than 0, so the answer is `true` and the block runs. After the block the computer comes back up and asks again.',
+            },
+        },
+        {
+            at: { on: 'water = water - 4', visit: 2 },
+            say: 'Round 2. The question was asked again: 6 is greater than 0, so the block runs once more.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `water` hold after this line?',
+                choices: ['6', '2', '-2'],
+                answer: '2',
+                why: '`water` holds 6, and 6 - 4 is 2. The answer goes back in the same box.',
+                proof: { variable: 'water', value: '2', at: { on: 'sips = sips + 1', visit: 2 } },
+            },
+        },
+        {
+            at: { on: 'water = water - 4', visit: 3 },
+            say: 'Round 3. `water` holds 2, so the question was still `true`. But this sip takes 4.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be when the loop is over.',
+                boxes: ['water', 'sips'],
+                extras: ['0', '2', '-4'],
+                why: '2 - 4 is -2. The loop does not stop in the middle of a round, so `sips` still goes up to 3.',
+            },
+        },
+        {
+            at: { on: 'water > 0', step: 'evaluating', visit: 4 },
+            say: 'The round is done, and `water` holds -2. The loop asks its question again.',
+            question: {
+                kind: 'choice',
+                ask: 'What happens now?',
+                choices: ['The block runs one more time', 'The loop ends'],
+                inWords: true,
+                answer: 'The loop ends',
+                why: '-2 is not greater than 0, so the answer is `false`. A loop asks its question only **before** a round. When the answer is `false`, the computer goes on below the loop.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'Three sips, and the glass is empty. If the question of a `while` loop never turns `false`, the loop never ends. So something in the block must change what the question looks at.',
+        },
+    ],
+    learned: [
+        '`while (question) { }` repeats its block while the question is `true`.',
+        'The question is asked before every round, not in the middle of one.',
+        'Something in the block has to change, or the loop never ends.',
+    ],
+    challenge: {
+        task: 'Take smaller sips, so that the glass lasts for 5 rounds. `sips` should end as 5.',
+        hint: 'Every round takes the same amount away from 10. Which amount makes it 5 rounds?',
+        goal: { variable: 'sips', equals: '5' },
+        template: `let water = 10
+let sips = 0
+
+while (water > 0) {
+  water = water - ___
+  sips = sips + 1
+}
+`,
+        tiles: ['1', '5', '2', '3'],
+        answer: ['2'],
+    },
+}
+
 const FUNCTIONS: Lesson = {
     id: 'functions',
     title: 'Teach the computer a trick',
@@ -527,6 +695,104 @@ ___
 `,
         tiles: ['double(small)', '=', 'huge', 'big', 'let', 'double(big)'],
         answer: ['let', 'huge', '=', 'double(big)'],
+    },
+}
+
+const SCOPE: Lesson = {
+    id: 'scope',
+    title: 'Every call has its own memory',
+    summary: 'See which boxes a function makes, and where they go.',
+    words: ['(amount)', 'let'],
+    code: `let price = 10
+
+function addTax(amount) {
+  let tax = amount / 5
+  return amount + tax
+}
+
+let total = addTax(price)
+let large = addTax(50)
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'A function can make boxes of its own. They live on the **card of the call**, and they are gone when the call ends. This function adds a tax to a price.',
+        },
+        {
+            at: { on: 'let total = addTax(price)' },
+            say: 'This line calls `addTax` and gives it `price`. The name in the brackets of the function, `amount`, is a box that waits for what the call gives.',
+            question: {
+                kind: 'choice',
+                ask: 'What will the function get?',
+                choices: ['The box price itself', 'A copy of the value 10'],
+                inWords: true,
+                answer: 'A copy of the value 10',
+                why: 'The computer looks up `price`, finds 10, and puts a copy in the box `amount` on the new card. The function never touches the box `price`.',
+            },
+        },
+        {
+            at: { on: 'let tax = amount / 5' },
+            say: 'The card of the call has its own memory. `amount` holds 10, and this line makes one more box there: `tax`.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `addTax(price)` give back?',
+                choices: ['2', '10', '12'],
+                answer: '12',
+                why: '10 / 5 is 2, so `tax` holds 2. Then `amount + tax` is 12, and `return` sends it back.',
+                proof: { variable: 'total', value: '12', at: { on: 'let large = addTax(50)' } },
+            },
+        },
+        {
+            at: { on: 'let large = addTax(50)' },
+            say: 'The call is over. Its card stays on the canvas as a record, but its boxes `amount` and `tax` are finished: nobody can read them any more. Only the answer came back. Now the function is called again.',
+            question: {
+                kind: 'choice',
+                ask: 'What is in `tax` when the second call starts?',
+                choices: ['The 2 from the first call', 'Nothing: it is a new, empty box'],
+                inWords: true,
+                answer: 'Nothing: it is a new, empty box',
+                why: 'Every call gets a **new card** with new boxes. Nothing is left over from the call before.',
+            },
+        },
+        {
+            at: { on: 'return amount + tax', visit: 2 },
+            say: 'The second card has its own `amount` and its own `tax`: 50 and 10.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['total', 'large'],
+                extras: ['50', '10', '62'],
+                why: '50 + 10 is 60, and that goes in `large`. `total` keeps its 12: the second call worked in boxes of its own.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'Two calls, two cards, and each one cleaned up after itself. The main program only ever saw the answers.',
+        },
+    ],
+    learned: [
+        'The names in the brackets of a function are boxes on the card of the call.',
+        'A call gets **copies** of the values it is given.',
+        '`let` inside a function makes a box that lives only during the call.',
+        'Every call starts with new, empty boxes.',
+    ],
+    challenge: {
+        task: 'Add the tax to 100. Add a variable `max` that holds what `addTax` gives back for 100.',
+        hint: 'Start with `let max =`. Then call `addTax` and give it 100.',
+        goal: { variable: 'max', equals: '120' },
+        template: `let price = 10
+
+function addTax(amount) {
+  let tax = amount / 5
+  return amount + tax
+}
+
+let total = addTax(price)
+let large = addTax(50)
+___
+`,
+        tiles: ['tax', 'addTax(100)', '=', 'max', 'let', 'amount'],
+        answer: ['let', 'max', '=', 'addTax(100)'],
     },
 }
 
@@ -605,6 +871,89 @@ ___
 `,
         tiles: ['scores[3]', 'last', '=', 'scores[1]', 'let', 'scores[2]'],
         answer: ['let', 'last', '=', 'scores[2]'],
+    },
+}
+
+const EACH: Lesson = {
+    id: 'each',
+    title: 'Visit every item',
+    summary: 'Go through a list, one item at a time.',
+    words: ['for', 'of'],
+    code: `let prices = [4, 7, 2]
+let total = 0
+
+for (let price of prices) {
+  total = total + price
+}
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'Lists and loops belong together. This kind of `for` loop **visits every item** of a list, one after the other. You do not have to count.',
+        },
+        {
+            at: { on: 'for (let price of prices) {' },
+            say: 'Read it like a sentence: for each `price` of `prices`. The loop makes a box called `price`, and before every round it puts the next item in it.',
+            question: {
+                kind: 'choice',
+                ask: 'How many rounds will this loop run?',
+                choices: ['1 round', '3 rounds, one for each item', '7 rounds'],
+                inWords: true,
+                answer: '3 rounds, one for each item',
+                why: 'The list has 3 items, so the block runs 3 times. The loop keeps track of that for you.',
+            },
+        },
+        {
+            at: { on: 'total = total + price' },
+            say: 'Round 1. `price` holds the first item, 4. Watch it get added to `total`.',
+        },
+        {
+            at: { on: 'total = total + price', visit: 2 },
+            say: 'Round 2. The loop put the next item in `price`: 7. `total` holds 4 from round 1.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `total` hold after this line?',
+                choices: ['7', '11', '13'],
+                answer: '11',
+                why: '`total + price` is 4 + 7. The answer, 11, goes back in `total`.',
+                proof: { variable: 'total', value: '11', at: { on: 'total = total + price', visit: 3 } },
+            },
+        },
+        {
+            at: { on: 'total = total + price', visit: 3 },
+            say: 'Round 3, with the last item of the list.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['price', 'total'],
+                extras: ['11', '7', '4'],
+                at: { on: 'total = total + price', step: 'executed', visit: 3 },
+                why: '11 + 2 is 13. `price` still holds 2: only the loop changes it, at the start of a round.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'The list is used up, so the loop ended by itself. And the box `price` is gone: it lived only inside the loop.',
+        },
+    ],
+    learned: [
+        '`for (let item of list) { }` runs its block once for every item.',
+        'Before each round, the next item goes in the box of the loop.',
+        'The loop ends by itself after the last item.',
+    ],
+    challenge: {
+        task: 'Put one more price in the list, so that `total` ends as 20.',
+        hint: 'The three prices add up to 13. How much is missing?',
+        goal: { variable: 'total', equals: '20' },
+        template: `let prices = [4, 7, 2, ___]
+let total = 0
+
+for (let price of prices) {
+  total = total + price
+}
+`,
+        tiles: ['20', '5', '7', '9'],
+        answer: ['7'],
     },
 }
 
@@ -776,7 +1125,16 @@ let result = fib(___)
     },
 }
 
-export const LESSONS: Lesson[] = [VARIABLES, MATH, TEXT, COPIES, DECISIONS, LOOPS, FUNCTIONS, LISTS, OBJECTS, RECURSION]
+// The path is cut into units: a few lessons that build one idea, each on the one before.
+export const UNITS: Unit[] = [
+    { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES] },
+    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE] },
+    { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE] },
+    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS] },
+    { id: 'together', title: 'All together', summary: 'Everything so far, in one small program.', lessons: [RECURSION] },
+]
+
+export const LESSONS: Lesson[] = UNITS.flatMap(unit => unit.lessons)
 
 export const getLesson = (id: string | undefined): Lesson | undefined => LESSONS.find(lesson => lesson.id === id)
 
