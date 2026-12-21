@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CATEGORY_TITLES, EXAMPLES_CONFIG, examplesCategories, getExampleGroups, getExamplePath } from '@/configs/examples'
+import { CATEGORY_TITLES, EXAMPLES_CONFIG, examplesCategories, getExampleGroups, getExamplePath, getNextExample } from '@/configs/examples'
 
 const EXAMPLES_DIR = path.resolve(__dirname, '../../examples')
 
@@ -36,5 +36,27 @@ describe('the examples menu', () => {
     it('opens an example in the view the learner is in', () => {
         expect(getExamplePath('for-loop', false)).toEqual({ pathname: '/examples/for-loop', search: '' })
         expect(getExamplePath('for-loop', true)).toEqual({ pathname: '/examples/for-loop', search: '?mode=run' })
+    })
+})
+
+describe('the example to go on with', () => {
+    const menu = getExampleGroups().flatMap(group => group.examples).filter(example => example.active)
+
+    it('is the first of the menu after the learner\'s own code', () => {
+        expect(getNextExample()?.id).toBe(menu[0].id)
+    })
+
+    it('is the one after an example in the menu, across groups', () => {
+        menu.slice(0, -1).forEach((example, index) => {
+            expect(getNextExample(example.id)?.id).toBe(menu[index + 1].id)
+        })
+    })
+
+    it('is none after the last example', () => {
+        expect(getNextExample(menu[menu.length - 1].id)).toBeNull()
+    })
+
+    it('is the first of the menu for an example that does not exist', () => {
+        expect(getNextExample('no-such-example')?.id).toBe(menu[0].id)
     })
 })

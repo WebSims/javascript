@@ -10,6 +10,7 @@ import { isPlayerUsed, markPlayerUsed, readPlaySpeed, savePlaySpeed } from '@/li
 import { getNextPlaySpeed, getPlaySpeed } from '@/configs/playSpeeds'
 import StepSlider from './StepSlider'
 import StepNote from './StepNote'
+import EndChoices from './EndChoices'
 
 type PlayerButtonProps = {
     label: string
@@ -219,6 +220,11 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
     // On a desktop the buttons stand beside the slider, and the sentence under it.
     return (
         <div className="w-full flex flex-wrap items-center lg:relative border-t border-slate-200 px-2.5 pt-1 pb-1.5 lg:py-0 lg:px-2.5 bg-slate-50">
+            {/* At the end of a run: on a wide screen a card over the corner of the stage, on a phone
+                a line of the player. */}
+            {canReplay && (
+                <EndChoices className="order-0 w-full pb-1 pt-0.5 short:hidden animate-in fade-in duration-300 motion-reduce:animate-none lg:absolute lg:bottom-full lg:right-3 lg:z-40 lg:mb-3 lg:w-auto lg:rounded-xl lg:border lg:border-slate-200 lg:bg-white lg:p-2 lg:pl-3.5 lg:shadow-lg lg:slide-in-from-bottom-2" />
+            )}
             <StepNote className="order-1 w-full short:order-3 short:w-auto short:flex-1 lg:hidden" />
 
             <div className="order-3 w-full sm:mx-auto sm:max-w-xl short:order-2 short:mx-0 short:w-auto lg:mx-0 lg:w-auto lg:absolute z-30 top-4 flex items-center gap-1 lg:gap-2 justify-start lg:px-0">
