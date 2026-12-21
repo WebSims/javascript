@@ -1,6 +1,7 @@
-// What the playground keeps on this device: the learner's code, and that the welcome note was seen.
+// What the playground keeps on this device: the learner's code, and which first-visit notes are done.
 const FILES_KEY = 'simulatorFiles'
 const WELCOME_KEY = 'welcomeSeen'
+const PLAYER_KEY = 'playerUsed'
 
 // The browser can refuse its storage, in a private window for one. The page then works
 // without it.
@@ -41,3 +42,8 @@ export const saveFiles = (files: Record<string, string>) => write(FILES_KEY, JSO
 export const isWelcomeSeen = () => read(WELCOME_KEY) !== null
 
 export const markWelcomeSeen = () => write(WELCOME_KEY, '1')
+
+// The player says how to start until the learner has played or stepped once.
+export const isPlayerUsed = () => read(PLAYER_KEY) !== null
+
+export const markPlayerUsed = () => write(PLAYER_KEY, '1')

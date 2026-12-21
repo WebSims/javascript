@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isWelcomeSeen, markWelcomeSeen, readSavedFiles, saveFiles } from '@/lib/storage'
+import { isPlayerUsed, isWelcomeSeen, markPlayerUsed, markWelcomeSeen, readSavedFiles, saveFiles } from '@/lib/storage'
 
 const createStorage = () => {
     const items = new Map<string, string>()
@@ -47,6 +47,13 @@ describe('storage', () => {
         expect(isWelcomeSeen()).toBe(false)
         markWelcomeSeen()
         expect(isWelcomeSeen()).toBe(true)
+    })
+
+    it('remembers that the player was used, apart from the welcome note', () => {
+        expect(isPlayerUsed()).toBe(false)
+        markPlayerUsed()
+        expect(isPlayerUsed()).toBe(true)
+        expect(isWelcomeSeen()).toBe(false)
     })
 
     it('works when the browser refuses its storage', () => {

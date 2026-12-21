@@ -88,7 +88,7 @@ const SimulatorContainer: React.FC = () => {
           </div>
         </div>
       )}
-      {currentMode === 'RUN' && (isBlank ? <NoCode onWrite={toggleMode} /> : <RunMode />)}
+      {currentMode === 'RUN' && (isBlank ? <NoCode onWrite={toggleMode} /> : <RunMode isFree />)}
       <EmailReminder
         isOpen={shouldShowDrawer}
         onClose={dismissDrawer}

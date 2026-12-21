@@ -11,12 +11,7 @@ import { useResponsive } from '@/hooks/useResponsive'
 import { useLessonRun } from '@/containers/learn/useLessonRun'
 import { getLesson } from '@/lessons/lessons'
 import { Lesson } from '@/lessons/types'
-
-// Whether the keyboard is on something that takes Enter and Space itself.
-const isOnControl = () => {
-    const element = document.activeElement
-    return !!element && element.matches('button:not(:disabled), a, input, textarea, select, [role="slider"]')
-}
+import { isOnControl } from '@/lib/keyboard'
 
 const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
     const { isDesktop } = useResponsive()

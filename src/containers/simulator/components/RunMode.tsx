@@ -24,9 +24,11 @@ type RunModeProps = {
     children?: React.ReactNode
     // steps the voice does not read out, because the coach of a lesson speaks there
     quietSteps?: number[]
+    // true in the playground, where the learner drives the player alone: see PlayerBar
+    isFree?: boolean
 }
 
-const RunMode: React.FC<RunModeProps> = ({ children, quietSteps }) => {
+const RunMode: React.FC<RunModeProps> = ({ children, quietSteps, isFree = false }) => {
     const { isRunning } = useSimulatorStore()
     useStepNarration({ quietSteps })
 
@@ -39,7 +41,7 @@ const RunMode: React.FC<RunModeProps> = ({ children, quietSteps }) => {
                 {isRunning && <RunningNote />}
             </div>
             {children}
-            <PlayerBar />
+            <PlayerBar isFree={isFree} />
         </div>
     )
 }

@@ -1,10 +1,12 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { PlayIcon, PauseIcon, SkipBackIcon, SkipForwardIcon, RedoDotIcon, ArrowUpFromDotIcon } from 'lucide-react'
+import { PlayIcon, PauseIcon, RotateCcwIcon, SkipBackIcon, SkipForwardIcon, RedoDotIcon, ArrowUpFromDotIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Kbd } from '@/components/ui/kbd'
+import { isOnControl } from '@/lib/keyboard'
+import { isPlayerUsed, markPlayerUsed } from '@/lib/storage'
 import StepSlider from './StepSlider'
 import StepNote from './StepNote'
 
@@ -18,13 +20,17 @@ type PlayerButtonProps = {
     onPress: () => void
     // a button that is held down presses again and again, like a key
     repeats?: boolean
+    // the main button of the player stands out from the others
+    isPrimary?: boolean
+    // a slow ring around the button says: start here
+    isCalling?: boolean
     children: React.ReactNode
 }
 
 // How a held button repeats, in milliseconds: after a wait, at a steady pace.
 const HOLD = { after: 420, every: 110 }
 
-const PlayerButton: React.FC<PlayerButtonProps> = ({ label, caption, hint, isDisabled, onPress, repeats = false, children }) => {
+const PlayerButton: React.FC<PlayerButtonProps> = ({ label, caption, hint, isDisabled, onPress, repeats = false, isPrimary = false, isCalling = false, children }) => {
     const handlePress = () => {
         if (!isDisabled) onPress()
     }
@@ -91,14 +97,19 @@ const PlayerButton: React.FC<PlayerButtonProps> = ({ label, caption, hint, isDis
                             'flex h-12 flex-1 touch-manipulation select-none flex-col items-center justify-center gap-0.5 rounded-xl [-webkit-touch-callout:none]',
                             'short:h-11 short:w-11 short:flex-none',
                             'lg:h-auto lg:flex-none lg:rounded-full lg:p-2',
-                            isDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-gray-100 max-lg:active:scale-95 max-lg:active:bg-gray-200 max-lg:transition-transform',
+                            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600',
+                            isPrimary ? 'relative bg-slate-900 text-white lg:p-2.5' : 'text-gray-700',
+                            isDisabled
+                                ? 'opacity-50 cursor-not-allowed'
+                                : cn(isPrimary ? 'hover:bg-slate-700 max-lg:active:bg-slate-700' : 'hover:bg-gray-100 max-lg:active:bg-gray-200', 'max-lg:active:scale-95 max-lg:transition-transform'),
                         )}
                         aria-label={label}
                         tabIndex={0}
                         disabled={isDisabled}
                     >
+                        {isCalling && <span aria-hidden='true' className='pointer-events-none absolute inset-0 rounded-[inherit] bg-slate-900/40 animate-ping [animation-duration:1.8s] motion-reduce:hidden' />}
                         {children}
-                        <span aria-hidden='true' className='text-[11px] font-medium leading-none text-gray-600 short:hidden lg:hidden'>{caption}</span>
+                        <span aria-hidden='true' className={cn('text-[11px] font-medium leading-none short:hidden lg:hidden', isPrimary ? 'text-white' : 'text-gray-600')}>{caption}</span>
                     </button>
                 </TooltipTrigger>
                 <TooltipContent>
@@ -109,7 +120,28 @@ const PlayerButton: React.FC<PlayerButtonProps> = ({ label, caption, hint, isDis
     )
 }
 
-const PlayerBar = () => {
+// How to start, said once: it stands over the play button on a wide screen until the learner
+// plays or steps for the first time.
+const StartHint: React.FC = () => (
+    <p
+        role='note'
+        className='pointer-events-none absolute bottom-full left-0 z-40 mb-3 hidden w-max max-w-xs rounded-xl bg-slate-900 px-3.5 py-2.5 text-sm leading-snug text-white shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none lg:block'
+    >
+        Press <strong className='font-semibold'>Play</strong> to watch the code run.
+        <br />
+        <strong className='font-semibold'>Next</strong> goes one step at a time.
+        <span aria-hidden='true' className='absolute left-4 top-full h-0 w-0 border-x-8 border-t-8 border-x-transparent border-t-slate-900' />
+    </p>
+)
+
+type PlayerBarProps = {
+    // true in the playground, where the learner drives the player alone: the play button is the
+    // main button, Space plays, the end offers to play again, and a first visit is told how to
+    // start. A lesson has its coach and its own main button for all of that.
+    isFree?: boolean
+}
+
+const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
     const {
         isPlaying,
         togglePlaying,
@@ -117,13 +149,44 @@ const PlayerBar = () => {
         stepBackward,
         stepOver,
         stepOut,
+        changeStep,
         astError,
         currentStep,
+        totalSteps,
         isRunning,
     } = useSimulatorStore()
 
     // Disable player controls when there's an AST error or no current step, and while a program runs
     const isDisabled = Boolean(astError) || !currentStep || isRunning
+
+    // At the end of the run, the play button starts it over, like a video that has ended.
+    const isAtEnd = !!currentStep && totalSteps > 1 && currentStep.index === totalSteps - 1
+    const canReplay = isFree && isAtEnd && !isPlaying
+    const handlePlay = () => {
+        if (canReplay) {
+            changeStep(0)
+            togglePlaying(true)
+        } else {
+            togglePlaying()
+        }
+    }
+
+    // The first time in the playground, the player says how to start. Playing or leaving the
+    // first step is the end of that, for good.
+    const [isNew, setIsNew] = useState(() => isFree && !isPlayerUsed())
+    const hasMoved = isPlaying || (!!currentStep && currentStep.index > 0)
+    if (isNew && hasMoved) setIsNew(false)
+    useEffect(() => {
+        if (isFree && hasMoved) markPlayerUsed()
+    }, [isFree, hasMoved])
+    const hasHint = isNew && !isDisabled
+
+    // Space plays and pauses, like a video. A button or a link the keyboard is on keeps its Space.
+    useHotkeys('space', event => {
+        if (isDisabled || isOnControl()) return
+        event.preventDefault()
+        handlePlay()
+    }, { enabled: isFree }, [isDisabled, handlePlay])
 
     // Arrow keys and presentation clickers (Page Up / Page Down) move one step
     useHotkeys('right, pagedown', () => !isDisabled && stepForward(), { preventDefault: true }, [isDisabled, stepForward])
@@ -140,30 +203,33 @@ const PlayerBar = () => {
             <StepNote className="order-1 w-full short:order-3 short:w-auto short:flex-1 lg:hidden" />
 
             <div className="order-3 w-full sm:mx-auto sm:max-w-xl short:order-2 short:mx-0 short:w-auto lg:mx-0 lg:w-auto lg:absolute z-30 top-4 flex items-center gap-1 lg:gap-2 justify-start lg:px-0">
+                {hasHint && <StartHint />}
                 <PlayerButton
-                    label={isPlaying ? "Pause simulation" : "Play simulation"}
-                    caption={isPlaying ? "Pause" : "Play"}
-                    hint={isPlaying ? "Pause" : "Play"}
+                    label={isPlaying ? "Pause" : canReplay ? "Play again from the start" : "Play"}
+                    caption={isPlaying ? "Pause" : canReplay ? "Again" : "Play"}
+                    hint={<>{isPlaying ? "Pause" : canReplay ? "Play again from the start" : "Play"}{isFree && <Kbd>Space</Kbd>}</>}
                     isDisabled={isDisabled}
-                    onPress={togglePlaying}
+                    onPress={handlePlay}
+                    isPrimary={isFree}
+                    isCalling={hasHint}
                 >
-                    {isPlaying ? <PauseIcon size={20} className="text-gray-700" /> : <PlayIcon size={20} className="text-gray-700" />}
+                    {isPlaying ? <PauseIcon size={20} fill="currentColor" /> : canReplay ? <RotateCcwIcon size={20} /> : <PlayIcon size={20} fill="currentColor" />}
                 </PlayerButton>
 
                 <PlayerButton label="Step backward" caption="Back" hint={<>Step backward <Kbd>←</Kbd></>} isDisabled={isDisabled} onPress={stepBackward} repeats>
-                    <SkipBackIcon size={20} className="text-gray-700" />
+                    <SkipBackIcon size={20} />
                 </PlayerButton>
 
                 <PlayerButton label="Step forward" caption="Next" hint={<>Step forward <Kbd>→</Kbd></>} isDisabled={isDisabled} onPress={stepForward} repeats>
-                    <SkipForwardIcon size={20} className="text-gray-700" />
+                    <SkipForwardIcon size={20} />
                 </PlayerButton>
 
                 <PlayerButton label="Skip a call" caption="Skip call" hint={<>Step forward, but skip a call <Kbd>Shift</Kbd><Kbd>→</Kbd></>} isDisabled={isDisabled} onPress={stepOver}>
-                    <RedoDotIcon size={20} className="text-gray-700" />
+                    <RedoDotIcon size={20} />
                 </PlayerButton>
 
                 <PlayerButton label="Finish this call" caption="Finish call" hint={<>Finish this call <Kbd>Shift</Kbd><Kbd>↑</Kbd></>} isDisabled={isDisabled} onPress={stepOut}>
-                    <ArrowUpFromDotIcon size={20} className="text-gray-700" />
+                    <ArrowUpFromDotIcon size={20} />
                 </PlayerButton>
             </div>
 
