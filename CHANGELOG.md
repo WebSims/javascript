@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.24.0 (2026-12-21)
+
+Values now visibly travel to and from objects. Making `{ name: "Ana" }` flies each value from the code into its row. `user.age = 31` flies 31 to the row, and `user.name` flies the value out of its row into the code. Sentences say "A new object is made", "user now holds a link to { … }" and "user.email is undefined: the object has no email".
+
+### New
+
+- **run-view:** fly values to and from the rows of an object, and say that a variable holds a link (a061c76)
+- **stage:** let a value land on a row of an object, and leave from one (313c675)
+
 ## 2.23.0 (2026-12-21)
 
 A lesson now uses the whole screen of a phone. The header and the big player make room for the canvas, the coach talks first and the question comes at the next press, and the camera keeps the code big enough to read: when a card is too tall it shows the line that runs and what is under it.
