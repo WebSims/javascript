@@ -1,10 +1,10 @@
-const a = 2
-const b = a + 1
-const c = (a + 1) + (b + 2)
-const d = (a + 1) + (b + 2) + (c + 3)
-const e = (a + 1) * (b + 2) + (c - 3) / (d + 4)
+const price = 4
+const count = 3
+const total = price * count
+const withTip = total + total / 4
+const each = (total + 3) / count
 
-const g = true && false && true
-const h = true || false
-const i = g && false || h
-const j = g || false && h
+const isCheap = total < 20
+const isMany = count > 5
+const buy = isCheap && !isMany
+const ask = isMany || total > 10
