@@ -176,8 +176,8 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
     },
     {
         id: 'try',
-        title: 'Try-Catch Blocks',
-        description: 'Catching an error so the program can go on, and default values for parameters',
+        title: 'Try and Catch',
+        description: 'A function throws an error. The program catches it and goes on',
         category: 'advanced',
         active: true
     },

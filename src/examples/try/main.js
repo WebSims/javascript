@@ -1,19 +1,21 @@
-function greet(name, family = "Doe") {
-    const first = "Hello, " + name + " " + family
-    return first
+function divide(a, b) {
+  if (b === 0) {
+    throw new Error("Cannot divide by zero")
+  }
+  return a / b
 }
 
-function newError() {
-    throw "Error: "
+let answer = 0
+let message = "all good"
+
+try {
+  answer = divide(10, 2)
+  answer = divide(answer, 0)
+  message = "never reached"
+} catch (error) {
+  message = error.message
+} finally {
+  console.log(message)
 }
 
-function run(greet) {
-    let output
-    try {
-        newError()
-    } catch (error) {
-        output = greet
-    }
-    return output
-}
-run(greet('Mak', undefined, 28))
+console.log(answer)
