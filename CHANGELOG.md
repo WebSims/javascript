@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.66.0 (2026-12-21)
+
+An error now says where it goes: which call it ends, which catch takes it, what a try skips; a call an error ended shows a red pill.
+
+### New
+
+- **stage:** say where an error goes, fade what a try skips, mark a call an error ended (0ff04ff)
+
 ## 2.65.0 (2026-12-21)
 
 Two new lessons, a list of objects and a function that remembers (closures), and a puzzle and a bug hunt for the last unit.
