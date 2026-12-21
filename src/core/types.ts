@@ -421,11 +421,19 @@ export type TraverseASTOptions = {
 
 // What a body hands over when it pauses: what it waits for (await) or gives out (yield).
 // `node` is the code that pauses, for the step.
-export type Pause = { kind: 'await' | 'yield', value: JSValue, node?: ESTree.Node }
+export type WaitPause = { kind: 'await' | 'yield', value: JSValue, node?: ESTree.Node }
+
+// What code hands over when it calls a function the program wrote: the run of that function's
+// body. Whoever runs the code runs the body next, and sends back how it ended (`completion`).
+// This is not a pause of the program: it only keeps the simulator's own stack flat.
+export type CallPause = { kind: 'call', run: Run<BubbleUp | undefined> }
+
+export type Pause = WaitPause | CallPause
 
 // What a body is sent when it goes on from the place it paused: a value to work on with, an
-// error to throw there, or an answer to return from there.
-export type Resume = { kind: 'value' | 'throw' | 'return', value: JSValue }
+// error to throw there, or an answer to return from there. After a call, `completion` says
+// whether the function ended with a return statement.
+export type Resume = { kind: 'value' | 'throw' | 'return', value: JSValue, completion?: BubbleUp }
 
 // Code that runs inside a function body. Inside it, run other such code with `yield*`:
 // `yield* this.traverseExec(node, options)`. Without `yield*` that code does not run at all.

@@ -6,6 +6,7 @@ import { keyLabel, privateKey } from '@/core/keys'
 import { createRegExp } from '@/core/regexp'
 import type { Iteration } from '@/core/iteration'
 import { delegateYield, pauseAtYield } from '@/core/generators'
+import { isHostOverflow } from '@/core/nativeCall'
 
 // How each kind of node runs. Every handler is a generator, so the code of a function body can
 // pause in the middle and go on later (see Run in core/types.ts). Inside a handler, other code
@@ -596,7 +597,7 @@ execHandlers["BinaryExpression"] = function* (astNode, options) {
         evaluatedValue = this.binaryOperatorHandler(astNode.operator, evaluatedLeft, evaluatedRight)
     } catch (error: unknown) {
         // An error from the program's own code, like a toString() that throws, goes on as it is.
-        if (!(error instanceof Error)) throw error
+        if (!(error instanceof Error) || isHostOverflow(error)) throw error
         this.throwError(astNode, 'TypeError', error.message)
     }
     this.pushMemval(evaluatedValue)
@@ -703,7 +704,7 @@ execHandlers["AssignmentExpression"] = function* (astNode, options) {
         try {
             return this.binaryOperatorHandler(operator as ESTree.BinaryOperator, ...sides)
         } catch (error: unknown) {
-            if (!(error instanceof Error)) throw error
+            if (!(error instanceof Error) || isHostOverflow(error)) throw error
             return this.throwError(astNode, 'TypeError', error.message)
         }
     }
@@ -959,7 +960,7 @@ execHandlers["CallExpression"] = function* (astNode, options) {
 
     let bubbleUp
     try {
-        bubbleUp = this.callFunction(astNode, fnValue, args, thisValue)
+        bubbleUp = yield* this.callDirect(astNode, fnValue, args, thisValue)
     } catch (error) {
         if (error === BUBBLE_UP_TYPE.THROW) this.addRethrownStep(astNode)
         throw error

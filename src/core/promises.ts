@@ -9,7 +9,7 @@ import {
     HeapRef,
     JSValue,
     JSValueReference,
-    Pause,
+    WaitPause,
     PromiseState,
     QueuedJob,
     Queues,
@@ -381,9 +381,9 @@ export function callAsync(this: Simulator, node: ESTree.Node, run: Run<BubbleUp 
 // Runs an async call on, from its start or from the await it paused at, until it pauses again
 // or is over.
 function driveAsync(this: Simulator, call: AsyncCall, sent?: Resume) {
-    let result: IteratorResult<Pause, BubbleUp | undefined>
+    let result: IteratorResult<WaitPause, BubbleUp | undefined>
     try {
-        result = this.runAtBase(call.memvalHeight, () => sent ? call.run.next(sent) : call.run.next())
+        result = this.runAtBase(call.memvalHeight, () => this.drive(call.run, sent))
     } catch (bubbleUp) {
         if (bubbleUp !== BUBBLE_UP_TYPE.THROW) throw bubbleUp
         // Nothing inside the function caught the error: it goes into the promise.
@@ -403,7 +403,7 @@ function driveAsync(this: Simulator, call: AsyncCall, sent?: Resume) {
 
 // The call reached an await: it waits for that value off the stacks, and the code that called
 // it (or the event loop) goes on.
-function pauseAsync(this: Simulator, call: AsyncCall, pause: Pause) {
+function pauseAsync(this: Simulator, call: AsyncCall, pause: WaitPause) {
     const node = pause.node ?? call.node
     const { value } = pause
     const resume = (kind: 'value' | 'throw') => function (this: Simulator, value: JSValue) {

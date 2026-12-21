@@ -291,8 +291,8 @@ const engineLogs = (steps: ExecStep[], failed: boolean): Plain[][] => {
 }
 
 // What the engine ends with.
-export const engineOutcome = (code: string, names: string[] = []): Outcome => {
-    const steps = runEngine(code)
+export const engineOutcome = (code: string, names: string[] = [], limits?: Partial<Limits>): Outcome => {
+    const steps = runEngine(code, limits)
     const last = steps[steps.length - 1]
     const failed = last.bubbleUp === 'throw'
     const logs = engineLogs(steps, failed)
@@ -383,7 +383,7 @@ export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
 }
 
 // Runs the code in the engine and in Node, and expects the same variables, or the same error,
-// and the same printed lines.
-export const expectSameAsNode = (code: string, names: string[] = []) => {
-    expect(engineOutcome(code, names)).toEqual(nodeOutcome(code, names))
+// and the same printed lines. `limits` are for the engine's run.
+export const expectSameAsNode = (code: string, names: string[] = [], limits?: Partial<Limits>) => {
+    expect(engineOutcome(code, names, limits)).toEqual(nodeOutcome(code, names))
 }

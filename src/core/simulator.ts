@@ -36,6 +36,8 @@ import {
     Paused,
     PausedKind,
     Resume,
+    Pause,
+    WaitPause,
 } from "@/core/types"
 import { execHandlers } from './execution'
 import { hoistDeclarations, usesArguments } from './hoisting'
@@ -47,6 +49,7 @@ import { EventLoop, callAsync, createEventLoop, describeQueues, runEventLoop } f
 import { readRegExpProperty } from './regexp'
 import { Iteration, NativeIterator, collectItems, openIteration } from './iteration'
 import { startGenerator } from './generators'
+import { isHostOverflow } from './nativeCall'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
 // A run this long also takes a few hundred megabytes: every step stays, to step back to.
@@ -57,13 +60,27 @@ export const MAX_STEPS = 1000000
 // So the cost grows with the size of the data times the number of changes, not with the steps.
 export const MEMORY_BUDGET = 20000000
 
+// How many calls can wait inside each other. One more is JavaScript's own error for a function
+// that calls itself without end: "Maximum call stack size exceeded". Node stops near 10,000
+// calls. Here every waiting call stays in the memory of every later step, so the stop comes sooner.
+export const MAX_CALL_DEPTH = 1000
+
+// How many of those calls can be made by JavaScript itself and not by a call in the code: a
+// callback of map, a getter, a constructor, a toString() that + asks for. Each of them does use
+// the stack the simulator itself runs on, which holds 100 to 350 of them (see drive).
+export const MAX_NESTED_RUNS = 64
+
+// From this many calls inside each other on, a run that fills memory is told why.
+const DEEP_CALLS = 100
+
 export type Limits = {
     maxSteps: number
     memoryBudget: number
+    maxCallDepth: number
 }
 
 // The limit a run went over.
-export type Limit = 'steps' | 'memory'
+export type Limit = 'steps' | 'memory' | 'depth'
 
 // A run that was stopped because it went over a limit. Nothing is wrong with the simulator or,
 // often, with the code: the run is only too long or too big to show.
@@ -187,6 +204,10 @@ class Simulator {
     private nativeSite: { node: ESTree.Node, name: string } | null
     // The code an object is turned into a plain value for, like an operand of +, while that happens.
     private conversionSite: ESTree.Node | null
+    // how many calls of the program's functions are running or waiting inside each other now
+    private callDepth: number
+    // how many runs (see drive) are inside each other on the simulator's own stack now
+    private nestedRuns: number
     // the symbols used as the name of a property, and the key each one got
     private symbolKeys: Map<symbol, string>
     private symbolsByKey: Map<string, symbol>
@@ -211,7 +232,7 @@ class Simulator {
         }
 
         this.ast = ast
-        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, ...limits }
+        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, ...limits }
         this.steps = []
         this.scopes = []
         this.scopesById = {}
@@ -250,6 +271,8 @@ class Simulator {
         this.awaitingSuper = new Set()
         this.nativeSite = null
         this.conversionSite = null
+        this.callDepth = 0
+        this.nestedRuns = 0
         this.symbolKeys = new Map(WELL_KNOWN_KEYS)
         this.symbolsByKey = new Map([...WELL_KNOWN_KEYS].map(([symbol, key]) => [key, symbol]))
         this.symbolRegistry = new Map()
@@ -350,6 +373,9 @@ class Simulator {
                 runEventLoop.call(this)
             }))
         } catch (error) {
+            if (isHostOverflow(error)) {
+                throw new LimitError('depth', 'This code calls functions inside other functions, deeper than the simulator can follow, so it was stopped. Is there a function that calls itself without end?')
+            }
             if (error !== BUBBLE_UP_TYPE.THROW) throw error
             // Nothing caught the error, so the program stops here and the console shows it.
             bubbleUp = error
@@ -460,7 +486,10 @@ class Simulator {
         }
         const memorySnapshot = this.createMemorySnapshot()
         if (this.keptValues > memoryBudget) {
-            throw new LimitError('memory', 'This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.')
+            // Every call that waits stays in the memory of each later step, so deep calls fill it fast.
+            throw new LimitError('memory', this.callDepth > DEEP_CALLS
+                ? `This code has ${this.callDepth.toLocaleString('en-US')} calls waiting inside each other, and every step keeps all of them. That is more than the simulator can keep, so it was stopped. Is there a function that calls itself without end? If not, try it with a smaller number.`
+                : 'This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.')
         }
         const step: ExecStep = {
             index: this.stepCounter++,
@@ -1600,11 +1629,54 @@ class Simulator {
     // Runs code that cannot pause to its end and gives back its answer: the main program, the
     // body of a plain function, the value of a class field.
     runToEnd<T>(run: Run<T>): T {
-        const result = run.next()
+        const result = this.drive(run)
         if (!result.done) {
             throw new Error(`This code uses ${result.value.kind} in a place where the simulator can't pause yet.`)
         }
         return result.value
+    }
+
+    // Runs code up to its end, or up to where it pauses at an await or a yield. `sent` is what
+    // a paused body goes on with. A call the code makes of a function the program wrote does
+    // not run inside the caller: the caller hands the body over (a 'call' pause) and waits in
+    // `waiting` until the body is over. So the program's calls can go deep without using up
+    // the stack the simulator itself runs on.
+    drive<T>(run: Run<T>, sent?: Resume): IteratorResult<WaitPause, T> {
+        const waiting: Run<unknown>[] = []
+        let current: Run<unknown> = run
+        let input: { resume?: Resume } | { error: unknown } = { resume: sent }
+        this.nestedRuns++
+        try {
+            for (;;) {
+                let result: IteratorResult<Pause, unknown>
+                try {
+                    result = 'error' in input ? current.throw(input.error) : input.resume ? current.next(input.resume) : current.next()
+                } catch (error) {
+                    // The body ended with an error: it goes on in the code that called it.
+                    const caller = waiting.pop()
+                    if (!caller) throw error
+                    current = caller
+                    input = { error }
+                    continue
+                }
+                if (result.done) {
+                    const caller = waiting.pop()
+                    if (!caller) return result as IteratorResult<WaitPause, T>
+                    current = caller
+                    input = { resume: { kind: 'value', value: JS_VALUE_UNDEFINED, completion: result.value as BubbleUp | undefined } }
+                } else if (result.value.kind === 'call') {
+                    waiting.push(current)
+                    current = result.value.run
+                    input = {}
+                } else {
+                    // Only the body that runs first can pause: a function called from it is a plain one.
+                    if (waiting.length > 0) throw new Error(`This code uses ${result.value.kind} in a place where the simulator can't pause yet.`)
+                    return result as IteratorResult<WaitPause, T>
+                }
+            }
+        } finally {
+            this.nestedRuns--
+        }
     }
 
     // Takes a running call off the stacks, to go on with it later: its scopes, from the one at
@@ -1706,12 +1778,7 @@ class Simulator {
         const node = fn.node
         if (!node) throw new Error('Only functions with code can be called this way.')
         const height = this.getMemvalHeight()
-        args.forEach(arg => this.pushMemval(arg))
-        this.pushMemval(primitive(args.length))
-        this.pushMemval(fnRef)
-        if (calledBy) this.noteExtra({ calledBy })
-        this.addStep(callNode, EXEC_STEP_TYPE.FUNCTION_CALL)
-        this.popMemval()
+        this.openCall(callNode, fnRef, args, calledBy)
 
         // A generator function does not run its code now: it gives a generator to run it with.
         if (node.generator && node.async) throw new Error("This code uses async generators, which the simulator can't run yet.")
@@ -1728,11 +1795,48 @@ class Simulator {
                 return undefined
             }
             // A plain function runs to its end before the code that called it goes on.
-            return this.runToEnd(this.runBody(node, fnRef, thisValue, beforeBody, atEnd))
+            this.callDepth++
+            try {
+                return this.runToEnd(this.runBody(node, fnRef, thisValue, beforeBody, atEnd))
+            } finally {
+                this.callDepth--
+            }
         } finally {
             this.nativeSite = nativeSite
             this.conversionSite = conversionSite
         }
+    }
+
+    // A call written in the code, like add(1, 2) or user.greet(), of a function the program
+    // wrote. Like callFunction, but the body does not run inside this call: it is handed to
+    // whoever runs the code (see drive), which sends back how it ended.
+    *callDirect(callNode: ESTree.BaseNode, fnRef: JSValueReference, args: JSValue[], thisValue: JSValue): Run<BubbleUp | undefined> {
+        const node = (this.getHeapObject(fnRef.ref) as FunctionObject).node
+        // A generator or an async function gives its answer back at once, and runs on its own later.
+        if (!node || node.generator || node.async) return this.callFunction(callNode, fnRef, args, thisValue)
+        this.openCall(callNode, fnRef, args)
+        this.callDepth++
+        try {
+            const answer = yield { kind: 'call', run: this.runBody(node, fnRef, thisValue) }
+            return answer.completion
+        } finally {
+            this.callDepth--
+        }
+    }
+
+    // The step of a call: the arguments are on memval for the views to see, then the function.
+    // A call too deep inside other calls fails here, the way JavaScript itself stops a function
+    // that calls itself without end.
+    private openCall(callNode: ESTree.BaseNode, fnRef: JSValueReference, args: JSValue[], calledBy?: string) {
+        if (this.callDepth >= this.limits.maxCallDepth || this.nestedRuns >= MAX_NESTED_RUNS) {
+            this.throwError(callNode, 'RangeError', 'Maximum call stack size exceeded')
+        }
+        args.forEach(arg => this.pushMemval(arg))
+        this.pushMemval(primitive(args.length))
+        this.pushMemval(fnRef)
+        if (calledBy) this.noteExtra({ calledBy })
+        this.addStep(callNode, EXEC_STEP_TYPE.FUNCTION_CALL)
+        this.popMemval()
     }
 
     // The run of a function's code in a scope of its own, from its parameters to its answer,

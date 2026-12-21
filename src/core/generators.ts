@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import Simulator from '@/core/simulator'
-import { BUBBLE_UP_TYPE, BubbleUp, JS_VALUE_UNDEFINED, JSValue, JSValueReference, Pause, Resume, Run } from '@/core/types'
+import { BUBBLE_UP_TYPE, BubbleUp, JS_VALUE_UNDEFINED, JSValue, JSValueReference, Resume, Run, WaitPause } from '@/core/types'
 import { IteratorStep, openIterator } from '@/core/iteration'
 
 // Generator functions: function*, yield and yield*.
@@ -49,9 +49,9 @@ export function startGenerator(this: Simulator, node: ESTree.Function, fnRef: JS
         place = this.addResumeStep(at, generator.ref, sent.kind, !hasStarted, calledBy)
         hasStarted = true
         state = 'running'
-        let result: IteratorResult<Pause, BubbleUp | undefined>
+        let result: IteratorResult<WaitPause, BubbleUp | undefined>
         try {
-            result = this.runAtBase(place.memvalHeight, () => body.next(sent))
+            result = this.runAtBase(place.memvalHeight, () => this.drive(body, sent))
         } catch (error) {
             // An error that nothing inside caught ends the generator, and goes on to whoever woke it.
             state = 'done'
@@ -73,7 +73,7 @@ export function startGenerator(this: Simulator, node: ESTree.Function, fnRef: JS
     }
 
     // Runs the call up to its first line: the scope opens and the parameters get their values.
-    this.runAtBase(place.memvalHeight, () => body.next())
+    this.runAtBase(place.memvalHeight, () => this.drive(body))
     const generator = this.createNativeIterator('Generator.prototype', 'generator', {
         next: (at, value, calledBy) => resume(at, { kind: 'value', value }, calledBy),
         return: (at, value, calledBy) => resume(at, { kind: 'return', value }, calledBy),

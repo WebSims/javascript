@@ -29,6 +29,11 @@ export function toRaw(this: Simulator, value: JSValue): PrimitiveValue {
     return value.type === 'primitive' ? value.value : this.toPrimitive(value)
 }
 
+// Whether `error` is the host's own "the stack is full", in the simulator's code and not in
+// the program's. After it, memory may be half changed, so the run cannot go on.
+export const isHostOverflow = (error: unknown) => error instanceof Error
+    && (error.name === 'InternalError' || (error.name === 'RangeError' && error.message.includes('call stack')))
+
 // The errors JavaScript's own code throws, by name. An error of the simulator itself has
 // another name and is never taken for one of the program's.
 const OWN_ERRORS = ['TypeError', 'RangeError', 'SyntaxError', 'URIError']
@@ -39,7 +44,7 @@ export const runOwn = <T>(simulator: Simulator, node: ESTree.Node, run: () => T)
     try {
         return run()
     } catch (error) {
-        if (error instanceof Error && OWN_ERRORS.includes(error.name)) {
+        if (error instanceof Error && OWN_ERRORS.includes(error.name) && !isHostOverflow(error)) {
             return simulator.throwError(node, error.name, error.message)
         }
         throw error

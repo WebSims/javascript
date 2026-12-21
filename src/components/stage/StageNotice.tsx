@@ -6,6 +6,7 @@ import { Limit } from '@/core/simulator'
 const LIMIT_HEADINGS: Record<Limit, string> = {
     steps: 'This program ran for too long',
     memory: 'This program needs too much memory',
+    depth: 'This program calls too deep',
 }
 
 type StageNoticeProps = {
