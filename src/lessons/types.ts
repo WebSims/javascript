@@ -124,8 +124,43 @@ export type BugHunt = {
     learned: string
 }
 
-// A group of lessons on the path that belong together. Its puzzle and its bug hunt come after
-// its lessons.
+// One thing the program of a project has to do. It is done when `variable` ends with the right
+// value: `equals` with the project's given lines, `otherEquals` with its other given lines.
+export type Job = {
+    say: string
+    variable: string
+    equals: string
+    otherEquals: string
+    // a nudge, in words
+    hint: string
+    // What the learner's lines can look like when this job and the ones before it are done:
+    // shown when the hint was not enough. The `how` of the last job does every job.
+    how: string
+    // what the code has to hold as well, like a function with a name: a pattern for the code,
+    // and what to say when it is not there
+    needs?: { pattern: string, say: string }
+}
+
+// A small program the learner writes alone, at the end of a unit. It starts with a few given
+// lines and has a list of jobs. The engine runs it twice: as it is, and with other values in
+// the given lines. So an answer has to be worked out by the code: typing it in is not enough.
+export type Project = {
+    // its own among the lessons, puzzles and bug hunts: what was earned is kept under it
+    id: string
+    title: string
+    // what the program is for
+    task: string
+    // the lines the program starts with, which the learner can't change
+    given: string
+    // the same lines with other values, for the second run
+    otherGiven: string
+    jobs: Job[]
+    // said when it is solved
+    learned: string
+}
+
+// A group of lessons on the path that belong together. Its puzzle, its bug hunt and its
+// project come after its lessons.
 export type Unit = {
     id: string
     title: string
@@ -134,6 +169,7 @@ export type Unit = {
     lessons: Lesson[]
     puzzle?: Puzzle
     bug?: BugHunt
+    project?: Project
 }
 
 // What the learner earned in a lesson. Each one is a star.

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { BugRun } from '@/containers/learn/useBugRun'
+import { ProjectRun } from '@/containers/learn/useProjectRun'
 import { PuzzleRun } from '@/containers/learn/usePuzzleRun'
 import { HUNT_LINE, SOLVED_LINE, getFixVerdict, getMissLine, getPuzzleVerdict } from '@/lessons/lines'
 import { voice } from '@/voice/voice'
@@ -10,7 +11,7 @@ export type ExtraVoice = {
     replay: () => void
 }
 
-// The voice of a puzzle or a bug hunt, when the voice is on. What they say is recorded, like
+// The voice of a puzzle, a bug hunt or a project, when the voice is on. What they say is recorded, like
 // the lessons, so here the voice never asks for the model: see voice.setInLesson.
 const useExtraVoice = () => {
     const { holdPlayer, togglePlaying } = useSimulatorStore()
@@ -98,6 +99,31 @@ export const useBugVoice = (run: BugRun): ExtraVoice => {
         else if (fixStatus === 'broken' || fixStatus === 'not-yet') say(getFixVerdict(triedFix, tryState), true)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fixStatus, triedFix])
+
+    return { replay }
+}
+
+// A project says what it is for and its first job, then after each run how it went and which
+// job is next, and its hint when the learner asks for it.
+export const useProjectVoice = (run: ProjectRun): ExtraVoice => {
+    const { say, replay } = useExtraVoice()
+    const { project, status, verdict, nextJob, help } = run
+
+    useEffect(() => {
+        say(`${project.task} ${project.jobs[0].say}`)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    useEffect(() => {
+        if (help === 'hint') say(project.jobs[nextJob]?.hint ?? '')
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [help])
+
+    useEffect(() => {
+        if (status === 'solved') say(`${SOLVED_LINE} ${project.learned}`, true)
+        else if (status === 'broken' || status === 'not-yet') say(verdict, true)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [status, verdict])
 
     return { replay }
 }

@@ -1,0 +1,342 @@
+import { ExecStep } from '@/core/types'
+import { parseCode, runProgram } from '@/core'
+import { getUncaughtError, readVariable } from '@/lessons/beats'
+import { Job, Project } from '@/lessons/types'
+
+// The project of each unit: a program the learner writes alone, with what the unit taught.
+
+export const VALUES_PROJECT: Project = {
+    id: 'project-values',
+    title: 'The pizza bill',
+    task: 'Three friends order pizza and split the bill. Write the program that works out what each one pays.',
+    given: `let guests = 3
+let pizzaPrice = 8
+`,
+    otherGiven: `let guests = 2
+let pizzaPrice = 10
+`,
+    jobs: [
+        {
+            say: 'The party needs 3 pizzas. Make a box `pizzas` that holds 3.',
+            variable: 'pizzas',
+            equals: '3',
+            otherEquals: '3',
+            hint: 'A box is made with `let`, then its name, then `=` and the value.',
+            how: 'let pizzas = 3',
+        },
+        {
+            say: 'Work out what the pizzas cost together, in a box `cost`. With these numbers it ends as 24.',
+            variable: 'cost',
+            equals: '24',
+            otherEquals: '30',
+            hint: 'Multiply two boxes with `*`. Use the names of the boxes, not the numbers in them.',
+            how: `let pizzas = 3
+let cost = pizzaPrice * pizzas`,
+        },
+        {
+            say: 'The friends split the bill. Put what each one pays in a box `share`. It ends as 8.',
+            variable: 'share',
+            equals: '8',
+            otherEquals: '15',
+            hint: 'Divide with `/`: the cost by the number of guests.',
+            how: `let pizzas = 3
+let cost = pizzaPrice * pizzas
+let share = cost / guests`,
+        },
+        {
+            say: 'Make a text for the group chat in a box `note`. It ends as "Each pays 8".',
+            variable: 'note',
+            equals: '"Each pays 8"',
+            otherEquals: '"Each pays 15"',
+            hint: 'A text in quotes and a box can be put together with `+`.',
+            how: `let pizzas = 3
+let cost = pizzaPrice * pizzas
+let share = cost / guests
+let note = "Each pays " + share`,
+        },
+    ],
+    learned: 'A program works its answers out from its boxes. Change a number at the top, and every line below it gives a new answer.',
+}
+
+export const FLOW_PROJECT: Project = {
+    id: 'project-flow',
+    title: 'Saving up',
+    task: 'You save the same number of coins every week, until you have enough for a game. Write the program that counts the weeks.',
+    given: `let goal = 50
+let weekly = 8
+`,
+    otherGiven: `let goal = 24
+let weekly = 6
+`,
+    jobs: [
+        {
+            say: 'Make a box `saved` that starts at 0. With a loop, add `weekly` to it again and again, until `saved` is not below `goal` any more. With these numbers it ends as 56.',
+            variable: 'saved',
+            equals: '56',
+            otherEquals: '24',
+            hint: 'A `while` loop repeats as long as its question is true. Here the question is whether `saved` is still below `goal`.',
+            how: `let saved = 0
+while (saved < goal) {
+  saved = saved + weekly
+}`,
+        },
+        {
+            say: 'Count the weeks it takes, in a box `weeks`. It ends as 7.',
+            variable: 'weeks',
+            equals: '7',
+            otherEquals: '4',
+            hint: 'Make the box `weeks` with 0 above the loop. Inside the loop, add 1 to it in every round.',
+            how: `let saved = 0
+let weeks = 0
+while (saved < goal) {
+  saved = saved + weekly
+  weeks = weeks + 1
+}`,
+        },
+        {
+            say: 'Is there money left for sweets? Make a box `treat` that holds true when `saved` is greater than `goal`, and false when it is not. Here it ends as true.',
+            variable: 'treat',
+            equals: 'true',
+            otherEquals: 'false',
+            hint: 'A question like `saved > goal` gives true or false. Its answer can go straight into a box.',
+            how: `let saved = 0
+let weeks = 0
+while (saved < goal) {
+  saved = saved + weekly
+  weeks = weeks + 1
+}
+let treat = saved > goal`,
+        },
+    ],
+    learned: 'A loop can count its own rounds. And the answer of a question is a value like any other: it fits in a box.',
+}
+
+export const FUNCTIONS_PROJECT: Project = {
+    id: 'project-functions',
+    title: 'Paint the room',
+    task: 'A wall and a square floor get new paint. Write one function that works out a size, and use it for both.',
+    given: `let width = 4
+let height = 3
+`,
+    otherGiven: `let width = 5
+let height = 2
+`,
+    jobs: [
+        {
+            say: 'Write a function `area` that takes two numbers and gives back the first times the second. Call it with `width` and `height`, and keep the answer in a box `wall`. It ends as 12.',
+            variable: 'wall',
+            equals: '12',
+            otherEquals: '10',
+            hint: 'A function starts with `function`, its name and its inputs in round brackets. It hands its answer back with `return`.',
+            how: `function area(a, b) {
+  return a * b
+}
+let wall = area(width, height)`,
+            needs: { pattern: 'function\\s+area\\s*\\(', say: 'Job 1 asks for a function with the name `area`. The box `wall` gets what a call of it gives back.' },
+        },
+        {
+            say: 'The floor is a square: `width` long on each side. Call the same function for it, and keep the answer in a box `floor`. It ends as 16.',
+            variable: 'floor',
+            equals: '16',
+            otherEquals: '25',
+            hint: 'Call `area` once more. The same box can be both inputs.',
+            how: `function area(a, b) {
+  return a * b
+}
+let wall = area(width, height)
+let floor = area(width, width)`,
+        },
+        {
+            say: 'Paint costs 2 for each square. Put the price for the wall and the floor together in a box `price`. It ends as 56.',
+            variable: 'price',
+            equals: '56',
+            otherEquals: '70',
+            hint: 'Add the two boxes first, inside round brackets. Then multiply by 2.',
+            how: `function area(a, b) {
+  return a * b
+}
+let wall = area(width, height)
+let floor = area(width, width)
+let price = (wall + floor) * 2`,
+        },
+    ],
+    learned: 'Write a function once, and call it as often as you like with other inputs. That keeps a program short.',
+}
+
+export const DATA_PROJECT: Project = {
+    id: 'project-data',
+    title: 'The price list',
+    task: 'A shop keeps its prices in a list. Write the program that counts them, adds them up and finds the lowest one.',
+    given: `let prices = [4, 10, 6]
+`,
+    otherGiven: `let prices = [7, 2, 9, 1]
+`,
+    jobs: [
+        {
+            say: 'Put the number of prices in a box `count`. It ends as 3.',
+            variable: 'count',
+            equals: '3',
+            otherEquals: '4',
+            hint: 'A list knows how many items it has: read its `length`.',
+            how: 'let count = prices.length',
+        },
+        {
+            say: 'Add up all the prices with a loop, in a box `sum`. It ends as 20.',
+            variable: 'sum',
+            equals: '20',
+            otherEquals: '19',
+            hint: 'Make the box `sum` with 0. A `for` loop with `of` visits every price: add each one to `sum`.',
+            how: `let count = prices.length
+let sum = 0
+for (let price of prices) {
+  sum = sum + price
+}`,
+        },
+        {
+            say: 'Find the lowest price, in a box `cheapest`. It ends as 4.',
+            variable: 'cheapest',
+            equals: '4',
+            otherEquals: '1',
+            hint: 'Take the first price as your best guess so far. In a loop, swap it when a price is smaller.',
+            how: `let count = prices.length
+let sum = 0
+for (let price of prices) {
+  sum = sum + price
+}
+let cheapest = prices[0]
+for (let price of prices) {
+  if (price < cheapest) {
+    cheapest = price
+  }
+}`,
+        },
+    ],
+    learned: 'Code that reads the length and the items of a list works for a list of any size. That is why the numbers are not typed in.',
+}
+
+export const DEEPER_PROJECT: Project = {
+    id: 'project-deeper',
+    title: 'The piggy bank',
+    task: 'A piggy bank keeps its coins where nobody else can touch them. Write a function that makes such a bank.',
+    given: `let gift = 5
+`,
+    otherGiven: `let gift = 3
+`,
+    jobs: [
+        {
+            say: 'Write a function `makeBank`. It makes a box `saved` with 0, and hands back a function that takes coins, adds them to `saved` and gives `saved` back. Make a bank, pay `gift` in, and keep the answer in a box `first`. It ends as 5.',
+            variable: 'first',
+            equals: '5',
+            otherEquals: '3',
+            hint: 'Think of the counter in the lesson on functions that remember: a function inside `makeBank` uses a box of `makeBank`, and `return` hands that function back.',
+            how: `function makeBank() {
+  let saved = 0
+  function pay(coins) {
+    saved = saved + coins
+    return saved
+  }
+  return pay
+}
+let bank = makeBank()
+let first = bank(gift)`,
+            needs: { pattern: 'function\\s+makeBank\\s*\\(', say: 'Job 1 asks for a function with the name `makeBank`. The box `first` gets what a call of your bank gives back.' },
+        },
+        {
+            say: 'Pay `gift` into the same bank once more, and keep the answer in a box `second`. It ends as 10: the bank remembered.',
+            variable: 'second',
+            equals: '10',
+            otherEquals: '6',
+            hint: 'Call the bank you have. A new bank would start at 0 again.',
+            how: `function makeBank() {
+  let saved = 0
+  function pay(coins) {
+    saved = saved + coins
+    return saved
+  }
+  return pay
+}
+let bank = makeBank()
+let first = bank(gift)
+let second = bank(gift)`,
+        },
+        {
+            say: 'Now make a second bank and pay `gift` in there, into a box `other`. It ends as 5: each bank keeps its own coins.',
+            variable: 'other',
+            equals: '5',
+            otherEquals: '3',
+            hint: 'Call `makeBank` once more and keep what it hands back in a new box. Then call that one.',
+            how: `function makeBank() {
+  let saved = 0
+  function pay(coins) {
+    saved = saved + coins
+    return saved
+  }
+  return pay
+}
+let bank = makeBank()
+let first = bank(gift)
+let second = bank(gift)
+let bank2 = makeBank()
+let other = bank2(gift)`,
+        },
+    ],
+    learned: 'Every call of `makeBank` makes a new kept box. A function carries the memory it was made in, and no other code can reach it.',
+}
+
+export const PROJECTS: Project[] = [VALUES_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, DATA_PROJECT, DEEPER_PROJECT]
+
+// What the learner wrote, as the lines of a program: it ends with a new line.
+const asLines = (written: string) => written === '' || written.endsWith('\n') ? written : `${written}\n`
+
+// Lines that do every job.
+export const getAnswer = (project: Project) => `${project.jobs[project.jobs.length - 1].how}\n`
+
+// The whole program: the given lines, then what the learner wrote.
+export const buildProject = (project: Project, written: string) => `${project.given}${asLines(written)}`
+
+// The last step of the second run: the same program with the other given lines. undefined
+// when that program can't be read or does not get to an end.
+export const runOther = (project: Project, written: string): ExecStep | undefined => {
+    try {
+        const steps = runProgram(parseCode(`${project.otherGiven}${asLines(written)}`))
+        return steps[steps.length - 1]
+    } catch {
+        return undefined
+    }
+}
+
+// 'done': right in both runs. 'half': right with the given lines only, so the answer was
+// typed in and not worked out. 'open': not right yet, or the code lacks what the job asks for.
+export type JobState = 'done' | 'half' | 'open'
+
+export const hasNeeds = (job: Job, written: string) => !job.needs || new RegExp(job.needs.pattern).test(written)
+
+// How far each job is, from the last steps of the two runs.
+export const judgeJobs = (project: Project, written: string, lastStep: ExecStep | undefined, otherLastStep: ExecStep | undefined): JobState[] =>
+    project.jobs.map(job => {
+        if (readVariable(lastStep, job.variable) !== job.equals || !hasNeeds(job, written)) return 'open'
+        return readVariable(otherLastStep, job.variable) === job.otherEquals ? 'done' : 'half'
+    })
+
+// A job whose variable is not there at the end. `index` counts the jobs from 0.
+export const getMissingLine = (index: number, job: Job) => `Job ${index + 1} is not done yet. There is no \`${job.variable}\` with a value at the end.`
+
+// A job that is right with the given lines only: `other` is what the second run gave.
+export const getHalfLine = (index: number, job: Job, other: string | undefined) =>
+    `Job ${index + 1} works with these numbers only. With other values in the lines at the top, \`${job.variable}\` should end as \`${job.otherEquals}\`, but your program gives \`${other ?? 'nothing'}\`. Let the code work it out from the boxes.`
+
+// What the learner hears about a run. '' when every job is done.
+export const getProjectVerdict = (project: Project, written: string, lastStep: ExecStep | undefined, otherLastStep: ExecStep | undefined): string => {
+    const states = judgeJobs(project, written, lastStep, otherLastStep)
+    const index = states.findIndex(state => state !== 'done')
+    if (index < 0) return ''
+    const job = project.jobs[index]
+    const value = readVariable(lastStep, job.variable)
+    if (states[index] === 'half') return getHalfLine(index, job, readVariable(otherLastStep, job.variable))
+    const error = getUncaughtError(lastStep)
+    if (error && value !== job.equals) return `Your program stopped with an error. ${error}. Watch it run to see where.`
+    if (value === job.equals && job.needs) return job.needs.say
+    return value === undefined
+        ? getMissingLine(index, job)
+        : `Job ${index + 1} is not done yet. Right now \`${job.variable}\` ends as \`${value}\`, not \`${job.equals}\`.`
+}

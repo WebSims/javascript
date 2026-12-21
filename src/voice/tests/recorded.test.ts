@@ -3,7 +3,8 @@ import path from 'path'
 import { describe, expect, it } from 'vitest'
 import { BUGS } from '@/lessons/bugs'
 import { LESSONS } from '@/lessons/lessons'
-import { getBugTexts, getLessonTexts, getPuzzleTexts } from '@/lessons/lines'
+import { getBugTexts, getLessonTexts, getProjectTexts, getPuzzleTexts } from '@/lessons/lines'
+import { PROJECTS } from '@/lessons/projects'
 import { PUZZLES } from '@/lessons/puzzles'
 import names from '@/voice/recorded.json'
 import { getRecordedName, isRecorded } from '@/voice/recorded'
@@ -12,11 +13,12 @@ import { toSpoken } from '@/voice/speakable'
 const folder = path.resolve(import.meta.dirname, '../../../public/voice')
 const files = new Set(fs.readdirSync(folder).filter(file => file.endsWith('.mp3')).map(file => file.slice(0, -4)))
 
-// what each lesson, puzzle and bug hunt can say
+// what each lesson, puzzle, bug hunt and project can say
 const SAID: [string, string[]][] = [
     ...LESSONS.map((lesson): [string, string[]] => [lesson.title, getLessonTexts(lesson)]),
     ...PUZZLES.map((puzzle): [string, string[]] => [`the puzzle ${puzzle.title}`, getPuzzleTexts(puzzle)]),
     ...BUGS.map((bug): [string, string[]] => [`the bug hunt ${bug.title}`, getBugTexts(bug)]),
+    ...PROJECTS.map((project): [string, string[]] => [`the project ${project.title}`, getProjectTexts(project)]),
 ]
 
 // When one of these fails, a lesson, a puzzle or a bug hunt says something that has no recorded

@@ -3,8 +3,9 @@ import { VERDICTS, getVerdict } from '@/components/learn/verdict'
 import { Answer } from '@/containers/learn/useLessonRun'
 import { Asked, TryState, askQuestion, buildCode, getBeatSteps, getTryState } from '@/lessons/beats'
 import { fixProgram, getBugLines } from '@/lessons/bugs'
+import { getHalfLine, getMissingLine } from '@/lessons/projects'
 import { buildProgram, getStartOrder, moveLine } from '@/lessons/puzzles'
-import { BugHunt, Goal, Lesson, Puzzle, Question } from '@/lessons/types'
+import { BugHunt, Goal, Lesson, Project, Puzzle, Question } from '@/lessons/types'
 
 // What the coach says that is not written in a lesson, and everything a lesson, a puzzle or a
 // bug hunt can say at all. Their voice is recorded ahead (see scripts/voice.mjs), so every line
@@ -126,6 +127,21 @@ export const getBugTexts = (bug: BugHunt): string[] => {
         const code = fixProgram(bug, fix)
         texts.push(getFixVerdict(fix, tryCode(code, bug.goals).tryState), ...getSentences(code).sentences)
     }
+    return texts
+}
+
+// Every text that can be heard in a project: what it is for, its jobs and their hints, its
+// ending, and what is said about a job that is not started or whose answer was typed in. The
+// steps of the learner's own program are not recorded: see useStepNarration.
+export const getProjectTexts = (project: Project): string[] => {
+    const texts = [project.task, SOLVED_LINE, project.learned]
+    project.jobs.forEach((job, index) => {
+        texts.push(job.say, job.hint)
+        if (job.needs) texts.push(job.needs.say)
+        texts.push(getMissingLine(index, job))
+        // the answer was typed in: the second run gives the same value as the first
+        if (job.equals !== job.otherEquals) texts.push(getHalfLine(index, job, job.equals))
+    })
     return texts
 }
 

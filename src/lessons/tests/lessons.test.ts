@@ -171,11 +171,11 @@ describe('what the learner earned', () => {
         expect(countStars(undefined)).toBe(0)
     })
 
-    it('is one line of steps: the lessons of a unit, then its puzzle and its bug hunt', () => {
-        expect(PATH_STEPS.slice(0, 7).map(step => step.id)).toEqual(['variables', 'math', 'text', 'copies', 'puzzle-values', 'bug-values', 'decisions'])
-        expect(PATH_STEPS).toHaveLength(LESSONS.length + 10)
+    it('is one line of steps: the lessons of a unit, then its puzzle, its bug hunt and its project', () => {
+        expect(PATH_STEPS.slice(0, 8).map(step => step.id)).toEqual(['variables', 'math', 'text', 'copies', 'puzzle-values', 'bug-values', 'project-values', 'decisions'])
+        expect(PATH_STEPS).toHaveLength(LESSONS.length + 15)
         expect(new Set(PATH_STEPS.map(step => step.to)).size).toBe(PATH_STEPS.length)
-        expect(PATH_STEPS[PATH_STEPS.length - 1].id).toBe('bug-deeper')
+        expect(PATH_STEPS[PATH_STEPS.length - 1].id).toBe('project-deeper')
     })
 
     it('sends the learner to the first step that is not done after the furthest one that is', () => {
@@ -188,7 +188,7 @@ describe('what the learner earned', () => {
         expect(getNextStep(done('variables', 'math', 'text', 'copies', 'decisions'))?.id).toBe('logic')
         // all lessons done: what is left behind comes now
         expect(getNextStep(done(...LESSONS.map(lesson => lesson.id)))?.id).toBe('puzzle-deeper')
-        expect(getNextStep(done(...LESSONS.map(lesson => lesson.id), 'puzzle-deeper', 'bug-deeper'))?.id).toBe('puzzle-values')
+        expect(getNextStep(done(...LESSONS.map(lesson => lesson.id), 'puzzle-deeper', 'bug-deeper', 'project-deeper'))?.id).toBe('puzzle-values')
         expect(getNextStep(done(...PATH_STEPS.map(step => step.id)))).toBeUndefined()
     })
 
@@ -196,12 +196,14 @@ describe('what the learner earned', () => {
         expect(getStepAfter('variables', {})?.id).toBe('math')
         expect(getStepAfter('copies', {})?.id).toBe('puzzle-values')
         expect(getStepAfter('puzzle-values', {})?.id).toBe('bug-values')
-        expect(getStepAfter('bug-values', {})?.id).toBe('decisions')
+        expect(getStepAfter('bug-values', {})?.id).toBe('project-values')
+        expect(getStepAfter('project-values', {})?.id).toBe('decisions')
         const solved = mergeProgress(mergeProgress({}, 'puzzle-values', { done: true }), 'math', { done: true })
         expect(getStepAfter('copies', solved)?.id).toBe('bug-values')
         expect(getStepAfter('variables', solved)?.id).toBe('math')
         expect(getStepAfter('recursion', {})?.id).toBe('puzzle-deeper')
-        expect(getStepAfter('bug-deeper', {})).toBeUndefined()
+        expect(getStepAfter('bug-deeper', {})?.id).toBe('project-deeper')
+        expect(getStepAfter('project-deeper', {})).toBeUndefined()
     })
 
     it('counts days in a row', () => {
