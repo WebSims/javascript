@@ -1,5 +1,5 @@
 import { useHotkeys } from 'react-hotkeys-hook'
-import { saveFiles } from '@/lib/storage'
+import { keepEarlierFiles, saveFiles } from '@/lib/storage'
 
 type UseSimulatorHotkeysProps = {
     files: Record<string, string>
@@ -17,6 +17,8 @@ const useSimulatorHotkeys = ({ files, activeFile, mode, toggleMode, ownPath, nav
         (event) => {
             event.preventDefault()
             if (files && Object.keys(files).length > 0) {
+                // an example or a shared program that is kept takes the place of the own code
+                if (ownPath) keepEarlierFiles(files)
                 saveFiles(files)
                 console.log('Files saved to localStorage!')
                 window.dispatchEvent(new CustomEvent('filesaved', {

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isPlayerUsed, isWelcomeSeen, markPlayerUsed, markWelcomeSeen, readSavedFiles, saveFiles } from '@/lib/storage'
+import { hasEarlierFiles, isPlayerUsed, isWelcomeSeen, keepEarlierFiles, markPlayerUsed, markWelcomeSeen, readSavedFiles, restoreEarlierFiles, saveFiles, subscribeEarlier } from '@/lib/storage'
 
 const createStorage = () => {
     const items = new Map<string, string>()
     return {
         getItem: (key: string) => items.get(key) ?? null,
         setItem: (key: string, value: string) => { items.set(key, value) },
+        removeItem: (key: string) => { items.delete(key) },
     }
 }
 
@@ -65,5 +66,74 @@ describe('storage', () => {
         expect(isWelcomeSeen()).toBe(false)
         expect(() => saveFiles({ 'src/main.js': 'let a = 1' })).not.toThrow()
         expect(() => markWelcomeSeen()).not.toThrow()
+        expect(() => keepEarlierFiles({ 'src/main.js': 'let a = 1' })).not.toThrow()
+        expect(restoreEarlierFiles()).toBeNull()
+        expect(hasEarlierFiles()).toBe(false)
+    })
+})
+
+describe('the earlier code', () => {
+    const OWN = { 'src/main.js': 'let mine = 1' }
+    const EXAMPLE = { 'src/main.js': 'let example = 2' }
+
+    beforeEach(() => {
+        vi.stubGlobal('localStorage', createStorage())
+    })
+
+    afterEach(() => {
+        vi.unstubAllGlobals()
+    })
+
+    it('is the own code that other code took the place of', () => {
+        saveFiles(OWN)
+        expect(hasEarlierFiles()).toBe(false)
+        keepEarlierFiles(EXAMPLE)
+        saveFiles(EXAMPLE)
+        expect(hasEarlierFiles()).toBe(true)
+        expect(readSavedFiles()).toEqual(EXAMPLE)
+    })
+
+    it('comes back as the own code, and the code it replaces is set aside in turn', () => {
+        saveFiles(OWN)
+        keepEarlierFiles(EXAMPLE)
+        saveFiles(EXAMPLE)
+        expect(restoreEarlierFiles()).toEqual(OWN)
+        expect(readSavedFiles()).toEqual(OWN)
+        expect(restoreEarlierFiles()).toEqual(EXAMPLE)
+        expect(readSavedFiles()).toEqual(EXAMPLE)
+        expect(hasEarlierFiles()).toBe(true)
+    })
+
+    it('is not kept when there was no own code, only blanks, or the same code', () => {
+        keepEarlierFiles(EXAMPLE)
+        expect(hasEarlierFiles()).toBe(false)
+        saveFiles({ 'src/main.js': '  \n' })
+        keepEarlierFiles(EXAMPLE)
+        expect(hasEarlierFiles()).toBe(false)
+        saveFiles(EXAMPLE)
+        keepEarlierFiles(EXAMPLE)
+        expect(hasEarlierFiles()).toBe(false)
+    })
+
+    it('is gone after it came back over blank code', () => {
+        saveFiles(OWN)
+        keepEarlierFiles(EXAMPLE)
+        saveFiles({ 'src/main.js': '' })
+        expect(restoreEarlierFiles()).toEqual(OWN)
+        expect(hasEarlierFiles()).toBe(false)
+        expect(restoreEarlierFiles()).toBeNull()
+    })
+
+    it('tells its listeners when it changes', () => {
+        const listener = vi.fn()
+        const stop = subscribeEarlier(listener)
+        saveFiles(OWN)
+        keepEarlierFiles(EXAMPLE)
+        expect(listener).toHaveBeenCalledTimes(1)
+        restoreEarlierFiles()
+        expect(listener).toHaveBeenCalledTimes(2)
+        stop()
+        restoreEarlierFiles()
+        expect(listener).toHaveBeenCalledTimes(2)
     })
 })

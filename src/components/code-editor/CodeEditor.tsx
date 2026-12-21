@@ -7,11 +7,12 @@ import { Tabs, TabsList, TabsTrigger } from 'radix-ui/tabs'
 import { cn } from '@/lib/utils'
 import { useNavigate } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
-import { saveFiles } from '@/lib/storage'
+import { keepEarlierFiles, saveFiles } from '@/lib/storage'
 import { useCodeAddress } from '@/hooks/useCodeAddress'
 import { onEditorJump, takeEditorJump } from '@/lib/editorJump'
 import EditorLink from './EditorLink'
 import EditorMistake from './EditorMistake'
+import CodeOrigin from './CodeOrigin'
 import './monacoLoader'
 
 const MODEL_PATH = "file:///main-editor-content.js"
@@ -125,6 +126,15 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
         }
     }))
 
+    // true once a change to this example or shared program made it the learner's own code
+    const hasAdoptedRef = useRef(false)
+    // for the editor's own save action, which is set up once
+    const isOwnRef = useRef(isOwn)
+    useEffect(() => {
+        hasAdoptedRef.current = false
+        isOwnRef.current = isOwn
+    }, [isOwn])
+
     // A place asked for while the editor is open, like from the parts beside it.
     useEffect(() => onEditorJump(() => {
         if (editorRef.current) goToPlace(editorRef.current)
@@ -215,6 +225,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                     const currentModel = edt.getModel()
                     if (currentModel) {
                         const newFiles = { ...filesRef.current, [activeFileRef.current]: currentModel.getValue() }
+                        if (!isOwnRef.current) keepEarlierFiles(newFiles)
                         saveFiles(newFiles)
                     }
                 },
@@ -239,6 +250,12 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
         reportedRef.current.push(value || '')
         if (settings.autoSave) {
             const newFiles = { ...files, [activeFile]: value || '' }
+            // The first change to an example or a shared program puts it in the place of the
+            // learner's own code: that code is set aside, once.
+            if (!isOwn && !hasAdoptedRef.current) {
+                hasAdoptedRef.current = true
+                keepEarlierFiles(newFiles)
+            }
             saveFiles(newFiles)
         }
         updateFileContent(activeFile, value || '')
@@ -291,10 +308,10 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     return (
         <div className="flex flex-col h-full">
             <Tabs
-                className='h-9 flex-none border-b border-slate-100 bg-slate-50'
+                className='flex h-9 flex-none items-center border-b border-slate-100 bg-slate-50'
                 defaultValue={activeFile}
             >
-                <TabsList className='flex h-full'>
+                <TabsList className='flex h-full flex-none'>
                     {Object.keys(files).map((file) => (
                         <TabsTrigger
                             className={cn(
@@ -308,11 +325,12 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                             <span aria-hidden='true' className='rounded-[3px] bg-yellow-300 px-1 text-[9px] font-bold leading-4 text-slate-900'>JS</span>
                             {file.split('/')[0] === 'src' ? file.split('/')[1] : file.split('/')[0] + '.js'}
                             {isOwn && (
-                                <span className="inline-block h-1.5 w-1.5 rounded-full bg-sky-500" />
+                                <span aria-hidden='true' className="inline-block h-1.5 w-1.5 rounded-full bg-sky-500" />
                             )}
                         </TabsTrigger>
                     ))}
                 </TabsList>
+                <CodeOrigin />
             </Tabs>
             <div className="min-h-0 grow">
                 {mounted && <EditorLink editor={mounted.editor} monaco={mounted.monaco} />}
