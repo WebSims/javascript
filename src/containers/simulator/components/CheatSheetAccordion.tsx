@@ -64,7 +64,7 @@ const CheatSheetAccordion: React.FC<CheatSheetAccordionProps> = ({ open = true, 
                             onClick={() => handleOpenChange(!isOpen)}
                             aria-label={isOpen ? "Collapse cheat sheet" : "Expand cheat sheet"}
                             aria-expanded={isOpen}
-                            className="h-6 w-6 hover:bg-accent/80 transition-colors"
+                            className={`${isDesktop ? 'h-6 w-6' : 'h-9 w-9'} hover:bg-accent/80 transition-colors`}
                         >
                             {isOpen ? (
                                 <ChevronUpIcon className="transition-transform duration-200" />

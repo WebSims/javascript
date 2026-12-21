@@ -30,7 +30,7 @@ const goToPlace = (editor: MonacoEditor.IStandaloneCodeEditor) => {
 const handleEditorWillMount: BeforeMount = (monaco) => {
     // Mistakes are marked by EditorMistake, in plain words and at the place the engine's own
     // reader of the code gives. Monaco's checks would mark them a second time, in other words.
-    monaco.typescript?.javascriptDefaults.setDiagnosticsOptions({ noSyntaxValidation: true, noSemanticValidation: true })
+    monaco.typescript?.javascriptDefaults.setDiagnosticsOptions({ noSyntaxValidation: true, noSemanticValidation: true, noSuggestionDiagnostics: true })
 
     monaco.editor.defineTheme('websims', {
         base: 'vs',
