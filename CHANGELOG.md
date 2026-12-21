@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.33.0 (2026-12-21)
+
+The playground has a share button: it makes a link that opens your program, in the run view too.
+
+### New
+
+- **playground:** share a program with a link (23a1163)
+
 ## 2.32.0 (2026-12-21)
 
 When JavaScript throws an error, the step now says what it means in this program: which part is undefined and why, what a value that is not a function really is, and which name a misspelled one comes close to.
