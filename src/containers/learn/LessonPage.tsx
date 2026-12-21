@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import MainLayout from '@/layouts/MainLayout'
 import RunMode from '@/containers/simulator/components/RunMode'
 import LessonPanel from '@/components/learn/LessonPanel'
+import LessonPlayer from '@/components/learn/LessonPlayer'
 import { SimulatorProvider } from '@/contexts/SimulatorContext'
 import { useResponsive } from '@/hooks/useResponsive'
 import { useLessonRun } from '@/containers/learn/useLessonRun'
@@ -15,7 +16,7 @@ import { isOnControl } from '@/lib/keyboard'
 
 const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
     const { isDesktop } = useResponsive()
-    const run = useLessonRun(lesson)
+    const run = useLessonRun(lesson, { asksApart: !isDesktop })
 
     // Enter or Space goes on, like the big button. With an answer picked, Enter checks it even
     // when the keyboard is still on the answer. The exercises take the number keys themselves.
@@ -38,22 +39,27 @@ const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
         </Button>
     )
 
-    return (
-        <MainLayout headerActions={allLessons}>
-            {isDesktop ? (
-                <div className='flex h-full'>
-                    <div className='w-96 shrink-0'>
-                        <LessonPanel run={run} isCompact={false} />
-                    </div>
-                    <div className='min-w-0 flex-1'>
-                        <RunMode quietSteps={quietSteps} />
-                    </div>
-                </div>
-            ) : (
-                <RunMode quietSteps={quietSteps}>
+    // A small screen is all lesson: no header, and a small player. The card has its own way out.
+    if (!isDesktop) {
+        return (
+            <div className='h-dvh'>
+                <RunMode quietSteps={quietSteps} player={<LessonPlayer />} isTight>
                     <LessonPanel run={run} isCompact />
                 </RunMode>
-            )}
+            </div>
+        )
+    }
+
+    return (
+        <MainLayout headerActions={allLessons}>
+            <div className='flex h-full'>
+                <div className='w-96 shrink-0'>
+                    <LessonPanel run={run} isCompact={false} />
+                </div>
+                <div className='min-w-0 flex-1'>
+                    <RunMode quietSteps={quietSteps} />
+                </div>
+            </div>
         </MainLayout>
     )
 }

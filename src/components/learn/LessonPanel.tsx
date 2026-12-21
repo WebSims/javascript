@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import gsap from 'gsap'
-import { ArrowLeftIcon, ArrowRightIcon, PauseIcon, PlayIcon, ZapIcon } from 'lucide-react'
+import { ArrowLeftIcon, ArrowRightIcon, PauseIcon, PlayIcon, XIcon, ZapIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -58,8 +58,8 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
     const answer = phase === 'watch' && beat.question ? run.answers[beatIndex] : undefined
     const hasQuestion = phase === 'watch' && !!beat.question && !!asked && (isQuestionOpen || !!answer)
     const mood = getMood(run)
-    // On a narrow screen the lines of the code need the room: the card grows while they are asked.
-    const isLineOpen = isCompact && hasQuestion && isQuestionOpen && beat.question?.kind === 'line'
+    // On a small screen the coach talks first, and the question comes at the next press.
+    const isBeforeAsk = isQuestionOpen && !run.isAskShown
     const said = phase === 'try' ? TRY_LINE : run.isPracticing && isQuestionOpen ? PRACTICE_LINE : beat.say
     const coachVoice = useCoachVoice(run, said)
 
@@ -104,6 +104,7 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
     const getPrimary = () => {
         if (phase === 'try' || isAtEnd) return nextLink
         if (!isReady) return <Button disabled className={cn(BUTTON, BLUE)}>Getting ready…</Button>
+        if (isBeforeAsk) return <Button ref={primaryRef} onClick={run.proceed} className={cn(BUTTON, BLUE)}>Continue{enterKey}</Button>
         if (isQuestionOpen) {
             return (
                 <Button ref={primaryRef} onClick={run.check} disabled={!run.canCheck} className={cn(BUTTON, BLUE, 'disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100')}>
@@ -160,13 +161,16 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
             isCompact={isCompact}
             onPick={run.changePick}
             onSkip={run.skipQuestion}
+            onBack={isCompact && !run.isPracticing ? run.showTalk : undefined}
         />
     )
 
     const body = (
         <div className='space-y-3'>
             {/* On a narrow screen what came back from a check takes the place of the question. */}
-            {isCompact && (feedback || phase === 'try') ? feedback : <>{!isLineOpen && talk}{question}</>}
+            {isCompact
+                ? feedback || (phase === 'watch' && (isQuestionOpen && !isBeforeAsk ? question : talk))
+                : <>{talk}{question}</>}
             {phase === 'watch' && isAtEnd && <Recap run={run} streak={run.streak} />}
             {phase === 'try' && <YourTurn lesson={lesson} draft={run.draft} tryState={run.tryState} isCompact={isCompact} onChange={run.changeDraft} />}
         </div>
@@ -190,14 +194,18 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
 
     if (isCompact) {
         return (
-            // The card keeps one height while the lesson is watched, so the canvas above it keeps its size.
-            <section aria-label={`Lesson ${number}: ${lesson.title}`} className={cn('flex shrink-0 flex-col border-t border-slate-200 bg-white', (phase === 'try' && !hasReached) || isLineOpen ? 'h-[50dvh] min-h-72' : 'h-[40dvh] min-h-72')}>
-                <div className='flex items-center gap-2.5 px-3 pt-1.5'>
+            // The card is as tall as what it says, so the canvas above it gets all the room that
+            // is left. It never takes much more than half of the screen: longer things scroll.
+            <section aria-label={`Lesson ${number}: ${lesson.title}`} className='flex max-h-[56dvh] shrink-0 flex-col border-t border-slate-200 bg-white'>
+                <div className='flex items-center gap-2.5 pl-1 pr-3 pt-1'>
+                    <Link to='/learn' aria-label='Leave the lesson: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
+                        <XIcon aria-hidden='true' className='size-5' />
+                    </Link>
                     {phase === 'watch' ? bar : <>{backToLesson}<span className='flex-1' /></>}
                     {points}
                     <div ref={starsRef} className='shrink-0'><Stars progress={run.progress} /></div>
                 </div>
-                <div ref={bodyRef} className='min-h-0 flex-1 overflow-y-auto px-3 py-2'>{body}</div>
+                <div ref={bodyRef} className='min-h-0 flex-1 overflow-y-auto px-3 pb-2 pt-1'>{body}</div>
                 {(phase === 'watch' || hasReached) && <div className='px-3 pb-2'>{getPrimary()}</div>}
             </section>
         )

@@ -39,6 +39,11 @@ export type LessonRun = {
     asked: Asked | undefined
     // the question of this part still waits for an answer
     isQuestionOpen: boolean
+    // The open question is on the card. On a small screen it comes after what the coach says,
+    // as a stop of its own: the two don't fit on the card together.
+    isAskShown: boolean
+    // back to what the coach said before the question
+    showTalk: () => void
     // what the learner has picked for it so far, before they check it
     pick: Picked | undefined
     canCheck: boolean
@@ -79,9 +84,14 @@ const MAIN_FILE = 'src/main.js'
 // how long the learner's code has to stay the same before it runs
 const TYPING_PAUSE = 350
 
+type LessonRunOptions = {
+    // a question is shown apart from what the coach says before it: see `isAskShown`
+    asksApart?: boolean
+}
+
 // Runs a lesson on top of the simulator: loads its program, holds the player at open questions,
 // stops it where a part starts, checks answers against the engine, and keeps what was earned.
-export const useLessonRun = (lesson: Lesson): LessonRun => {
+export const useLessonRun = (lesson: Lesson, { asksApart = false }: LessonRunOptions = {}): LessonRun => {
     const {
         files, steps, stepsCode, currentStep, totalSteps, isPlaying, isRunning, astError, simulatorError, limitHits,
         initializeFiles, updateFileContent, changeStep, togglePlaying, setStepLimit,
@@ -95,6 +105,8 @@ export const useLessonRun = (lesson: Lesson): LessonRun => {
     // the points the learner had when the lesson opened
     const [startXp] = useState(stats.xp)
     const [isPracticing, setIsPracticing] = useState(false)
+    // the part whose question the learner has gone on to
+    const [askedPart, setAskedPart] = useState<number | null>(null)
     const [draft, setDraft] = useState(lesson.code)
     const index = currentStep?.index ?? 0
 
@@ -115,6 +127,9 @@ export const useLessonRun = (lesson: Lesson): LessonRun => {
     const openQuestion = lesson.beats.findIndex((item, position) => item.question && !(position in answers))
     const gate = phase === 'watch' && isReady && openQuestion >= 0 ? beatSteps[openQuestion] : null
     const isQuestionOpen = gate !== null && index === gate
+
+    // In practice the question is all there is to see.
+    const isAskShown = isQuestionOpen && (!asksApart || isPracticing || askedPart === beatIndex)
 
     const asked = useMemo(
         () => isReady && beat.question ? askQuestion(beat.question, steps, stepsCode, beatSteps[beatIndex]) : undefined,
@@ -181,6 +196,10 @@ export const useLessonRun = (lesson: Lesson): LessonRun => {
             check()
             return
         }
+        if (isQuestionOpen && !isAskShown) {
+            setAskedPart(beatIndex)
+            return
+        }
         // Practice goes straight to the next question that waits, and to the end after the last.
         if (isPracticing && !isQuestionOpen) {
             if (openQuestion < 0) setIsPracticing(false)
@@ -206,6 +225,7 @@ export const useLessonRun = (lesson: Lesson): LessonRun => {
         setPick(undefined)
         setCombo(0)
         setIsPracticing(false)
+        setAskedPart(null)
         changeStep(0)
     }
 
@@ -272,6 +292,8 @@ export const useLessonRun = (lesson: Lesson): LessonRun => {
         answers,
         asked,
         isQuestionOpen,
+        isAskShown,
+        showTalk: () => setAskedPart(null),
         pick,
         canCheck,
         nudges: limitHits,
