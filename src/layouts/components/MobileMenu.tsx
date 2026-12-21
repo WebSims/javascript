@@ -7,6 +7,12 @@ import { useModeToggle } from '@/hooks/useModeToggle'
 
 const EXAMPLE_GROUPS = getExampleGroups()
 
+// The playground and the lessons look the same. Blue marks the place that is open, as it does
+// for the open example below and in the menu of wide screens.
+const PLACE = 'flex w-full min-w-0 items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2.5 text-left text-slate-900 transition-colors hover:bg-slate-50 aria-[current=page]:border-blue-200 aria-[current=page]:bg-blue-50 aria-[current=page]:text-blue-900'
+// On a phone held sideways there is little height: the two sit side by side, without their notes.
+const PLACE_NOTE = 'block text-xs text-current/80 [@media(max-height:480px)]:hidden'
+
 interface MobileMenuProps {
     isOpen: boolean
     onClose: () => void
@@ -45,11 +51,19 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
     // Tab goes round inside the menu.
     const menuRef = useRef<HTMLDivElement>(null)
     const closeRef = useRef<HTMLButtonElement>(null)
+    const listRef = useRef<HTMLDivElement>(null)
     const openerRef = useRef<HTMLElement | null>(null)
     useEffect(() => {
         if (!isOpen) return
         openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
         closeRef.current?.focus()
+        // The open example may be far down the list: bring it to the middle.
+        const list = listRef.current
+        const current = list?.querySelector<HTMLElement>('[data-example][aria-current="page"]')
+        if (list && current) {
+            const offset = current.getBoundingClientRect().top - list.getBoundingClientRect().top
+            list.scrollTop += offset - (list.clientHeight - current.offsetHeight) / 2
+        }
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') onClose()
             if (event.key !== 'Tab' || !menuRef.current) return
@@ -118,36 +132,36 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                         </Button>
                     </div>
 
-                    {/* Content */}
-                    <div className="flex-1 overflow-y-auto">
-                        {/* The two places: the playground and the beginner path */}
-                        <div className="flex flex-col gap-2 px-4 pt-4">
-                            <button
-                                onClick={handleHomeClick}
-                                aria-current={pathname === '/' ? 'page' : undefined}
-                                className="flex w-full items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2.5 text-left text-slate-900 transition-colors hover:bg-slate-50 aria-[current=page]:border-slate-400"
-                                aria-label="Open the playground"
-                            >
-                                <SquarePenIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
-                                <span>
-                                    <span className="block text-sm font-medium">Playground</span>
-                                    <span className="block text-xs text-slate-600">Write your own code and watch it run</span>
-                                </span>
-                            </button>
-                            <button
-                                onClick={handleLearnClick}
-                                aria-current={pathname.startsWith('/learn') ? 'page' : undefined}
-                                className="flex w-full items-center gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2.5 text-left text-blue-900 transition-colors hover:bg-blue-100"
-                                aria-label="Open the lessons"
-                            >
-                                <GraduationCapIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
-                                <span>
-                                    <span className="block text-sm font-medium">Learn</span>
-                                    <span className="block text-xs text-blue-900/80">Short lessons for beginners</span>
-                                </span>
-                            </button>
-                        </div>
+                    {/* The two places, the playground and the beginner path, stay in view above the list */}
+                    <div className="flex flex-none flex-col gap-2 border-b border-border p-4 [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:py-2">
+                        <button
+                            onClick={handleHomeClick}
+                            aria-current={pathname === '/' ? 'page' : undefined}
+                            className={PLACE}
+                            aria-label="Open the playground"
+                        >
+                            <SquarePenIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                            <span>
+                                <span className="block text-sm font-medium">Playground</span>
+                                <span className={PLACE_NOTE}>Write your own code and watch it run</span>
+                            </span>
+                        </button>
+                        <button
+                            onClick={handleLearnClick}
+                            aria-current={pathname.startsWith('/learn') ? 'page' : undefined}
+                            className={PLACE}
+                            aria-label="Open the lessons"
+                        >
+                            <GraduationCapIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
+                            <span>
+                                <span className="block text-sm font-medium">Learn</span>
+                                <span className={PLACE_NOTE}>Short lessons for beginners</span>
+                            </span>
+                        </button>
+                    </div>
 
+                    {/* The examples scroll on their own */}
+                    <div ref={listRef} className="flex-1 overflow-y-auto">
                         {/* Examples */}
                         <div className="p-4">
                             <div className="flex items-center gap-2 mb-3">
@@ -164,6 +178,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                                         {examples.map((example) => (
                                             <button
                                                 key={example.id}
+                                                data-example={example.id}
                                                 onClick={() => handleExampleSelect(example.id)}
                                                 disabled={!example.active}
                                                 className={`
