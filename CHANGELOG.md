@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.20.0 (2026-12-21)
+
+Memory now says where a variable lives. A variable made in a loop, an `if` or a `{ }` block carries a small label (`for loop`) and a bar, and the sentence says "It lives only inside the for loop". When a loop has its own `i` and the program has another, the outer one turns pale and says it is hidden. A `catch` now says that it gets the error.
+
+### New
+
+- **run-view:** say which loop or block a variable lives in, and which variable it hides (7d4bd2c)
+- **stage:** mark the variables of a loop or a block in memory, and dim a hidden one (65cf3d4)
+
 ## 2.19.0 (2026-12-21)
 
 The examples menu lists the easiest example of each group first, shows all four groups at once on a wide screen, and opens by keyboard and by touch, where it used to open only under a mouse. The Class example is on again.
