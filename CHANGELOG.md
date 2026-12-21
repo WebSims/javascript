@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.25.0 (2026-12-21)
+
+The lessons page opens with a quarter of the download it needed before (186 kB, was 707 kB), because the parser now loads only with the playground. The big files that do not change keep their names between releases, so a returning learner's browser does not fetch them again.
+
+### New
+
+- **load:** open the lessons page without the parser and keep big files between releases (e152d30)
+
 ## 2.24.0 (2026-12-21)
 
 Values now visibly travel to and from objects. Making `{ name: "Ana" }` flies each value from the code into its row. `user.age = 31` flies 31 to the row, and `user.name` flies the value out of its row into the code. Sentences say "A new object is made", "user now holds a link to { … }" and "user.email is undefined: the object has no email".
