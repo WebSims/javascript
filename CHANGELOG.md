@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.17.0 (2026-12-21)
+
+The engine is now measured against real JavaScript: `npm run audit` runs 465 short programs in the engine and in Node and lists what differs. The first round fixes a crash when an error is thrown into a paused generator, makes `for...in` visit inherited properties, requires `super()` before `this`, and adds `new.target`, set math like `union`, `Map.groupBy`, `Promise.withResolvers` and `AggregateError`.
+
+### New
+
+- **engine:** run new.target, set math, Map.groupBy and more built-ins the audit missed (96324f7)
+
 ## 2.16.0 (2026-12-21)
 
 The beginner path has 10 lessons now. Lesson 3, "Working with text", joins pieces of text and counts their letters. Lesson 4, "A copy, not a link", swaps two values to show that `=` copies a value and never ties two boxes together.
