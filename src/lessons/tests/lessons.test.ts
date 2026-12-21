@@ -7,16 +7,16 @@ import { addDay, countStars, getDay, getStreak, mergeProgress } from '@/lessons/
 import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, getNextLine, getUncaughtError, isCodeLine, isGoalReached, isPickComplete, isPickRight, readVariable, shuffle } from '@/lessons/beats'
 
 describe('the beginner path', () => {
-    it('has 16 lessons, each with its own id', () => {
-        expect(LESSONS).toHaveLength(16)
-        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(16)
+    it('has 19 lessons, each with its own id', () => {
+        expect(LESSONS).toHaveLength(19)
+        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(19)
         expect(getLesson('loops')?.title).toBe('Do it again')
         expect(getLesson('nope')).toBeUndefined()
         expect(getLessonNumber('variables')).toBe(1)
     })
 
     it('is cut into units that hold every lesson once', () => {
-        expect(UNITS.map(unit => unit.lessons.length)).toEqual([4, 4, 2, 4, 2])
+        expect(UNITS.map(unit => unit.lessons.length)).toEqual([4, 4, 2, 4, 3, 2])
         expect(new Set(UNITS.map(unit => unit.id)).size).toBe(UNITS.length)
         expect(UNITS.flatMap(unit => unit.lessons)).toEqual(LESSONS)
         expect(LESSONS[0].id).toBe('variables')
@@ -35,10 +35,11 @@ describe.each(LESSONS)('lesson $id', lesson => {
         expect(beatSteps![beatSteps!.length - 1]).toBe(steps.length - 1)
     })
 
-    it('runs without an error and can be drawn at every step', () => {
+    it('can be drawn at every step, and stops with an error only when the lesson is about one', () => {
         const views = buildStepViews(steps, lesson.code)
         expect(views).toHaveLength(steps.length)
-        expect(views.some(view => /error/i.test(view.sentence))).toBe(false)
+        expect(views.some(view => /error/i.test(view.sentence))).toBe(!!lesson.stops)
+        expect(!!getUncaughtError(steps[steps.length - 1])).toBe(!!lesson.stops)
     })
 
     it('asks no question at its start or its end', () => {
@@ -141,6 +142,15 @@ describe('parts and steps', () => {
         const loopEnd = getAnchorStep({ on: 'i <= 3', step: 'evaluating', visit: 4 }, steps, lesson.code)
         expect(lesson.code.split('\n')[getNextLine(steps, lesson.code, loopEnd)]).toBe('console.log(sum)')
         expect(getNextLine(steps, lesson.code, steps.length - 1)).toBe(-1)
+    })
+
+    it('goes to the line of an arrow function without braces when it is called', () => {
+        const code = 'const triple = n => n * 3\n\nlet nine = triple(3)\nlet done = true\n'
+        const run = runEngine(code)
+        const call = getAnchorStep({ on: 'let nine = triple(3)' }, run, code)
+        expect(getNextLine(run, code, call)).toBe(0)
+        const inside = getAnchorStep({ on: 'n * 3', step: 'evaluating' }, run, code)
+        expect(getNextLine(run, code, inside)).toBe(3)
     })
 
     it('checks what the learner picked', () => {

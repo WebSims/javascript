@@ -29,6 +29,9 @@ export type MemoryCell = {
     was?: Shown
     // the id of the scope the variable lives in
     scope: number
+    // Set on a variable made with `const`: it keeps its first value for good. The stage shows
+    // a lock beside its name.
+    locked?: true
     // Set on a variable that lives only inside a part of the code: what that part is, in a word
     // or two, like 'for loop', 'if' or 'block'.
     block?: string

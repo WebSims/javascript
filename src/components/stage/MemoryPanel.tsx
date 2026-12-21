@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Backpack, Brain } from 'lucide-react'
+import { Backpack, Brain, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
@@ -143,7 +143,7 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow, wid
             style={{ height: MEMORY.row - 6, ...(isHidden ? { opacity: HIDDEN_OPACITY } : null) }}
             {...(cell.block ? { 'data-block': cell.block } : {})}
             {...(isHidden ? { 'data-hidden': '' } : {})}
-            aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}${cell.was ? `, it was ${cell.was.text}` : ''}${cell.block ? `, only inside the ${cell.block}` : ''}${isHidden ? `, hidden for now by the ${cell.name} of the ${cell.hiddenBy}` : ''}${isKept ? ', kept alive for a function' : ''}`}
+            aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}${cell.was ? `, it was ${cell.was.text}` : ''}${cell.block ? `, only inside the ${cell.block}` : ''}${isHidden ? `, hidden for now by the ${cell.name} of the ${cell.hiddenBy}` : ''}${isKept ? ', kept alive for a function' : ''}${cell.locked ? ', locked: made with const' : ''}`}
         >
             {/* a bar marks the variables of a loop or a block: they are gone when it is done */}
             {cell.block && <span aria-hidden='true' className='absolute inset-y-1.5 left-1 w-[3px] rounded-full bg-slate-400' />}
@@ -160,6 +160,8 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow, wid
                         </span>
                     )}
                     {fit.name}
+                    {/* made with const: no line can put another value in */}
+                    {cell.locked && <Lock aria-hidden='true' data-locked='' strokeWidth={2.5} className='-ml-0.5 h-3 w-3 shrink-0 text-slate-400' />}
                 </span>
             </span>
             <span className='flex shrink-0 items-center gap-1.5'>

@@ -13,7 +13,7 @@ const tryProgram = (bug: BugHunt, draft: string) =>
 
 describe('the bug hunts', () => {
     it('come after the lessons of a unit, each with an id of its own', () => {
-        expect(UNITS.map(unit => unit.bug?.id)).toEqual(['bug-values', 'bug-flow', 'bug-functions', 'bug-data', 'bug-deeper'])
+        expect(UNITS.map(unit => unit.bug?.id)).toEqual(['bug-values', 'bug-flow', 'bug-functions', 'bug-data', undefined, 'bug-deeper'])
         const ids = [...LESSONS, ...PUZZLES, ...BUGS].map(item => item.id)
         expect(new Set(ids).size).toBe(ids.length)
     })

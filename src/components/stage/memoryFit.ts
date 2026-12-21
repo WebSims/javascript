@@ -31,24 +31,29 @@ const ROW_GAP = 8
 const EMPTY_WIDTH = 60
 const CHAR = 8.4
 const KEPT_BADGE = 22
+const LOCK_BADGE = 17
 const BLOCK_BAR = 4
 
 // how wide a value is drawn with this text: its token, and the badge of a link
 const getTokenWidth = (value: Shown, text: string) =>
     Math.max(36, text.length * (isBig(value, text) ? 10.8 : CHAR) + 22 + (value.ref !== undefined ? 18 : 0))
 
-type Named = Pick<MemoryCell, 'name' | 'kept' | 'block'>
+type Named = Pick<MemoryCell, 'name' | 'kept' | 'block' | 'locked'>
+
+// the room the signs beside a name take: the backpack of a kept variable, the lock of a const
+const getBadgeWidth = (cell: Named) => (cell.kept !== undefined ? KEPT_BADGE : 0) + (cell.locked ? LOCK_BADGE : 0)
 
 // The name of a variable and the text of what it holds, cut so that both fit in its row.
 // `width` is how wide memory is beside the code. Without it the row is one of a narrow screen,
 // which is as wide as what it holds: there a long value gets less room beside a long name.
 export const fitCell = (cell: Named, held: Held, width?: number): { name: string, text: string } => {
     const value = toShown(held)
-    const badge = cell.kept !== undefined ? 2 : 0
+    // each sign takes the room of two letters of the name
+    const badge = (cell.kept !== undefined ? 2 : 0) + (cell.locked ? 2 : 0)
     if (width === undefined) {
         return { name: shorten(cell.name, MAX_NAME_LENGTH - badge), text: value ? fitValue(value, cell.name.length > 6 ? 7 : 11) : '' }
     }
-    const room = width - 2 * PANEL_PAD - ROW_PAD - ROW_GAP - (cell.block ? BLOCK_BAR : 0) - (cell.kept !== undefined ? KEPT_BADGE : 0)
+    const room = width - 2 * PANEL_PAD - ROW_PAD - ROW_GAP - (cell.block ? BLOCK_BAR : 0) - getBadgeWidth(cell)
     const cutName = (heldWidth: number) => shorten(cell.name, clamp(Math.floor((room - heldWidth) / CHAR), MIN_NAME_LENGTH, WIDE_NAME_LENGTH - badge))
     if (!value) return { name: cutName(EMPTY_WIDTH), text: '' }
     // The value gives way first, down to a few characters. Then the name does.
@@ -93,7 +98,7 @@ export const getCaption = (cell: MemoryCell, isNarrow: boolean) => {
     return null
 }
 
-const getNameWidth = (cell: MemoryCell, width?: number) => fitCell(cell, cell, width).name.length * CHAR + (cell.kept !== undefined ? KEPT_BADGE : 0)
+const getNameWidth = (cell: MemoryCell, width?: number) => fitCell(cell, cell, width).name.length * CHAR + getBadgeWidth(cell)
 // on a narrow screen a row is as wide as the wider of the name and the words over it
 const getNarrowNameWidth = (cell: MemoryCell) => Math.max(getNameWidth(cell), (getCaption(cell, true)?.length ?? 0) * 6.6) + (cell.block ? BLOCK_BAR : 0)
 const getHeldWidth = (cell: MemoryCell, width?: number) => {

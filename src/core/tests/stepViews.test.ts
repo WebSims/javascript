@@ -368,11 +368,11 @@ describe('memory that a function keeps alive (a closure)', () => {
 
     it('names the variable that holds the function', () => {
         expect(keptAt(findView('The makeCounter() card is finished'))?.users).toEqual([])
-        expect(keptAt(findView('counter now holds function.'))?.users).toEqual(['counter'])
+        expect(keptAt(findView('counter now holds a function.'))?.users).toEqual(['counter'])
     })
 
     it('marks the function as the one that keeps this memory', () => {
-        const view = findView('counter now holds function.')
+        const view = findView('counter now holds a function.')
         expect(view.layers[0].memory.find(cell => cell.name === 'counter')).toMatchObject({ type: 'function', keeps: 0 })
         expect(view.layers[0].memory.find(cell => cell.name === 'makeCounter')?.keeps).toBeUndefined()
     })

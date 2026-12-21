@@ -19,8 +19,13 @@ describe('the widest variable of a run', () => {
     })
 
     it('counts a link as the word on it, with its badge', () => {
-        expect(widestOf('const list = [1, 2, 3]\n')).toBe('list'.length + 'array'.length + 2)
+        expect(widestOf('let list = [1, 2, 3]\n')).toBe('list'.length + 'array'.length + 2)
         expect(widestOf('function go() {}\n')).toBe('go'.length + 'function'.length + 2)
+    })
+
+    it('counts the lock beside the name of a const', () => {
+        expect(widestOf('const list = [1, 2, 3]\n')).toBe('list'.length + 2 + 'array'.length + 2)
+        expect(widestOf('const n = 5\n')).toBe(1 + 2 + 1)
     })
 
     it('counts the variables of calls and blocks too', () => {

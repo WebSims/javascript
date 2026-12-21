@@ -17,7 +17,7 @@ const tryLines = (project: Project, written: string) => {
 
 describe('the projects', () => {
     it('come after the lessons of a unit, each with an id of its own', () => {
-        expect(UNITS.map(unit => unit.project?.id)).toEqual(['project-values', 'project-flow', 'project-functions', 'project-data', 'project-deeper'])
+        expect(UNITS.map(unit => unit.project?.id)).toEqual(['project-values', 'project-flow', 'project-functions', 'project-data', undefined, 'project-deeper'])
         const ids = [...LESSONS, ...PUZZLES, ...BUGS, ...PROJECTS].map(item => item.id)
         expect(new Set(ids).size).toBe(ids.length)
     })

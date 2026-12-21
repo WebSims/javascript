@@ -45,6 +45,15 @@ describe('a name and a value in a row of memory beside the code', () => {
         expect(fitCell(clothes, clothes, MEMORY.width)).toEqual({ name: 'clothes', text: '"t-shirt"' })
     })
 
+    it('leave room for the lock of a const beside its name', () => {
+        const plain = cell('temperatureNow', '12')
+        const locked = cell('temperatureNow', '12', { locked: true })
+        expect(fitCell(plain, plain, MEMORY.width).name).toBe('temperatureNow')
+        expect(fitCell(locked, locked, MEMORY.width).name.length).toBeLessThan('temperatureNow'.length)
+        expect(getWasRoom(cell('i', '7', { locked: true }), MEMORY.width)).toBeLessThan(getWasRoom(cell('i', '7'), MEMORY.width))
+        expect(lay([cell('a', '1', { locked: true }), cell('b', '2', { locked: true })], 400)).toEqual(lay([cell('a', '1'), cell('b', '2')], 400))
+    })
+
     it('cut the value first, and the name only when that is not enough', () => {
         const long = { ...text('"a long piece of text"'), name: 'message' }
         const cut = fitCell(long, long, MEMORY.width)

@@ -109,12 +109,17 @@ const getStepLineNumber = (step: ExecStep, code: string) => {
     return range ? code.slice(0, range[0]).split('\n').length - 1 : -1
 }
 
+// An arrow function without braces holds no statement: a call of it goes to its line when
+// its card opens.
+const opensArrow = (steps: ExecStep[], index: number): boolean =>
+    steps[index].type === 'push_scope' && steps[index - 1]?.type === 'function_call' && steps[index].node.type !== 'BlockStatement'
+
 // The next line the run goes to after a step: where the first statement on another line starts.
 // -1 when the run ends without one.
 export const getNextLine = (steps: ExecStep[], code: string, from: number): number => {
     const now = steps[from] ? getStepLineNumber(steps[from], code) : -1
     for (let index = from + 1; index < steps.length; index++) {
-        if (steps[index].type !== 'executing') continue
+        if (steps[index].type !== 'executing' && !opensArrow(steps, index)) continue
         const line = getStepLineNumber(steps[index], code)
         if (line !== now) return line
     }

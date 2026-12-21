@@ -99,3 +99,21 @@ count(5)
         expect(view.layers[0].memory.every(cell => cell.block === undefined && cell.hiddenBy === undefined)).toBe(true)
     })
 })
+
+describe('a variable made with const', () => {
+    it('is marked as locked in memory, from the start and after it got its value', () => {
+        const views = viewsOf('const price = 8\nlet count = 2\n')
+        const last = views[views.length - 1].layers[0].memory
+        expect(last.find(cell => cell.name === 'price')?.locked).toBe(true)
+        expect(last.find(cell => cell.name === 'count')?.locked).toBeUndefined()
+        const first = findView(views, 'First, the computer reads all the code').layers[0].memory
+        expect(first.find(cell => cell.name === 'price')).toMatchObject({ type: 'empty', locked: true })
+    })
+
+    it('is locked inside a call and a loop too', () => {
+        const views = viewsOf('function area(w) {\n  const h = 2\n  return w * h\n}\narea(3)\n')
+        const inside = findView(views, 'h now holds 2')
+        expect(inside.layers[inside.layers.length - 1].memory.find(cell => cell.name === 'h')?.locked).toBe(true)
+        expect(inside.layers[inside.layers.length - 1].memory.find(cell => cell.name === 'w')?.locked).toBeUndefined()
+    })
+})

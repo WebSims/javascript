@@ -1137,6 +1137,249 @@ let winner = youngest.name
     },
 }
 
+const CONST: Lesson = {
+    id: 'const',
+    title: 'Boxes with a lock',
+    summary: 'A box that keeps its first value for good.',
+    words: ['const'],
+    stops: true,
+    code: `const price = 8
+let count = 2
+count = count + 1
+
+const cart = ['pen']
+cart.push('cup')
+
+price = 9
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'Some values should never change: a price, a name, the size of a board. `const` makes a box with a **lock**. It keeps its first value for good.',
+        },
+        {
+            at: { on: 'const price = 8' },
+            say: 'A locked box is made like a `let` box. Only the first word is different. From here on `price` holds 8, and no line can put another value in. See the small lock beside its name in memory.',
+        },
+        {
+            at: { on: 'count = count + 1' },
+            say: 'The box `count` was made with `let`, so it can get a new value as often as you like.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['price', 'count'],
+                extras: ['2', '9'],
+                at: { on: 'count = count + 1', step: 'evaluated' },
+                why: '`count` got a new value, 3. Nothing touched `price`: it holds 8.',
+            },
+        },
+        {
+            at: { on: 'const cart = [\'pen\']' },
+            say: 'A locked box can hold a list too. Look at what the lock is on: the **box**, not the list. The box `cart` will lead to this same list for good.',
+        },
+        {
+            at: { on: 'cart.push(\'cup\')' },
+            say: 'This line puts no new value in the box `cart`. It follows the link to the list, and adds an item there.',
+            question: {
+                kind: 'choice',
+                ask: '`cart` was made with `const`. What will this line do?',
+                choices: ['The program stops with an error', 'The list gets a second item', 'Nothing happens'],
+                inWords: true,
+                answer: 'The list gets a second item',
+                why: 'The lock keeps the box on the same list. The list itself can still grow and change.',
+                proof: { variable: 'cart', value: '["pen", "cup"]', at: { on: 'price = 9' } },
+            },
+        },
+        {
+            at: { on: 'price = 9' },
+            say: 'Now the code tries to put a new value in the locked box `price`.',
+            question: {
+                kind: 'choice',
+                ask: 'What will happen on this line?',
+                choices: ['price will hold 9', 'The line is skipped', 'The program stops with an error'],
+                inWords: true,
+                answer: 'The program stops with an error',
+                why: 'A locked box takes no new value. The computer stops and names the box. That is a help: a value you count on can never change by mistake.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'The program stopped at that line, and `price` still holds 8. Which word should you pick? Many people make every box with `const`, and use `let` only for a box that must change.',
+        },
+    ],
+    learned: [
+        '`const` makes a box that keeps its first value for good.',
+        'A line that puts a new value in a `const` box stops the program with an error.',
+        'The lock is on the box. A list or an object in the box can still change.',
+    ],
+    challenge: {
+        task: 'This program must run to its end, and `total` must end as 27. Pick the first word of the box `price`.',
+        hint: 'Which box gets a new value further down? That box can\'t have a lock.',
+        goal: { variable: 'total', equals: '27' },
+        template: `___ price = 8
+const count = 3
+
+price = price + 1
+const total = price * count
+`,
+        tiles: ['const', 'let', 'if', 'lock'],
+        answer: ['let'],
+    },
+}
+
+const ARROWS: Lesson = {
+    id: 'arrows',
+    title: 'Short functions',
+    summary: 'A function in one line, written with an arrow.',
+    words: ['=>'],
+    code: `function double(n) {
+  return n * 2
+}
+const triple = n => n * 3
+
+let first = double(4)
+let second = triple(4)
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'You know functions made with the word `function`. In real code you will often meet a shorter way to write one: the **arrow function**. This program has one of each kind.',
+        },
+        {
+            at: { on: 'const triple = n => n * 3' },
+            say: 'Read the arrow as **gives**: this function takes `n` and gives `n * 3`. No word `function`, no braces, no `return`. A function is a value, so it can go in a box: here the box `triple`.',
+            question: {
+                kind: 'choice',
+                ask: 'Will the computer work out `n * 3` on this line?',
+                choices: ['Yes, right now', 'No, only when triple is called'],
+                inWords: true,
+                answer: 'No, only when triple is called',
+                why: 'This line only **makes** the function and puts it in the box. Its code runs later, every time the function is called.',
+            },
+        },
+        {
+            at: { on: 'let first = double(4)' },
+            say: 'First the long form, the way you know it. Watch the call card: `n` is 4, and `return` gives back the answer.',
+        },
+        {
+            at: { on: 'let second = triple(4)' },
+            say: 'Now the arrow function. You call it the same way: the name of its box, then the value in round brackets.',
+            question: {
+                kind: 'line',
+                ask: 'The computer calls `triple`. Tap the line it jumps to.',
+                why: 'The call jumps to the line where the arrow function is written. Its code runs there, on a new card.',
+            },
+        },
+        {
+            at: { on: 'n * 3', step: 'evaluating' },
+            say: 'Here is the card of `triple(4)`, with `n` in its own memory. An arrow function without braces gives back what its code works out.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `second` hold?',
+                choices: ['7', '12', '8'],
+                answer: '12',
+                why: 'The card works out 4 * 3. The answer, 12, goes back to the main program, without the word `return`.',
+                proof: { variable: 'second', value: '12' },
+            },
+        },
+        {
+            at: 'end',
+            say: 'Both functions did their job in the same way. The arrow form is handy for small functions. An arrow function with more than one line gets braces and a `return`, like the long form.',
+        },
+    ],
+    learned: [
+        '`n => n * 3` is a function: it takes `n` and gives `n * 3`.',
+        'A function is a value. It can live in a box, and the name of the box calls it.',
+        'Without braces, an arrow function gives back what its code works out.',
+    ],
+    challenge: {
+        task: 'Finish the arrow function, so that `answer` ends as 20.',
+        hint: 'The function is called with 4. What must happen to a 4 to make 20?',
+        goal: { variable: 'answer', equals: '20' },
+        template: `const grow = n => ___
+
+let answer = grow(4)
+`,
+        tiles: ['5', '+', 'n', '*', '2'],
+        answer: ['n', '*', '5'],
+    },
+}
+
+const MAP: Lesson = {
+    id: 'map',
+    title: 'A new list from an old one',
+    summary: 'Change every item, or keep only some.',
+    words: ['map', 'filter'],
+    code: `const prices = [4, 10, 6]
+const double = n => n * 2
+
+const doubled = prices.map(double)
+const cheap = prices.filter(n => n < 7)
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'Often you need a new list, made from a list you have: every price doubled, or only the cheap ones. A list can do that for you, when you hand it a **function**.',
+        },
+        {
+            at: { on: 'const doubled = prices.map(double)' },
+            say: '`map` makes a new list. It calls the function you hand over once for **every item**, and collects the answers. See that `double` has no brackets here: the code only hands it over, and `map` does the calling.',
+            question: {
+                kind: 'choice',
+                ask: 'How many times will `map` call `double`?',
+                choices: ['1 time', '3 times', '6 times'],
+                inWords: true,
+                answer: '3 times',
+                why: 'Once for each item of the list: for 4, for 10 and for 6.',
+            },
+        },
+        {
+            at: { on: 'prices.map(double)', step: 'function_call', visit: 2 },
+            say: 'The first answer, 8, went back to `map`. Now `map` calls `double` with the next item.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `doubled` hold when `map` is done?',
+                choices: ['[4, 10, 6]', '[8, 20, 12]', '40'],
+                answer: '[8, 20, 12]',
+                why: 'One answer for each item, in the same order: 8, 20 and 12.',
+                proof: { variable: 'doubled', value: '[8, 20, 12]', at: { on: 'const cheap = prices.filter(n => n < 7)' } },
+            },
+        },
+        {
+            at: { on: 'const cheap = prices.filter(n => n < 7)' },
+            say: 'Look at `prices`: it did not change, because `map` made a **new** list. Next comes `filter`. Its function answers `true` or `false` for every item: keep it, or drop it. This time the function is written right inside the brackets.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `cheap` hold?',
+                choices: ['[true, false, true]', '[10]', '[4, 6]'],
+                answer: '[4, 6]',
+                why: '4 and 6 are below 7, so the function said `true` for them. `filter` keeps the items themselves, not the answers.',
+                proof: { variable: 'cheap', value: '[4, 6]' },
+            },
+        },
+        {
+            at: 'end',
+            say: 'Three lists now, and `prices` is the same as at the start. `map` and `filter` never change a list: they always make a new one.',
+        },
+    ],
+    learned: [
+        '`list.map(fn)` makes a new list: the answer of `fn` for every item.',
+        '`list.filter(fn)` makes a new list: only the items that `fn` says `true` for.',
+        'Both leave the old list as it was.',
+    ],
+    challenge: {
+        task: 'Finish the function, so that `big` ends as [10, 6].',
+        hint: 'The function must say `true` for 10 and for 6, but not for 4.',
+        goal: { variable: 'big', equals: '[10, 6]' },
+        template: `const prices = [4, 10, 6]
+
+const big = prices.filter(n => ___)
+`,
+        tiles: ['5', '<', 'n', '>', '*'],
+        answer: ['n', '>', '5'],
+    },
+}
+
 const CLOSURES: Lesson = {
     id: 'closures',
     title: 'A function that remembers',
@@ -1335,6 +1578,7 @@ export const UNITS: Unit[] = [
     { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS], puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
+    { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, short functions, and new lists from old ones.', lessons: [CONST, ARROWS, MAP] },
     { id: 'together', title: 'Going deeper', summary: 'Functions that remember, and functions that call themselves.', lessons: [CLOSURES, RECURSION], puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
 ]
 

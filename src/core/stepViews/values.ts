@@ -247,7 +247,10 @@ export const formatEntry = (entry: ConsoleEntry, heap: Heap): string => {
 export const formatHeld = (value: JSValue | undefined, heap: Heap) => {
     const object = value?.type === 'reference' ? heap[value.ref] : undefined
     const isLink = !!object && object.type !== 'function' && !object.builtin && !object.made && !object.promise && !writtenObject(object)
-    return `${isLink ? 'a link to ' : ''}${formatValue(value, heap)}`
+    const text = formatValue(value, heap)
+    // "double now holds a function."
+    const article = text === 'function' || text === 'class' ? 'a ' : ''
+    return `${isLink ? 'a link to ' : article}${text}`
 }
 
 // Short form for code and titles: objects and arrays are named, not spelled out

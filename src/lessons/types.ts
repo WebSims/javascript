@@ -81,6 +81,8 @@ export type Lesson = {
     // the new pieces of code it shows
     words: string[]
     code: string
+    // its program stops with an error, on purpose: the error is what the lesson shows
+    stops?: boolean
     beats: Beat[]
     learned: string[]
     challenge: Challenge

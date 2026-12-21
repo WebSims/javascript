@@ -161,6 +161,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             const cell = toCell(name, variable.value, scope.id, step.memorySnapshot, numbers, changed.has(`${scope.id}:${name}`), readName === name)
             const block = blocks.get(scope.id)
             if (block) cell.block = block
+            if (variable.declarationType === 'const') cell.locked = true
             if (cell.changed && cell.type !== 'empty') {
                 // what it held until this step
                 const before = steps[step.index - 1]
@@ -373,13 +374,14 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             count = names.length
             cellCounts.set(scope, count)
             for (const name of names) {
-                const { value } = scope.variables[name]
-                let held = 0
+                const { value, declarationType } = scope.variables[name]
+                // the lock of a const stands beside its name
+                let held = declarationType === 'const' ? 2 : 0
                 if (!isTdz(value)) {
                     const type = getValueType(value, heap)
                     types.add(type)
                     // A text is shown with its quotes, and a link as the word on it with its badge.
-                    held = value.type !== 'primitive' ? type.length + 2 : typeof value.value === 'string' ? value.value.length + 2 : formatValue(value, heap).length
+                    held += value.type !== 'primitive' ? type.length + 2 : typeof value.value === 'string' ? value.value.length + 2 : formatValue(value, heap).length
                 }
                 if (name.length + held > widestCell) widestCell = name.length + held
             }
