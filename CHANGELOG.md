@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.58.0 (2026-12-21)
+
+Tap a variable in memory to see every value it has held so far, with the line that set each one. Tap a value to go back to that step.
+
+### New
+
+- **stage:** tap a variable to see every value it has held (18c9166)
+
 ## 2.57.1 (2026-12-21)
 
 The Parts panel shows the lines around a mistake where it was blank before, on phones and when a page opens on code with a mistake.
