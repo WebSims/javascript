@@ -68,8 +68,8 @@ describe('values that travel to and from the rows of an object', () => {
     })
 
     it('flies a link into a row, and says it is a link', () => {
-        const view = findView(views, 'user.tags now holds')
-        expect(view.sentence).toBe('user.tags now holds a link to ["new", "vip"].')
+        const view = findView(views, 'user gets a new property, tags')
+        expect(view.sentence).toBe('user gets a new property, tags: a link to the same array as tags. Nothing is copied.')
         expect(view.flights[0]).toMatchObject({ kind: 'write', type: 'array', ref: tags, to: { place: 'object', ref: user, key: 'tags' } })
     })
 
@@ -126,7 +126,7 @@ const copy = [...list]
         expect(made.map(item => item.sentence)).toEqual([
             'A new array is made: [1, 2].',
             'A new array is made: [1, 2, 3, 4, 5, 6, 7].',
-            'A new array is made: [1, 2].',
+            'A new array is made: [1, 2]. The ... copies each item of list.',
         ])
         expect(made.map(item => item.flights.length)).toEqual([2, 0, 0])
     })

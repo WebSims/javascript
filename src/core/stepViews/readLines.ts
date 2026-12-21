@@ -11,6 +11,7 @@ import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
 import { readNative } from '@/core/stepViews/readQueues'
 import { explainError } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
+import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -256,6 +257,7 @@ const readMade = (tools: Tools, moment: Moment): boolean => {
     const word = expression.type === 'ArrayExpression' ? 'array' : 'object'
     const parts: (ESTree.Node | null)[] = expression.type === 'ArrayExpression' ? expression.elements : expression.properties
     note.sentence = parts.length === 0 ? `A new, empty ${word} is made.` : `A new ${word} is made: ${valueText}.`
+    note.sentence += describeSpread(expression, change.ref, memory, tools.src)
     if (!made || parts.length > MAX_MADE_FLIGHTS || parts.some(part => part?.type === 'SpreadElement')) return true
 
     parts.forEach((part, position) => {
@@ -478,6 +480,26 @@ export const readEvaluated: Reader = (tools, moment) => {
     readShortAnswer(tools, moment)
 }
 
+// `user.name = "Bo"` has written its value: what the property holds now. Says when the
+// property is new, when the value is a link that another name holds too, and who else leads
+// to the object that changed.
+const describePropertyWrite = (tools: Tools, moment: Moment, left: ESTree.MemberExpression) => {
+    const { src } = tools
+    const { step, before, memory, heap, value } = moment
+    const change = step.memoryChange
+    if (change.type !== 'write_property') return ''
+    const path = src(left)
+    const same = describeSameLink(value, memory, path)
+    const was = before?.memorySnapshot.heap[change.ref]
+    const isNew = !!was && was.type === 'object' && !was.kind && left.object.type !== 'Super'
+        && !Object.prototype.hasOwnProperty.call(was.properties, String(change.property))
+    const holds = isNew
+        ? `${src(left.object)} gets a new property, ${keyLabel(String(change.property))}: ${same ?? `it holds ${formatHeld(value, heap)}`}.`
+        : `${path} now holds ${same ?? formatHeld(value, heap)}.`
+    const shared = left.object.type === 'Super' ? '' : describeSharedChange(change.ref, memory, left.object, src)
+    return `${holds}${same ? ' Nothing is copied.' : ''}${shared}`
+}
+
 const readValue: Reader = (tools, moment) => {
     const { code, members, src, show, setSub, findOwner, keptPlace } = tools
     const { reading, frames, step, frame, node, memory, heap, value, valueText, note } = moment
@@ -529,6 +551,12 @@ const readValue: Reader = (tools, moment) => {
     } else if (step.nativeCall) {
         if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? `${before} is ${valueText}.`
         note.sentence += describeSkipped(expression, moment)
+        // A built-in like push changed an object that another name leads to as well.
+        const changed = step.memoryChange
+        const callee = expression.type === 'CallExpression' ? expression.callee : undefined
+        if (changed.type === 'write_property' && callee?.type === 'MemberExpression' && callee.object.type !== 'Super') {
+            note.sentence += describeSharedChange(changed.ref, memory, callee.object, src)
+        }
     } else if (isGlobalObject(value, heap) && (expression.type === 'ThisExpression' || expression.type === 'Identifier')) {
         // `this` with no object to work on, or globalThis by its name.
         if (expression.type !== 'ThisExpression') {
@@ -590,6 +618,11 @@ const readValue: Reader = (tools, moment) => {
         const held = formatHeld(value, heap)
         const change = step.memoryChange
         note.sentence = `${src(expression.left)} now holds ${held}.${describeResize(change, moment)}`
+        if (expression.operator === '=' && expression.left.type === 'Identifier' && change.type === 'write_variable') {
+            note.sentence = describeHeld(expression.left.name, value, memory)
+        } else if (expression.operator === '=' && expression.left.type === 'MemberExpression' && change.type === 'write_property') {
+            note.sentence = describePropertyWrite(tools, moment, expression.left) + describeResize(change, moment)
+        }
         // A value written into an object flies to the row of its property.
         const row = change.type === 'write_property' && expression.operator === '=' && !isFunction ? findRow(memory, change.ref, change.property) : null
         if (row) {
@@ -682,7 +715,7 @@ export const readExecuted: Reader = (tools, moment) => {
         }
     } else if (statement.type === 'VariableDeclaration' && step.memoryChange.type === 'write_variable') {
         const { variableName, value: written, scopeIndex, scopeId } = step.memoryChange
-        note.sentence = `${variableName} now holds ${formatHeld(written, heap)}.`
+        note.sentence = describeHeld(variableName, written, memory)
         const declarator = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)
         const ownerId = findOwner(frames, step, scopeIndex, scopeId)
         if (declarator?.init && ownerId !== undefined && !isFunctionValue(written, heap)) {

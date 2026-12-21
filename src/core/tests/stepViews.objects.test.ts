@@ -172,7 +172,7 @@ describe('step views of frozen objects, symbols, maps and sets', () => {
     })
 
     it('still says that a property now holds a value when the write works', () => {
-        expect(sentencesOf('const user = {}\nuser.id = 8')).toContain('user.id now holds 8.')
+        expect(sentencesOf('const user = { id: 1 }\nuser.id = 8')).toContain('user.id now holds 8.')
     })
 
     it('shows a set and a map as their own kinds of object', () => {

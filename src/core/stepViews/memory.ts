@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
 import { ExecStep, HeapObject, JSValue, Scope, isHole } from '@/core/types'
 import type { Anchor, HeapItem, MemoryCell, ObjectEntry, Shown } from '@/core/stepViews/types'
-import { EMPTY_PLACE, KeptNumbers, Memory, accessorWords, classOf, formatShort, isBuiltin, isTdz, isWritten, listRowKeys, showValue, writtenObject } from '@/core/stepViews/values'
+import { EMPTY_PLACE, KeptNumbers, Memory, accessorWords, classOf, errorName, formatShort, isBuiltin, isTdz, isWritten, listRowKeys, showValue, writtenObject } from '@/core/stepViews/values'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, keyLabel } from '@/core/keys'
 
 // Memory at a step: scopes by layer, the cells that changed and the objects.
@@ -156,9 +156,11 @@ export const collectObjects = (step: ExecStep, before: ExecStep | undefined, num
                 entries: toRows(ref, object, step, before, numbers),
             }
             if (object.locked) item.locked = object.locked
-            // An object a class made says so: `new Dog`.
+            // An object a class made says so: `new Dog`. An error says its kind: `TypeError`.
             const made = classOf(object, heap)
+            const error = made ? undefined : errorName(object, heap)
             if (made) item.from = `new ${made}`
+            else if (error) item.from = error
             return item
         })
 }

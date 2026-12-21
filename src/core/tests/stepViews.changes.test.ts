@@ -119,7 +119,7 @@ box.size = 2
     })
 
     it('names no old value for a new property', () => {
-        const row = rowOf(findView(views, 'box.size now holds'), 'size')
+        const row = rowOf(findView(views, 'box gets a new property, size'), 'size')
         expect(row).toMatchObject({ text: '2', changed: true })
         expect(row?.was).toBeUndefined()
     })

@@ -46,6 +46,7 @@ const NATIVE_WORDS: Record<string, (code: string, value: string) => string | nul
     'String': describeWrapper,
     'Boolean': describeWrapper,
     'Object': describeWrapper,
+    'structuredClone': (code, value) => `${code} makes a full copy: ${value}. The copy shares nothing with the first one.`,
     'Object.freeze': code => `${code} freezes the object: from now on its properties cannot change.`,
     'Object.seal': code => `${code} seals the object: no property can be added or removed, but values can still change.`,
     'Object.preventExtensions': code => `${code} closes the object: no new property can be added.`,
