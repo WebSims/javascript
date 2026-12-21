@@ -929,7 +929,7 @@ for (let price of prices) {
                 ask: 'Fill the boxes the way they will be after this line.',
                 boxes: ['price', 'total'],
                 extras: ['11', '7', '4'],
-                at: { on: 'total = total + price', step: 'executed', visit: 3 },
+                at: { on: 'total = total + price', step: 'evaluated', visit: 3 },
                 why: '11 + 2 is 13. `price` still holds 2: only the loop changes it, at the start of a round.',
             },
         },

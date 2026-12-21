@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.54.0 (2026-12-21)
+
+A run takes about a fifth fewer steps: a value written out (`5`, `"hi"`, `-1`) is no longer read in two steps, a `{ }` block that declares no names is no longer entered and left, and "This line is done." and "Nothing new to remember here." are gone.
+
+### New
+
+- **engine:** take no step for written values, blocks without names and finished lines (4c8c234)
+
 ## 2.53.0 (2026-12-21)
 
 A loop shows which round it is in, on the line it starts on, and the sentence of its test says what comes next: "Round 2 starts." or "The loop ends after 3 rounds."

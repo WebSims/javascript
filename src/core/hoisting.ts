@@ -120,6 +120,12 @@ export function hoistDeclarations(this: Simulator, statements: Statement[], { is
     }
 }
 
+// Whether a { } block declares names of its own: let, const, class or a function.
+export const declaresNames = (statements: Statement[]): boolean => statements.some(statement =>
+    (statement.type === 'VariableDeclaration' && statement.kind !== 'var')
+    || statement.type === 'ClassDeclaration'
+    || statement.type === 'FunctionDeclaration')
+
 // Makes room for `let i` or `const item` of a loop head, in the loop's own scope.
 export function hoistLoopHead(this: Simulator, head: ESTree.VariableDeclaration | ESTree.Expression | ESTree.Pattern | null | undefined) {
     if (!head || head.type !== 'VariableDeclaration' || head.kind === 'var') return

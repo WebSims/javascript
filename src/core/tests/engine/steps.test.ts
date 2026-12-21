@@ -16,6 +16,13 @@ const PROGRAMS = {
 
 const typesOf = (steps: ExecStep[]) => steps.map(step => step.type)
 
+const lastOf = (steps: ExecStep[]) => steps[steps.length - 1]
+
+const scopeKinds = (steps: ExecStep[]) => steps.flatMap(step => step.memoryChange.type === 'push_scope' ? [step.memoryChange.kind] : [])
+
+// The steps a run takes, as 'type NodeType', without the two that open and the one that closes every run.
+const shapeOf = (code: string) => runEngine(code).slice(3, -1).map(step => `${step.type} ${step.node.type}`)
+
 describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
     const steps = runEngine(code)
 
@@ -43,9 +50,14 @@ describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
         expect(open).toEqual([0])
     })
 
-    it('follow each opened scope with the step that sets up its names', () => {
+    it('set up the names of a scope right after it opens, when it has names', () => {
         steps.forEach((step, index) => {
-            if (step.type === 'push_scope') expect(steps[index + 1].type).toBe('hoisting')
+            if (step.type === 'hoisting') expect(steps[index - 1].type).toBe('push_scope')
+            if (step.memoryChange.type !== 'push_scope' || step.memoryChange.kind === 'program') return
+            const { id } = step.memoryChange.scope
+            const opened = steps[index + 1].memorySnapshot.scopes.find(scope => scope.id === id)
+            const hasNames = Object.keys(opened?.variables ?? {}).length > 0
+            expect(steps[index + 1].type === 'hoisting').toBe(hasNames)
         })
     })
 
@@ -53,6 +65,8 @@ describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
         const pairs: Record<string, string> = { executing: 'executed', evaluating: 'evaluated' }
         const open: ExecStep[] = []
         for (const step of steps) {
+            // A line that is only an expression ends without a step of its own.
+            if (step.type === 'executing' && step.node.type === 'ExpressionStatement') continue
             if (pairs[step.type]) open.push(step)
             if (step.type !== 'executed' && step.type !== 'evaluated') continue
             const at = open.map(item => item.node).lastIndexOf(step.node)
@@ -72,6 +86,41 @@ describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
         // a later change does not reach back into an earlier snapshot
         const firstScopes = steps[2].memorySnapshot.scopes
         expect(firstScopes).not.toBe(steps[steps.length - 1].memorySnapshot.scopes)
+    })
+})
+
+describe('steps that would show nothing', () => {
+    it('takes no step to read a value written out', () => {
+        expect(shapeOf('let a = 5\nlet b = "hi"')).toEqual([
+            'executing VariableDeclaration', 'executed VariableDeclaration',
+            'executing VariableDeclaration', 'executed VariableDeclaration',
+        ])
+        expect(shapeOf('let a = [1, -2, null]').filter(step => /Literal|Unary/.test(step))).toEqual([])
+    })
+
+    it('still works a minus out when it is not in front of a number', () => {
+        expect(shapeOf('let a = -"2"')).toContain('evaluated UnaryExpression')
+        expect(lastOf(runEngine('let a = -"2" + -3 - -4n.toString().length')).memorySnapshot.scopes[0].variables.a.value).toEqual({ type: 'primitive', value: -4 })
+    })
+
+    it('makes a regular expression in two steps', () => {
+        expect(shapeOf('let a = /x/')).toEqual(['executing VariableDeclaration', 'evaluating Literal', 'evaluated Literal', 'executed VariableDeclaration'])
+    })
+
+    it('shows a written value that is a test or the answer of an arrow function', () => {
+        expect(shapeOf('while (true) { break }').slice(1, 3)).toEqual(['evaluating Literal', 'evaluated Literal'])
+        expect(shapeOf('let a = 1 ? 2 : 3').filter(step => step.endsWith('Literal'))).toEqual(['evaluating Literal', 'evaluated Literal'])
+        expect(shapeOf('const five = () => -5\nfive()').filter(step => /^eval.*(Literal|Unary)/.test(step))).toEqual(['evaluating UnaryExpression', 'evaluated UnaryExpression'])
+    })
+
+    it('ends a line that is only an expression with the step of the expression', () => {
+        expect(shapeOf('let a = 1\na = 2').slice(2)).toEqual(['executing ExpressionStatement', 'evaluating AssignmentExpression', 'evaluated AssignmentExpression'])
+    })
+
+    it('sets up no names for a function that has none', () => {
+        const steps = runEngine('function f() { return 1 }\nf()')
+        const opened = steps.findIndex(step => step.memoryChange.type === 'push_scope' && step.memoryChange.kind === 'function')
+        expect(steps[opened + 1].type).toBe('executing')
     })
 })
 
@@ -189,13 +238,18 @@ describe('errors in the steps', () => {
 
 describe('loops in the steps', () => {
     it('opens one scope for a for loop, and one for each round of its body', () => {
-        const steps = runEngine('for (let i = 0; i < 3; i++) { i }')
-        const kinds = steps.filter(step => step.memoryChange.type === 'push_scope').map(step => step.memoryChange.type === 'push_scope' ? step.memoryChange.kind : '')
-        expect(kinds).toEqual(['program', 'loop', 'block', 'block', 'block'])
+        const steps = runEngine('for (let i = 0; i < 3; i++) { let j = i }')
+        expect(scopeKinds(steps)).toEqual(['program', 'loop', 'block', 'block', 'block'])
+    })
+
+    it('opens no scope for a block that declares no names', () => {
+        const steps = runEngine('var a = 0\nfor (let i = 0; i < 3; i++) { a += i }\nif (a) { var b = a } else { a = 1 }\n{ a++ }')
+        expect(scopeKinds(steps)).toEqual(['program', 'loop'])
+        expect(steps.filter(step => step.type === 'hoisting').map(step => step.node.type)).toEqual(['Program', 'ForStatement'])
     })
 
     it('marks break and continue on their steps', () => {
-        const steps = runEngine('for (let i = 0; i < 3; i++) { if (i === 0) continue; break }')
+        const steps = runEngine('for (let i = 0; i < 3; i++) { const first = i === 0; if (first) continue; break }')
         expect(steps.filter(step => step.bubbleUp === 'continue' || step.bubbleUp === 'break').map(step => [step.type, step.node.type, step.bubbleUp])).toEqual([
             ['executed', 'ContinueStatement', 'continue'],
             ['pop_scope', 'BlockStatement', 'continue'],
