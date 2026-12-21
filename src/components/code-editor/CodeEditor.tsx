@@ -25,7 +25,7 @@ const handleEditorWillMount: BeforeMount = (monaco) => {
             { token: 'number', foreground: '0369a1' },
             { token: 'string', foreground: 'be123c' },
             { token: 'regexp', foreground: 'be123c' },
-            { token: 'comment', foreground: '94a3b8', fontStyle: 'italic' },
+            { token: 'comment', foreground: '64748b', fontStyle: 'italic' },
             { token: 'identifier', foreground: '1e293b' },
             { token: 'type.identifier', foreground: '1e293b' },
             { token: 'delimiter', foreground: '64748b' },
