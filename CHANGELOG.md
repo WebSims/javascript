@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.20.1 (2026-12-21)
+
+Text on the Run and Code buttons, the grey hints and the editor's line numbers are dark enough to read. A screen reader gets a named step slider, a main region and a page heading, and the phone menu works by keyboard.
+
+### Fixes
+
+- **a11y:** readable button and hint colors, a named step slider, a main landmark and a phone menu the keyboard can use (e3b3b90)
+
 ## 2.20.0 (2026-12-21)
 
 Memory now says where a variable lives. A variable made in a loop, an `if` or a `{ }` block carries a small label (`for loop`) and a bar, and the sentence says "It lives only inside the for loop". When a loop has its own `i` and the program has another, the outer one turns pale and says it is hidden. A `catch` now says that it gets the error.
