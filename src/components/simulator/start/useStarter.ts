@@ -1,22 +1,21 @@
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate } from 'react-router'
 import { getStarterFiles } from '@/configs/starter'
-import { useModeToggle } from '@/hooks/useModeToggle'
+import { useCodeAddress } from '@/hooks/useCodeAddress'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { saveFiles } from '@/lib/storage'
 
 // Puts the starter program in the editor and keeps it as the learner's own code.
 export const useStarter = () => {
     const navigate = useNavigate()
-    const { exampleId } = useParams()
-    const { currentMode } = useModeToggle()
+    const { isOwn, ownPath } = useCodeAddress()
     const { initializeFiles } = useSimulatorStore()
 
     const loadStarter = () => {
         const files = getStarterFiles()
         saveFiles(files)
         initializeFiles(files)
-        // An example's address stands for that example's code, so the starter moves home.
-        if (exampleId) navigate(currentMode === 'RUN' ? '/?mode=run' : '/', { replace: true })
+        // The address of an example or a shared link stands for that code, so the starter moves home.
+        if (!isOwn) navigate(ownPath, { replace: true })
     }
 
     return { loadStarter }

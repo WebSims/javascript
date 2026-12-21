@@ -6,11 +6,12 @@ type UseSimulatorHotkeysProps = {
     activeFile: string
     mode: string
     toggleMode: () => void
-    exampleId?: string
+    // the address the code moves to when it is kept: null when it is there already
+    ownPath: string | null
     navigate: (path: string, options?: { replace?: boolean }) => void
 }
 
-const useSimulatorHotkeys = ({ files, activeFile, mode, toggleMode, exampleId, navigate }: UseSimulatorHotkeysProps) => {
+const useSimulatorHotkeys = ({ files, activeFile, mode, toggleMode, ownPath, navigate }: UseSimulatorHotkeysProps) => {
     useHotkeys(
         'mod+s',
         (event) => {
@@ -21,14 +22,11 @@ const useSimulatorHotkeys = ({ files, activeFile, mode, toggleMode, exampleId, n
                 window.dispatchEvent(new CustomEvent('filesaved', {
                     detail: { file: activeFile }
                 }))
-                if (exampleId) {
-                    const url = mode === 'RUN' ? '/?mode=run' : '/'
-                    navigate(url, { replace: true })
-                }
+                if (ownPath) navigate(ownPath, { replace: true })
             }
         },
         { preventDefault: true },
-        [files, activeFile]
+        [files, activeFile, ownPath]
     )
 
     useHotkeys(

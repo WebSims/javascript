@@ -5,9 +5,10 @@ import type { editor as MonacoEditor, IDisposable, Uri as MonacoUri } from 'mona
 import type * as MonacoType from 'monaco-editor'
 import { Tabs, TabsList, TabsTrigger } from 'radix-ui/tabs'
 import { cn } from '@/lib/utils'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
 import { saveFiles } from '@/lib/storage'
+import { useCodeAddress } from '@/hooks/useCodeAddress'
 import { takeEditorJump } from '@/lib/editorJump'
 import EditorLink from './EditorLink'
 import './monacoLoader'
@@ -87,8 +88,8 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     const { files, updateFileContent, activeFile, changeCurrentFile, settings } = useSimulatorStore()
     const fileContent = files[activeFile]
     const navigate = useNavigate()
-    const { exampleId } = useParams()
-    const { toggleMode, currentMode } = useModeToggle()
+    const { isOwn, ownPath } = useCodeAddress()
+    const { toggleMode } = useModeToggle()
 
     const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null)
     const monacoRef = useRef<typeof MonacoType | null>(null)
@@ -228,11 +229,8 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
         }
         updateFileContent(activeFile, value || '')
 
-        // Check if we're in example mode and haven't redirected yet
-        if (exampleId) {
-            const url = currentMode === 'RUN' ? '/?mode=run' : '/'
-            navigate(url, { replace: true })
-        }
+        // An example or a shared program that was changed is the learner's own code from here on
+        if (!isOwn) navigate(ownPath, { replace: true })
     }
 
     useEffect(() => {
@@ -295,7 +293,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                         >
                             <span aria-hidden='true' className='rounded-[3px] bg-yellow-300 px-1 text-[9px] font-bold leading-4 text-slate-900'>JS</span>
                             {file.split('/')[0] === 'src' ? file.split('/')[1] : file.split('/')[0] + '.js'}
-                            {!exampleId && (
+                            {isOwn && (
                                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-sky-500" />
                             )}
                         </TabsTrigger>

@@ -12,9 +12,11 @@ import { getAppBuild, getAppVersion } from '@/lib/utils'
 type HeaderProps = {
     // shown in place of the Run / Code button, on pages that have no code mode
     actions?: React.ReactNode
+    // shown before the Run / Code button
+    tools?: React.ReactNode
 }
 
-const Header: React.FC<HeaderProps> = ({ actions }) => {
+const Header: React.FC<HeaderProps> = ({ actions, tools }) => {
     const { isDesktop } = useResponsive()
     const { currentMode, toggleMode } = useModeToggle()
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -64,6 +66,7 @@ const Header: React.FC<HeaderProps> = ({ actions }) => {
 
             <div className='flex items-center gap-2'>
                 {actions ?? <div className="flex items-center space-x-2">
+                    {tools}
                     <Button
                         variant='default'
                         size="sm"

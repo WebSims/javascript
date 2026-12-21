@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate } from 'react-router'
 
 import CodeMode from './components/CodeMode'
 import MainLayout from '@/layouts/MainLayout'
@@ -15,7 +15,9 @@ import Welcome from '@/components/simulator/start/Welcome'
 import NoCode from '@/components/simulator/start/NoCode'
 import CodeMistake from '@/components/simulator/start/CodeMistake'
 import { askEditorJump, type EditorPlace } from '@/lib/editorJump'
-import { getStarterFiles } from '@/configs/starter'
+import ShareProgram from '@/components/simulator/share/ShareProgram'
+import { useCodeAddress } from '@/hooks/useCodeAddress'
+import { STARTER_FILE, getStarterFiles } from '@/configs/starter'
 import { isWelcomeSeen, markWelcomeSeen, readSavedFiles } from '@/lib/storage'
 
 const exampleFiles = import.meta.glob('/src/examples/**', { query: '?raw', import: 'default', eager: true })
@@ -36,7 +38,7 @@ const examplesMap = getExamplesMap()
 
 const SimulatorContainer: React.FC = () => {
   const navigate = useNavigate()
-  const { exampleId } = useParams()
+  const { exampleId, sharedCode, isOwn, ownPath } = useCodeAddress()
   const { files, initializeFiles, activeFile, astError } = useSimulatorStore()
   const { currentMode, toggleMode } = useModeToggle()
   const { shouldShowDrawer, dismissDrawer } = useEmailReminderTrigger()
@@ -70,24 +72,27 @@ const SimulatorContainer: React.FC = () => {
       } else {
         initializeFiles({ 'src/main.js': '' })
       }
+    } else if (sharedCode !== null) {
+      // A shared link brings its program. It is not kept until the learner changes it.
+      initializeFiles({ [STARTER_FILE]: sharedCode })
     } else {
       // A first visit finds a small program instead of an empty editor.
       initializeFiles(readSavedFiles() ?? getStarterFiles())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exampleId])
+  }, [exampleId, sharedCode])
 
   useSimulatorHotkeys({
     files,
     activeFile,
     mode: currentMode,
     toggleMode,
-    exampleId,
+    ownPath: isOwn ? null : ownPath,
     navigate
   })
 
   return (
-    <MainLayout>
+    <MainLayout headerTools={<ShareProgram />}>
       <main className='h-full'>
         <h1 className='sr-only'>
           {currentMode === 'RUN' ? 'Run view: watch the code run step by step' : 'Playground: write JavaScript and see its parts'}
