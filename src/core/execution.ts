@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
 import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, FunctionObject, HeapRef, JSValue, JSValueReference, NodeHandlerMap, JS_VALUE_HOLE, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, PropertyFlags, Run, TraverseASTOptions } from "@/core/types"
-import Simulator, { SHORT_CIRCUIT, describeNode, isWrittenValue, primitive } from '@/core/simulator'
-import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
+import Simulator, { CannotRunError, SHORT_CIRCUIT, describeNode, isWrittenValue, primitive, throwCannotRun } from '@/core/simulator'
+import { hoistDeclarations, hoistLoopHead, unwrapExport } from '@/core/hoisting'
 import { keyLabel, privateKey } from '@/core/keys'
 import { createRegExp } from '@/core/regexp'
 import type { Iteration } from '@/core/iteration'
@@ -227,12 +227,52 @@ execHandlers["BlockStatement"] = function* (astNode, options) {
     yield* this.runBlock(astNode, options)
 }
 
+// The simulator runs one file on its own: there is no other file, and no package, to import from.
+const throwNoImport = (node: ESTree.Node, source: unknown): never => {
+    const from = typeof source === 'string' ? ` from "${source}"` : ''
+    throw new CannotRunError(`This code imports${from}. The simulator runs one file on its own, so it has nothing to import. Take that line out, or write what it needs in this file.`, node)
+}
+
 execHandlers["ExpressionStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
     this.startLine(astNode.expression)
     yield* this.traverseExec(astNode.expression, options)
     // No step says the line is done: the step before already shows what the line did.
     this.popMemval()
+}
+
+// export const a = 1, export function f() {}: the declaration runs like any other. `export { a }`
+// only names what other files may use, so it does nothing here.
+execHandlers["ExportNamedDeclaration"] = function* (astNode, options) {
+    if (astNode.source) throwNoImport(astNode, astNode.source.value)
+    if (astNode.declaration) yield* this.traverseExec(astNode.declaration, options)
+}
+
+// export default: a named function or class is a declaration. Anything else is a value that
+// is worked out, for the file that would import it.
+execHandlers["ExportDefaultDeclaration"] = function* (astNode, options) {
+    const declaration = unwrapExport(astNode)
+    if (declaration !== astNode) return yield* this.traverseExec(declaration, options)
+    const written = astNode.declaration as ESTree.Node
+    const value = written.type === 'FunctionDeclaration' ? { ...written, type: 'FunctionExpression' } as ESTree.FunctionExpression
+        : written.type === 'ClassDeclaration' ? { ...written, type: 'ClassExpression' } as ESTree.ClassExpression
+            : written as ESTree.Expression
+    this.addExecutingStep(astNode)
+    yield* this.traverseExec(value, options)
+    // Like a line that is only an expression: no step says that it is done.
+    this.popMemval()
+}
+
+execHandlers["ExportAllDeclaration"] = function* (astNode) {
+    throwNoImport(astNode, astNode.source.value)
+}
+
+execHandlers["ImportDeclaration"] = function* (astNode) {
+    throwNoImport(astNode, astNode.source.value)
+}
+
+execHandlers["ImportExpression"] = function* (astNode) {
+    throwNoImport(astNode, astNode.source.type === 'Literal' ? astNode.source.value : null)
 }
 
 execHandlers["EmptyStatement"] = function* (astNode) {
@@ -411,7 +451,7 @@ execHandlers["DoWhileStatement"] = function* (astNode, options) {
 // for (const item of items): one round per item of an array, per letter of a text, or per
 // item an iterator hands out.
 execHandlers["ForOfStatement"] = function* (astNode, options) {
-    if (astNode.await) throw new Error("This code uses for await, which the simulator can't run yet.")
+    if (astNode.await) throwCannotRun(astNode, 'for await')
     const labels = options.labels
     const inner = { ...options, labels: undefined }
     this.addExecutingStep(astNode)
@@ -1110,7 +1150,7 @@ execHandlers["ThisExpression"] = function* (astNode) {
 // new.target: inside a function, what `new` was used on, or undefined for a call without new.
 execHandlers["MetaProperty"] = function* (astNode) {
     this.addEvaluatingStep(astNode)
-    if (astNode.meta.name !== 'new') throw new Error(`This code uses ${astNode.meta.name}.${astNode.property.name}, which the simulator can't run yet.`)
+    if (astNode.meta.name !== 'new') throwCannotRun(astNode, `${astNode.meta.name}.${astNode.property.name}`)
     this.pushMemval(this.lookupNewTarget())
     this.addEvaluatedStep(astNode)
 }

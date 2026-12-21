@@ -56,10 +56,17 @@ export const readExecuting: Reader = (tools, moment) => {
         frame.root = node
         frame.subs.clear()
     }
+    // `export` in front of a declaration changes nothing in this file.
+    const isExported = /\bexport\s+(default\s+)?$/.test(code.slice(0, node.range[0]))
+    const exportNote = isExported ? ' export lets other files use it.' : ''
     if (statement.type === 'VariableDeclaration') {
-        const declarator = statement.declarations[0]
+        // Each variable of `let a = 1, b = 2` has its own step: the one after the last one made.
+        const isNext = frame.declaring?.node === (statement as ESTree.Node) && moment.before?.type === 'executed' && (moment.before.node as ESTree.Node) === (statement as ESTree.Node)
+        const index = isNext && frame.declaring ? (frame.declaring.index + 1) % statement.declarations.length : 0
+        frame.declaring = { node: statement, index }
+        const declarator = statement.declarations[index]
         const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
-        note.sentence = declarator?.init ? `Next: put the value of ${src(declarator.init)} in ${name}.` : `Next: create ${name}.`
+        note.sentence = (declarator?.init ? `Next: put the value of ${src(declarator.init)} in ${name}.` : `Next: create ${name}.`) + exportNote
     } else if (statement.type === 'IfStatement') {
         // An if written right after an else is the next question of the same chain.
         const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
@@ -89,7 +96,10 @@ export const readExecuting: Reader = (tools, moment) => {
     } else if (statement.type === 'TryStatement') {
         note.sentence = 'Next: try the code inside try.'
     } else if (statement.type === 'ClassDeclaration') {
-        note.sentence = `Next: make the class ${statement.id?.name ?? ''}.`
+        note.sentence = `Next: make the class ${statement.id?.name ?? ''}.${exportNote}`
+    } else if ((statement as ESTree.Node).type === 'ExportDefaultDeclaration') {
+        const exported = (statement as unknown as ESTree.ExportDefaultDeclaration).declaration
+        note.sentence = `Next: work out ${squash(src(exported as ESTree.Node))}, the value this file exports.`
     } else if ((statement as ESTree.Node).type === 'PropertyDefinition') {
         const field = statement as unknown as ESTree.PropertyDefinition
         note.sentence = field.static

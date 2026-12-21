@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import * as ESTree from 'estree'
-import { Host, Limit, LimitError, NO_STEP_VIEWS, StepViews, createStepViews, runProgram } from '@/core'
+import { CannotRunError, Host, Limit, LimitError, NO_STEP_VIEWS, StepViews, createStepViews, runProgram } from '@/core'
 import { ExecStep } from '@/core/types'
 
 // The steps of a program and the code they came from.
@@ -88,7 +88,7 @@ export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
                 console.error('Simulator error:', error)
                 setSimulatorError(error instanceof Error ? error.message : 'Unknown error')
                 setRunLimit(error instanceof LimitError ? error.limit : null)
-                setRunLimitLine(error instanceof LimitError ? error.line : null)
+                setRunLimitLine(error instanceof LimitError || error instanceof CannotRunError ? error.line : null)
                 setRun(NO_RUN)
             }
             // Another program may be waiting by now.

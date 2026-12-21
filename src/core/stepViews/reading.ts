@@ -39,6 +39,9 @@ export type FrameState = {
     // Set on the main program while it waits at an await of its own: the place of that await.
     // What the event loop runs meanwhile opens on top of its card.
     awaitsAt?: [number, number]
+    // `let a = 1, b = 2` makes its variables one after the other: the statement, and which
+    // of its variables is being made now.
+    declaring?: { node: ESTree.Node, index: number }
     // The loops it is in, the inner one last: for each, how many rounds it has started.
     loops?: { node: LoopNode, rounds: number }[]
     // The ifs and the `? :` whose test has its value while the code they decide is still running.

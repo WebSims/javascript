@@ -687,3 +687,34 @@ describe('an object around a plain value', () => {
         expect(viewsOf(CODE).map(view => view.sentence)).toContain('this is [String: "hi"], an object that holds "hi".')
     })
 })
+
+describe('step views of code with export', () => {
+    it('says what export does, and runs the line like any other', () => {
+        const views = viewsOf('export const price = 5\nexport default price * 2\nexport class Cart {}\nexport function half(n) { return n / 2 }')
+        const sentences = views.map(view => view.sentence)
+        expect(sentences).toContain('Next: put the value of 5 in price. export lets other files use it.')
+        expect(sentences).toContain('price now holds 5.')
+        expect(sentences).toContain('Next: work out price * 2, the value this file exports.')
+        expect(sentences).toContain('5 * 2 is 10.')
+        expect(sentences).toContain('Next: make the class Cart. export lets other files use it.')
+        expect(sentences[2]).toBe('First, the computer reads all the code. It saves the function half in memory. It makes room for price and Cart, empty for now.')
+    })
+
+    it('shows the value of export default in its line', () => {
+        const views = viewsOf('const price = 5\nexport default price * 2')
+        const worked = views.find(view => view.sentence === '5 * 2 is 10.')
+        expect(worked?.layers[0].subs.map(sub => sub.text)).toEqual(['10'])
+    })
+})
+
+describe('a line that makes several variables', () => {
+    it('names the variable each step makes', () => {
+        const sentences = viewsOf('let a = 1, b = a + 1, c\nfor (let i = 0; i < 2; i++) var x = i, y = x * 2').map(view => view.sentence)
+        expect(sentences.filter(sentence => sentence.startsWith('Next: put') || sentence.startsWith('Next: create'))).toEqual([
+            'Next: put the value of 1 in a.', 'Next: put the value of a + 1 in b.', 'Next: create c.',
+            'Next: put the value of 0 in i.',
+            'Next: put the value of i in x.', 'Next: put the value of x * 2 in y.',
+            'Next: put the value of i in x.', 'Next: put the value of x * 2 in y.',
+        ])
+    })
+})

@@ -45,7 +45,7 @@ import {
     Wrapped,
 } from "@/core/types"
 import { execHandlers } from './execution'
-import { declaresNames, hoistDeclarations, usesArguments } from './hoisting'
+import { declaresNames, hoistDeclarations, isModuleStatement, usesArguments } from './hoisting'
 import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, COLLECTION_NAMES, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
@@ -118,6 +118,32 @@ export class LimitError extends Error {
         this.limit = limit
         this.line = line
     }
+}
+
+// Code the simulator cannot run: an import, or a part of JavaScript it does not know yet.
+export class CannotRunError extends Error {
+    // the line of the code that cannot run, when that is known
+    line: number | null
+
+    constructor(message: string, node?: ESTree.BaseNode) {
+        super(message)
+        this.name = 'CannotRunError'
+        this.line = node?.loc?.start.line ?? null
+    }
+}
+
+// How a message names a part of the code the simulator does not run, where the name of the
+// part itself would say little.
+const JSX_MESSAGE = 'This code has JSX: tags like <div> inside the code. JSX is not plain JavaScript, so the simulator cannot run it.'
+const UNKNOWN_PARTS: Record<string, string> = {
+    WithStatement: "This code uses with, which the simulator can't run. JavaScript itself forbids it in strict code.",
+    JSXElement: JSX_MESSAGE,
+    JSXFragment: JSX_MESSAGE,
+}
+
+// Stops the run at code the simulator does not run yet. `what` names it, like "for await".
+export const throwCannotRun = (node: ESTree.BaseNode, what: string = node.type): never => {
+    throw new CannotRunError(UNKNOWN_PARTS[what] ?? `This code uses ${what}, which the simulator can't run yet.`, node)
 }
 
 // Thrown inside an expression like a?.b when a is null or undefined: the rest of it is skipped.
@@ -238,6 +264,8 @@ class Simulator {
     private lineStart: ESTree.BaseNode | undefined
     private host: Host
     private questionsLeft: number
+    // the program has an import or an export: it is a module, which is always strict
+    private isModule = false
     private stepExtra: Pick<ExecStep, 'lookup' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded' | 'accessor' | 'job' | 'settled'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
@@ -450,7 +478,9 @@ class Simulator {
     /* Run */
     run(): ExecStep[] {
         const program = this.ast
-        const strict = this.hasUseStrict(program.body)
+        // Code with an import or an export is a module, and a module is always strict.
+        this.isModule = program.body.some(isModuleStatement)
+        const strict = this.isModule || this.hasUseStrict(program.body)
         this.addScriptExecutionStep(program)
         let bubbleUp: BubbleUp | undefined
         try {
@@ -1190,6 +1220,8 @@ class Simulator {
         // Without an object to work on, `this` is the global object: in the main program, and in
         // a function called on its own. Strict code (a class, "use strict") gets undefined there.
         const fn = this.getCurrentFunction()
+        // The main program of a module (code with an import or an export) has no `this` either.
+        if (!fn && this.isModule) return JS_VALUE_UNDEFINED
         return fn?.strict ? found ?? JS_VALUE_UNDEFINED : this.getGlobalObject()
     }
 
@@ -1837,9 +1869,7 @@ class Simulator {
     // inside code that can pause, `this.runToEnd(this.traverseExec(…))` where it cannot.
     traverseExec(astNode: ESTree.Node, options: TraverseASTOptions): Run {
         const handler = this.execHandlers[astNode.type] as NodeHandler<typeof astNode> | undefined
-        if (!handler) {
-            throw new Error(`This code uses ${astNode.type}, which the simulator can't run yet.`)
-        }
+        if (!handler) return throwCannotRun(astNode)
         return handler.call(this, astNode, options)
     }
 
@@ -2053,7 +2083,7 @@ class Simulator {
         this.openCall(callNode, fnRef, args, calledBy)
 
         // A generator function does not run its code now: it gives a generator to run it with.
-        if (node.generator && node.async) throw new Error("This code uses async generators, which the simulator can't run yet.")
+        if (node.generator && node.async) throwCannotRun(node, 'async generators')
         if (node.generator) return startGenerator.call(this, node, fnRef, thisValue, args.length)
         // The code of the function runs on its own, not as a part of the built-in that called it.
         const nativeSite = this.nativeSite

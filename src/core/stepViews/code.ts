@@ -5,7 +5,7 @@ import type { Sub } from '@/core/stepViews/types'
 
 export type RangedNode = ESTree.Node & { range: [number, number] }
 
-export const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement', 'ClassDeclaration']
+export const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement', 'ClassDeclaration', 'ExportDefaultDeclaration']
 
 // Statements whose line is only their head, like `while (n > 0)`: the code inside runs as lines of its own.
 export const HEADED = ['IfStatement', 'WhileStatement', 'DoWhileStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement', 'SwitchStatement']

@@ -17,6 +17,23 @@ type HoistOptions = {
     strict: boolean
 }
 
+// `export const a = 1`, `export function f() {}`, `export default class A {}`: the declaration
+// behind the word export. It runs like any other: export only says that other files may use it.
+// Any other statement is given back as it is.
+export const unwrapExport = (statement: Statement): Statement => {
+    if (statement.type === 'ExportNamedDeclaration' && statement.declaration) return statement.declaration
+    if (statement.type === 'ExportDefaultDeclaration') {
+        const { declaration } = statement
+        if ((declaration.type === 'FunctionDeclaration' || declaration.type === 'ClassDeclaration') && declaration.id) return declaration as Statement
+    }
+    return statement
+}
+
+// Whether a statement is one that only a module has: an import or an export.
+export const isModuleStatement = (statement: Statement): boolean =>
+    statement.type === 'ImportDeclaration' || statement.type === 'ExportNamedDeclaration'
+    || statement.type === 'ExportDefaultDeclaration' || statement.type === 'ExportAllDeclaration'
+
 // Every name in a pattern like `x`, `[a, b]` or `{ name, age = 1 }`.
 export const getPatternNames = (pattern: ESTree.Pattern): string[] => {
     switch (pattern.type) {
@@ -35,8 +52,9 @@ const getDeclaredNames = (declaration: ESTree.VariableDeclaration) =>
 
 // The `var` names written anywhere inside a statement, except inside other functions.
 // Outside strict mode a function written inside a block is also known to the whole function.
-const collectVarNames = (statement: Statement | null | undefined, strict: boolean, isNested: boolean, names: string[]) => {
-    if (!statement) return names
+const collectVarNames = (written: Statement | null | undefined, strict: boolean, isNested: boolean, names: string[]) => {
+    if (!written) return names
+    const statement = unwrapExport(written)
     const visit = (child: Statement | null | undefined) => collectVarNames(child, strict, true, names)
     switch (statement.type) {
         case 'VariableDeclaration':
@@ -97,7 +115,8 @@ export function hoistDeclarations(this: Simulator, statements: Statement[], { is
         if (!Object.prototype.hasOwnProperty.call(scope.variables, name)) declare(name, JS_VALUE_UNDEFINED, DECLARATION_TYPE.VAR)
     }
 
-    for (const statement of statements) {
+    for (const written of statements) {
+        const statement = unwrapExport(written)
         if (statement.type === 'VariableDeclaration' && statement.kind !== 'var') {
             const type = statement.kind === 'const' ? DECLARATION_TYPE.CONST : DECLARATION_TYPE.LET
             getDeclaredNames(statement).forEach(name => declare(name, JS_VALUE_TDZ, type))
@@ -121,7 +140,7 @@ export function hoistDeclarations(this: Simulator, statements: Statement[], { is
 }
 
 // Whether a { } block declares names of its own: let, const, class or a function.
-export const declaresNames = (statements: Statement[]): boolean => statements.some(statement =>
+export const declaresNames = (statements: Statement[]): boolean => statements.map(unwrapExport).some(statement =>
     (statement.type === 'VariableDeclaration' && statement.kind !== 'var')
     || statement.type === 'ClassDeclaration'
     || statement.type === 'FunctionDeclaration')
