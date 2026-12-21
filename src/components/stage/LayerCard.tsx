@@ -341,7 +341,14 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                                 style={{ ...memoryStyle, borderColor: getKeptColor(keptNumber ?? 0) }}
                             />
                         )}
-                        <MemoryPanel ref={memoryRef} layer={layer} previous={previous} isNarrow={isNarrow} style={memoryStyle} />
+                        <MemoryPanel
+                            ref={memoryRef}
+                            layer={layer}
+                            previous={previous}
+                            isNarrow={isNarrow}
+                            width={isNarrow ? metrics.cardWidth - 2 * CARD.pad : MEMORY.width}
+                            style={memoryStyle}
+                        />
                     </div>
                 )}
             </div>
