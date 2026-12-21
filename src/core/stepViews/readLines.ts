@@ -106,20 +106,26 @@ const MEMBER_MEANINGS = {
     set: 'a function that runs when the code gives this property a value',
 }
 
-// A part of the line is about to be worked out.
-export const readEvaluating: Reader = (tools, moment) => {
-    const { code, heads, members, src } = tools
-    const { step, node, frame, note } = moment
-    const expression = node as ESTree.Expression
-    const member = members.get(step.node as ESTree.Node)
-    // Back to the head of a loop: its test is the line the computer is on now.
-    const head = heads.get(step.node as ESTree.Node)
+// Back to the head of a loop: its test is the line the computer is on now.
+const goToHead = (tools: Tools, moment: Moment) => {
+    const { step, frame } = moment
+    const head = tools.heads.get(step.node as ESTree.Node)
     if (head && frame.root !== head) {
         frame.root = head as RangedNode
         frame.subs.clear()
     }
+}
+
+// A part of the line is about to be worked out.
+export const readEvaluating: Reader = (tools, moment) => {
+    const { code, members, src } = tools
+    const { step, node, frame, note } = moment
+    const expression = node as ESTree.Expression
+    const member = members.get(step.node as ESTree.Node)
+    goToHead(tools, moment)
     if (expression.type === 'Identifier') {
-        note.sentence = `Look up ${expression.name} in memory.`
+        // Only a name built into JavaScript that is a test, like `while (undefined)`.
+        note.sentence = `Read ${expression.name}.`
     } else if (expression.type === 'Literal') {
         note.sentence = `Read the value ${src(expression)}.`
     } else if (expression.type === 'CallExpression') {
@@ -323,6 +329,8 @@ export const readEvaluated: Reader = (tools, moment) => {
     const { frame, node } = moment
     // A `? :` has its answer: nothing of it is left to pass over.
     if (node.type === 'ConditionalExpression' && frame.choices) frame.choices = frame.choices.filter(choice => choice.node !== (moment.step.node as ESTree.Node))
+    // A name or a property is read in one step, so the head of a loop can start here.
+    goToHead(tools, moment)
     readValue(tools, moment)
     readChoice(tools, moment)
     readLoopTest(tools, moment)

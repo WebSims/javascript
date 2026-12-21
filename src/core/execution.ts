@@ -73,9 +73,28 @@ function writeMember(this: Simulator, node: ESTree.MemberExpression, site: ESTre
     else this.setProperty(object, key, value, site, Boolean(options.strict))
 }
 
+// console.log, Math.max: a function built into JavaScript, read by its name from a built-in.
+// Reading it takes no step: the call it is for says what it does.
+function readBuiltInFunction(this: Simulator, node: ESTree.MemberExpression): { object: JSValue, value: JSValue } | null {
+    const { object, property } = node
+    if (node.computed || node.optional || property.type !== 'Identifier' || object.type !== 'Identifier' || !this.takesNoStep(object)) return null
+    const builtIn = this.getGlobal(object.name)
+    if (!builtIn || isNullish(builtIn)) return null
+    const value = readMember.call(this, node, builtIn, property.name)
+    return this.isNativeFunction(value) ? { object: builtIn, value } : null
+}
+
 // Reads `object.name`: leaves the value on memval and gives back the object, which a method call needs.
-function* evaluateMember(this: Simulator, node: ESTree.MemberExpression, options: TraverseASTOptions): Run<JSValue> {
-    this.addEvaluatingStep(node)
+// A property with a written name, like user.name, is read in one step, after the steps of its
+// object. One with a name to work out first, like list[i + 1], starts with a step of its own.
+// A built-in function about to be called, like list.push, takes no step: the call says what it does.
+function* evaluateMember(this: Simulator, node: ESTree.MemberExpression, options: TraverseASTOptions, isCallee = false): Run<JSValue> {
+    const builtIn = readBuiltInFunction.call(this, node)
+    if (builtIn) {
+        this.pushMemval(builtIn.value)
+        return builtIn.object
+    }
+    if (node.computed) this.addEvaluatingStep(node)
     if (node.object.type === 'Super') {
         // super.greet: the method of the class this one extends, run on the same object.
         const target = this.getSuperTarget()
@@ -104,7 +123,7 @@ function* evaluateMember(this: Simulator, node: ESTree.MemberExpression, options
     const value = readMember.call(this, node, object, key)
     this.popMemval()
     this.pushMemval(value)
-    this.addEvaluatedStep(node)
+    if (!isCallee || !this.isNativeFunction(value)) this.addEvaluatedStep(node)
     return object
 }
 
@@ -210,6 +229,7 @@ execHandlers["BlockStatement"] = function* (astNode, options) {
 
 execHandlers["ExpressionStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
+    this.startLine(astNode.expression)
     yield* this.traverseExec(astNode.expression, options)
     // No step says the line is done: the step before already shows what the line did.
     this.popMemval()
@@ -528,9 +548,9 @@ execHandlers["Literal"] = function* (astNode) {
     this.pushMemval({ type: "primitive", value: astNode.value })
 }
 
+// A name. Reading a variable is one step: its value comes out of memory. A name built into
+// JavaScript, like console or undefined, takes no step: see takesNoStep.
 execHandlers["Identifier"] = function* (astNode, options) {
-    this.addEvaluatingStep(astNode)
-
     const ownClass = this.hasNamedClassExpression ? this.lookupClassName(astNode.name) : undefined
     if (ownClass) {
         this.pushMemval(ownClass)
@@ -550,7 +570,7 @@ execHandlers["Identifier"] = function* (astNode, options) {
     const known = this.getGlobal(astNode.name)
     if (known || options.typeof) {
         this.pushMemval(known ?? JS_VALUE_UNDEFINED)
-        this.addEvaluatedStep(astNode)
+        if (!this.takesNoStep(astNode)) this.addEvaluatedStep(astNode)
         return
     }
     this.throwError(astNode, 'ReferenceError', `${astNode.name} is not defined`)
@@ -945,7 +965,7 @@ execHandlers["CallExpression"] = function* (astNode, options) {
     // A method call like user.greet() runs with `this` set to user.
     let thisValue: JSValue = JS_VALUE_UNDEFINED
     if (callee.type === 'MemberExpression') {
-        thisValue = yield* evaluateMember.call(this, callee, options)
+        thisValue = yield* evaluateMember.call(this, callee, options, true)
     } else {
         yield* this.traverseExec(callee, options)
     }
@@ -1073,8 +1093,8 @@ execHandlers["NewExpression"] = function* (astNode, options) {
     this.addEvaluatedStep(astNode)
 }
 
+// `this` is read in one step, like a variable.
 execHandlers["ThisExpression"] = function* (astNode) {
-    this.addEvaluatingStep(astNode)
     if (this.isAwaitingSuper()) {
         this.throwError(astNode, 'ReferenceError', "Must call super constructor in derived class before accessing 'this' or returning from derived constructor")
     }

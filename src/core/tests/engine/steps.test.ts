@@ -14,6 +14,9 @@ const PROGRAMS = {
     objects: 'const user = { name: "Ana", tags: ["a"] }\nuser.tags[1] = "b"\nconst { name } = user\ndelete user.name',
 }
 
+// The parts of the code that take one step, with no step that says they start.
+const ONE_STEP = ['Identifier', 'ThisExpression', 'MemberExpression', 'CallExpression', 'AssignmentExpression', 'UpdateExpression']
+
 const typesOf = (steps: ExecStep[]) => steps.map(step => step.type)
 
 const lastOf = (steps: ExecStep[]) => steps[steps.length - 1]
@@ -70,7 +73,11 @@ describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
             if (pairs[step.type]) open.push(step)
             if (step.type !== 'executed' && step.type !== 'evaluated') continue
             const at = open.map(item => item.node).lastIndexOf(step.node)
-            expect(at).toBeGreaterThanOrEqual(0)
+            if (at < 0) {
+                // The parts with one step: a name, and the expression that is a whole line.
+                expect(ONE_STEP).toContain(step.node.type)
+                continue
+            }
             // An error stops a part with an 'executed' step, even an expression.
             if (step.bubbleUp !== 'throw') expect(step.type).toBe(pairs[open[at].type])
             // Parts that a return, break, continue or error jumped out of end here too.
@@ -114,7 +121,46 @@ describe('steps that would show nothing', () => {
     })
 
     it('ends a line that is only an expression with the step of the expression', () => {
-        expect(shapeOf('let a = 1\na = 2').slice(2)).toEqual(['executing ExpressionStatement', 'evaluating AssignmentExpression', 'evaluated AssignmentExpression'])
+        expect(shapeOf('let a = 1\na = 2').slice(2)).toEqual(['executing ExpressionStatement', 'evaluated AssignmentExpression'])
+    })
+
+    it('starts the expression that is a whole line with the step of the line', () => {
+        expect(shapeOf('let a = 1\na++\nString(a)').slice(2)).toEqual([
+            'executing ExpressionStatement', 'evaluated UpdateExpression',
+            'executing ExpressionStatement', 'evaluated Identifier', 'evaluated CallExpression',
+        ])
+        // not when it is a part of a line
+        expect(shapeOf('let a = 1\nlet b = a++')).toContain('evaluating UpdateExpression')
+        expect(shapeOf('let a = 1\na = a++ + 1')).toContain('evaluating UpdateExpression')
+    })
+
+    it('reads a variable in one step', () => {
+        expect(shapeOf('let a = 1\nlet b = a').slice(2)).toEqual(['executing VariableDeclaration', 'evaluated Identifier', 'executed VariableDeclaration'])
+    })
+
+    it('takes no step for a name built into JavaScript, or for a function read from it', () => {
+        expect(shapeOf('let a = undefined\nlet b = Math\nlet c = Math.max(1, NaN)').filter(step => step.startsWith('eval'))).toEqual(['evaluating CallExpression', 'evaluated CallExpression'])
+        expect(shapeOf('console.log(1)')).toEqual(['executing ExpressionStatement', 'evaluated CallExpression'])
+        // a value of a built-in that is no function is worked out in two steps
+        expect(shapeOf('let a = Math.PI').slice(1, -1)).toEqual(['evaluated MemberExpression'])
+        // a variable of the program with the name of a built-in is a variable like any other
+        expect(shapeOf('function f(undefined, Math) { return [undefined, Math.max] }\nf(1, { max: 2 })').filter(step => /Identifier|Member/.test(step))).toEqual(['evaluated Identifier', 'evaluated Identifier', 'evaluated Identifier', 'evaluated MemberExpression'])
+    })
+
+    it('reads a property with a written name in one step, after its object', () => {
+        const code = 'const user = { name: "Ana", tags: [] }\n'
+        expect(shapeOf(`${code}let a = user.name`).slice(-3, -1)).toEqual(['evaluated Identifier', 'evaluated MemberExpression'])
+        // a name that has to be worked out starts with a step
+        expect(shapeOf(`${code}let a = user["na" + "me"]`).slice(-6, -1)).toEqual(['evaluating MemberExpression', 'evaluated Identifier', 'evaluating BinaryExpression', 'evaluated BinaryExpression', 'evaluated MemberExpression'])
+        // a built-in function that is about to be called takes no step
+        expect(shapeOf(`${code}user.tags.push(1)`).slice(-4)).toEqual(['executing ExpressionStatement', 'evaluated Identifier', 'evaluated MemberExpression', 'evaluated CallExpression'])
+        // a function of the program does
+        expect(shapeOf('const user = { hi() {} }\nuser.hi()').slice(-7, -4)).toEqual(['executing ExpressionStatement', 'evaluated Identifier', 'evaluated MemberExpression'])
+    })
+
+    it('shows a built-in name that is a test, and globalThis', () => {
+        expect(shapeOf('if (undefined) {}').slice(1, 3)).toEqual(['evaluating Identifier', 'evaluated Identifier'])
+        expect(shapeOf('let a = globalThis').slice(1, -1)).toEqual(['evaluated Identifier'])
     })
 
     it('sets up no names for a function that has none', () => {
@@ -262,7 +308,7 @@ describe('loops in the steps', () => {
 describe('the memory a step keeps', () => {
     it('shares all of it with the step before when nothing changed', () => {
         const steps = runEngine('let a = 1\nlet b = a')
-        const lookUp = steps.findIndex(step => step.type === 'evaluating' && step.node.type === 'Identifier')
+        const lookUp = steps.findIndex(step => step.type === 'executing' && step.index > 4)
         expect(steps[lookUp].memoryChange.type).toBe('none')
         expect(steps[lookUp].memvalChanges).toEqual([])
         expect(steps[lookUp].memorySnapshot).toBe(steps[lookUp - 1].memorySnapshot)
