@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.31.0 (2026-12-21)
+
+Play has a speed button: slow, normal or fast, and the choice is kept for the next visit.
+
+### New
+
+- **player:** add a speed button for play with slow, normal and fast (3613ad6)
+
 ## 2.30.0 (2026-12-21)
 
 Pressing Run on code with a mistake now explains the mistake in plain words, shows where it is, and takes you back to that line.
