@@ -270,7 +270,7 @@ export type MemoryChange =
         // A call pauses: its scopes leave memorySnapshot.scopes for memorySnapshot.paused[id]
         type: "pause_call"
         id: number
-        kind: PausedKind
+        kind: PausedKind | 'main'
         // where it pauses: before its first line, at a yield, at an await
         at: 'start' | 'yield' | 'await'
     }
@@ -278,7 +278,7 @@ export type MemoryChange =
         // A paused call goes on: its scopes are back on top of memorySnapshot.scopes
         type: "resume_call"
         id: number
-        kind: PausedKind
+        kind: PausedKind | 'main'
         // what it goes on with: a value, an error thrown where it paused, or an answer to return from there
         how: Resume['kind']
         // true the first time, when it starts from its first line
@@ -288,7 +288,12 @@ export type MemoryChange =
 // ----- Paused calls -----
 // A call that has paused in the middle and can go on later: a generator between two next()
 // calls, a function that waits at an await.
+// A step also knows 'main': the main program at an await of its own. It stays on the stacks
+// while it waits, under MAIN_PAUSE_ID, and what the event loop runs meanwhile sits on top of it.
 export type PausedKind = 'generator' | 'async'
+
+// The number the main program pauses under. No promise or generator has it.
+export const MAIN_PAUSE_ID = -1
 
 export type Paused = {
     kind: PausedKind

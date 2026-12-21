@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, it } from 'vitest'
 import { parseCode } from '@/core'
 import { getPatternNames } from '@/core/hoisting'
-import { expectSameAsNode } from '@/core/tests/run'
+import { expectSameAsModule, expectSameAsNode } from '@/core/tests/run'
 
 // Every example in the app runs like real JavaScript and ends with the same variables.
 
@@ -32,9 +32,14 @@ const programs = fs.readdirSync(PROGRAMS_DIR)
     .filter(file => file.endsWith('.js'))
     .map(file => [file, fs.readFileSync(path.join(PROGRAMS_DIR, file), 'utf8')])
 
+// Examples with an await at the top level: Node runs them inside a function, so the printed
+// lines are compared and not the variables.
+const WITH_AWAIT = ['await-main']
+
 describe('the examples', () => {
-    it.each(examples)('%s', (_, code) => {
-        expectSameAsNode(code, topLevelNames(code))
+    it.each(examples)('%s', (name, code) => {
+        if (WITH_AWAIT.includes(name)) expectSameAsModule(code)
+        else expectSameAsNode(code, topLevelNames(code))
     })
 })
 

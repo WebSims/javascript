@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { RangedNode, rangeKey } from '@/core/stepViews/code'
-import { FrameState, Reader, nameOf } from '@/core/stepViews/reading'
+import { FrameState, Moment, Reader, nameOf, release } from '@/core/stepViews/reading'
 import { startTurn } from '@/core/stepViews/readQueues'
 
 // The steps of a call that pauses in the middle and goes on later: a generator between two
@@ -20,12 +20,35 @@ const awaitsPromise = (frame: FrameState, node: RangedNode) => {
     return awaited !== undefined && frame.subs.get(rangeKey(awaited.range))?.type === 'promise'
 }
 
+// The main program, as the sentences name it when it waits at an await of its own.
+const MAIN = 'the main program'
+
+// Why a call has to wait at its await, also when the value is there already.
+const whyWait = ({ before, frame, node, memory }: Moment, title: string) => {
+    const known = new Set(before?.memorySnapshot.queues.jobs.map(job => job.id))
+    const isQueued = memory.queues.jobs.some(job => job.kind === 'await' && !known.has(job.id))
+    if (!awaitsPromise(frame, node)) return `An await always waits a turn, even for a value that is ready: the rest of ${title} goes to the microtask queue.`
+    if (isQueued) return `The promise is done already, but an await always waits a turn: the rest of ${title} goes to the microtask queue.`
+    return 'The promise it waits for is still pending.'
+}
+
 // A call pauses: its card leaves the stack and waits, and the code that woke it goes on.
 export const readPause: Reader = (tools, moment) => {
     const { show, setSub } = tools
-    const { reading, frames, frame, step, before, node, memory, value, valueText, note } = moment
+    const { reading, frames, frame, step, node, memory, value, valueText, note } = moment
     const change = step.memoryChange
     if (change.type !== 'pause_call') return
+    if (change.kind === 'main') {
+        // The main program waits at an await of its own. Its card stays where it is: what the
+        // event loop runs meanwhile opens on top of it.
+        frame.status = 'paused'
+        frame.waitingAt = node.range
+        frame.awaitsAt = node.range
+        reading.asyncCalls.set(change.id, MAIN)
+        note.sentence = `The main program pauses at this await${frame.hasLeft ? ' again' : ''}. ${whyWait(moment, MAIN)} Meanwhile the event loop runs what waits, one at a time.`
+        frame.hasLeft = true
+        return
+    }
     const caller: FrameState | undefined = frames[frames.length - 2]
     const answersAt = caller?.waitingAt ?? null
     frames.pop()
@@ -44,11 +67,7 @@ export const readPause: Reader = (tools, moment) => {
         frame.waitingAt = node.range
         if (!isFirst) note.focusOverride = null
         if (isFirst && caller && answersAt && !frame.calledBy) setSub(caller, answersAt, show(value, memory))
-        const known = new Set(before?.memorySnapshot.queues.jobs.map(job => job.id))
-        const isQueued = memory.queues.jobs.some(job => job.kind === 'await' && !known.has(job.id))
-        let why = 'The promise it waits for is still pending.'
-        if (!awaitsPromise(frame, node)) why = `An await always waits a turn, even for a value that is ready: the rest of ${title} goes to the microtask queue.`
-        else if (isQueued) why = `The promise is done already, but an await always waits a turn: the rest of ${title} goes to the microtask queue.`
+        const why = whyWait(moment, title)
         const next = isFirst
             ? `${frame.calledBy ? capitalize(frame.calledBy) : nameOf(caller, true)} gets a promise for its answer and goes on.`
             : 'The event loop goes on with what waits next.'
@@ -74,11 +93,7 @@ export const readPause: Reader = (tools, moment) => {
         const what = expression.type === 'YieldExpression' && expression.delegate ? 'hands the item' : 'hands'
         note.sentence = `${frame.title} pauses at this yield and ${what} ${valueText} to ${receiverOf(frame, caller)}. Its memory stays as it is.`
     }
-    if (caller) {
-        caller.status = 'running'
-        caller.waitingAt = null
-        caller.waitingFor = undefined
-    }
+    if (caller) release(caller)
 }
 
 // A paused call is woken up: its card comes back on top of the stack, and the code that woke it waits.
@@ -87,6 +102,19 @@ export const readResume: Reader = (tools, moment) => {
     const { reading, frames, frame, step, node, note } = moment
     const change = step.memoryChange
     if (change.type !== 'resume_call') return
+    if (change.kind === 'main') {
+        // The event loop took the rest of the main program from the microtask queue.
+        const next = `${startTurn(moment)}Next from the microtask queue: the rest of the main program.`
+        frame.status = 'running'
+        note.focusOverride = frame.awaitsAt ?? null
+        frame.waitingAt = null
+        frame.awaitsAt = undefined
+        const why = awaitsPromise(frame, node) ? 'The promise it waited for is fulfilled: it' : 'It'
+        note.sentence = change.how === 'throw'
+            ? `${next} The promise it waited for was rejected: its await throws the error.`
+            : `${next} ${why} goes on right after its await.`
+        return
+    }
     const woken = reading.paused.get(change.id)
     if (!woken) return
     reading.paused.delete(change.id)

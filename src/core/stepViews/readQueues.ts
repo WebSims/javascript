@@ -75,7 +75,7 @@ export const viewQueues = (tools: Tools, step: ExecStep, before: ExecStep | unde
         ...(job.time !== undefined ? { time: job.time } : null),
         isNew,
     })
-    let running: QueuesView['running'] = step.type === 'script_executed' ? null : 'main'
+    let running: QueuesView['running'] = step.type === 'script_executed' ? null : reading.frames[0]?.awaitsAt ? 'waits' : 'main'
     if (queues.running) running = toItem(queues.running, false)
     return {
         jobs: queues.jobs.map(job => toItem(job, added.jobs.includes(job))),
@@ -86,8 +86,8 @@ export const viewQueues = (tools: Tools, step: ExecStep, before: ExecStep | unde
 }
 
 // Said once, at the first step that runs something from a queue: the main program is over.
-export const startTurn = ({ before }: Moment) =>
-    before && !before.memorySnapshot.queues.running
+export const startTurn = ({ before, frames }: Moment) =>
+    before && !before.memorySnapshot.queues.running && !frames[0]?.awaitsAt
         ? 'The main program has no more lines to run. Now the event loop takes over: it runs what waits, one at a time. '
         : ''
 

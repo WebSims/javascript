@@ -212,3 +212,52 @@ describe('the sentences of the async examples', () => {
         }
     })
 })
+
+describe('the main program at an await of its own', () => {
+    const TEA = `const wait = ms => new Promise(done => setTimeout(done, ms))
+setTimeout(() => console.log('phone'), 50)
+await wait(100)
+const cups = 1 + await 1
+console.log(cups)
+`
+
+    it('pauses on its card while the event loop runs what waits', () => {
+        const { views, findStep } = read(TEA)
+        const pause = findStep('The main program pauses at this await.')
+        expect(pause.sentence).toBe('The main program pauses at this await. The promise it waits for is still pending. Meanwhile the event loop runs what waits, one at a time.')
+        expect(pause.layers.map(layer => [layer.id, layer.status])).toEqual([[0, 'paused']])
+        expect(pause.queues?.running).toBe('waits')
+        // The timer's function opens on top of the main program, which keeps waiting.
+        const job = findStep('The microtask queue is empty, so the clock jumps to 50 ms', pause.index)
+        expect(job.sentence).not.toContain('The main program has no more lines to run')
+        const closed = findStep('The function() card is finished.', job.index)
+        expect(closed.layers.map(layer => [layer.id, layer.status])).toEqual([[0, 'paused']])
+        expect(views[closed.index].queues?.timers.map(timer => timer.label)).toEqual(['setTimeout: resolve'])
+    })
+
+    it('goes on from the microtask queue, and waits a turn also for a plain value', () => {
+        const { findStep } = read(TEA)
+        const settle = findStep('The promise made by new Promise is fulfilled with undefined.')
+        expect(settle.sentence).toBe('The promise made by new Promise is fulfilled with undefined. The rest of the main program waited for it and goes to the microtask queue.')
+        const resume = findStep('Next from the microtask queue: the rest of the main program.', settle.index)
+        expect(resume.sentence).toBe('Next from the microtask queue: the rest of the main program. The promise it waited for is fulfilled: it goes on right after its await.')
+        expect(resume.layers.map(layer => layer.status)).toEqual(['running'])
+        expect(resume.queues?.running).toMatchObject({ label: 'rest of the main program' })
+        const again = findStep('The main program pauses at this await again.', resume.index)
+        expect(again.sentence).toBe('The main program pauses at this await again. An await always waits a turn, even for a value that is ready: the rest of the main program goes to the microtask queue. Meanwhile the event loop runs what waits, one at a time.')
+        expect(findStep('The await becomes 1.', again.index).index).toBe(again.index + 2)
+        expect(findStep('Done!').sentence).toBe('Done! cups is 2.')
+    })
+
+    it('says so when nothing is left to wake it', () => {
+        const { views } = read('const never = new Promise(() => {})\nawait never\nconsole.log("unreached")')
+        expect(views[views.length - 1].sentence).toBe('The program ends here: the main program still waits at its await, but nothing is left that could give the promise a value.')
+        expect(views[views.length - 1].output).toEqual([])
+    })
+
+    it('throws the error of a rejected promise at the await', () => {
+        const { findStep, views } = read('try {\n  await Promise.reject(new Error("no"))\n} catch (error) {\n  console.log(error.message)\n}')
+        expect(findStep('Next from the microtask queue: the rest of the main program.').sentence).toBe('Next from the microtask queue: the rest of the main program. The promise it waited for was rejected: its await throws the error.')
+        expect(views[views.length - 1].output).toEqual(['no'])
+    })
+})

@@ -4,7 +4,7 @@ import { formatError, formatShort, formatValue, isEmptyScope, isFunctionValue } 
 import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
-import { PendingCall, Reader, nameOf } from '@/core/stepViews/reading'
+import { PendingCall, Reader, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
@@ -314,9 +314,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
                 })
             }
         }
-        caller.status = 'running'
-        caller.waitingAt = null
-        caller.waitingFor = undefined
+        release(caller)
         const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? valueText)
         if (finished.accessor === 'set') {
             note.sentence = `The ${finished.title} card is finished. A setter gives no answer back.`
@@ -377,6 +375,12 @@ export const readScriptEnd: Reader = (_, moment) => {
         note.sentence = printed.startsWith('Uncaught (in promise)')
             ? `The program stopped: a promise was rejected with ${text}, and nothing caught it.`
             : `The program stopped: nothing caught the error ${text}.`
+        frames.forEach(item => { item.status = 'done' })
+        return
+    }
+    if (frames[0]?.awaitsAt) {
+        // The main program waits at an await of its own, and nothing is left that could wake it.
+        note.sentence = 'The program ends here: the main program still waits at its await, but nothing is left that could give the promise a value.'
         frames.forEach(item => { item.status = 'done' })
         return
     }

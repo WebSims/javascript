@@ -9,6 +9,7 @@ import {
     HeapRef,
     JSValue,
     JSValueReference,
+    MAIN_PAUSE_ID,
     WaitPause,
     PromiseState,
     QueuedJob,
@@ -82,10 +83,14 @@ type AsyncCall = {
     promise: HeapRef
     // the call in the code
     node: ESTree.Node
-    run: Run<BubbleUp | undefined>
+    run: Run<unknown>
     // where the call sits on the stacks while it runs
     scopeIndex: number
     memvalHeight: number
+    // the main program, run like a call: an await of its own pauses it. It gives no promise
+    // (MAIN_PAUSE_ID stands in), stays on the stacks while it waits, and an error nothing
+    // catches in it stops the program.
+    isMain?: boolean
     // the call is off the stacks, waiting
     isPaused: boolean
     // the code that called it has its promise: the call runs from the queue now
@@ -378,14 +383,20 @@ export function callAsync(this: Simulator, node: ESTree.Node, run: Run<BubbleUp 
     if (!call.isPaused) this.pushMemval(toReference(call.promise))
 }
 
+// Runs the main program until it is over or waits at an await of its own. The event loop
+// wakes it from there.
+export function runMain(this: Simulator, node: ESTree.Node, run: Run<unknown>) {
+    driveAsync.call(this, { promise: MAIN_PAUSE_ID, node, run, scopeIndex: 0, memvalHeight: 0, isPaused: false, handedOver: true, isMain: true })
+}
+
 // Runs an async call on, from its start or from the await it paused at, until it pauses again
 // or is over.
 function driveAsync(this: Simulator, call: AsyncCall, sent?: Resume) {
-    let result: IteratorResult<WaitPause, BubbleUp | undefined>
+    let result: IteratorResult<WaitPause, unknown>
     try {
         result = this.runAtBase(call.memvalHeight, () => this.drive(call.run, sent))
     } catch (bubbleUp) {
-        if (bubbleUp !== BUBBLE_UP_TYPE.THROW) throw bubbleUp
+        if (bubbleUp !== BUBBLE_UP_TYPE.THROW || call.isMain) throw bubbleUp
         // Nothing inside the function caught the error: it goes into the promise.
         this.clearMemval(call.memvalHeight)
         settle.call(this, call.promise, 'rejected', this.thrownValue)
@@ -393,6 +404,7 @@ function driveAsync(this: Simulator, call: AsyncCall, sent?: Resume) {
         return
     }
     if (result.done) {
+        if (call.isMain) return
         // What the function gives back goes into the promise.
         resolvePromise.call(this, call.promise, this.popMemval(), call.node)
         addSettleStep.call(this, call.node, call.promise)
@@ -422,6 +434,10 @@ function pauseAsync(this: Simulator, call: AsyncCall, pause: WaitPause) {
         queueReaction.call(this, reaction, 'fulfilled', value)
     }
     call.isPaused = true
+    if (call.isMain) {
+        this.addMainStep(node, 'pause')
+        return
+    }
     // The first time, the code that called the function gets its promise as the answer. Later
     // nobody waits for an answer: the event loop goes on to the next job.
     this.addPauseStep(node, call.promise, 'async', 'await', call.scopeIndex, call.memvalHeight, toReference(call.promise))
@@ -431,10 +447,14 @@ function pauseAsync(this: Simulator, call: AsyncCall, pause: WaitPause) {
 // The promise an async call waited for has its value: the call comes back on the stacks and
 // runs on from its await.
 function resumeAsync(this: Simulator, call: AsyncCall, node: ESTree.Node, sent: Resume) {
-    const place = this.addResumeStep(node, call.promise, sent.kind, false)
     call.isPaused = false
-    call.scopeIndex = place.scopeIndex
-    call.memvalHeight = place.memvalHeight
+    if (call.isMain) {
+        this.addMainStep(node, sent.kind)
+    } else {
+        const place = this.addResumeStep(node, call.promise, sent.kind, false)
+        call.scopeIndex = place.scopeIndex
+        call.memvalHeight = place.memvalHeight
+    }
     driveAsync.call(this, call, sent)
 }
 

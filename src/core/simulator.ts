@@ -36,6 +36,7 @@ import {
     CollectionKind,
     Paused,
     PausedKind,
+    MAIN_PAUSE_ID,
     Resume,
     Pause,
     WaitPause,
@@ -46,7 +47,7 @@ import { coerceHandlers } from './coercion'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, COLLECTION_NAMES, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
 import { ENTRY_KEY, ENTRY_VALUE, ITERATOR_KEY, ITERATOR_METHOD, TO_STRING_TAG_KEY, WELL_KNOWN_KEYS, isSpecialKey, isSymbolKey, keyLabel, privateKey, symbolKey } from './keys'
-import { EventLoop, callAsync, createEventLoop, describeQueues, runEventLoop } from './promises'
+import { EventLoop, callAsync, createEventLoop, describeQueues, runEventLoop, runMain } from './promises'
 import { readRegExpProperty } from './regexp'
 import { Iteration, NativeIterator, collectItems, openIteration } from './iteration'
 import { startGenerator } from './generators'
@@ -413,13 +414,13 @@ class Simulator {
         this.addScriptExecutionStep(program)
         let bubbleUp: BubbleUp | undefined
         try {
-            this.runToEnd(this.runInScope(program, SCOPE_KIND.PROGRAM, null, () => {
+            runMain.call(this, program, this.runInScope(program, SCOPE_KIND.PROGRAM, null, () => {
                 hoistDeclarations.call(this, program.body, { isFunctionScope: true, strict })
             }, function* () {
                 yield* this.runStatements(program.body, { strict })
-                // The main program is over. What waits in the queues runs now.
-                runEventLoop.call(this)
             }))
+            // The main program is over, or waits at an await. What waits in the queues runs now.
+            runEventLoop.call(this)
         } catch (error) {
             if (isHostOverflow(error)) {
                 throw new LimitError('depth', 'This code calls functions inside other functions, deeper than the simulator can follow, so it was stopped. Is there a function that calls itself without end?')
@@ -1837,6 +1838,15 @@ class Simulator {
         this.stepMemoryChange = { type: "resume_call", id, kind, how, isStart }
         this.addStep(astNode, EXEC_STEP_TYPE.RESUME)
         return place
+    }
+
+    // Says in a step that the main program pauses at an await of its own, or goes on from it
+    // (`how`). Nothing leaves the stacks: see MAIN_PAUSE_ID.
+    addMainStep(astNode: ESTree.BaseNode, how: 'pause' | Resume['kind']) {
+        this.stepMemoryChange = how === 'pause'
+            ? { type: "pause_call", id: MAIN_PAUSE_ID, kind: 'main', at: 'await' }
+            : { type: "resume_call", id: MAIN_PAUSE_ID, kind: 'main', how, isStart: false }
+        this.addStep(astNode, how === 'pause' ? EXEC_STEP_TYPE.PAUSE : EXEC_STEP_TYPE.RESUME)
     }
 
     // Calls any function, the program's own or a built-in one, and gives back its answer.

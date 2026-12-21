@@ -462,8 +462,9 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         for (const entry of step.consoleAdded ?? []) printed.push(formatEntry(entry, heap))
         if (step.scopeIndex > maxScopeIndex) maxScopeIndex = step.scopeIndex
 
-        // A call paused or was woken up: it is still the same call.
-        if (step.memoryChange.type === 'pause_call') {
+        // A call paused or was woken up: it is still the same call. The main program keeps its
+        // place on the stack when it waits at an await of its own, so nothing is noted for it.
+        if (step.memoryChange.type === 'pause_call' && step.memoryChange.kind !== 'main') {
             const call = calls.get(closing.id)
             if (call) (call.pauses ??= []).push(step.index)
             // Its memory is off the stack: a function made in it still finds its variables there.

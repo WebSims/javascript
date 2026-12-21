@@ -36,6 +36,9 @@ export type FrameState = {
     isAsync?: boolean
     // Set once an async call has paused: the code that called it has its promise and went on.
     hasLeft?: boolean
+    // Set on the main program while it waits at an await of its own: the place of that await.
+    // What the event loop runs meanwhile opens on top of its card.
+    awaitsAt?: [number, number]
     // The for...of loops it is in, the inner one last: for each, how many rounds it has started.
     loops?: { node: ESTree.ForOfStatement, rounds: number }[]
     // The ifs and the `? :` whose test has its value while the code they decide is still running.
@@ -78,6 +81,14 @@ export type Reading = {
     asyncCalls: Map<number, string>
     // the title of an async call that closed in the step before: its promise gets the answer next
     closedAsync: string | null
+}
+
+// The call a card waited for is over or has paused: the card goes on. The main program that
+// waits at an await of its own goes back to waiting there.
+export const release = (caller: FrameState) => {
+    caller.status = caller.awaitsAt ? 'paused' : 'running'
+    caller.waitingAt = caller.awaitsAt ?? null
+    caller.waitingFor = undefined
 }
 
 const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs), loops: frame.loops?.map(loop => ({ ...loop })), choices: frame.choices?.map(choice => ({ ...choice })) })

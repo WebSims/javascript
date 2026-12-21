@@ -327,7 +327,9 @@ type NodeTimer = {
 // each time code in the context is over, so promise jobs run in Node's own order. Timers wait on
 // a clock that jumps, like the engine's: the next one runs when nothing else is left, and two
 // with the same time run in the order they were set. A wait under 1 ms counts as 1 ms, as in Node.
-export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
+// `asModule`: the code has an await at its top level. A script in Node cannot have one, so the
+// code runs inside an async function there. Its variables are then not global: compare prints.
+export const nodeOutcome = (code: string, names: string[] = [], asModule = false): Outcome => {
     const logs: Plain[][] = []
     // `groups`: how many console.group are open around the line.
     const print = (type: string, values: unknown[], groups = 0) => {
@@ -410,7 +412,8 @@ export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
         }
     }`, context)
     try {
-        vm.runInContext(code, context, { timeout: 2000 })
+        const script = asModule ? `(async () => {\n${code}\n})().catch(error => { globalThis.mainFailed = { error } })` : code
+        vm.runInContext(script, context, { timeout: 2000 })
         while (timers.length > 0) {
             const timer = timers.shift() as NodeTimer
             clock = Math.max(clock, timer.time)
@@ -420,6 +423,8 @@ export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
             running = null
             if (timer.repeats && !timer.cleared) insert({ ...timer, time: clock + timer.delay })
         }
+        const failed = vm.runInContext('globalThis.mainFailed', context) as { error: unknown } | undefined
+        if (failed) return { error: describeNodeError(failed.error), logs }
         const values = vm.runInContext(`[${names.join(', ')}]`, context) as unknown[]
         return { logs, values: [...values].map(value => nodeToPlain(value)) }
     } catch (error) {
@@ -431,4 +436,9 @@ export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
 // and the same printed lines. `limits` are for the engine's run.
 export const expectSameAsNode = (code: string, names: string[] = [], limits?: Partial<Limits>) => {
     expect(engineOutcome(code, names, limits)).toEqual(nodeOutcome(code, names))
+}
+
+// The same for code with an await at its top level: the same printed lines, or the same error.
+export const expectSameAsModule = (code: string) => {
+    expect(engineOutcome(code)).toEqual(nodeOutcome(code, [], true))
 }

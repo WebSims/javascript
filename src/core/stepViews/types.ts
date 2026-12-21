@@ -161,8 +161,9 @@ export type QueuesView = {
     timers: QueueItem[]
     // the simulator's clock, in milliseconds
     clock: number
-    // what runs now: the main program, something taken from a queue, or nothing once all is done
-    running: QueueItem | 'main' | null
+    // what runs now: the main program, something taken from a queue, nothing while the main
+    // program waits at an await of its own ('waits'), or nothing once all is done
+    running: QueueItem | 'main' | 'waits' | null
 }
 
 export type StepView = {

@@ -48,6 +48,7 @@ const Empty: React.FC = () => <p className='px-2 text-xs text-slate-400'>empty</
 
 const describeRunning = (running: QueuesView['running']) => {
     if (running === 'main') return 'the main program'
+    if (running === 'waits') return 'nothing: the main program waits'
     if (running === null) return 'nothing left'
     return running.label
 }
@@ -63,7 +64,7 @@ const QueuePanel: React.FC<QueuePanelProps> = ({ queues, isNarrow }) => {
 
     const lists = (
         <>
-            <p className={cn('flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs', running === 'main' || running === null ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-950')}>
+            <p className={cn('flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs', typeof running === 'string' || running === null ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-950')}>
                 <Play aria-hidden='true' className='h-3 w-3 shrink-0' fill='currentColor' strokeWidth={0} />
                 <span className='shrink-0 font-semibold'>Runs now:</span>
                 <span className='min-w-0 truncate font-code font-semibold' title={describeRunning(running)}>{describeRunning(running)}</span>

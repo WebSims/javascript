@@ -1,5 +1,4 @@
 import * as ESTree from 'estree'
-import { parse } from 'hermes-parser'
 import Simulator, { Limits } from '@/core/simulator'
 import { ExecStep } from '@/core/types'
 
@@ -7,7 +6,7 @@ import { ExecStep } from '@/core/types'
 // A lesson, the voice or a new page needs nothing else from this folder to run a program.
 
 // The code as a tree of parts (ESTree), with its tokens. Throws where the code has a mistake.
-export const parseCode = (code: string): ESTree.Program => parse(code, { tokens: true })
+export { parseCode } from '@/core/parse'
 
 // Every step of the program, each with what it changes in memory.
 // Throws a LimitError when the run is too long or too big to show.
