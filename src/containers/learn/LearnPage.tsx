@@ -10,7 +10,8 @@ import PathTrail, { TrailPoint } from '@/components/learn/PathTrail'
 import Stars from '@/components/learn/Stars'
 import { isMotionReduced } from '@/components/stage/motion'
 import { useResponsive } from '@/hooks/useResponsive'
-import { LESSONS } from '@/lessons/lessons'
+import { LESSONS, UNITS } from '@/lessons/lessons'
+import { Lesson, Unit } from '@/lessons/types'
 import { STARS_PER_LESSON, countAllStars, countDone, getDay, getNextUp, getStreak, useProgress } from '@/lessons/progress'
 
 // The trail swings from side to side, each stop toward its own card: where a lesson's stop
@@ -18,8 +19,26 @@ import { STARS_PER_LESSON, countAllStars, countDone, getDay, getNextUp, getStrea
 const SWING = [1, -1]
 // The sizes of the trail, in pixels: how tall a lesson's row is, how wide the trail's own
 // column is, and how far a stop swings. A wide screen has cards on both sides of the trail.
-const WIDE = { row: 152, column: 208, swing: 60 }
-const NARROW = { row: 176, column: 64, swing: 7 }
+// `head` is how tall the row of a unit's heading is.
+const WIDE = { row: 152, column: 208, swing: 60, head: 112 }
+const NARROW = { row: 176, column: 64, swing: 7, head: 104 }
+
+// Where everything on the path stands, from the top down: the heading of each unit, then its
+// lessons. `top` is in pixels, `index` is the place of a lesson among all lessons.
+const layoutPath = (sizes: typeof WIDE) => {
+    const heads: { unit: Unit, number: number, top: number }[] = []
+    const stops: { lesson: Lesson, index: number, top: number }[] = []
+    let top = 0
+    UNITS.forEach((unit, unitIndex) => {
+        heads.push({ unit, number: unitIndex + 1, top })
+        top += sizes.head
+        unit.lessons.forEach(lesson => {
+            stops.push({ lesson, index: stops.length, top })
+            top += sizes.row
+        })
+    })
+    return { heads, stops, height: top }
+}
 
 // One number the learner has earned, with what it counts.
 const Stat: React.FC<{ icon: React.ReactNode, value: string, label: string }> = ({ icon, value, label }) => (
@@ -47,9 +66,10 @@ const LearnPage: React.FC = () => {
     // The trail is walked as far as the last lesson that is done, or the one to do next.
     const reached = Math.max(LESSONS.map(lesson => !!progress[lesson.id]?.done).lastIndexOf(true), LESSONS.indexOf(nextUp)) + 1
 
-    const points: TrailPoint[] = LESSONS.map((_, index) => ({
+    const path = layoutPath(sizes)
+    const points: TrailPoint[] = path.stops.map(({ index, top }) => ({
         x: sizes.column / 2 + SWING[index % SWING.length] * sizes.swing,
-        y: sizes.row * index + sizes.row / 2,
+        y: top + sizes.row / 2,
     }))
 
     // The lessons come in one after another, and the next one to do keeps a slow pulse.
@@ -84,7 +104,7 @@ const LearnPage: React.FC = () => {
                             Learn JavaScript by watching it run
                         </h1>
                         <p data-hero='' className='mt-3 max-w-xl text-base leading-relaxed text-slate-600 lg:text-lg'>
-                            {LESSONS.length} short lessons, from your first line of code to a function that calls itself.
+                            {LESSONS.length} short lessons in {UNITS.length} units, from your first line of code to a function that calls itself.
                             You say what the code will do. Then you watch the computer do it, one small step at a time.
                         </p>
                         <div data-hero='' className='mt-6 flex flex-col items-center gap-3'>
@@ -114,11 +134,34 @@ const LearnPage: React.FC = () => {
                         </div>
                     </div>
 
-                    <ol className='relative mt-10' style={{ height: sizes.row * LESSONS.length }}>
+                    <ol className='relative mt-8' style={{ height: path.height }}>
                         <li aria-hidden='true' className='absolute top-0 lg:left-1/2 lg:-translate-x-1/2' style={{ width: sizes.column }}>
-                            <PathTrail points={points} reached={reached} width={sizes.column} height={sizes.row * LESSONS.length} />
+                            <PathTrail points={points} reached={reached} width={sizes.column} height={path.height} />
                         </li>
-                        {LESSONS.map((lesson, index) => {
+                        {path.heads.map(({ unit, number, top }) => {
+                            const unitDone = unit.lessons.filter(lesson => progress[lesson.id]?.done).length
+                            const isUnitDone = unitDone === unit.lessons.length
+                            return (
+                                <li key={unit.id} className='absolute left-0 right-0 flex items-center justify-center' style={{ top, height: sizes.head }}>
+                                    {/* The trail goes on behind the heading. */}
+                                    <div data-card='' className='relative z-20 flex w-full max-w-lg items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-left shadow-md'>
+                                        <div className='min-w-0 flex-1'>
+                                            <p className='text-[11px] font-semibold uppercase tracking-wide text-blue-300'>Unit {number}</p>
+                                            <h2 className='text-lg font-bold leading-tight tracking-tight text-white'>{unit.title}</h2>
+                                            <p className='mt-0.5 text-sm leading-snug text-slate-300'>{unit.summary}</p>
+                                        </div>
+                                        <p
+                                            aria-label={`${unitDone} of ${unit.lessons.length} lessons done`}
+                                            className={cn('flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold', isUnitDone ? 'bg-emerald-500 text-white' : 'bg-white/10 text-slate-200')}
+                                        >
+                                            {isUnitDone && <CheckIcon aria-hidden='true' className='size-3.5' strokeWidth={3} />}
+                                            {unitDone} / {unit.lessons.length}
+                                        </p>
+                                    </div>
+                                </li>
+                            )
+                        })}
+                        {path.stops.map(({ lesson, index, top }) => {
                             const lessonProgress = progress[lesson.id]
                             const isDone = !!lessonProgress?.done
                             const isNext = lesson === nextUp && !isAllDone
@@ -127,7 +170,7 @@ const LearnPage: React.FC = () => {
                                 <li
                                     key={lesson.id}
                                     className='absolute left-0 right-0'
-                                    style={{ top: sizes.row * index, height: sizes.row }}
+                                    style={{ top, height: sizes.row }}
                                 >
                                     <div
                                         data-stop=''
@@ -170,10 +213,10 @@ const LearnPage: React.FC = () => {
                                                     ? <span className='rounded-full bg-blue-700 px-2.5 py-0.5 text-xs font-semibold text-white'>{hasStarted ? 'Next' : 'Start here'}</span>
                                                     : <Stars progress={lessonProgress} />}
                                             </div>
-                                            <h2 className='mt-1 flex items-center gap-1 text-lg font-bold leading-tight tracking-tight text-slate-950'>
+                                            <h3 className='mt-1 flex items-center gap-1 text-lg font-bold leading-tight tracking-tight text-slate-950'>
                                                 {lesson.title}
                                                 <ArrowRightIcon aria-hidden='true' className='size-4 shrink-0 -translate-x-1 text-blue-700 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100' />
-                                            </h2>
+                                            </h3>
                                             <p className='mt-1 text-sm leading-snug text-slate-600'>{lesson.summary}</p>
                                             <p className='mt-2.5 flex flex-wrap gap-1.5'>
                                                 {lesson.words.map(word => (
