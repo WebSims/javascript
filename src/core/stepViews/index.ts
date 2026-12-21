@@ -224,9 +224,11 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
         const subs = outermostSubs(frame.subs.values(), frame.codeRange)
         const skipped = (frame.choices ?? []).flatMap(choice => choice.skipped ? [choice.skipped] : [])
+        const loops = (frame.loops ?? []).filter(loop => loop.rounds > 0).map(loop => ({ at: (loop.node as RangedNode).range[0], round: loop.rounds }))
         return {
             ...(uses.length > 0 ? { uses } : null),
             ...(skipped.length > 0 ? { skipped } : null),
+            ...(loops.length > 0 ? { loops } : null),
             id: frame.id,
             depth,
             scopeIndex: groups[depth]?.[0]?.scopeIndex ?? depth,

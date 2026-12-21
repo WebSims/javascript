@@ -12,6 +12,8 @@ export const HEADED = ['IfStatement', 'WhileStatement', 'DoWhileStatement', 'For
 
 export const LOOPS = ['WhileStatement', 'DoWhileStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement']
 
+export type LoopNode = ESTree.WhileStatement | ESTree.DoWhileStatement | ESTree.ForStatement | ESTree.ForOfStatement | ESTree.ForInStatement
+
 // The parts of a statement's head, like the test of a while loop, each with the statement it belongs to.
 // When the computer works on one of them again, that statement is the line it is on.
 export const findHeads = (program: ESTree.Node) => {

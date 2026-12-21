@@ -75,6 +75,9 @@ export type Layer = {
     // The code the computer passes over for now: the side of an if, or of a `? :`, that its test
     // did not pick. It stays until that if is finished.
     skipped?: [number, number][]
+    // The loops that run now, the inner one last: where each one starts in the code, and which
+    // round it is in. A loop that has not started a round yet is not listed.
+    loops?: { at: number, round: number }[]
     status: LayerStatus
     waitingFor?: string
     result?: Shown

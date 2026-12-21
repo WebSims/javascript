@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, isInside, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeNative, describePrint } from '@/core/stepViews/words'
 import { JSValue } from '@/core/types'
@@ -15,7 +15,7 @@ import { explainError } from '@/core/stepViews/errorHelp'
 
 // A statement is about to run: it becomes the line the card is on.
 // The for...of loop that gives this variable its value each round, when the call is in one.
-const findLoopOf = (frame: FrameState, left: ESTree.Node) => [...(frame.loops ?? [])].reverse().find(loop => loop.node.left === left)
+const findLoopOf = (frame: FrameState, left: ESTree.Node) => [...(frame.loops ?? [])].reverse().find(loop => (loop.node.type === 'ForOfStatement' || loop.node.type === 'ForInStatement') && loop.node.left === left)
 
 const isSameValue = (a: JSValue | undefined, b: JSValue) =>
     !!a && (a.type === 'reference' ? b.type === 'reference' && a.ref === b.ref : b.type === 'primitive' && Object.is(a.value, b.value))
@@ -23,6 +23,7 @@ const isSameValue = (a: JSValue | undefined, b: JSValue) =>
 // Where the item of this round of a for...of loop comes from: the item of the array the loop
 // goes through, when that array is in a variable and still holds the item there.
 const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory'], written: JSValue) => {
+    if (loop.node.type !== 'ForOfStatement') return null
     const { right } = loop.node
     if (right.type !== 'Identifier') return null
     const scope = memory.scopes[findScopeIndexOf(memory.scopes, right.name)]
@@ -38,9 +39,12 @@ export const readExecuting: Reader = (tools, moment) => {
     const { code, src } = tools
     const { node, frame, note } = moment
     const statement = node as ESTree.Statement
-    // A for...of loop starts, or starts its next round with the variable in its head.
-    if (statement.type === 'ForOfStatement') {
-        frame.loops = [...(frame.loops ?? []).filter(loop => loop.node !== statement), { node: statement, rounds: 0 }]
+    // A loop the code has left without finishing it, by an error, is over.
+    if (frame.loops) frame.loops = frame.loops.filter(loop => isInside(node.range, (loop.node as RangedNode).range))
+    // A loop starts. Or a for...of loop starts its next round, with the variable in its head.
+    // A do-while loop is in its first round at once: it runs before it tests.
+    if (LOOPS.includes(statement.type)) {
+        frame.loops = [...(frame.loops ?? []).filter(loop => loop.node !== statement), { node: statement as LoopNode, rounds: statement.type === 'DoWhileStatement' ? 1 : 0 }]
     } else {
         const loop = findLoopOf(frame, statement)
         if (loop) loop.rounds++
@@ -296,6 +300,24 @@ const readChoice = (tools: Tools, moment: Moment) => {
     }
 }
 
+// The test of a loop has its value: the next round starts, or the loop ends. The sentence
+// counts the rounds.
+const readLoopTest = (tools: Tools, moment: Moment) => {
+    const { step, frame, value, note } = moment
+    const loop = tools.heads.get(step.node as ESTree.Node)
+    const isTest = loop && (loop.type === 'ForStatement' || loop.type === 'WhileStatement' || loop.type === 'DoWhileStatement') && loop.test === (step.node as ESTree.Node)
+    const entry = [...(frame.loops ?? [])].reverse().find(item => item.node === loop)
+    if (!isTest || !entry || !value || step.bubbleUp) return
+    const isYes = isTaken(value)
+    const counts = value.type === 'primitive' && typeof value.value === 'boolean' ? '' : ` That counts as ${isYes}.`
+    if (isYes) {
+        entry.rounds++
+        note.sentence += `${counts} Round ${entry.rounds} starts.`
+    } else {
+        note.sentence += `${counts} ${entry.rounds === 0 ? 'The loop never runs' : `The loop ends after ${entry.rounds} ${entry.rounds === 1 ? 'round' : 'rounds'}`}.`
+    }
+}
+
 // A part of the line has its value: the value takes its place in the code.
 export const readEvaluated: Reader = (tools, moment) => {
     const { frame, node } = moment
@@ -303,6 +325,7 @@ export const readEvaluated: Reader = (tools, moment) => {
     if (node.type === 'ConditionalExpression' && frame.choices) frame.choices = frame.choices.filter(choice => choice.node !== (moment.step.node as ESTree.Node))
     readValue(tools, moment)
     readChoice(tools, moment)
+    readLoopTest(tools, moment)
 }
 
 const readValue: Reader = (tools, moment) => {
@@ -448,7 +471,7 @@ export const readExecuted: Reader = (tools, moment) => {
     const { show, noteType, findOwner } = tools
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const statement = node as ESTree.Statement
-    if (statement.type === 'ForOfStatement' && frame.loops) frame.loops = frame.loops.filter(loop => loop.node !== statement)
+    if (LOOPS.includes(statement.type) && frame.loops) frame.loops = frame.loops.filter(loop => loop.node !== (statement as ESTree.Node))
     if (statement.type === 'IfStatement') frame.choices?.forEach(choice => { if (choice.node === (step.node as ESTree.Node)) choice.isOver = true })
     if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
         frame.status = 'returning'

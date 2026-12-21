@@ -1,4 +1,5 @@
 import React, { useRef } from 'react'
+import { Repeat } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
 import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, pageLines, toLines, toPieces } from '@/components/stage/geometry'
@@ -18,6 +19,10 @@ type CodeSheetProps = {
 
 const keyOf = (range: Range) => `${range[0]}:${range[1]}`
 
+// The word "round" on a loop's line needs this many characters of free room after the code.
+// The widest line of the code has 3 of them (see getMetrics).
+const ROUND_ROOM = 6
+
 // How much of code that is passed over still shows.
 const SKIPPED_OPACITY = 0.32
 
@@ -34,6 +39,32 @@ const getBand = (code: string, layer: Layer, marks: Range[], metrics: Metrics) =
         height: Math.max(count, 1) * metrics.line - 4,
         opacity: count > 0 && count <= 2 ? 1 : 0,
     }
+}
+
+// Which round a loop is in, on the line the loop starts on. It pops when the next round starts.
+// `isShort` when the line leaves no room for the word.
+const RoundBadge: React.FC<{ round: number, before: number | undefined, isShort: boolean }> = ({ round, before, isShort }) => {
+    const badgeRef = useRef<HTMLSpanElement>(null)
+    useFilmParts(film => {
+        if (before === round) return
+        film.add(badgeRef.current, [{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: TIMING.pop, easing: EASING.pop })
+    })
+    return (
+        <span
+            ref={badgeRef}
+            data-round={round}
+            aria-label={`round ${round} of this loop`}
+            className={cn(
+                'flex shrink-0 items-center gap-[0.3em] rounded-full bg-sky-100 px-[0.6em] py-[0.15em] font-sans text-[0.62em] font-semibold leading-none text-sky-800 ring-1 ring-sky-300',
+                // With room it follows the code. Without, it keeps to the right edge, where a
+                // value that makes the line longer cannot push it out of sight.
+                isShort ? 'absolute right-1.5 top-[calc(50%-0.75em)] origin-right' : 'ml-[1.2em] origin-left self-center',
+            )}
+        >
+            <Repeat aria-hidden='true' className='size-[1em]' />
+            {isShort ? round : `round ${round}`}
+        </span>
+    )
 }
 
 // The mark on the part in focus. A call that gives its answer back marks nothing. A call that
@@ -53,6 +84,12 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
     // The code that is passed over is made of pieces of its own, so it can fade.
     const pieces = toPieces(code, layer.codeRange, layer.subs, layer.focus, [...marks, ...(layer.skipped ?? [])])
     const { lines, hasLinesAbove, hasLinesBelow } = pageLines(toLines(code, pieces))
+    // the loops that run, by the number of the line each one starts on
+    const lineOf = (position: number) => code.slice(0, position).split('\n').length
+    const rounds = new Map((layer.loops ?? []).map(loop => [lineOf(loop.at), loop]))
+    const roundsBefore = new Map((previous?.loops ?? []).map(loop => [loop.at, loop.round]))
+    const allLines = code.split('\n')
+    const longest = Math.max(...allLines.map(line => line.length))
     const isReturning = layer.status === 'returning'
     const isWaiting = layer.status === 'waiting'
     const isPaused = layer.status === 'paused'
@@ -113,7 +150,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
 
             <div ref={linesRef} className='relative' style={{ paddingTop: CODE.padY }}>
                 {lines.map(line => (
-                    <div key={line.number} className='flex' style={{ height: metrics.line }}>
+                    <div key={line.number} className='relative flex' style={{ height: metrics.line }}>
                         <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal text-slate-300' style={{ width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
                             {line.number}
                         </span>
@@ -148,6 +185,13 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                                 }}
                             </CodeRow>
                         </span>
+                        {rounds.has(line.number) && (
+                            <RoundBadge
+                                round={rounds.get(line.number)?.round ?? 1}
+                                before={previous ? roundsBefore.get(rounds.get(line.number)?.at ?? -1) : rounds.get(line.number)?.round}
+                                isShort={(allLines[line.number - 1]?.length ?? 0) > longest - ROUND_ROOM}
+                            />
+                        )}
                     </div>
                 ))}
             </div>
