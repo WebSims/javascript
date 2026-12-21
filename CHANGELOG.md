@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.59.0 (2026-12-21)
+
+Code that gives a `const` a new value (`const max = 3; max = 5`, or `for (const i = 0; i < 3; i++)`) now runs up to that line and stops there with JavaScript's own error and what it means, instead of being refused as a syntax mistake before it starts.
+
+### New
+
+- **engine:** run code that gives a const a new value up to the line that throws (9e5e670)
+- **examples:** add an example of const and let (4c08bd8)
+
 ## 2.58.0 (2026-12-21)
 
 Tap a variable in memory to see every value it has held so far, with the line that set each one. Tap a value to go back to that step.
