@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { Asked, TryState, askQuestion, getBeatAt, getBeatSteps, getTryState, isPickComplete, isPickRight } from '@/lessons/beats'
 import { XP, getDay, getStreak, useProgress } from '@/lessons/progress'
-import { getQuestionKey, gradeAnswer } from '@/lessons/review'
+import { getQuestionKey, gradeAnswer, isReady as isQuestionReady, readReview } from '@/lessons/review'
 import { playSound } from '@/components/learn/sounds'
 import { Beat, Lesson, LessonProgress, Picked } from '@/lessons/types'
 
@@ -13,6 +13,8 @@ type LessonPhase = 'watch' | 'try'
 export type Answer = {
     picked: Picked | null
     isRight: boolean
+    // the points it gave, where the place that asked keeps them with the answer
+    xp?: number
 }
 
 export type LessonRun = {
@@ -147,24 +149,30 @@ export const useLessonRun = (lesson: Lesson, { asksApart = false }: LessonRunOpt
 
     // Watched to the end: a star, and one more when every answer is right by now. The points
     // for the lesson come once, however often its end is reached.
+    const [wasDone] = useState(!!progress[lesson.id]?.done)
     const hasFinishedRef = useRef(false)
     useEffect(() => {
         if (!isAtEnd || phase !== 'watch') return
         const isSharp = lesson.beats.every((item, position) => !item.question || answers[position]?.isRight)
         earn(lesson.id, { done: true, sharp: isSharp })
-        if (!hasFinishedRef.current) earnXp(XP.lesson, true)
+        // watching it again counts for the day, and gives no points
+        if (!hasFinishedRef.current) earnXp(wasDone ? 0 : XP.lesson, true)
         hasFinishedRef.current = true
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAtEnd, phase])
 
     const answer = (picked: Picked | null, isRight: boolean) => {
-        setAnswers(now => ({ ...now, [beatIndex]: { picked, isRight } }))
+        // A right answer gives points when the question is new or due again: doing a lesson
+        // twice in a row wins nothing the second time.
+        const key = getQuestionKey(lesson.id, beat.at)
+        const xp = isRight && isQuestionReady(readReview(), key, getDay()) ? XP.answer : 0
+        setAnswers(now => ({ ...now, [beatIndex]: { picked, isRight, xp } }))
         setPick(undefined)
         setCombo(now => isRight ? now + 1 : 0)
         if (!isRight) setMissed(now => now.includes(beatIndex) ? now : [...now, beatIndex])
-        if (isRight) earnXp(XP.answer)
+        if (xp > 0) earnXp(xp)
         // the question comes back in practice: soon when it went wrong
-        gradeAnswer(getQuestionKey(lesson.id, beat.at), isRight)
+        gradeAnswer(key, isRight)
         playSound(isRight ? 'right' : 'wrong')
     }
 

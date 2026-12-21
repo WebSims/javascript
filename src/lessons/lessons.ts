@@ -25,7 +25,7 @@ age = 13
             say: 'The computer made two empty boxes in its memory: `age` and `name`. A box with a name is a **variable**. This line puts 12 in `age`. Watch the value fly into its box.',
             question: {
                 kind: 'line',
-                ask: 'First a warm-up. Which line will the computer run after this one?',
+                ask: 'Which line will the computer run after this one?',
                 why: 'The computer reads code like you read a page: line after line, from the top down.',
             },
         },
