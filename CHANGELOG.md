@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.73.0 (2026-12-21)
+
+An address that leads nowhere shows a page that says so and leads to the playground and the lessons, where the screen was empty before.
+
+### New
+
+- **nav:** show a page for addresses that lead nowhere (bcee831)
+
 ## 2.72.1 (2026-12-21)
 
 The code editor comes with the app instead of a CDN: no more editor errors on some loads, and it works where CDNs are blocked.
