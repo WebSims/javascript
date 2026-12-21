@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.44.0 (2026-12-21)
+
+A bracket that is never closed is now marked where it is, in the editor too, with a button that takes you there.
+
+### New
+
+- **playground:** mark a mistake at the bracket that is never closed, in the editor too (8a9ffb0)
+
 ## 2.43.0 (2026-12-21)
 
 A function called on its own now gets the global object as `this`, as in JavaScript: a method taken off its object reads undefined, and a class-like function called without `new` makes global variables you can see. `globalThis` works too.
