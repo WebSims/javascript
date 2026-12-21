@@ -11,6 +11,7 @@ import LayerCard, { FarCard } from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
 import { Packet, Pulses, Route, Spot } from '@/components/stage/Flights'
 import { CallLine, CallLines, CallStems, ObjectWire, ObjectWires } from '@/components/stage/Links'
+import { isLinkUsed } from '@/components/stage/wires'
 
 type SceneProps = {
     // The step on the canvas.
@@ -127,6 +128,21 @@ const getWaiter = (id: number, at: StepView): Layer | null => {
     return under && under.status === 'waiting' ? under : null
 }
 
+// What a wire that starts on this link token says about the step: whether the step uses the
+// link, and the object the token stands on, when it stands on a row of one.
+const getWireUse = (view: StepView, token: HTMLElement) => {
+    const row = token.closest<HTMLElement>('[data-entry]')
+    const object = row?.closest<HTMLElement>('[data-object]')
+    if (row && object) {
+        const fromRef = Number(object.dataset.object)
+        return { fromRef, isLit: isLinkUsed(view, { ref: fromRef, key: row.dataset.entry ?? '' }) }
+    }
+    const slot = token.closest<HTMLElement>('[data-memory]')
+    const card = token.closest<HTMLElement>('[data-layer]')
+    if (!slot || !card) return { isLit: false }
+    return { isLit: isLinkUsed(view, { layerId: Number(card.dataset.layer), name: slot.dataset.memory ?? '', scope: Number(slot.dataset.scope) }) }
+}
+
 // A call is over once it is neither on the stack nor paused.
 const isOverAt = (id: number, at: StepView) => !findLayer(at, id) && !at.paused.has(id)
 
@@ -143,10 +159,15 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
     // The kept memory under the pointer, by its number: its variables and the functions that
     // can use them light up together, wherever they stand.
     const [pointed, setPointed] = useState<number | null>(null)
+    const [pointedObject, setPointedObject] = useState<number | null>(null)
     const pointAt = (event: React.PointerEvent) => {
         const item = (event.target as HTMLElement).closest<HTMLElement>('[data-kept], [data-keeps], [data-kept-panel]')
         const number = item?.dataset.kept ?? item?.dataset.keeps ?? item?.dataset.keptPanel
         setPointed(number === undefined ? null : Number(number))
+        // A link or an object under the pointer: its wires light up.
+        const linked = (event.target as HTMLElement).closest<HTMLElement>('[data-link], [data-object]')
+        const ref = linked?.dataset.link ?? linked?.dataset.object
+        setPointedObject(ref === undefined ? null : Number(ref))
     }
 
     const sites = measured && measured.views === views && measured.metrics === metrics ? measured.sites : NO_SITES
@@ -411,6 +432,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 // has one in a peek: its object stands among the others.
                 if (token.closest('[aria-hidden="true"], [data-peek-zone]')) return
                 const ref = Number(token.dataset.link)
+                const use = { ref, ...getWireUse(view, token) }
                 const lane = targets.findIndex(item => Number(item.dataset.object) === ref)
                 const card = token.closest<HTMLElement>('[data-layer]')
                 const place = card ? placeOf(card) : shelf
@@ -428,6 +450,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                         ),
                         color: getObjectBadge(ref).color,
                         width: 2 * place.scale,
+                        ...use,
                     })
                     return
                 }
@@ -440,6 +463,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     ),
                     color: getObjectBadge(ref).color,
                     width: 2 * place.scale,
+                    ...use,
                 })
             })
         }
@@ -520,7 +544,10 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
 
     return (
         <StageMotionContext.Provider value={motion}>
-            <div ref={sceneRef} className='absolute left-0 top-0' onPointerOver={pointAt} onPointerLeave={() => setPointed(null)}>
+            <div ref={sceneRef} className='absolute left-0 top-0' onPointerOver={pointAt} onPointerLeave={() => { setPointed(null); setPointedObject(null) }}>
+                {pointedObject !== null && (
+                    <style>{`[data-object="${pointedObject}"], [data-link="${pointedObject}"] { outline: 3px solid ${getObjectBadge(pointedObject).color}; outline-offset: 2px; }`}</style>
+                )}
                 {pointed !== null && (
                     <style>{`[data-kept="${pointed}"], [data-keeps="${pointed}"] { outline: 3px solid ${getKeptColor(pointed)}; outline-offset: 2px; }`}</style>
                 )}
@@ -546,7 +573,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     />
                 )}
                 <CallStems calls={lines} />
-                <ObjectWires wires={measured?.wires ?? []} />
+                <ObjectWires wires={measured?.wires ?? []} pointed={pointedObject} />
                 {peek && (
                     <ObjectsShelf
                         objects={view.objects.filter(object => peek.refs.includes(object.ref))}

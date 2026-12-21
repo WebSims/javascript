@@ -2,6 +2,7 @@ import React, { useRef } from 'react'
 import { Point, Wire, routeArrowHead, routeCall } from '@/components/stage/geometry'
 import { EASING, TIMING, useFilmParts } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
+import { getWireOpacity } from '@/components/stage/wires'
 
 // The lines on the canvas that show how things belong together.
 
@@ -35,6 +36,12 @@ export type ObjectWire = Wire & {
     key: string
     color: string
     width: number
+    // the object it leads to
+    ref: number
+    // the object it starts on, when it starts on a row of an object and not on a variable
+    fromRef?: number
+    // The step uses this link: it reads or changes the variable or the row the wire starts on.
+    isLit: boolean
 }
 
 type LinesProps = {
@@ -142,17 +149,31 @@ export const CallStems: React.FC<LinesProps> = ({ calls }) => (
 
 type WiresProps = {
     wires: ObjectWire[]
+    // the object the pointer is on, or on a link to
+    pointed: number | null
 }
+
+// A wire in use: fully drawn and a little thicker.
+const LIT_WIRE = { opacity: 1, widen: 1.3 }
 
 // One wire from every value that links to an object, to that object. Two names that share one
 // object show as two wires that end on the same card. How a wire runs: see routeWire.
-export const ObjectWires: React.FC<WiresProps> = ({ wires }) => (
-    <svg aria-hidden='true' width={1} height={1} className={OVERLAY}>
-        {wires.map(wire => (
-            <g key={wire.key} opacity={0.75}>
-                <path d={wire.path} fill='none' stroke={wire.color} strokeWidth={wire.width} strokeLinecap='round' strokeLinejoin='round' />
-                <circle cx={wire.end.x} cy={wire.end.y} r={wire.width * 2} fill={wire.color} />
-            </g>
-        ))}
-    </svg>
-)
+// The wires of the link the step uses are drawn strong, and so are the wires of the object the
+// pointer is on. They lie on top of the others.
+export const ObjectWires: React.FC<WiresProps> = ({ wires, pointed }) => {
+    const calm = getWireOpacity(wires.length)
+    const drawn = wires.map(wire => ({ ...wire, isLit: wire.isLit || (pointed !== null && (wire.ref === pointed || wire.fromRef === pointed)) }))
+    return (
+        <svg aria-hidden='true' width={1} height={1} className={OVERLAY}>
+            {[...drawn.filter(wire => !wire.isLit), ...drawn.filter(wire => wire.isLit)].map(wire => {
+                const width = wire.isLit ? wire.width * LIT_WIRE.widen : wire.width
+                return (
+                    <g key={wire.key} data-wire={wire.ref} {...(wire.isLit ? { 'data-lit': '' } : {})} opacity={wire.isLit ? LIT_WIRE.opacity : calm} className='transition-opacity duration-200'>
+                        <path d={wire.path} fill='none' stroke={wire.color} strokeWidth={width} strokeLinecap='round' strokeLinejoin='round' />
+                        <circle cx={wire.end.x} cy={wire.end.y} r={width * 2} fill={wire.color} />
+                    </g>
+                )
+            })}
+        </svg>
+    )
+}
