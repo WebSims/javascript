@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.55.1 (2026-12-21)
+
+Sentences list names the way people do: "It saves the functions square and sumOfSquares in memory."
+
+### Fixes
+
+- **stage:** list names with and in the sentences, and say the ? picks without so (8958938)
+
 ## 2.55.0 (2026-12-21)
 
 One flow: a unit's last lesson leads on to its puzzle and its bug hunt, and the path marks what is next. Points can no longer be farmed by repeating a lesson.
