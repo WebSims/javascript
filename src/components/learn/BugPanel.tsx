@@ -1,13 +1,14 @@
 import React, { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { ArrowRightIcon, LightbulbIcon, PauseIcon, PlayIcon, WrenchIcon, XIcon } from 'lucide-react'
+import { LightbulbIcon, PauseIcon, PlayIcon, WrenchIcon, XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { BLUE, BUTTON, GREEN } from '@/components/learn/buttons'
 import ChoiceExercise from '@/components/learn/ChoiceExercise'
 import LineExercise from '@/components/learn/LineExercise'
+import NextStep from '@/components/learn/NextStep'
 import RichText from '@/components/learn/RichText'
 import SolvedNote from '@/components/learn/SolvedNote'
 import { BugRun } from '@/containers/learn/useBugRun'
@@ -126,9 +127,7 @@ const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact }) => {
     const getButton = () => {
         if (phase === 'solved') {
             return (
-                <Button asChild className={cn(BUTTON, GREEN)}>
-                    <Link to='/learn'>Back to the path<ArrowRightIcon aria-hidden='true' /></Link>
-                </Button>
+                <NextStep after={bug.id} className={cn(BUTTON, GREEN)} />
             )
         }
         if (phase === 'fix') {

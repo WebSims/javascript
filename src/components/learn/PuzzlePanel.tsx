@@ -1,12 +1,13 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import gsap from 'gsap'
-import { ArrowLeftIcon, ArrowRightIcon, GripVerticalIcon, LightbulbIcon, PlayIcon, XIcon } from 'lucide-react'
+import { ArrowLeftIcon, GripVerticalIcon, LightbulbIcon, PlayIcon, XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { isMotionReduced } from '@/components/stage/motion'
 import { BLUE, BUTTON, GREEN } from '@/components/learn/buttons'
+import NextStep from '@/components/learn/NextStep'
 import RichText from '@/components/learn/RichText'
 import SolvedNote from '@/components/learn/SolvedNote'
 import { PuzzleRun } from '@/containers/learn/usePuzzleRun'
@@ -131,9 +132,7 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
     const solved = isSolved && <SolvedNote xp={run.wasSolved ? 0 : XP.puzzle} learned={puzzle.learned} />
 
     const button = isSolved ? (
-        <Button asChild className={cn(BUTTON, GREEN)}>
-            <Link to='/learn'>Back to the path<ArrowRightIcon aria-hidden='true' /></Link>
-        </Button>
+        <NextStep after={puzzle.id} className={cn(BUTTON, GREEN)} />
     ) : (
         <Button onClick={onCheck} disabled={status === 'checking'} className={cn(BUTTON, BLUE)}>
             <PlayIcon aria-hidden='true' fill='currentColor' />

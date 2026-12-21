@@ -42,9 +42,6 @@ export const countAllStars = (progress: Progress) => LESSONS.reduce((sum, lesson
 
 export const countDone = (progress: Progress) => LESSONS.filter(lesson => progress[lesson.id]?.done).length
 
-// The lesson to do next: the first one that is not done, or the last one when all are.
-export const getNextUp = (progress: Progress) => LESSONS.find(lesson => !progress[lesson.id]?.done) ?? LESSONS[LESSONS.length - 1]
-
 // Points and the streak of days, like in a language app: they make coming back count.
 export type Stats = {
     xp: number

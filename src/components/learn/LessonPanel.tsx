@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import gsap from 'gsap'
-import { ArrowLeftIcon, ArrowRightIcon, PauseIcon, PlayIcon, XIcon, ZapIcon } from 'lucide-react'
+import { ArrowLeftIcon, PauseIcon, PlayIcon, XIcon, ZapIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -10,6 +10,7 @@ import BeatBar from '@/components/learn/BeatBar'
 import { BLUE, BUTTON, GREEN, QUIET, RED } from '@/components/learn/buttons'
 import Coach, { CoachMood } from '@/components/learn/Coach'
 import Feedback from '@/components/learn/Feedback'
+import NextStep from '@/components/learn/NextStep'
 import QuestionCard from '@/components/learn/QuestionCard'
 import Recap from '@/components/learn/Recap'
 import RichText from '@/components/learn/RichText'
@@ -44,7 +45,6 @@ const getMood = (run: LessonRun): CoachMood => {
 const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
     const { lesson, phase, beat, beatIndex, isReady, isAtEnd, isPlaying, isQuestionOpen, asked } = run
     const number = getLessonNumber(lesson.id)
-    const next = LESSONS[number]
     const bubbleRef = useRef<HTMLDivElement>(null)
     const primaryRef = useRef<HTMLButtonElement>(null)
     const starsRef = useRef<HTMLDivElement>(null)
@@ -90,9 +90,7 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
 
     const hasReached = phase === 'try' && (run.tryState.status === 'reached' || !!run.progress?.turn)
     const nextStyle = cn(BUTTON, phase === 'watch' || hasReached ? BLUE : QUIET)
-    const nextLink = next
-        ? <Button asChild className={nextStyle}><Link to={`/learn/${next.id}`}><span className='truncate'>Next: {next.title}</span><ArrowRightIcon aria-hidden='true' /></Link></Button>
-        : <Button asChild className={nextStyle}><Link to='/learn'>You finished the path!<ArrowRightIcon aria-hidden='true' /></Link></Button>
+    const nextLink = <NextStep after={lesson.id} className={nextStyle} />
 
     const enterKey = !isCompact && <Kbd className='ml-1 bg-white/20 text-white'>Enter</Kbd>
 
@@ -128,6 +126,7 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
             why={beat.question.why}
             combo={run.combo}
             isCompact={isCompact}
+            xp={answer.xp}
         />
     )
 

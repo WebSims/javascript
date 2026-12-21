@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { runEngine } from '@/core/tests/run'
 import { buildStepViews } from '@/core/stepViews'
 import { LESSONS, UNITS, getLesson, getLessonNumber } from '@/lessons/lessons'
-import { addDay, countStars, getDay, getNextUp, getStreak, mergeProgress } from '@/lessons/progress'
+import { PATH_STEPS, getNextStep, getStepAfter } from '@/lessons/path'
+import { addDay, countStars, getDay, getStreak, mergeProgress } from '@/lessons/progress'
 import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, getNextLine, getUncaughtError, isCodeLine, isGoalReached, isPickComplete, isPickRight, readVariable, shuffle } from '@/lessons/beats'
 
 describe('the beginner path', () => {
@@ -170,9 +171,35 @@ describe('what the learner earned', () => {
         expect(countStars(undefined)).toBe(0)
     })
 
-    it('sends the learner to the first lesson that is not done', () => {
-        expect(getNextUp({}).id).toBe('variables')
-        expect(getNextUp(mergeProgress({}, 'variables', { done: true })).id).toBe('math')
+    it('is one line of steps: the lessons of a unit, then its puzzle and its bug hunt', () => {
+        expect(PATH_STEPS.slice(0, 7).map(step => step.id)).toEqual(['variables', 'math', 'text', 'copies', 'puzzle-values', 'bug-values', 'decisions'])
+        expect(PATH_STEPS).toHaveLength(LESSONS.length + 8)
+        expect(new Set(PATH_STEPS.map(step => step.to)).size).toBe(PATH_STEPS.length)
+        expect(PATH_STEPS[PATH_STEPS.length - 1].id).toBe('recursion')
+    })
+
+    it('sends the learner to the first step that is not done after the furthest one that is', () => {
+        const done = (...ids: string[]) => ids.reduce((progress, id) => mergeProgress(progress, id, { done: true }), {})
+        expect(getNextStep({})?.id).toBe('variables')
+        expect(getNextStep(done('variables'))?.id).toBe('math')
+        expect(getNextStep(done('variables', 'math', 'text', 'copies'))?.id).toBe('puzzle-values')
+        expect(getNextStep(done('variables', 'math', 'text', 'copies', 'puzzle-values'))?.id).toBe('bug-values')
+        // far along from before there were puzzles: on with the lessons, not back
+        expect(getNextStep(done('variables', 'math', 'text', 'copies', 'decisions'))?.id).toBe('logic')
+        // all lessons done: what is left behind comes now
+        expect(getNextStep(done(...LESSONS.map(lesson => lesson.id)))?.id).toBe('puzzle-values')
+        expect(getNextStep(done(...PATH_STEPS.map(step => step.id)))).toBeUndefined()
+    })
+
+    it('goes on from a step to the next one, past what is solved', () => {
+        expect(getStepAfter('variables', {})?.id).toBe('math')
+        expect(getStepAfter('copies', {})?.id).toBe('puzzle-values')
+        expect(getStepAfter('puzzle-values', {})?.id).toBe('bug-values')
+        expect(getStepAfter('bug-values', {})?.id).toBe('decisions')
+        const solved = mergeProgress(mergeProgress({}, 'puzzle-values', { done: true }), 'math', { done: true })
+        expect(getStepAfter('copies', solved)?.id).toBe('bug-values')
+        expect(getStepAfter('variables', solved)?.id).toBe('math')
+        expect(getStepAfter('recursion', {})).toBeUndefined()
     })
 
     it('counts days in a row', () => {

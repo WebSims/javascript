@@ -14,7 +14,8 @@ import { isMotionReduced } from '@/components/stage/motion'
 import { useResponsive } from '@/hooks/useResponsive'
 import { LESSONS, UNITS } from '@/lessons/lessons'
 import { Lesson, Unit } from '@/lessons/types'
-import { STARS_PER_LESSON, countAllStars, countDone, getDay, getNextUp, getStreak, useProgress } from '@/lessons/progress'
+import { PATH_STEPS, getNextStep } from '@/lessons/path'
+import { STARS_PER_LESSON, countAllStars, countDone, getDay, getStreak, useProgress } from '@/lessons/progress'
 import { SESSION_SIZE, countReady, pickSession, readReview } from '@/lessons/review'
 
 // The trail swings from side to side, each stop toward its own card: where a lesson's stop
@@ -83,18 +84,21 @@ const LearnPage: React.FC = () => {
     const { progress, stats } = useProgress()
     const rootRef = useRef<HTMLDivElement>(null)
     const sizes = isDesktop ? WIDE : NARROW
-    const nextUp = getNextUp(progress)
-    const nextNumber = LESSONS.indexOf(nextUp) + 1
+    // What to do next on the path: a lesson, a puzzle or a bug hunt. undefined when all is done.
+    const nextStep = getNextStep(progress)
     const done = countDone(progress)
-    const hasStarted = done > 0
+    const hasStarted = PATH_STEPS.some(step => progress[step.id]?.done)
     const isAllDone = done === LESSONS.length
     const streak = getStreak(stats, getDay())
     // Practice: the questions that wait today, and whether there is anything to ask at all.
     const [review] = useState(readReview)
     const ready = countReady(review, progress, getDay())
     const canPractice = pickSession(review, progress, getDay(), 1).length > 0
-    // The trail is walked as far as the last lesson that is done, or the one to do next.
-    const reached = Math.max(LESSONS.map(lesson => !!progress[lesson.id]?.done).lastIndexOf(true), LESSONS.indexOf(nextUp)) + 1
+    // The trail is walked as far as the last lesson that is done, or the lesson to do next.
+    const lessonIds = LESSONS.map(lesson => lesson.id)
+    const reached = Math.max(LESSONS.map(lesson => !!progress[lesson.id]?.done).lastIndexOf(true), nextStep ? lessonIds.indexOf(nextStep.id) : -1) + 1
+    const lastLesson = LESSONS[LESSONS.length - 1]
+    const goOn = nextStep?.kind === 'lesson' ? `lesson ${lessonIds.indexOf(nextStep.id) + 1}` : nextStep?.kind === 'puzzle' ? 'the puzzle' : 'the bug hunt'
 
     const path = layoutPath(sizes)
     const points: TrailPoint[] = path.stops.map(({ index, top }) => ({
@@ -140,9 +144,9 @@ const LearnPage: React.FC = () => {
                         </p>
                         <div data-hero='' className='mt-6 flex flex-col items-center gap-3'>
                             <Button asChild className='h-12 rounded-xl bg-blue-700 px-6 text-base font-semibold text-white hover:bg-blue-800'>
-                                <Link to={`/learn/${nextUp.id}`}>
+                                <Link to={nextStep?.to ?? `/learn/${lastLesson.id}`}>
                                     <PlayIcon aria-hidden='true' fill='currentColor' />
-                                    {isAllDone ? 'Watch the last lesson again' : hasStarted ? `Go on with lesson ${nextNumber}` : 'Start lesson 1'}
+                                    {!nextStep ? 'Watch the last lesson again' : hasStarted ? `Go on with ${goOn}` : 'Start lesson 1'}
                                 </Link>
                             </Button>
                             {hasStarted ? (
@@ -215,6 +219,7 @@ const LearnPage: React.FC = () => {
                         })}
                         {path.extras.map(({ id, title, to, label, blurb, icon: Icon, top }) => {
                             const isSolved = !!progress[id]?.done
+                            const isNext = id === nextStep?.id
                             return (
                                 <li key={id} className='absolute left-0 right-0 flex items-center justify-center' style={{ top, height: sizes.extra }}>
                                     {/* The card comes in on the wrapper: the link has a transition of its own. */}
@@ -225,6 +230,7 @@ const LearnPage: React.FC = () => {
                                             className={cn(
                                                 'group flex items-center gap-3 rounded-2xl border-2 border-dashed bg-white px-4 py-3 text-left shadow-sm outline-none transition-all duration-200 hover:-translate-y-1 hover:border-amber-500 hover:shadow-lg focus-visible:border-amber-500 focus-visible:ring-4 focus-visible:ring-amber-200',
                                                 isSolved ? 'border-emerald-400' : 'border-amber-400',
+                                                isNext && 'border-solid border-amber-500',
                                             )}
                                         >
                                             <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-full', isSolved ? 'bg-emerald-500 text-white' : 'bg-amber-400 text-slate-950')}>
@@ -235,7 +241,9 @@ const LearnPage: React.FC = () => {
                                                 <span className='block text-lg font-bold leading-tight tracking-tight text-slate-950'>{title}</span>
                                                 <span className='mt-0.5 block text-sm leading-snug text-slate-600'>{blurb}</span>
                                             </span>
-                                            <ArrowRightIcon aria-hidden='true' className='size-5 shrink-0 text-amber-600 transition-transform group-hover:translate-x-1' />
+                                            {isNext
+                                                ? <span className='shrink-0 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-semibold text-slate-950'>Next</span>
+                                                : <ArrowRightIcon aria-hidden='true' className='size-5 shrink-0 text-amber-600 transition-transform group-hover:translate-x-1' />}
                                         </Link>
                                     </div>
                                 </li>
@@ -244,7 +252,7 @@ const LearnPage: React.FC = () => {
                         {path.stops.map(({ lesson, index, top }) => {
                             const lessonProgress = progress[lesson.id]
                             const isDone = !!lessonProgress?.done
-                            const isNext = lesson === nextUp && !isAllDone
+                            const isNext = lesson.id === nextStep?.id
                             const isLeft = isDesktop && index % 2 === 1
                             return (
                                 <li
