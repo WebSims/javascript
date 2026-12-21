@@ -1,6 +1,6 @@
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { BeforeMount, Editor, OnMount } from '@monaco-editor/react'
-import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import type { editor as MonacoEditor, IDisposable, Uri as MonacoUri } from 'monaco-editor'
 import type * as MonacoType from 'monaco-editor'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from 'radix-ui/tabs'
@@ -14,7 +14,14 @@ import EditorLink from './EditorLink'
 import EditorMistake from './EditorMistake'
 import EditorLeave, { EDITOR_LABEL } from './EditorLeave'
 import CodeOrigin from './CodeOrigin'
-import './monacoLoader'
+import { loadMonaco } from './monacoLoader'
+import { Spinner } from '@/components/ui/spinner'
+
+// The editor shows once Monaco is there.
+const LoadedEditor = lazy(async () => {
+    await loadMonaco()
+    return { default: Editor }
+})
 
 const MODEL_PATH = "file:///main-editor-content.js"
 
@@ -96,6 +103,13 @@ interface InternalMonacoModel extends MonacoEditor.ITextModel {
         }
     }
 }
+
+const EditorLoading = () => (
+    <div role='status' className='flex h-full items-center justify-center gap-2 text-sm text-slate-500'>
+        <Spinner />
+        Loading the editor…
+    </div>
+)
 
 export interface CodeEditorRef {
     focus: () => void
@@ -335,16 +349,19 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                 {mounted && <EditorLink editor={mounted.editor} monaco={mounted.monaco} />}
                 {mounted && <EditorMistake editor={mounted.editor} monaco={mounted.monaco} />}
                 {mounted && <EditorLeave editor={mounted.editor} monaco={mounted.monaco} />}
-                <Editor
-                    path={MODEL_PATH}
-                    language="javascript"
-                    defaultValue={fileContent}
-                    onChange={handleEditorChange}
-                    beforeMount={handleEditorWillMount}
-                    onMount={handleEditorDidMount}
-                    theme='websims'
-                    options={EDITOR_OPTIONS}
-                />
+                <Suspense fallback={<EditorLoading />}>
+                    <LoadedEditor
+                        path={MODEL_PATH}
+                        language="javascript"
+                        defaultValue={fileContent}
+                        onChange={handleEditorChange}
+                        beforeMount={handleEditorWillMount}
+                        onMount={handleEditorDidMount}
+                        theme='websims'
+                        options={EDITOR_OPTIONS}
+                        loading={<EditorLoading />}
+                    />
+                </Suspense>
             </TabsContent>
         </Tabs>
     )
