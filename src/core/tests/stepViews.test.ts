@@ -577,3 +577,19 @@ describe('instanceof with a class that answers itself', () => {
         expect(sentences).toContain('2 instanceof Even is true.')
     })
 })
+
+describe('this without an object', () => {
+    it('says that this is the global object, and why', () => {
+        const sentences = viewsOf('const user = { name: "Ana", greet() { return this.name } }\nconst greet = user.greet\ngreet()\nconst same = this === globalThis\nconst arrow = () => this\narrow()').map(view => view.sentence)
+        expect(sentences).toContain('this is the global object here, globalThis: greet() was called on its own, not as a method of an object.')
+        expect(sentences).toContain('this is the global object here, globalThis: the main program works on no object.')
+        expect(sentences).toContain('this is the global object here, globalThis: an arrow function uses the this of the code around it, and that code works on no object.')
+        expect(sentences).toContain('globalThis is the global object: its properties are the names all the code knows, like console, and the variables the main program makes with var.')
+    })
+
+    it('shows a write to the global object as a variable of the main program', () => {
+        const views = viewsOf('function Counter() { this.count = 0 }\nCounter()')
+        const write = views.find(view => view.sentence === 'this is the global object, so count is a variable of the main program: it now holds 0.')
+        expect(write?.flights.map(flight => [flight.kind, flight.to])).toEqual([['write', { layerId: 0, place: 'memory', name: 'count', scope: 0 }]])
+    })
+})

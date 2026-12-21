@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { errorName, formatHeld, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
+import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeNative, describePrint } from '@/core/stepViews/words'
@@ -310,6 +310,18 @@ export const readEvaluated: Reader = (tools, moment) => {
             ?? (line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.')
     } else if (step.nativeCall) {
         if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? `${before} is ${valueText}.`
+    } else if (isGlobalObject(value, heap) && (expression.type === 'ThisExpression' || expression.type === 'Identifier')) {
+        // `this` with no object to work on, or globalThis by its name.
+        if (expression.type !== 'ThisExpression') {
+            note.sentence = `${src(expression)} is the global object: its properties are the names all the code knows, like console, and the variables the main program makes with var.`
+        } else {
+            // An arrow function's header ends in =>.
+            const isArrow = frame.headerRange !== null && /=>\s*$/.test(code.slice(frame.headerRange[0], frame.headerRange[1] + 1))
+            const why = frame.id === 0 ? 'the main program works on no object'
+                : isArrow ? 'an arrow function uses the this of the code around it, and that code works on no object'
+                    : `${nameOf(frame)} was called on its own, not as a method of an object`
+            note.sentence = `this is the global object here, globalThis: ${why}.`
+        }
     } else if (builtIn) {
         const what = isFunction ? 'a function built into JavaScript' : 'built into JavaScript'
         note.sentence = `${src(expression)} is ${what}.`
@@ -375,6 +387,10 @@ export const readEvaluated: Reader = (tools, moment) => {
         if (change.type === 'write_variable') {
             const ownerId = findOwner(frames, step, change.scopeIndex, change.scopeId)
             if (change.scopeIndex < 0 && ownerId !== undefined) note.sentence = `${src(expression.left)} now holds ${held}, in ${keptPlace(ownerId, reading)}.`
+            // A property of the global object is a variable of the main program.
+            if (expression.left.type === 'MemberExpression') {
+                note.sentence = `${src(expression.left.object)} is the global object, so ${change.variableName} is a variable of the main program: it now holds ${held}.`
+            }
             if (ownerId !== undefined && expression.operator === '=' && !isFunction) {
                 note.flights.push({
                     kind: 'write',

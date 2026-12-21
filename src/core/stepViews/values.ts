@@ -223,6 +223,10 @@ export const isClassValue = (value: JSValue | undefined, heap: Heap) => {
 export const isBuiltin = (value: JSValue | undefined, heap: Heap) =>
     value?.type === 'reference' && Boolean(heap[value.ref]?.builtin)
 
+// The global object: `this` where code works on no object, and globalThis.
+export const isGlobalObject = (value: JSValue | undefined, heap: Heap) =>
+    value?.type === 'reference' && heap[value.ref]?.builtin === 'globalThis'
+
 // A regular expression or a date: see writtenObject.
 export const isWritten = (value: JSValue | undefined, heap: Heap) =>
     value?.type === 'reference' && writtenObject(heap[value.ref]) !== undefined

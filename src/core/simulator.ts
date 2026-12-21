@@ -1,6 +1,7 @@
 import * as ESTree from 'estree'
 import {
     JS_VALUE_UNDEFINED,
+    JS_VALUE_NAN,
     BUBBLE_UP_TYPE,
     SCOPE_KIND,
     DECLARATION_TYPE,
@@ -101,6 +102,19 @@ const BUBBLE_UPS: unknown[] = Object.values(BUBBLE_UP_TYPE)
 const isBubbleUp = (value: unknown): value is BubbleUp => BUBBLE_UPS.includes(value)
 
 const hasOwn = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key)
+
+// Names JavaScript always knows, unless the code declares its own.
+const GLOBAL_VALUES: Record<string, JSValue> = {
+    undefined: JS_VALUE_UNDEFINED,
+    NaN: JS_VALUE_NAN,
+    Infinity: { type: 'primitive', value: Infinity },
+}
+
+// The name of the global object among the built-ins.
+const GLOBAL_OBJECT = 'globalThis'
+
+// The ways to declare a variable that make it a property of the global object, in the main program.
+const GLOBAL_KINDS: DeclarationType[] = [DECLARATION_TYPE.VAR, DECLARATION_TYPE.FUNCTION, DECLARATION_TYPE.GLOBAL]
 
 const countKeys = (record: object) => Object.keys(record).length
 
@@ -364,7 +378,32 @@ class Simulator {
 
     // A name JavaScript knows without the code declaring it.
     getGlobal(name: string): JSValue | undefined {
-        return Object.prototype.hasOwnProperty.call(this.globals, name) ? this.globals[name] : undefined
+        return hasOwn(GLOBAL_VALUES, name) ? GLOBAL_VALUES[name] : hasOwn(this.globals, name) ? this.globals[name] : undefined
+    }
+
+    // The global object, globalThis: its properties are the names every part of the code knows.
+    private getGlobalObject(): JSValueReference {
+        return this.globals.globalThis as JSValueReference
+    }
+
+    // A property of the global object: a variable the main program made with var or function
+    // (or without declaring it), or a name JavaScript always knows. let, const and class make
+    // no property of it.
+    private readGlobalName(name: string): JSValue | undefined {
+        const variable = hasOwn(this.scopes[0].variables, name) ? this.scopes[0].variables[name] : undefined
+        if (variable) return GLOBAL_KINDS.includes(variable.declarationType) ? variable.value : undefined
+        return this.getGlobal(name)
+    }
+
+    // globalThis.name = value: the same as a variable of the main program made without let or const.
+    private writeGlobalName(name: string, value: JSValue) {
+        const scope = this.scopes[0]
+        const variable = hasOwn(scope.variables, name) ? scope.variables[name] : undefined
+        // A let or const of the same name hides the property, so the write is not seen: left out.
+        if (variable && !GLOBAL_KINDS.includes(variable.declarationType)) return
+        scope.variables[name] = { declarationType: variable?.declarationType ?? DECLARATION_TYPE.GLOBAL, value }
+        this.touchScope(scope)
+        this.stepMemoryChange = { type: "write_variable", scopeIndex: 0, scopeId: scope.id, variableName: name, value }
     }
 
     /* Run */
@@ -1053,11 +1092,16 @@ class Simulator {
     // The value of `this` here: arrow functions and blocks use the one around them.
     lookupThis(): JSValue {
         let scope: Scope | undefined = this.getCurrentScope()
-        while (scope) {
-            if (scope.thisValue) return scope.thisValue
+        let found: JSValue | undefined
+        while (scope && !found) {
+            found = scope.thisValue
             scope = scope.parentId === null ? undefined : this.scopesById[scope.parentId]
         }
-        return JS_VALUE_UNDEFINED
+        if (found && !(found.type === 'primitive' && (found.value === undefined || found.value === null))) return found
+        // Without an object to work on, `this` is the global object: in the main program, and in
+        // a function called on its own. Strict code (a class, "use strict") gets undefined there.
+        const fn = this.getCurrentFunction()
+        return fn?.strict ? found ?? JS_VALUE_UNDEFINED : this.getGlobalObject()
     }
 
     /* Properties */
@@ -1095,6 +1139,7 @@ class Simulator {
             return typeof value.value === 'string' && (key === 'length' || (this.isArrayIndex(key) && Number(key) < value.value.length))
         }
         const heapObj = this.heap[value.ref]
+        if (heapObj.builtin === GLOBAL_OBJECT && this.readGlobalName(key) !== undefined) return true
         if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && (key === 'length' || (this.isArrayIndex(key) && Number(key) < heapObj.elements.length))) return true
         if (heapObj.regex && key === 'lastIndex') return true
         return hasOwn(heapObj.properties, key)
@@ -1160,6 +1205,10 @@ class Simulator {
         }
         if (value.type === 'reference') {
             const heapObj = this.heap[value.ref]
+            if (heapObj.builtin === GLOBAL_OBJECT) {
+                const known = this.readGlobalName(key)
+                if (known) return known
+            }
             if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY) {
                 if (key === 'length') return primitive(heapObj.elements.length)
                 if (this.isArrayIndex(key)) return heapObj.elements[Number(key)] ?? JS_VALUE_UNDEFINED
@@ -1250,6 +1299,7 @@ class Simulator {
         const heapObj = this.heap[ref]
         // No property is kept under this name: it would change the record that holds the others.
         if (property === '__proto__') return
+        if (heapObj.builtin === GLOBAL_OBJECT) return this.writeGlobalName(property, value)
         if (heapObj.regex && property === 'lastIndex') {
             heapObj.regex = { ...heapObj.regex, lastIndex: this.toNumber(value) }
         } else if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && this.isArrayIndex(property)) {
@@ -1367,6 +1417,15 @@ class Simulator {
     removeProperty(target: JSValueReference, key: string, node: ESTree.Node, strict: boolean): boolean {
         if (!this.hasOwnKey(target, key)) return true
         const object = this.heap[target.ref]
+        if (object.builtin === GLOBAL_OBJECT && hasOwn(this.scopes[0].variables, key)) {
+            // Only a variable made without declaring it can be taken away again.
+            if (this.scopes[0].variables[key].declarationType === DECLARATION_TYPE.GLOBAL) {
+                this.deleteVariable(this.scopes[0], key)
+                return true
+            }
+            if (strict) this.throwError(node, 'TypeError', `Cannot delete property '${key}' of ${this.describeObject(target)}`)
+            return false
+        }
         const isLength = object.type === HEAP_OBJECT_TYPE.ARRAY && key === 'length'
         if (isLength || object.flags?.[key]?.fixed || object.locked === 'sealed' || object.locked === 'frozen') {
             if (strict) this.throwError(node, 'TypeError', `Cannot delete property '${keyLabel(key)}' of ${this.describeObject(target)}`)

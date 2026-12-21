@@ -37,6 +37,12 @@ const listScopes = (memory: Memory): Scope[] => {
     return scopes
 }
 
+// Whether `this` is the global object where the code runs now: no scope around gives it an object.
+const isGlobalThis = (memory: Memory): boolean => {
+    const given = listScopes(memory).find(scope => scope.thisValue)?.thisValue
+    return memory.scopes.length > 1 && (!given || (given.type === 'primitive' && (given.value === undefined || given.value === null)))
+}
+
 const readName = (memory: Memory, name: string): JSValue | undefined =>
     listScopes(memory).find(scope => hasOwn(scope.variables, name))?.variables[name].value
 
@@ -214,6 +220,9 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
             : `${plain}: it has no value yet.`
     }
     if (node.type !== 'MemberExpression' || node.object.type === 'Super' || missing !== 'undefined') return `${plain}.`
+    if (node.object.type === 'ThisExpression' && isGlobalThis(site.memory)) {
+        return `${plain}: this is the global object here, because the function was called on its own, not as a method of an object.`
+    }
     const holder = resolve(site, node.object)
     const key = keyOf(site, node)
     if (!holder || key === undefined) return `${plain}.`

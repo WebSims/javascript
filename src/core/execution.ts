@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, FunctionObject, HeapRef, JSValue, JSValueReference, JS_VALUE_NAN, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, PropertyFlags, Run, TraverseASTOptions } from "@/core/types"
+import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, FunctionObject, HeapRef, JSValue, JSValueReference, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, PropertyFlags, Run, TraverseASTOptions } from "@/core/types"
 import Simulator, { SHORT_CIRCUIT, describeNode, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
 import { keyLabel, privateKey } from '@/core/keys'
@@ -12,13 +12,6 @@ import { isHostOverflow } from '@/core/nativeCall'
 // pause in the middle and go on later (see Run in core/types.ts). Inside a handler, other code
 // runs with `yield*`: `yield* this.traverseExec(node, options)`.
 export const execHandlers = {} as NodeHandlerMap
-
-// Names JavaScript always knows, unless the code declares its own.
-const GLOBAL_VALUES: Record<string, JSValue> = {
-    undefined: JS_VALUE_UNDEFINED,
-    NaN: JS_VALUE_NAN,
-    Infinity: { type: 'primitive', value: Infinity },
-}
 
 // Code that makes a function or class without a name of its own: it takes the name of its variable.
 const UNNAMED = ['ArrowFunctionExpression', 'FunctionExpression', 'ClassExpression']
@@ -551,7 +544,7 @@ execHandlers["Identifier"] = function* (astNode, options) {
         this.addEvaluatedStep(astNode)
         return
     }
-    const known = GLOBAL_VALUES[astNode.name] ?? this.getGlobal(astNode.name)
+    const known = this.getGlobal(astNode.name)
     if (known || options.typeof) {
         this.pushMemval(known ?? JS_VALUE_UNDEFINED)
         this.addEvaluatedStep(astNode)

@@ -831,6 +831,7 @@ export const BUILTIN_OBJECTS: BuiltinObject[] = [
         values: { PI: Math.PI, E: Math.E, SQRT2: Math.SQRT2, SQRT1_2: Math.SQRT1_2, LN2: Math.LN2, LN10: Math.LN10, LOG2E: Math.LOG2E, LOG10E: Math.LOG10E },
     },
     { name: 'JSON', methods: ['stringify', 'parse'] },
+    { name: 'globalThis', methods: [] },
     ...SYMBOL_BUILTINS.objects,
     ...COLLECTION_BUILTINS.objects,
     { name: 'Promise.prototype', methods: ['then', 'catch', 'finally'] },

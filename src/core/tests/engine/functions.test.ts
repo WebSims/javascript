@@ -61,3 +61,20 @@ describe('closures', () => {
         ['an adder made from another function', 'const makeAdder = (a) => (b) => a + b\nconst add5 = makeAdder(5), add10 = makeAdder(10)\nlet r = [add5(1), add10(1)]', ['r']],
     ])('%s', (_, code, names) => expectSameAsNode(code, names))
 })
+
+describe('the global object, and this without an object', () => {
+    it.each([
+        ['globalThis holds the names all the code knows', 'console.log(typeof globalThis, globalThis === this, typeof globalThis.console, typeof globalThis.Math, globalThis.undefined, globalThis.NaN, globalThis.globalThis === globalThis)'],
+        ['var and function make properties of it, let, const and class do not', 'var g = 5\nlet l = 1; const c = 2; class K {}\nfunction fn() {}\nconsole.log(globalThis.g, this.g, "g" in globalThis, globalThis.l, globalThis.c, globalThis.K, typeof globalThis.fn, "l" in globalThis, "fn" in globalThis)'],
+        ['this in a function called on its own', 'function f() { return this }\nfunction outer() { function inner() { return this === globalThis } return inner() }\nconsole.log(f() === globalThis, typeof f(), outer())'],
+        ['a function used as a class without new makes global variables', 'function Person(name) { this.first = name }\nconst p = Person("Al")\nconsole.log(p, first, globalThis.first)'],
+        ['a method taken off its object loses the object', 'var name = "global"\nconst user = { name: "Ana", greet() { return "Hi " + this.name } }\nconst greet = user.greet\nconsole.log(greet(), user.greet())'],
+        ['an arrow function uses the this around it', 'const o = { n: 1, f() { return this.n }, g: () => this === globalThis, h: function () { return (() => this.n)() } }\nconsole.log(o.f(), o.g(), o.h())'],
+        ['strict code gets undefined', '"use strict"\nfunction f() { return this }\nclass A { m() { return this } }\nconst m = new A().m\nconsole.log(f(), m(), typeof this)'],
+        ['a callback', 'console.log([1].map(function () { return this === globalThis })[0], [1].map(function () { "use strict"; return typeof this })[0], [1].map(function () { return this.n }, { n: 7 })[0])'],
+        ['call, apply and bind without an object', 'function f() { return this === globalThis }\nconsole.log(f.call(undefined), f.call(null), f.apply(undefined), f.bind(null)())'],
+        ['writing to it makes or changes a variable', 'globalThis.count = 1\ncount++\nthis.other = "x"\nvar v = 1\nglobalThis.v = 2\nconsole.log(count, globalThis.count, other, v)'],
+        ['delete takes away only what was never declared', 'x = 5\nvar v = 1\nconsole.log(globalThis.x, delete globalThis.x, typeof x, delete globalThis.v, v, delete globalThis.nothing)'],
+        ['a local variable does not hide a property of it', 'var a = 1\nfunction f() { var a = 2; return this.a }\nconsole.log(f(), globalThis.a, this.a)'],
+    ])('%s', (_, code) => expectSameAsNode(code))
+})
