@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.85.1 (2026-12-21)
+
+A call written over several lines gets its bar under its last line, no longer through the middle of the code.
+
+### Fixes
+
+- **stage:** mark a call written over several lines under its last line (15c9238)
+
 ## 2.85.0 (2026-12-21)
 
 Async generators run: `async function*` with `yield`, `yield*` and `await`, taken by a `for await` loop or by `next()`, `return()` and `throw()`, in the same order as real JavaScript. The sentences say that each item is handed over one turn later, and there is a new example, "Async Generator: Pages That Load One by One".
