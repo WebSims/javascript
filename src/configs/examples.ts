@@ -63,6 +63,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'ask-name',
+        title: 'Ask and Answer',
+        description: 'prompt asks for a text, confirm asks yes or no, alert shows a message: the boxes of the browser',
+        category: 'basics',
+        active: true
+    },
+    {
         id: 'console-tools',
         title: 'More Than console.log',
         description: 'A list as a table, lines kept together in a group, a counter and a check',
