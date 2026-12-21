@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.57.1 (2026-12-21)
+
+The Parts panel shows the lines around a mistake where it was blank before, on phones and when a page opens on code with a mistake.
+
+### Fixes
+
+- **code:** show the lines around a mistake when no parts can show (7caafb4)
+
 ## 2.57.0 (2026-12-21)
 
 A run takes a quarter fewer steps again: a variable, `this` or a property like `user.name` is read in one step instead of two, a name built into JavaScript (`console`, `Math`, `undefined`) and a built-in function about to be called (`console.log`, `list.push`) take no step, and a line like `total += 5` no longer starts twice.
