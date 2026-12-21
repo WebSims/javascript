@@ -141,17 +141,19 @@ export const readHoisting: Reader = (tools, moment) => {
 }
 
 // The built-ins that take the function they call as their second value: text.replace(/a/, fn).
-const FUNCTION_SECOND = ['Array.from', 'Object.groupBy', 'replace', 'replaceAll']
+const FUNCTION_SECOND = ['Array.from', 'Object.groupBy', 'replace', 'replaceAll', 'JSON.stringify', 'JSON.parse']
 
 // The caller of a method no code calls and no built-in asks for: JavaScript itself needs an
 // object as a plain value, for + or a template text.
 const ASKS_ITSELF = 'JavaScript'
 
-// What the asker needs when it calls the method an object turns itself into a plain value with.
+// What the asker needs when it calls a method no code calls: the one an object turns itself
+// into a plain value with, or the one that says what JSON writes for it.
 const CONVERSION_ASKS: Record<string, string | undefined> = {
     toString: 'needs this object as text',
     valueOf: 'needs this object as a plain value',
     '[Symbol.toPrimitive]': 'needs this object as a plain value',
+    toJSON: 'asks this object what to write for it',
 }
 
 // A function is called: who is called, and with what, is kept until its scope opens.

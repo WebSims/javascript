@@ -184,3 +184,22 @@ describe('structuredClone', () => {
         ['without a value', 'let name\ntry { structuredClone() } catch (e) { name = e.name }', ['name']],
     ])('%s', (_, code, names) => expectSameAsNode(code, names))
 })
+
+describe('JSON with functions of the program', () => {
+    it.each([
+        ['toJSON says what is written for an object', 'class Money { constructor(n) { this.n = n } toJSON(key) { return `${key}:$${this.n}` } }\nconsole.log(JSON.stringify({ price: new Money(5), list: [new Money(1)] }), JSON.stringify(new Money(2)))\nconst d = { toJSON() { return "custom" } }\nconsole.log(JSON.stringify(d), JSON.stringify({ d }), JSON.stringify([d]))'],
+        ['a replacer function changes or drops values', 'console.log(JSON.stringify({ a: 1, b: "x", c: [1] }, (k, v) => typeof v === "number" ? v * 2 : v))\nconsole.log(JSON.stringify({ a: 1, secret: 2 }, (k, v) => k === "secret" ? undefined : v), JSON.stringify([1, 2, 3], (k, v) => v === 2 ? undefined : v), JSON.stringify({ a: 1 }, () => undefined))'],
+        ['the replacer gets every key, the first one empty, with the holder as this', 'const keys = []\nJSON.stringify({ a: 1, b: { c: 2 }, d: [3] }, function (k, v) { keys.push([k, typeof v, typeof this, this[k] === v]); return v })\nconsole.log(keys)'],
+        ['toJSON runs before the replacer', 'const log = []\nconst o = { x: { toJSON() { log.push("toJSON"); return 1 } } }\nJSON.stringify(o, (k, v) => { log.push(`replacer ${k} ${typeof v}`); return v })\nconsole.log(log)'],
+        ['a list of names keeps only those properties', 'console.log(JSON.stringify({ a: 1, b: 2, c: { a: 3, z: 4 } }, ["a", "c"]), JSON.stringify({ 1: "x", b: 2 }, [1]), JSON.stringify([{ a: 1, b: 2 }], ["b"]))'],
+        ['what JSON leaves out or turns into null', 'console.log(JSON.stringify({ a: undefined, b: () => 1, c: Symbol("s"), d: NaN, e: Infinity, f: null }), JSON.stringify([undefined, () => 1, Symbol("s")]), JSON.stringify(undefined), JSON.stringify(() => 1), JSON.stringify(null), JSON.stringify("text"), JSON.stringify(5))'],
+        ['indent', 'console.log(JSON.stringify({ a: [1, { b: 2 }] }, null, 2))\nconsole.log(JSON.stringify({ a: 1 }, null, "--"), JSON.stringify({}, null, 2), JSON.stringify([], null, 2), JSON.stringify({ a: 1 }, null, null), JSON.stringify({ a: 1 }, "no function"))'],
+        ['built-in objects', 'console.log(JSON.stringify(new Map([[1, 2]])), JSON.stringify(new Set([1])), JSON.stringify({ date: new Date(86400000) }), JSON.stringify(new Date(NaN)), JSON.stringify(/x/))'],
+        ['getters, inherited and symbol properties', 'const o = { get full() { return "A B" }, plain: 1 }\nconsole.log(JSON.stringify(o), JSON.stringify(Object.create({ inherited: 1 })), JSON.stringify({ [Symbol("s")]: 1, x: 1 }))'],
+        ['what cannot be written', 'const o = { a: 1 }\no.self = o\ntry { JSON.stringify(o) } catch (e) { console.log(e.name, e.message.split("\\n")[0]) }\ntry { JSON.stringify({ n: 10n }) } catch (e) { console.log(e.name, e.message) }\ntry { JSON.stringify({ toJSON() { throw new Error("nope") } }) } catch (e) { console.log(e.message) }'],
+        ['a reviver sees what is inside first, then the whole', 'const seen = []\nconst out = JSON.parse(\'{"a":{"b":[10,20]},"c":"x"}\', function (k, v) { seen.push(k); return Array.isArray(v) ? v.length : v })\nconsole.log(seen, out)'],
+        ['a reviver changes or drops values', 'console.log(JSON.parse("[1,2,3,4]", (k, v) => v === 2 ? undefined : v), JSON.parse(\'{"a":1,"b":2}\', (k, v) => k === "a" ? undefined : v), JSON.parse("5", (k, v) => v * 2))'],
+        ['a date written and read back', 'const text = JSON.stringify({ when: new Date(0), n: 1 })\nconst back = JSON.parse(text, (k, v) => k === "when" ? new Date(v) : v)\nconsole.log(text, back.when instanceof Date, back.when.getTime(), back.n)'],
+        ['an error in the reviver, and text that is not JSON', 'try { JSON.parse(\'{"a":1}\', () => { throw new RangeError("rev") }) } catch (e) { console.log(e.name, e.message) }\ntry { JSON.parse("{bad") } catch (e) { console.log(e.name) }'],
+    ])('%s', (_, code) => expectSameAsNode(code))
+})

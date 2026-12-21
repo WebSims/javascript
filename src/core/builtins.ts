@@ -6,6 +6,7 @@ import { REGEXP_NATIVES } from '@/core/regexp'
 import { DATE_NATIVES, DATE_PROTOTYPE } from '@/core/date'
 import { BuiltinFunction, BuiltinObject } from '@/core/native'
 import { OBJECT_NATIVES } from '@/core/objectNatives'
+import { JSON_NATIVES } from '@/core/jsonNatives'
 import { SYMBOL_NATIVES, SYMBOL_BUILTINS } from '@/core/symbolNatives'
 import { COLLECTION_NATIVES, COLLECTION_BUILTINS, COLLECTION_NAMES } from '@/core/collectionNatives'
 import { createIterator } from '@/core/iteration'
@@ -694,27 +695,7 @@ export const NATIVES: Record<string, Native> = {
     },
 
     /* JSON */
-    'JSON.stringify': function (call) {
-        const indent = arg(call, 2)
-        let raw: unknown
-        try {
-            raw = this.toRaw(arg(call, 0))
-        } catch (error) {
-            return this.throwError(call.node, 'TypeError', error instanceof Error ? error.message : String(error))
-        }
-        // JSON.stringify(user, ["name", "age"]): only these properties are written.
-        const only = arg(call, 1)
-        const names = only.type === 'reference' && this.getHeapObject(only.ref).type === HEAP_OBJECT_TYPE.ARRAY ? this.toRaw(only) as string[] : null
-        const space = isUndefined(indent) ? undefined : toRaw.call(this, indent) as number | string
-        return primitive(runOwn(this, call.node, () => JSON.stringify(raw, names, space)))
-    },
-    'JSON.parse': function (call) {
-        try {
-            return this.fromRaw(JSON.parse(this.toString(arg(call, 0))))
-        } catch (error) {
-            return this.throwError(call.node, 'SyntaxError', error instanceof Error ? error.message : String(error))
-        }
-    },
+    ...JSON_NATIVES,
 
     /* errors */
     'Error': function (call) { return makeError.call(this, call, 'Error') },
