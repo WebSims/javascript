@@ -14,6 +14,7 @@ const PartsPage = lazy(() => import('./containers/parts/PartsPage'))
 const LearnPage = lazy(() => import('./containers/learn/LearnPage'))
 const LessonPage = lazy(() => import('./containers/learn/LessonPage'))
 const PracticePage = lazy(() => import('./containers/learn/PracticePage'))
+const PuzzlePage = lazy(() => import('./containers/learn/PuzzlePage'))
 
 // While the playground downloads, the header is there and the page says it is on its way.
 const SimulatorWrapper = () => (
@@ -49,6 +50,10 @@ const routes = [
   {
     path: "/learn/practice",
     element: <Suspense fallback={null}><PracticePage /></Suspense>
+  },
+  {
+    path: "/learn/puzzle/:unitId",
+    element: <Suspense fallback={null}><PuzzlePage /></Suspense>
   },
   {
     path: "/learn/:lessonId",

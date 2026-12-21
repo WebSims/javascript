@@ -5,8 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import RichText from '@/components/learn/RichText'
 import { playSound } from '@/components/learn/sounds'
-import { TryState } from '@/containers/learn/useLessonRun'
-import { SLOT, buildCode } from '@/lessons/beats'
+import { SLOT, TryState, buildCode } from '@/lessons/beats'
 import { Lesson } from '@/lessons/types'
 
 type YourTurnProps = {

@@ -68,6 +68,41 @@ export const getUncaughtError = (lastStep: ExecStep | undefined): string | undef
     return value?.type === 'primitive' ? String(value.value).replace(/^Uncaught /, '') : 'an error'
 }
 
+// How the learner's own code is doing.
+export type TryState =
+    | { status: 'checking' }
+    | { status: 'broken', message: string }
+    | { status: 'reached' }
+    // the first goal that is not reached: `value` is what its variable holds at the end, or
+    // undefined when there is none
+    | { status: 'not-yet', goal: Goal, value: string | undefined }
+
+// What the simulator knows about the code it was given last.
+type Tried = {
+    // the code the learner wants run
+    draft: string
+    astError: string | null
+    simulatorError: string | null
+    isRunning: boolean
+    steps: ExecStep[]
+    // the code the steps came from
+    stepsCode: string
+}
+
+// Whether the learner's code reaches every goal, as far as the simulator can tell by now.
+export const getTryState = ({ draft, astError, simulatorError, isRunning, steps, stepsCode }: Tried, goals: Goal[]): TryState => {
+    if (astError) return { status: 'broken', message: 'The computer can\'t read this code yet. Is a piece missing, or is one too many?' }
+    if (isRunning) return { status: 'checking' }
+    if (simulatorError) return { status: 'broken', message: simulatorError }
+    if (stepsCode !== draft) return { status: 'checking' }
+    const lastStep = steps[steps.length - 1]
+    const missed = goals.find(goal => !isGoalReached(goal, lastStep))
+    if (!missed) return { status: 'reached' }
+    const error = getUncaughtError(lastStep)
+    if (error) return { status: 'broken', message: `Your program stopped with an error. ${error}. Play it to see where.` }
+    return { status: 'not-yet', goal: missed, value: readVariable(lastStep, missed.variable) }
+}
+
 // The line of the code a step is on, counted from 0.
 const getStepLineNumber = (step: ExecStep, code: string) => {
     const range = (step.node as { range?: [number, number] }).range

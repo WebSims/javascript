@@ -1,3 +1,4 @@
+import { DATA_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, VALUES_PUZZLE } from '@/lessons/puzzles'
 import { Lesson, Unit } from '@/lessons/types'
 
 // The beginner path, in order. Every lesson is a short program that the run view plays, cut
@@ -1127,10 +1128,10 @@ let result = fib(___)
 
 // The path is cut into units: a few lessons that build one idea, each on the one before.
 export const UNITS: Unit[] = [
-    { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES] },
-    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE] },
-    { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE] },
-    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS] },
+    { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES], puzzle: VALUES_PUZZLE },
+    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], puzzle: FLOW_PUZZLE },
+    { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], puzzle: FUNCTIONS_PUZZLE },
+    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS], puzzle: DATA_PUZZLE },
     { id: 'together', title: 'All together', summary: 'Everything so far, in one small program.', lessons: [RECURSION] },
 ]
 

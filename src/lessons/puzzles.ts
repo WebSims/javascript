@@ -1,0 +1,87 @@
+import { shuffle } from '@/lessons/beats'
+import { Puzzle } from '@/lessons/types'
+
+// The puzzle of each unit: a program of what the unit taught, with its lines mixed up.
+
+export const VALUES_PUZZLE: Puzzle = {
+    id: 'puzzle-values',
+    title: 'The bill',
+    task: 'Three cakes cost 8 each, and the bag costs 2 more. Put the lines in order so that `label` ends as "Total: 26".',
+    hint: 'A box has to be made with `let` before a line can read it. And the 2 for the bag has to be in `total` before `label` reads it.',
+    lines: [
+        'let price = 8',
+        'let count = 3',
+        'let total = price * count',
+        'total = total + 2',
+        'let label = "Total: " + total',
+    ],
+    goals: [{ variable: 'label', equals: '"Total: 26"' }],
+    learned: 'The computer runs the lines from the top down. A line can only read a box that a line above it has filled.',
+}
+
+export const FLOW_PUZZLE: Puzzle = {
+    id: 'puzzle-flow',
+    title: 'Five days of coins',
+    task: 'On day 1 you get 1 coin, on day 2 you get 2, and so on for 5 days. Put the lines in order so that `coins` ends as 15 and `rich` ends as true.',
+    hint: 'The line that adds the coins of a day belongs between the `{` and the `}` of the loop. `rich` looks at the coins once, so it comes after the loop.',
+    lines: [
+        'let coins = 0',
+        'for (let day = 1; day <= 5; day++) {',
+        '  coins = coins + day',
+        '}',
+        'let rich = coins > 10',
+    ],
+    goals: [{ variable: 'coins', equals: '15' }, { variable: 'rich', equals: 'true' }],
+    learned: 'What stands between the braces of a loop runs every round. What comes after the `}` runs once, when the loop is done.',
+}
+
+export const FUNCTIONS_PUZZLE: Puzzle = {
+    id: 'puzzle-functions',
+    title: 'Double it twice',
+    task: 'The function `double` gives back two times what it gets. Put the lines in order so that `twelve` ends as 12.',
+    hint: 'Inside the function, `result` has to be made before `return` hands it back. Outside, `six` has to hold a value before `double(six)` reads it.',
+    lines: [
+        'function double(n) {',
+        '  let result = n * 2',
+        '  return result',
+        '}',
+        'let six = double(3)',
+        'let twelve = double(six)',
+    ],
+    goals: [{ variable: 'twelve', equals: '12' }],
+    learned: 'A call runs the lines of its function from the top down, and `return` ends it. The answer of one call can be the input of the next.',
+}
+
+export const DATA_PUZZLE: Puzzle = {
+    id: 'puzzle-data',
+    title: 'Add up the list',
+    task: 'The last price in the list is wrong: it has to be 6. Then the program adds up all the prices. Put the lines in order so that `sum` ends as 20.',
+    hint: 'The 6 has to be in the list before the loop is done with it. And `sum` needs a box before the loop adds to it.',
+    lines: [
+        'let prices = [4, 10, 9]',
+        'prices[2] = 6',
+        'let sum = 0',
+        'for (let price of prices) {',
+        '  sum = sum + price',
+        '}',
+    ],
+    goals: [{ variable: 'sum', equals: '20' }],
+    learned: 'A loop over a list reads each item when it gets to it. What changes in the list after the loop is not added up.',
+}
+
+export const PUZZLES: Puzzle[] = [VALUES_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, DATA_PUZZLE]
+
+export const getPuzzle = (id: string | undefined) => PUZZLES.find(puzzle => puzzle.id === id)
+
+// The order the lines start in, as places in `puzzle.lines`: mixed up, the same every time.
+export const getStartOrder = (puzzle: Puzzle) => shuffle(puzzle.lines.map((_, index) => index), puzzle.lines.length)
+
+// The program the lines make in an order.
+export const buildProgram = (puzzle: Puzzle, order: number[]) => `${order.map(index => puzzle.lines[index]).join('\n')}\n`
+
+// Takes a line out of its place and puts it in at another.
+export const moveLine = (order: number[], from: number, to: number) => {
+    const moved = [...order]
+    moved.splice(to, 0, ...moved.splice(from, 1))
+    return moved
+}

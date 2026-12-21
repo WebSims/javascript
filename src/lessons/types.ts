@@ -86,13 +86,30 @@ export type Lesson = {
     challenge: Challenge
 }
 
-// A group of lessons on the path that belong together.
+// The lines of a small program, mixed up: the learner puts them in order. Whatever order they
+// pick, the engine runs it and decides whether every goal is reached.
+export type Puzzle = {
+    // its own among the lessons too: what was earned is kept under it
+    id: string
+    title: string
+    // what the program has to do
+    task: string
+    hint: string
+    // the lines in an order that reaches the goals, each with its own indent
+    lines: string[]
+    goals: Goal[]
+    // said when it is solved
+    learned: string
+}
+
+// A group of lessons on the path that belong together. Its puzzle comes after its lessons.
 export type Unit = {
     id: string
     title: string
     // one line for the path
     summary: string
     lessons: Lesson[]
+    puzzle?: Puzzle
 }
 
 // What the learner earned in a lesson. Each one is a star.

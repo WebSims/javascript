@@ -59,7 +59,7 @@ const STATS_KEY = 'learnStats'
 const NO_STATS: Stats = { xp: 0, streak: 0, lastDay: '' }
 
 // What the learner gets points for.
-export const XP = { answer: 10, lesson: 20, turn: 15, review: 5 }
+export const XP = { answer: 10, lesson: 20, turn: 15, review: 5, puzzle: 25 }
 
 const readStats = (): Stats => {
     try {

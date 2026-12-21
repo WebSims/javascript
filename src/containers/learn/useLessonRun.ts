@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
-import { Asked, askQuestion, getBeatAt, getBeatSteps, getUncaughtError, isGoalReached, isPickComplete, isPickRight, readVariable } from '@/lessons/beats'
+import { Asked, TryState, askQuestion, getBeatAt, getBeatSteps, getTryState, isPickComplete, isPickRight } from '@/lessons/beats'
 import { XP, getDay, getStreak, useProgress } from '@/lessons/progress'
 import { getQuestionKey, gradeAnswer } from '@/lessons/review'
 import { playSound } from '@/components/learn/sounds'
@@ -14,14 +14,6 @@ export type Answer = {
     picked: Picked | null
     isRight: boolean
 }
-
-// How the learner's own code is doing.
-export type TryState =
-    | { status: 'checking' }
-    | { status: 'broken', message: string }
-    | { status: 'reached' }
-    // `value` is what the goal's variable holds at the end, or undefined when there is none
-    | { status: 'not-yet', value: string | undefined }
 
 export type LessonRun = {
     lesson: Lesson
@@ -251,16 +243,10 @@ export const useLessonRun = (lesson: Lesson, { asksApart = false }: LessonRunOpt
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [draft, phase])
 
-    const lastStep = steps[steps.length - 1]
-    const tryState = useMemo((): TryState => {
-        if (astError) return { status: 'broken', message: 'The computer can\'t read this code yet. Is a piece missing, or is one too many?' }
-        if (simulatorError) return { status: 'broken', message: simulatorError }
-        if (isRunning || stepsCode !== draft) return { status: 'checking' }
-        if (isGoalReached(lesson.challenge.goal, lastStep)) return { status: 'reached' }
-        const error = getUncaughtError(lastStep)
-        if (error) return { status: 'broken', message: `Your program stopped with an error. ${error}. Play it to see where.` }
-        return { status: 'not-yet', value: readVariable(lastStep, lesson.challenge.goal.variable) }
-    }, [astError, simulatorError, isRunning, stepsCode, draft, lesson, lastStep])
+    const tryState = useMemo(
+        () => getTryState({ draft, astError, simulatorError, isRunning, steps, stepsCode }, [lesson.challenge.goal]),
+        [draft, astError, simulatorError, isRunning, steps, stepsCode, lesson],
+    )
 
     const hasReachedGoal = phase === 'try' && tryState.status === 'reached'
     useEffect(() => {
