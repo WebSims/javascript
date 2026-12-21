@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.46.0 (2026-12-21)
+
+Changing an example no longer costs the program you wrote: it is set aside, and one button brings it back.
+
+### New
+
+- **playground:** set the own code aside when an example takes its place, and say whose code is open (f4adbd3)
+
 ## 2.45.0 (2026-12-21)
 
 The side of an if that the program skips fades, in every call's card too, and the sentence says where the code goes on: into the if, to the else, or to the else if.
