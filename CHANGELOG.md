@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.78.0 (2026-12-21)
+
+Puzzles and bug hunts speak with the recorded voice of the lessons, and no longer ask for the voice download.
+
+### New
+
+- **learn:** give puzzles and bug hunts a recorded voice (a05e481)
+
 ## 2.77.0 (2026-12-21)
 
 The header and the editor name the example that is open.
