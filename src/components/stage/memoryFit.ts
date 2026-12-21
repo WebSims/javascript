@@ -38,11 +38,21 @@ export const fitWas = (value: Shown, room: number) => {
 const getWasWidth = (value: Shown, text: string) =>
     WAS.token + WAS.arrow + (value.ref !== undefined ? WAS.badge : 0) + text.length * WAS.char
 
+// The small words over a variable's name: the part of the code it lives in, like `for loop`,
+// or that it is hidden for now. On a narrow screen there is room for one word.
+export const getCaption = (cell: MemoryCell, isNarrow: boolean) => {
+    if (cell.hiddenBy) return isNarrow ? 'hidden' : `hidden in the ${cell.hiddenBy}`
+    if (cell.block) return cell.block === 'block' ? '{ } block' : cell.block
+    return null
+}
+
 // How wide the parts of a variable's row are drawn, in pixels.
 const PANEL_PAD = 11
 const ROW_PAD = 12
 const EMPTY_WIDTH = 60
 const getNameWidth = (cell: MemoryCell) => Math.min(cell.name.length, MAX_NAME_LENGTH) * 8.4 + (cell.kept !== undefined ? 22 : 0)
+// on a narrow screen a row is as wide as the wider of the name and the words over it
+const getNarrowNameWidth = (cell: MemoryCell) => Math.max(getNameWidth(cell), (getCaption(cell, true)?.length ?? 0) * 6.6) + (cell.block ? 4 : 0)
 const getHeldWidth = (cell: MemoryCell) => {
     const value = toShown(cell)
     if (!value) return EMPTY_WIDTH
@@ -68,7 +78,7 @@ const getNarrowWas = (cell: MemoryCell) => {
 // shown and the one after the last. `width` is how wide the panel is.
 export const pickNarrowCells = (cells: MemoryCell[], width: number): [number, number] => {
     const room = width - 2 * PANEL_PAD
-    const widths = cells.map(cell => ROW_PAD + getNameWidth(cell) + 8 + getHeldWidth(cell) + getNarrowWas(cell))
+    const widths = cells.map(cell => ROW_PAD + getNarrowNameWidth(cell) + 8 + getHeldWidth(cell) + getNarrowWas(cell))
     const fill = (from: number, step: 1 | -1) => {
         let used = 0
         let count = 0

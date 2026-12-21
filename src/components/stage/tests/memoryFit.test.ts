@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryCell, Shown } from '@/core/stepViews'
 import { MEMORY } from '@/components/stage/geometry'
-import { fitWas, getWasRoom, pickNarrowCells } from '@/components/stage/memoryFit'
+import { fitWas, getCaption, getWasRoom, pickNarrowCells } from '@/components/stage/memoryFit'
 
 const cell = (name: string, value: string, more: Partial<MemoryCell> = {}): MemoryCell =>
     ({ name, value, type: value === '' ? 'empty' : 'number', changed: false, read: false, scope: 0, ...more })
@@ -63,5 +63,25 @@ describe('the variables that fit in one row on a narrow screen', () => {
         const [first] = pickNarrowCells(plain, 312)
         const changed = plain.map((item, index) => index === 4 ? { ...item, changed: true, was: number('123456') } : item)
         expect(pickNarrowCells(changed, 312)[0]).toBeGreaterThan(first)
+    })
+})
+
+describe('the small words over the name of a variable', () => {
+    it('name the part of the code the variable lives in', () => {
+        expect(getCaption(cell('i', '1', { block: 'for loop' }), false)).toBe('for loop')
+        expect(getCaption(cell('x', '1', { block: 'block' }), false)).toBe('{ } block')
+        expect(getCaption(cell('x', '1'), false)).toBeNull()
+    })
+
+    it('say that a variable is hidden, in one word on a narrow screen', () => {
+        expect(getCaption(cell('i', '1', { hiddenBy: 'for loop' }), false)).toBe('hidden in the for loop')
+        expect(getCaption(cell('i', '1', { hiddenBy: 'for loop' }), true)).toBe('hidden')
+    })
+
+    it('take room in the row of a narrow screen', () => {
+        const plain = ['a', 'b', 'c', 'd', 'e', 'f'].map(name => cell(name, '1'))
+        const [first] = pickNarrowCells(plain, 312)
+        const inLoop = plain.map(item => ({ ...item, block: 'while loop' }))
+        expect(pickNarrowCells(inLoop, 312)[0]).toBeGreaterThan(first)
     })
 })

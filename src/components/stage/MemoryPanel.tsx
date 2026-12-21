@@ -3,7 +3,7 @@ import { Backpack, Brain } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
-import { EMPTY, Held, MAX_NAME_LENGTH, NARROW_WAS_ROOM, fitSlot, fitWas, getWasRoom, isBig, pickNarrowCells, toShown } from '@/components/stage/memoryFit'
+import { EMPTY, Held, MAX_NAME_LENGTH, NARROW_WAS_ROOM, fitSlot, fitWas, getCaption, getWasRoom, isBig, pickNarrowCells, toShown } from '@/components/stage/memoryFit'
 import { EASING, TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
 import { getKeptColor } from '@/components/stage/colors'
 import Token, { KeptBadge, TokenText } from '@/components/stage/Token'
@@ -58,6 +58,9 @@ const PLAIN_ROW = { backgroundColor: 'rgb(241, 245, 249)', boxShadow: '0 0 0 0px
 const READ_ROW = { backgroundColor: 'rgb(241, 245, 249)', boxShadow: '0 0 0 2px rgb(251, 191, 36)' }
 const CHANGED_ROW = { backgroundColor: 'rgb(254, 243, 199)', boxShadow: '0 0 0 2px rgb(251, 191, 36)' }
 
+// how pale a variable is while another of the same name stands in front of it
+const HIDDEN_OPACITY = 0.5
+
 const isSameValue = (a: Held, b: Held) => a.value === b.value && a.type === b.type && a.ref === b.ref
 
 // One variable: a slot with its name on it, and the value it holds. A variable that lives on
@@ -77,6 +80,8 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow }) =
     // On a narrow screen it goes at once: there it takes room the other variables need.
     const was = cell.was ?? (film && !isNarrow ? before?.was : undefined)
     const wasText = was && shown ? fitWas(was, isNarrow ? NARROW_WAS_ROOM : getWasRoom(cell)) : null
+    const caption = getCaption(cell, isNarrow)
+    const isHidden = cell.hiddenBy !== undefined
 
     useFilmParts(parts => {
         if (isNew) {
@@ -93,6 +98,10 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow }) =
                 [{ opacity: 0, transform: 'translateY(-10px) scale(0.4)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
                 { at: TIMING.keep * 0.35, duration: TIMING.pop, easing: EASING.pop },
             )
+        }
+        // A variable steps back while one of the same name stands in front of it, and comes back after.
+        if (before && isHidden !== (before.hiddenBy !== undefined)) {
+            parts.add(rowRef.current, [{ opacity: isHidden ? 1 : HIDDEN_OPACITY }, { opacity: isHidden ? HIDDEN_OPACITY : 1 }], { duration: TIMING.pop })
         }
         if (!isNew && !before) return
         const hasNewValue = cell.type !== 'empty' && (!before || !isSameValue(before, cell))
@@ -116,21 +125,33 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow }) =
             ref={rowRef}
             {...(isKept ? { 'data-kept': cell.kept } : {})}
             className={cn(
-                'flex min-w-0 items-center justify-between gap-2 rounded-lg bg-slate-100 pl-2 pr-1',
+                'relative flex min-w-0 items-center justify-between gap-2 rounded-lg bg-slate-100 pr-1',
+                cell.block ? 'pl-3' : 'pl-2',
                 isNarrow && 'shrink-0',
                 (cell.read || cell.changed) && 'ring-2 ring-amber-400',
                 cell.changed && 'bg-amber-100',
             )}
-            style={{ height: MEMORY.row - 6 }}
-            aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}${cell.was ? `, it was ${cell.was.text}` : ''}${isKept ? ', kept alive for a function' : ''}`}
+            style={{ height: MEMORY.row - 6, ...(isHidden ? { opacity: HIDDEN_OPACITY } : null) }}
+            {...(cell.block ? { 'data-block': cell.block } : {})}
+            {...(isHidden ? { 'data-hidden': '' } : {})}
+            aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}${cell.was ? `, it was ${cell.was.text}` : ''}${cell.block ? `, only inside the ${cell.block}` : ''}${isHidden ? `, hidden for now by the ${cell.name} of the ${cell.hiddenBy}` : ''}${isKept ? ', kept alive for a function' : ''}`}
         >
-            <span className='flex min-w-0 shrink-0 items-center gap-1.5 font-code text-sm font-semibold text-slate-700'>
-                {isKept && (
-                    <span ref={keptRef} className='flex shrink-0'>
-                        <KeptBadge kept={cell.kept as number} className='h-4 w-4' />
+            {/* a bar marks the variables of a loop or a block: they are gone when it is done */}
+            {cell.block && <span aria-hidden='true' className='absolute inset-y-1.5 left-1 w-[3px] rounded-full bg-slate-400' />}
+            <span className='flex min-w-0 flex-col justify-center'>
+                {caption && (
+                    <span className={cn('truncate text-[10px] font-semibold leading-3 tracking-wide', isHidden ? 'italic text-slate-500' : 'uppercase text-slate-500')}>
+                        {caption}
                     </span>
                 )}
-                {shorten(cell.name, isKept ? MAX_NAME_LENGTH - 2 : MAX_NAME_LENGTH)}
+                <span className='flex shrink-0 items-center gap-1.5 font-code text-sm font-semibold leading-4 text-slate-700'>
+                    {isKept && (
+                        <span ref={keptRef} className='flex shrink-0'>
+                            <KeptBadge kept={cell.kept as number} className='h-4 w-4' />
+                        </span>
+                    )}
+                    {shorten(cell.name, isKept ? MAX_NAME_LENGTH - 2 : MAX_NAME_LENGTH)}
+                </span>
             </span>
             <span className='flex shrink-0 items-center gap-1.5'>
                 {was && wasText && <WasValue value={was} text={wasText} at={landing} isLeaving={!cell.was} />}
