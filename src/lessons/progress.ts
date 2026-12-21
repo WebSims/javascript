@@ -48,9 +48,9 @@ export const getNextUp = (progress: Progress) => LESSONS.find(lesson => !progres
 // Points and the streak of days, like in a language app: they make coming back count.
 export type Stats = {
     xp: number
-    // days in a row with a finished lesson, as of `lastDay`
+    // days in a row with a finished lesson or practice, as of `lastDay`
     streak: number
-    // the last day a lesson was finished, like '2026-12-18', or '' for never
+    // the last day one was finished, like '2026-12-18', or '' for never
     lastDay: string
 }
 
@@ -59,7 +59,7 @@ const STATS_KEY = 'learnStats'
 const NO_STATS: Stats = { xp: 0, streak: 0, lastDay: '' }
 
 // What the learner gets points for.
-export const XP = { answer: 10, lesson: 20, turn: 15 }
+export const XP = { answer: 10, lesson: 20, turn: 15, review: 5 }
 
 const readStats = (): Stats => {
     try {
@@ -94,7 +94,7 @@ export const addDay = (stats: Stats, today: string): Stats => {
 export const getStreak = (stats: Stats, today: string) =>
     stats.lastDay === today || stats.lastDay === getDayBefore(today) ? stats.streak : 0
 
-const save = (key: string, value: unknown) => {
+export const save = (key: string, value: unknown) => {
     try {
         localStorage.setItem(key, JSON.stringify(value))
     } catch {
@@ -113,10 +113,11 @@ export const useProgress = () => {
         setProgress(merged)
     }, [])
 
-    // Adds points. With `isLessonDone`, today also counts for the streak.
-    const earnXp = useCallback((points: number, isLessonDone = false) => {
+    // Adds points. With `isDayDone` (a lesson or a practice was finished), today also counts
+    // for the streak.
+    const earnXp = useCallback((points: number, isDayDone = false) => {
         const before = readStats()
-        const after = { ...(isLessonDone ? addDay(before, getDay()) : before), xp: before.xp + points }
+        const after = { ...(isDayDone ? addDay(before, getDay()) : before), xp: before.xp + points }
         save(STATS_KEY, after)
         setStats(after)
     }, [])

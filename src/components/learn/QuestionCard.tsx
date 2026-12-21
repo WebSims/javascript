@@ -26,6 +26,7 @@ type QuestionCardProps = {
     onSkip: () => void
     // where the coach's words are not on the card with the question: the way back to them
     onBack?: () => void
+    backLabel?: string
 }
 
 const LINK = 'rounded-sm text-xs text-slate-500 underline underline-offset-2 outline-none hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'
@@ -38,7 +39,7 @@ const KINDS: Record<Question['kind'], { label: string, icon: LucideIcon }> = {
 
 // The learner says what the code will do before the computer does it: they pick, then they
 // check. One try. Then the card marks what was right, and the run goes on to prove it.
-const QuestionCard: React.FC<QuestionCardProps> = ({ question, asked, pick, answer, nudges, isCompact, onPick, onSkip, onBack }) => {
+const QuestionCard: React.FC<QuestionCardProps> = ({ question, asked, pick, answer, nudges, isCompact, onPick, onSkip, onBack, backLabel = 'Read the tip again' }) => {
     const rootRef = useRef<HTMLDivElement>(null)
     const isOpen = answer === undefined
     const shown = isOpen ? pick : answer.picked ?? undefined
@@ -112,7 +113,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({ question, asked, pick, answ
                     </button>
                     {onBack && (
                         <button type='button' onClick={onBack} className={LINK}>
-                            Read the tip again
+                            {backLabel}
                         </button>
                     )}
                 </div>

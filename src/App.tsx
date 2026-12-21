@@ -13,6 +13,7 @@ const PartsPage = lazy(() => import('./containers/parts/PartsPage'))
 // The beginner path: the list of lessons, and one lesson on the run view.
 const LearnPage = lazy(() => import('./containers/learn/LearnPage'))
 const LessonPage = lazy(() => import('./containers/learn/LessonPage'))
+const PracticePage = lazy(() => import('./containers/learn/PracticePage'))
 
 // While the playground downloads, the header is there and the page says it is on its way.
 const SimulatorWrapper = () => (
@@ -44,6 +45,10 @@ const routes = [
   {
     path: "/learn",
     element: <Suspense fallback={null}><LearnPage /></Suspense>
+  },
+  {
+    path: "/learn/practice",
+    element: <Suspense fallback={null}><PracticePage /></Suspense>
   },
   {
     path: "/learn/:lessonId",

@@ -1,7 +1,7 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import gsap from 'gsap'
-import { ArrowRightIcon, CheckIcon, CodeIcon, FlameIcon, PlayIcon, StarIcon, ZapIcon } from 'lucide-react'
+import { ArrowRightIcon, CheckIcon, CodeIcon, DumbbellIcon, FlameIcon, PlayIcon, StarIcon, ZapIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import MainLayout from '@/layouts/MainLayout'
@@ -13,6 +13,7 @@ import { useResponsive } from '@/hooks/useResponsive'
 import { LESSONS, UNITS } from '@/lessons/lessons'
 import { Lesson, Unit } from '@/lessons/types'
 import { STARS_PER_LESSON, countAllStars, countDone, getDay, getNextUp, getStreak, useProgress } from '@/lessons/progress'
+import { SESSION_SIZE, countReady, pickSession, readReview } from '@/lessons/review'
 
 // The trail swings from side to side, each stop toward its own card: where a lesson's stop
 // sits, in swings from the middle.
@@ -63,6 +64,10 @@ const LearnPage: React.FC = () => {
     const hasStarted = done > 0
     const isAllDone = done === LESSONS.length
     const streak = getStreak(stats, getDay())
+    // Practice: the questions that wait today, and whether there is anything to ask at all.
+    const [review] = useState(readReview)
+    const ready = countReady(review, progress, getDay())
+    const canPractice = pickSession(review, progress, getDay(), 1).length > 0
     // The trail is walked as far as the last lesson that is done, or the one to do next.
     const reached = Math.max(LESSONS.map(lesson => !!progress[lesson.id]?.done).lastIndexOf(true), LESSONS.indexOf(nextUp)) + 1
 
@@ -133,6 +138,27 @@ const LearnPage: React.FC = () => {
                             )}
                         </div>
                     </div>
+
+                    {canPractice && (
+                        <div data-hero='' className='mx-auto mt-6 flex max-w-lg items-center gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3 text-left shadow-sm sm:p-4'>
+                            <span className='hidden size-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950 sm:flex'>
+                                <DumbbellIcon aria-hidden='true' className='size-6' />
+                            </span>
+                            <div className='min-w-0 flex-1'>
+                                <h2 className='text-base font-bold leading-tight tracking-tight text-slate-950'>
+                                    {ready > 0 ? `${ready} ${ready === 1 ? 'question is' : 'questions are'} ready for practice` : 'Nothing to practice today'}
+                                </h2>
+                                <p className='mt-0.5 text-sm leading-snug text-slate-700'>
+                                    {ready > 0
+                                        ? `Questions of your lessons come back, so you keep what you learned.${ready > SESSION_SIZE ? ` ${SESSION_SIZE} at a time.` : ''}`
+                                        : 'Your questions come back in a few days. You can still practice now.'}
+                                </p>
+                            </div>
+                            <Button asChild className={cn('h-10 shrink-0 rounded-xl px-4 font-semibold', ready > 0 ? 'bg-amber-500 text-slate-950 hover:bg-amber-400' : 'border-2 border-amber-300 bg-white text-slate-800 hover:bg-amber-100')}>
+                                <Link to='/learn/practice'>Practice</Link>
+                            </Button>
+                        </div>
+                    )}
 
                     <ol className='relative mt-8' style={{ height: path.height }}>
                         <li aria-hidden='true' className='absolute top-0 lg:left-1/2 lg:-translate-x-1/2' style={{ width: sizes.column }}>

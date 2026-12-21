@@ -10,6 +10,8 @@ import { Lesson, Question } from '@/lessons/types'
 
 export const TRY_LINE = 'Now you are the programmer. Finish the code and I will run it for you.'
 export const PRACTICE_LINE = 'One more try at this one. Take your time.'
+// practice: a question of a lesson comes back
+export const REVIEW_LINE = 'Do you still know this one?'
 export const REACHED_LINE = 'You did it! Press play to watch your own program run.'
 
 const asSentence = (text: string) => /[.!?]$/.test(text) ? text : `${text}.`
@@ -43,7 +45,7 @@ const getSentences = (code: string) => {
 export const getLessonTexts = (lesson: Lesson): string[] => {
     const { steps, sentences } = getSentences(lesson.code)
     const beatSteps = getBeatSteps(lesson, steps, lesson.code) ?? []
-    const texts = [TRY_LINE, PRACTICE_LINE, REACHED_LINE, ...VERDICTS.map(asSentence), lesson.challenge.task, ...sentences]
+    const texts = [TRY_LINE, PRACTICE_LINE, REVIEW_LINE, REACHED_LINE, ...VERDICTS.map(asSentence), lesson.challenge.task, ...sentences]
     lesson.beats.forEach((beat, index) => {
         texts.push(beat.say)
         if (!beat.question) return

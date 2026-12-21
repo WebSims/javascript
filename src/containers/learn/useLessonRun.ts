@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { Asked, askQuestion, getBeatAt, getBeatSteps, getUncaughtError, isGoalReached, isPickComplete, isPickRight, readVariable } from '@/lessons/beats'
 import { XP, getDay, getStreak, useProgress } from '@/lessons/progress'
+import { getQuestionKey, gradeAnswer } from '@/lessons/review'
 import { playSound } from '@/components/learn/sounds'
 import { Beat, Lesson, LessonProgress, Picked } from '@/lessons/types'
 
@@ -170,6 +171,8 @@ export const useLessonRun = (lesson: Lesson, { asksApart = false }: LessonRunOpt
         setCombo(now => isRight ? now + 1 : 0)
         if (!isRight) setMissed(now => now.includes(beatIndex) ? now : [...now, beatIndex])
         if (isRight) earnXp(XP.answer)
+        // the question comes back in practice: soon when it went wrong
+        gradeAnswer(getQuestionKey(lesson.id, beat.at), isRight)
         playSound(isRight ? 'right' : 'wrong')
     }
 

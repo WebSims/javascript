@@ -16,11 +16,13 @@ type FeedbackProps = {
     // right answers in a row, this one counted
     combo: number
     isCompact: boolean
+    // the points a right answer gave: a lesson's own when not said, and no chip for 0
+    xp?: number
 }
 
 // What the learner hears back after a check: right or not, the right answer when they missed
 // it, and why. It slides up from the bottom, above the button that goes on.
-const Feedback: React.FC<FeedbackProps> = ({ answer, truthText, why, combo, isCompact }) => {
+const Feedback: React.FC<FeedbackProps> = ({ answer, truthText, why, combo, isCompact, xp = XP.answer }) => {
     const rootRef = useRef<HTMLDivElement>(null)
     const wasSkipped = answer.picked === null
     const { isRight } = answer
@@ -49,14 +51,14 @@ const Feedback: React.FC<FeedbackProps> = ({ answer, truthText, why, combo, isCo
                 <strong className='text-base font-bold'>
                     {getVerdict(answer, combo)}
                 </strong>
-                {isRight && (
+                {isRight && xp > 0 && (
                     <span data-chip='' className='ml-auto inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-xs font-bold text-emerald-800'>
                         <ZapIcon aria-hidden='true' className='size-3.5 fill-amber-400 text-amber-500' />
-                        +{XP.answer} XP
+                        +{xp} XP
                     </span>
                 )}
                 {isRight && combo >= 2 && (
-                    <span data-chip='' className='inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-xs font-bold text-orange-700'>
+                    <span data-chip='' className={cn('inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-xs font-bold text-orange-700', xp === 0 && 'ml-auto')}>
                         <FlameIcon aria-hidden='true' className='size-3.5 fill-orange-400 text-orange-500' />
                         {combo} in a row
                     </span>
