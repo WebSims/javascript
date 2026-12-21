@@ -1,8 +1,12 @@
 import { Suspense, lazy } from 'react'
 import { Routes, Route } from 'react-router'
-import SimulatorContainer from './containers/simulator/SimulatorContainer'
-import { SimulatorProvider } from './contexts/SimulatorContext'
-import { useModeToggle } from './hooks/useModeToggle'
+import MainLayout from './layouts/MainLayout'
+import { Spinner } from './components/ui/spinner'
+
+// The playground brings the engine and its parser, the biggest part of the app. The page of
+// lessons does not need them, so they are a download of their own. On the playground's own
+// addresses the HTML asks for those files at once (see preloadPlayground in vite.config.ts).
+const SimulatorPage = lazy(() => import('./containers/simulator/SimulatorPage'))
 
 // A page that shows every part of the code on its own, together, and across its steps.
 const PartsPage = lazy(() => import('./containers/parts/PartsPage'))
@@ -10,15 +14,19 @@ const PartsPage = lazy(() => import('./containers/parts/PartsPage'))
 const LearnPage = lazy(() => import('./containers/learn/LearnPage'))
 const LessonPage = lazy(() => import('./containers/learn/LessonPage'))
 
-const SimulatorWrapper = () => {
-  const { currentMode } = useModeToggle()
-
-  return (
-    <SimulatorProvider mode={currentMode}>
-      <SimulatorContainer />
-    </SimulatorProvider>
-  )
-}
+// While the playground downloads, the header is there and the page says it is on its way.
+const SimulatorWrapper = () => (
+  <Suspense fallback={
+    <MainLayout>
+      <div role='status' className='flex h-full items-center justify-center gap-2 text-slate-500'>
+        <Spinner />
+        Loading the playground…
+      </div>
+    </MainLayout>
+  }>
+    <SimulatorPage />
+  </Suspense>
+)
 
 const routes = [
   {
