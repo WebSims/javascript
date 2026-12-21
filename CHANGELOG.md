@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.56.0 (2026-12-21)
+
+Lessons and the other pages show sooner when opened from a link: each page's files are asked for at once, and the header shows while they load.
+
+### New
+
+- **perf:** ask for each page's files from the HTML and show the header while lessons load (e58372a)
+
 ## 2.55.1 (2026-12-21)
 
 Sentences list names the way people do: "It saves the functions square and sumOfSquares in memory."
