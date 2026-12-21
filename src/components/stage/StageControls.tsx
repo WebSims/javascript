@@ -56,11 +56,14 @@ const StageControls: React.FC<StageControlsProps> = ({ isTight = false, isSoundO
                 rovingFocus={false}
                 className='cursor-default rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-xs'
             >
-                <ToggleGroupItem value='follow' aria-label={isTight ? 'Follow' : undefined} title={isTight ? 'Follow the step that runs' : undefined} className={CAMERA_BUTTON}>
-                    {isTight ? <LocateFixedIcon aria-hidden='true' className='size-4.5' /> : 'Follow'}
+                {/* Words need room: a small screen gets signs, like the tight row. */}
+                <ToggleGroupItem value='follow' aria-label='Follow' title='Follow the step that runs' className={CAMERA_BUTTON}>
+                    <LocateFixedIcon aria-hidden='true' className={cn('size-4.5', !isTight && 'sm:hidden')} />
+                    {!isTight && <span className='hidden sm:inline'>Follow</span>}
                 </ToggleGroupItem>
-                <ToggleGroupItem value='overview' aria-label={isTight ? 'Overview' : undefined} title={isTight ? 'Show the whole run' : undefined} className={CAMERA_BUTTON}>
-                    {isTight ? <ScanIcon aria-hidden='true' className='size-4.5' /> : 'Overview'}
+                <ToggleGroupItem value='overview' aria-label='Overview' title='Show the whole run' className={CAMERA_BUTTON}>
+                    <ScanIcon aria-hidden='true' className={cn('size-4.5', !isTight && 'sm:hidden')} />
+                    {!isTight && <span className='hidden sm:inline'>Overview</span>}
                 </ToggleGroupItem>
             </ToggleGroup>
         </div>
