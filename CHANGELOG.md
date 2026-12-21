@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.61.0 (2026-12-21)
+
+A switch now says which case matches, and &&, || and ?? say when they skip their right side; the skipped code fades.
+
+### New
+
+- **stage:** say which case of a switch matches and when && or || skip their right side (d366f9c)
+
 ## 2.60.0 (2026-12-21)
 
 The keyboard can leave the code editor: Esc, then Tab, moves on to the parts and the cheat sheet.
