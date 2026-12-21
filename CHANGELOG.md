@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.45.0 (2026-12-21)
+
+The side of an if that the program skips fades, in every call's card too, and the sentence says where the code goes on: into the if, to the else, or to the else if.
+
+### New
+
+- **stage:** fade the side of an if that is skipped (1905677)
+
 ## 2.44.0 (2026-12-21)
 
 A bracket that is never closed is now marked where it is, in the editor too, with a button that takes you there.
