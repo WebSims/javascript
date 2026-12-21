@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.21.0 (2026-12-21)
+
+An object now turns itself into text or a number with its own `toString()`, `valueOf()` or `[Symbol.toPrimitive]()`, and the run view shows that call as a card of its own.
+
+### New
+
+- **engine:** call an object's own toString, valueOf and Symbol.toPrimitive where a plain value is needed (e949060)
+- **examples:** add the toString and valueOf example (aff1d64)
+
 ## 2.20.0 (2026-12-21)
 
 Memory now says where a variable lives. A variable made in a loop, an `if` or a `{ }` block carries a small label (`for loop`) and a bar, and the sentence says "It lives only inside the for loop". When a loop has its own `i` and the program has another, the outer one turns pale and says it is hidden. A `catch` now says that it gets the error.
