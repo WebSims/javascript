@@ -1,6 +1,8 @@
 import * as ESTree from 'estree'
 import {
     JS_VALUE_UNDEFINED,
+    JS_VALUE_HOLE,
+    isHole,
     JS_VALUE_NAN,
     BUBBLE_UP_TYPE,
     SCOPE_KIND,
@@ -88,6 +90,10 @@ export type Host = {
     prompt?: (message: string, suggested: string) => string | null
     confirm?: (message: string) => boolean
 }
+
+// The longest array JavaScript knows, and the longest one the simulator keeps.
+const MAX_LENGTH = 2 ** 32 - 1
+const MAX_ARRAY_LENGTH = 100_000
 
 // How many boxes one run asks the person: a loop that never ends would ask forever.
 const MAX_QUESTIONS = 20
@@ -857,8 +863,10 @@ class Simulator {
         return classRef
     }
 
-    createArray(elements: JSValue[]): JSValueReference {
-        this.createHeapObject({ elements })
+    // A new array of these items. An empty position among them becomes undefined, unless
+    // `keepsHoles`: a copy like slice() keeps the empty positions of the array it copies.
+    createArray(elements: JSValue[], keepsHoles = false): JSValueReference {
+        this.createHeapObject({ elements: keepsHoles ? elements : elements.map(item => isHole(item) ? JS_VALUE_UNDEFINED : item) })
         return { type: 'reference', ref: this.lastRef }
     }
 
@@ -1203,7 +1211,7 @@ class Simulator {
         }
         const heapObj = this.heap[value.ref]
         if (heapObj.builtin === GLOBAL_OBJECT && this.readGlobalName(key) !== undefined) return true
-        if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && (key === 'length' || (this.isArrayIndex(key) && Number(key) < heapObj.elements.length))) return true
+        if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && (key === 'length' || (this.isArrayIndex(key) && Number(key) < heapObj.elements.length && !isHole(heapObj.elements[Number(key)])))) return true
         if (heapObj.regex && key === 'lastIndex') return true
         return hasOwn(heapObj.properties, key)
     }
@@ -1274,7 +1282,10 @@ class Simulator {
             }
             if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY) {
                 if (key === 'length') return primitive(heapObj.elements.length)
-                if (this.isArrayIndex(key)) return heapObj.elements[Number(key)] ?? JS_VALUE_UNDEFINED
+                if (this.isArrayIndex(key)) {
+                    const item = heapObj.elements[Number(key)]
+                    return !item || isHole(item) ? JS_VALUE_UNDEFINED : item
+                }
             }
             if (hasOwn(heapObj.properties, key)) return this.readOwn(value.ref, key, node, receiver)
             if (key === 'prototype' && heapObj.type === HEAP_OBJECT_TYPE.FUNCTION && !heapObj.native && !heapObj.bound && this.isConstructor(value)) {
@@ -1356,6 +1367,13 @@ class Simulator {
         return false
     }
 
+    // An array keeps every place, also the empty ones, in the memory of each step: a huge one
+    // like `list[1e9] = 1` cannot be kept.
+    checkArrayLength(length: number) {
+        if (length <= MAX_ARRAY_LENGTH) return
+        throw new LimitError('memory', `This code makes an array with ${length.toLocaleString('en-US')} places. That is more than the simulator can keep, so it was stopped. Try it with a smaller number.`)
+    }
+
     // Puts a value in an object, whatever was there. Code that changes a property with `=`
     // goes through setProperty, which asks the object first.
     writeProperty(ref: number, property: string, value: JSValue) {
@@ -1367,12 +1385,15 @@ class Simulator {
             heapObj.regex = { ...heapObj.regex, lastIndex: this.toNumber(value) }
         } else if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && this.isArrayIndex(property)) {
             const index = Number(property)
-            while (heapObj.elements.length < index) heapObj.elements.push(JS_VALUE_UNDEFINED)
-            heapObj.elements[index] = value
+            this.checkArrayLength(index + 1)
+            // A write past the end leaves the positions in between empty.
+            while (heapObj.elements.length < index) heapObj.elements.push(JS_VALUE_HOLE)
+            heapObj.elements[index] = isHole(value) ? JS_VALUE_UNDEFINED : value
         } else if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && property === 'length') {
             const length = this.toNumber(value)
+            this.checkArrayLength(length)
             heapObj.elements.length = Math.min(heapObj.elements.length, length)
-            while (heapObj.elements.length < length) heapObj.elements.push(JS_VALUE_UNDEFINED)
+            while (heapObj.elements.length < length) heapObj.elements.push(JS_VALUE_HOLE)
         } else {
             heapObj.properties[property] = value
         }
@@ -1408,6 +1429,10 @@ class Simulator {
         // A property of a text or a number cannot be changed.
         if (target.type !== 'reference') return
         const object = this.heap[target.ref]
+        if (object.type === HEAP_OBJECT_TYPE.ARRAY && key === 'length') {
+            const length = this.toNumber(value)
+            if (!Number.isInteger(length) || length < 0 || length > MAX_LENGTH) return this.throwError(node, 'RangeError', 'Invalid array length')
+        }
         const has = isOwn || this.hasOwnKey(target, key)
         if (has && object.locked === 'frozen') return fail(`Cannot assign to read only property '${keyLabel(key)}' of object '${this.describeObject(target)}'`)
         if (!has && object.locked) return fail(`Cannot add property ${keyLabel(key)}, object is not extensible`)
@@ -1417,7 +1442,8 @@ class Simulator {
     deleteProperty(ref: number, property: string) {
         const heapObj = this.heap[ref]
         if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && this.isArrayIndex(property)) {
-            if (Number(property) < heapObj.elements.length) heapObj.elements[Number(property)] = JS_VALUE_UNDEFINED
+            // The array keeps its length: the position is empty from now on.
+            if (Number(property) < heapObj.elements.length) heapObj.elements[Number(property)] = JS_VALUE_HOLE
         } else {
             delete heapObj.properties[property]
             this.setFlags(ref, property, undefined)
@@ -1517,7 +1543,7 @@ class Simulator {
             return withHidden ? [...indexes, 'length'] : indexes
         }
         const heapObj = this.heap[value.ref]
-        const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.map((_, index) => String(index)) : []
+        const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.flatMap((item, index) => isHole(item) ? [] : [String(index)]) : []
         const flags = heapObj.flags
         const names = Object.keys(heapObj.properties).filter(key => !isSpecialKey(key) && (withHidden || !flags?.[key]?.hidden))
         if (withHidden && heapObj.type === HEAP_OBJECT_TYPE.ARRAY) names.unshift('length')
@@ -1719,7 +1745,9 @@ class Simulator {
     }
 
     /* Memval */
-    pushMemval(value: Memval) {
+    // An empty position of an array is no value: what code gets from it is undefined.
+    pushMemval(given: Memval) {
+        const value = isHole(given) ? JS_VALUE_UNDEFINED : given
         this.memval.push(value)
         this.noteMemvalChange({ type: "push", value })
     }

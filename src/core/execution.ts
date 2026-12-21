@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, FunctionObject, HeapRef, JSValue, JSValueReference, NodeHandlerMap, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, PropertyFlags, Run, TraverseASTOptions } from "@/core/types"
+import { BUBBLE_UP_TYPE, DECLARATION_TYPE, SCOPE_KIND, ClassMember, FunctionObject, HeapRef, JSValue, JSValueReference, NodeHandlerMap, JS_VALUE_HOLE, JS_VALUE_TDZ, JS_VALUE_UNDEFINED, PropertyFlags, Run, TraverseASTOptions } from "@/core/types"
 import Simulator, { SHORT_CIRCUIT, describeNode, isWrittenValue, primitive } from '@/core/simulator'
 import { hoistDeclarations, hoistLoopHead } from '@/core/hoisting'
 import { keyLabel, privateKey } from '@/core/keys'
@@ -838,8 +838,9 @@ execHandlers["ArrayExpression"] = function* (astNode, options) {
         }
     }
     const values = astNode.elements.map(() => this.popMemval()).reverse()
+    // [1, , 3]: nothing is written between the commas, so that position stays empty.
     const elements = astNode.elements.flatMap((element, position) =>
-        element?.type === 'SpreadElement' ? this.iterate(element.argument, values[position]) : [values[position]])
+        !element ? [JS_VALUE_HOLE] : element.type === 'SpreadElement' ? this.iterate(element.argument, values[position]) : [values[position]])
 
     this.createHeapObject({ elements })
     this.pushMemval({ type: "reference", ref: this.getLastRef() })

@@ -611,3 +611,50 @@ describe('this without an object', () => {
         expect(write?.flights.map(flight => [flight.kind, flight.to])).toEqual([['write', { layerId: 0, place: 'memory', name: 'count', scope: 0 }]])
     })
 })
+
+describe('empty places of an array', () => {
+    const CODE = 'const list = [1, , 3]\nlist[5] = 6\ndelete list[0]\nconsole.log(list)\nconst got = list[1]\nlist.length = 8\nlist.length = 2\nlist.length = 0\nconst seats = Array(2)\nseats.forEach(seat => console.log(seat))\nconst user = { age: 3 }\ndelete user.age'
+
+    it('writes an empty place as the console does', () => {
+        const views = viewsOf(CODE)
+        const sentences = views.map(view => view.sentence)
+        expect(sentences).toContain('A new array is made: [1, empty, 3].')
+        expect(sentences).toContain('Print [empty × 2, 3, empty × 2, 6] on the screen.')
+        expect(sentences).toContain('Array(2) is [empty × 2].')
+        expect(views[views.length - 1].output).toContain('[empty × 2, 3, empty × 2, 6]')
+    })
+
+    it('says what a write, a new length and delete do to the places', () => {
+        const sentences = viewsOf(CODE).map(view => view.sentence)
+        expect(sentences).toContain('list[5] now holds 6. Nothing was put in places 3 and 4: they stay empty.')
+        expect(sentences).toContain('list[0] is taken out. Place 0 stays, empty: the array keeps its length, 6.')
+        expect(sentences).toContain('list.length now holds 8. The array gets longer: places 6 and 7 are empty.')
+        expect(sentences).toContain('list.length now holds 2. The array is cut: it keeps its first 2 items.')
+        expect(sentences).toContain('list.length now holds 0. The array loses all its items.')
+        expect(sentences).toContain('user.age is taken out of the object.')
+    })
+
+    it('says why a read gives undefined, and lets no value fly from the empty row', () => {
+        const read = viewsOf(CODE).find(view => view.sentence === 'list[1] is undefined: place 1 of the array is empty.')
+        expect(read?.flights).toEqual([])
+    })
+
+    it('says that forEach and map pass over the empty places', () => {
+        const sentences = viewsOf(CODE).map(view => view.sentence)
+        expect(sentences).toContain('forEach is done. It gives nothing back. It passed over the empty places.')
+        expect(viewsOf('const twice = [1, , 3].map(n => n * 2)').map(view => view.sentence)).toContain('array.map(n => n * 2) is [2, empty, 6]. It passed over the empty places.')
+        const full = viewsOf('[1, 2].forEach(n => n)').map(view => view.sentence)
+        expect(full[full.length - 2]).toBe('forEach is done. It gives nothing back.')
+    })
+
+    it('draws an empty place as a row without a value', () => {
+        const views = viewsOf('const list = [1, , 3]\ndelete list[2]\nlist[1] = 2')
+        const rowsAt = (sentence: string) => views.find(view => view.sentence.startsWith(sentence))?.objects[0].entries.map(entry => [entry.key, entry.text, entry.isEmpty ?? false, entry.changed])
+        expect(rowsAt('A new array is made')).toEqual([['0', '1', false, false], ['1', 'empty', true, false], ['2', '3', false, false]])
+        expect(rowsAt('list[2] is taken out')).toEqual([['0', '1', false, false], ['1', 'empty', true, false], ['2', 'empty', true, true]])
+        expect(views.find(view => view.sentence.startsWith('list[2] is taken out'))?.objects[0].entries[2].was).toMatchObject({ text: '3', type: 'number' })
+        const filled = views.find(view => view.sentence === 'list[1] now holds 2.')
+        expect(filled?.objects[0].entries[1]).toMatchObject({ key: '1', text: '2', changed: true })
+        expect(filled?.objects[0].entries[1].was).toBeUndefined()
+    })
+})

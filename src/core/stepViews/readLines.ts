@@ -3,7 +3,7 @@ import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuil
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
-import { ExecStep, JSValue } from '@/core/types'
+import { ExecStep, JSValue, isHole } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
@@ -286,13 +286,55 @@ const readMember = (tools: Tools, moment: Moment) => {
     const key = getMemberKey(expression, frame)
     if (target?.ref === undefined || key === null) return
     const row = findRow(memory, target.ref, key)
-    if (row) {
+    const held = heap[target.ref]
+    if (row && held?.type === 'array' && isHole(held.elements[Number(key)])) {
+        note.sentence = `${text} is undefined: place ${key} of the array is empty.`
+    } else if (row) {
         note.flights.push({ kind: 'read', ...show(value, memory), from: row, to: { layerId: frame.id, place: 'code', range: node.range } })
     } else if (value?.type === 'primitive' && value.value === undefined && (target.type === 'object' || target.type === 'array')) {
         note.sentence = target.type === 'array' && /^\d+$/.test(key)
             ? `${text} is undefined: the array has no item ${key}.`
             : `${text} is undefined: the ${target.type} has no ${key}.`
     }
+}
+
+// The places from `from` up to `to`, as a sentence names them: "place 3", "places 3 and 4", "places 3 to 6".
+const namePlaces = (from: number, to: number) =>
+    from === to ? `place ${from}` : `places ${from} ${to === from + 1 ? 'and' : 'to'} ${to}`
+
+// What a write to an array does to its length, in words: a write past the end leaves empty
+// places before it, a new length makes the array longer or cuts it. '' when the length stays.
+const describeResize = (change: ExecStep['memoryChange'], moment: Moment): string => {
+    const { heap, before } = moment
+    if (change.type !== 'write_property') return ''
+    const old = before?.memorySnapshot.heap[change.ref]
+    const array = heap[change.ref]
+    if (old?.type !== 'array' || array?.type !== 'array') return ''
+    const was = old.elements.length
+    const now = array.elements.length
+    if (change.property === 'length') {
+        if (now > was) return ` The array gets longer: ${namePlaces(was, now - 1)} ${now - was === 1 ? 'is' : 'are'} empty.`
+        if (now < was) return now === 0 ? ' The array loses all its items.' : ` The array is cut: it keeps its first ${now === 1 ? 'item' : `${now} items`}.`
+        return ''
+    }
+    const index = Number(change.property)
+    if (!Number.isInteger(index) || index <= was) return ''
+    return ` Nothing was put in ${namePlaces(was, index - 1)}: ${index - was === 1 ? 'it stays' : 'they stay'} empty.`
+}
+
+// The methods of an array that call a function for each item, and call it for no empty place.
+const SKIPS_EMPTY = ['forEach', 'map', 'filter', 'reduce', 'reduceRight', 'some', 'every', 'flatMap']
+
+// A note for a call like `list.forEach(…)` on an array with empty places: the method passes
+// over them. '' for any other call.
+const describeSkipped = (expression: ESTree.Node, { frame, heap }: Moment): string => {
+    if (expression.type !== 'CallExpression' || expression.callee.type !== 'MemberExpression') return ''
+    const { object, property, computed } = expression.callee
+    if (computed || property.type !== 'Identifier' || !SKIPS_EMPTY.includes(property.name)) return ''
+    const target = frame.subs.get(rangeKey((object as RangedNode).range))
+    const array = target?.ref !== undefined ? heap[target.ref] : undefined
+    if (array?.type !== 'array' || !array.elements.some(isHole)) return ''
+    return ' It passed over the empty places.'
 }
 
 // What JavaScript takes for false where it needs a yes or a no. Everything else is taken for true.
@@ -421,9 +463,9 @@ const readValue: Reader = (tools, moment) => {
 
     // Plain values stay as written. An assignment stays too: only its right side turns into a value.
     // console.log(…) stays too: what it prints goes to the screen, not into the code.
-    // So does `count++` on a line of its own: nothing uses its value.
+    // So do `count++` and `delete user.age` on a line of their own: nothing uses their value.
     const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint || dialog?.[1] === 'alert'
-        || (expression.type === 'UpdateExpression' && isOnItsOwn(frame, node.range))
+        || ((expression.type === 'UpdateExpression' || (expression.type === 'UnaryExpression' && expression.operator === 'delete')) && isOnItsOwn(frame, node.range))
     if (!staysAsCode && ((!isFunction && !builtIn) || isCall || expression.type === 'NewExpression')) {
         setSub(frame, node.range, show(value, memory))
     }
@@ -437,6 +479,7 @@ const readValue: Reader = (tools, moment) => {
             ?? (line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.')
     } else if (step.nativeCall) {
         if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? `${before} is ${valueText}.`
+        note.sentence += describeSkipped(expression, moment)
     } else if (isGlobalObject(value, heap) && (expression.type === 'ThisExpression' || expression.type === 'Identifier')) {
         // `this` with no object to work on, or globalThis by its name.
         if (expression.type !== 'ThisExpression') {
@@ -496,8 +539,8 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = `Nothing changes: ${why}, so JavaScript skips ${src(expression)}.`
     } else if (expression.type === 'AssignmentExpression') {
         const held = formatHeld(value, heap)
-        note.sentence = `${src(expression.left)} now holds ${held}.`
         const change = step.memoryChange
+        note.sentence = `${src(expression.left)} now holds ${held}.${describeResize(change, moment)}`
         // A value written into an object flies to the row of its property.
         const row = change.type === 'write_property' && expression.operator === '=' && !isFunction ? findRow(memory, change.ref, change.property) : null
         if (row) {
@@ -524,6 +567,13 @@ const readValue: Reader = (tools, moment) => {
                 })
             }
         }
+    } else if (expression.type === 'UnaryExpression' && expression.operator === 'delete' && step.memoryChange.type === 'delete_property') {
+        const { ref, property } = step.memoryChange
+        const object = heap[ref]
+        const name = src(expression.argument)
+        note.sentence = object?.type === 'array' && /^\d+$/.test(String(property))
+            ? `${name} is taken out. Place ${property} stays, empty: the array keeps its length, ${object.elements.length}.`
+            : `${name} is taken out of the object.`
     } else if (readMade(tools, moment)) {
         // the sentence and the flights are noted
     } else if (isFunction) {

@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope } from '@/core/types'
+import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope, isHole } from '@/core/types'
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
@@ -408,7 +408,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             } else if (rows > 0) {
                 // What its rows show: items, entries, or properties. A getter or setter shows as a function.
                 const isCollection = object.type === 'object' && object.kind
-                const values = object.type === 'array' ? object.elements
+                const values = object.type === 'array' ? object.elements.filter(element => !isHole(element))
                     : isCollection ? listEntries(object).flatMap(([key, value]) => value ? [value] : [key])
                         : listRowKeys(object).filter(key => !object.flags?.[key]?.accessor).map(key => object.properties[key])
                 for (const value of values) types.add(getValueType(value, heap))

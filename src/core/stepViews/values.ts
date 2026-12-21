@@ -1,4 +1,4 @@
-import { ConsoleEntry, ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope } from '@/core/types'
+import { ConsoleEntry, ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope, isHole } from '@/core/types'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, isSpecialKey, keyLabel } from '@/core/keys'
 import type { Shown, ValueType } from '@/core/stepViews/types'
 
@@ -61,7 +61,7 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, a
     }
     if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
     if (object.type === 'array') {
-        return `[${object.elements.map(element => formatValue(element, heap, depth + 1, asPrinted)).join(', ')}]`
+        return `[${formatItems(object.elements, element => formatValue(element, heap, depth + 1, asPrinted)).join(', ')}]`
     }
     if (object.type === 'object' && object.kind) {
         const name = COLLECTION_WORDS[object.kind]
@@ -137,13 +137,37 @@ export const formatPrint = (values: JSValue[], heap: Heap) => values
     })
     .join(' ')
 
+// How a place of an array that holds nothing is written.
+export const EMPTY_PLACE = 'empty'
+
+// The items of an array as texts. A place that holds nothing at all (`[1, , 3]` has one) is
+// written as the browser's console writes it: `empty`, or `empty × 3` for three in a row.
+const formatItems = (elements: JSValue[], format: (element: JSValue) => string): string[] => {
+    const texts: string[] = []
+    let empty = 0
+    const closeRun = () => {
+        if (empty > 0) texts.push(empty === 1 ? EMPTY_PLACE : `${EMPTY_PLACE} × ${empty}`)
+        empty = 0
+    }
+    for (const element of elements) {
+        if (isHole(element)) {
+            empty++
+        } else {
+            closeRun()
+            texts.push(format(element))
+        }
+    }
+    closeRun()
+    return texts
+}
+
 // The rows of console.table as lines of text: a row for each item of the list (or property of
 // the object), a column for each property of the items. `only` is the list of columns to keep.
 const formatTable = (data: JSValue, only: JSValue | undefined, heap: Heap): string => {
     const object = data.type === 'reference' ? heap[data.ref] : undefined
     if (!object || object.type === 'function' || (object.type === 'object' && object.kind)) return formatPrint([data], heap)
     const rows: [string, JSValue][] = object.type === 'array'
-        ? object.elements.map((item, index) => [String(index), item])
+        ? object.elements.flatMap((item, index): [string, JSValue][] => isHole(item) ? [] : [[String(index), item]])
         : listRowKeys(object).filter(key => !object.flags?.[key]?.hidden && !isPrivateKey(key)).map(key => [keyLabel(key), object.properties[key]])
     const asked = only?.type === 'reference' ? heap[only.ref] : undefined
     const columns: string[] = []
@@ -157,7 +181,7 @@ const formatTable = (data: JSValue, only: JSValue | undefined, heap: Heap): stri
             return row
         }
         const entries: [string, JSValue][] = inner.type === 'array'
-            ? inner.elements.map((value, index) => [String(index), value])
+            ? inner.elements.flatMap((value, index): [string, JSValue][] => isHole(value) ? [] : [[String(index), value]])
             : listRowKeys(inner).filter(key => !inner.flags?.[key]?.hidden && !isPrivateKey(key)).map(key => [keyLabel(key), inner.properties[key]])
         for (const [key, value] of entries) {
             if (!columns.includes(key)) columns.push(key)

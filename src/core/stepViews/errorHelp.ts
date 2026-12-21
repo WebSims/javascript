@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { JSValue, Scope } from '@/core/types'
+import { JSValue, Scope, isHole } from '@/core/types'
 import { Memory, formatShort } from '@/core/stepViews/values'
 import { isSpecialKey } from '@/core/keys'
 
@@ -101,7 +101,7 @@ const readKey = (memory: Memory, value: JSValue, key: string): JSValue | undefin
         if (!object) return undefined
         if (object.type === 'array' && ref === (value.type === 'reference' ? value.ref : null)) {
             if (key === 'length') return { type: 'primitive', value: object.elements.length }
-            if (/^\d+$/.test(key)) return object.elements[Number(key)] ?? NOTHING
+            if (/^\d+$/.test(key)) return isHole(object.elements[Number(key)]) ? NOTHING : object.elements[Number(key)] ?? NOTHING
         }
         if (hasOwn(object.properties, key)) return object.flags?.[key]?.accessor ? undefined : object.properties[key]
         ref = protoOf(memory, { type: 'reference', ref })

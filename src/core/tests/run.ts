@@ -2,7 +2,7 @@ import vm from 'node:vm'
 import { expect } from 'vitest'
 import { parseCode } from '@/core'
 import Simulator, { Host, Limits } from '@/core/simulator'
-import { ExecStep, Heap, HeapObject, JSValue, Scope } from '@/core/types'
+import { ExecStep, Heap, HeapObject, JSValue, Scope, isHole } from '@/core/types'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isSpecialKey } from '@/core/keys'
 
 type Memory = ExecStep['memorySnapshot']
@@ -205,6 +205,9 @@ type Plain = unknown
 // one named by a symbol and a #private one are left out. A Map or Set is written as its entries.
 const accessorText = (hasGetter: boolean, hasSetter: boolean) => hasGetter && hasSetter ? '[Getter/Setter]' : hasGetter ? '[Getter]' : '[Setter]'
 
+// A place of an array that holds nothing at all: `[1, , 3]` has one.
+const EMPTY_PLACE = '[empty]'
+
 const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain => {
     if (value.type === 'primitive') return typeof value.value === 'symbol' ? value.value.toString() : value.value
     if (seen.includes(value.ref)) return '[Circular]'
@@ -213,7 +216,7 @@ const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain =
     if (object.regex) return { regex: `/${object.regex.source}/${object.regex.flags}`, lastIndex: object.regex.lastIndex }
     if (object.date !== undefined) return { date: object.date }
     const inner = [...seen, value.ref]
-    if (object.type === 'array') return object.elements.map(element => engineToPlain(element, heap, inner))
+    if (object.type === 'array') return object.elements.map(element => isHole(element) ? EMPTY_PLACE : engineToPlain(element, heap, inner))
     if (object.kind) {
         const entries = Object.keys(object.properties).filter(isEntryKey).map(key => {
             const item = engineToPlain(object.properties[key], heap, inner)
@@ -245,7 +248,7 @@ const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {
         return { name: error.name, message: error.message, ...nodeToPlain({ ...error }, seen) as object }
     }
     const inner = [...seen, value]
-    if (Array.isArray(value)) return [...value].map(item => nodeToPlain(item, inner))
+    if (Array.isArray(value)) return Array.from(value, (item, index) => index in value ? nodeToPlain(item, inner) : EMPTY_PLACE)
     if (kind === '[object Map]') return { '[map]': [...value as Map<unknown, unknown>].map(([key, item]) => [nodeToPlain(key, inner), nodeToPlain(item, inner)]) }
     if (kind === '[object Set]') return { '[set]': [...value as Set<unknown>].map(item => nodeToPlain(item, inner)) }
     // What a WeakMap or WeakSet holds cannot be listed.

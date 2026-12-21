@@ -127,6 +127,8 @@ export type ObjectEntry = Shown & {
     isPrivate?: boolean
     // the value cannot be changed
     isReadonly?: boolean
+    // a place of an array that holds nothing at all, not even undefined
+    isEmpty?: boolean
 }
 
 // What kind of thing an object is. A WeakMap shows as a 'map' and a WeakSet as a 'set'.

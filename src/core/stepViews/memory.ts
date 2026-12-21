@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
-import { ExecStep, HeapObject, JSValue, Scope } from '@/core/types'
+import { ExecStep, HeapObject, JSValue, Scope, isHole } from '@/core/types'
 import type { Anchor, HeapItem, MemoryCell, ObjectEntry, Shown } from '@/core/stepViews/types'
-import { KeptNumbers, Memory, accessorWords, formatShort, isBuiltin, isTdz, isWritten, listRowKeys, showValue, writtenObject } from '@/core/stepViews/values'
+import { EMPTY_PLACE, KeptNumbers, Memory, accessorWords, formatShort, isBuiltin, isTdz, isWritten, listRowKeys, showValue, writtenObject } from '@/core/stepViews/values'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, keyLabel } from '@/core/keys'
 
 // Memory at a step: scopes by layer, the cells that changed and the objects.
@@ -56,7 +56,10 @@ export const findVariable = (memory: Memory, scopeId: number, name: string): JSV
 export const findProperty = (memory: Memory, ref: number, property: string | number): JSValue | undefined => {
     const object = memory.heap[ref]
     if (!object) return undefined
-    if (object.type === 'array' && /^\d+$/.test(String(property))) return object.elements[Number(property)]
+    if (object.type === 'array' && /^\d+$/.test(String(property))) {
+        const item = object.elements[Number(property)]
+        return isHole(item) ? undefined : item
+    }
     return Object.prototype.hasOwnProperty.call(object.properties, property) ? object.properties[property] : undefined
 }
 
@@ -81,7 +84,8 @@ export const toCell = (name: string, value: JSValue, scope: number, memory: Memo
 // that in place of a value. A Map shows its keys and values, a Set its values.
 const toRows = (ref: number, object: HeapObject, step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers): ObjectEntry[] => {
     const change = step.memoryChange
-    const changedKey = change.type === 'write_property' && change.ref === ref ? String(change.property) : null
+    // delete leaves the row of an array's place, empty: that row changed too.
+    const changedKey = (change.type === 'write_property' || change.type === 'delete_property') && change.ref === ref ? String(change.property) : null
     const show = (value: JSValue) => showValue(value, step.memorySnapshot, numbers)
     // The row the step changed also says what it held until now.
     const withWas = (entry: ObjectEntry): ObjectEntry => {
@@ -90,7 +94,12 @@ const toRows = (ref: number, object: HeapObject, step: ExecStep, before: ExecSte
         return was ? { ...entry, was } : entry
     }
     if (object.type === 'array') {
-        return object.elements.map((element, index) => withWas({ key: String(index), ...show(element), changed: changedKey === String(index) }))
+        return object.elements.map((element, index) => {
+            const changed = changedKey === String(index)
+            // A place that holds nothing: `[1, , 3]`, or what `delete list[1]` leaves.
+            if (isHole(element)) return withWas({ key: String(index), text: EMPTY_PLACE, type: 'undefined', isEmpty: true, changed })
+            return withWas({ key: String(index), ...show(element), changed })
+        })
     }
     if (object.type === 'object' && object.kind) {
         return Object.keys(object.properties).filter(isEntryKey).map(id => {

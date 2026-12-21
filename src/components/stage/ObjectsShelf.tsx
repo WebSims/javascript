@@ -51,6 +51,8 @@ const getWasRoom = (entry: ObjectEntry, text: string) => {
 // the value an entry holds, as its token
 const EntryValue: React.FC<{ entry: ObjectEntry, isNow: boolean }> = ({ entry, isNow }) => {
     const text = fitValue(entry, MAX_VALUE_LENGTH)
+    // A place of an array that holds nothing has no value to show, not even undefined.
+    if (entry.isEmpty) return <span className='block pr-1.5 font-code text-xs italic leading-5 text-slate-400'>{entry.text}</span>
     return (
         <Token
             value={entry}
@@ -88,7 +90,10 @@ const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
 
     return (
         <li
-            className={cn('flex items-center justify-between gap-2 rounded-lg pl-2 pr-1', entry.changed ? 'bg-amber-100 ring-2 ring-amber-400' : 'bg-slate-100')}
+            className={cn(
+                'flex items-center justify-between gap-2 rounded-lg pl-2 pr-1',
+                entry.changed ? 'bg-amber-100 ring-2 ring-amber-400' : entry.isEmpty ? 'border border-dashed border-slate-300' : 'bg-slate-100',
+            )}
             style={{ height: SHELF.row - 6 }}
         >
             <span className='flex shrink-0 items-center gap-1 font-code text-xs font-semibold text-slate-600'>

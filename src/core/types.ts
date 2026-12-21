@@ -5,13 +5,21 @@ import * as ESTree from "estree"
 export const JS_VALUE_TDZ = { type: "primitive", value: "not_initialized" } as const
 export const JS_VALUE_UNDEFINED = { type: "primitive", value: undefined } as const
 export const JS_VALUE_NAN = { type: "primitive", value: NaN } as const
+// A position of an array that holds no item, as the middle of [1, , 3], the positions of
+// Array(3), or what `delete list[1]` leaves. Code that reads it gets undefined, but it is not an
+// item: forEach skips it and `1 in list` is false. It lives only in the `elements` of an array.
+// A value that leaves the array is plain undefined (see pushMemval and createArray).
+export const JS_VALUE_HOLE = { type: "primitive", value: undefined, hole: true } as const
 
 export type PrimitiveValue = ESTree.Literal["value"] | symbol
 export type HeapRef = number
 
-export type JSValuePrimitive = { type: "primitive"; value: PrimitiveValue }
+// `hole` marks an empty position of an array: see JS_VALUE_HOLE.
+export type JSValuePrimitive = { type: "primitive"; value: PrimitiveValue; hole?: true }
 export type JSValueReference = { type: "reference"; ref: HeapRef }
 export type JSValue = JSValuePrimitive | JSValueReference
+
+export const isHole = (value: JSValue | undefined): boolean => value !== undefined && value.type === 'primitive' && value.hole === true
 // Consider adding symbol/bigint if needed by the code you simulate
 
 // ----- Heap Object -----

@@ -42,6 +42,7 @@ const NATIVE_WORDS: Record<string, (code: string, value: string) => string> = {
     'Set': (code, value) => `${code} makes a set, ${value}: a list where each value is kept only once.`,
     'Map.prototype.set': (code, value) => `${code} saves the value under its key. The map is now ${value}.`,
     'Map.prototype.get': (code, value) => value === 'undefined' ? `${code} is undefined: the map has no such key.` : `${code} is ${value}, the value saved under that key.`,
+    'Array.prototype.forEach': () => 'forEach is done. It gives nothing back.',
     'Set.prototype.add': (code, value) => `${code} puts the value in the set, if it is not there yet. The set is now ${value}.`,
 }
 

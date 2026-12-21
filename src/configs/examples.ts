@@ -154,6 +154,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'empty-places',
+        title: 'Empty Places in an Array',
+        description: 'A place that holds nothing: a skipped comma, a write far past the end, delete. The length counts it, forEach passes over it',
+        category: 'classes',
+        active: true
+    },
+    {
         id: 'frozen-object',
         title: 'Frozen Objects',
         description: 'An object that can no longer change after Object.freeze',

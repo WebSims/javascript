@@ -1,6 +1,6 @@
 import Simulator, { primitive } from '@/core/simulator'
 import { PROMISE_NATIVES } from '@/core/promises'
-import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JSValue, JSValueReference, JS_VALUE_UNDEFINED } from '@/core/types'
+import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JSValue, JSValueReference, JS_VALUE_HOLE, JS_VALUE_UNDEFINED, isHole } from '@/core/types'
 import { Native, NativeCall, UNDEFINED, arg, isUndefined, runOwn, toRaw } from '@/core/nativeCall'
 import { REGEXP_NATIVES } from '@/core/regexp'
 import { DATE_NATIVES, DATE_PROTOTYPE } from '@/core/date'
@@ -74,6 +74,18 @@ function callbackOf(this: Simulator, call: NativeCall): JSValueReference {
 // Calls the function given to an array method once for an item: fn(item, index, array).
 function callForItem(this: Simulator, call: NativeCall, method: string, fn: JSValueReference, item: JSValue, index: number, extra: JSValue[] = []) {
     return this.callValue(call.node, fn, [...extra, item, primitive(index), call.thisValue], arg(call, 1), method)
+}
+
+// The item at a position of an array, as code gets it: an empty position gives undefined.
+const itemAt = (array: ArrayObject, index: number): JSValue => filled(array.elements[index] ?? UNDEFINED)
+
+const filled = (item: JSValue): JSValue => isHole(item) ? UNDEFINED : item
+
+// The item a method like forEach calls its function for, or null when the position is empty or
+// no longer there: the function itself may have made the array shorter.
+const heldAt = (array: ArrayObject, index: number): JSValue | null => {
+    const item = array.elements[index] as JSValue | undefined
+    return item === undefined || isHole(item) ? null : item
 }
 
 const sameValueZero = (a: JSValue, b: JSValue) => {
@@ -156,6 +168,8 @@ function sortItems(this: Simulator, call: NativeCall, items: JSValue[], method: 
 
 function flatten(this: Simulator, items: JSValue[], depth: number): JSValue[] {
     return items.flatMap(item => {
+        // An empty position is left out.
+        if (isHole(item)) return []
         if (depth > 0 && item.type === 'reference') {
             const object = this.getHeapObject(item.ref)
             if (object.type === HEAP_OBJECT_TYPE.ARRAY) return flatten.call(this, object.elements, depth - 1)
@@ -173,7 +187,7 @@ const arrayIterator = (kind: 'values' | 'keys' | 'entries'): Native => function 
         if (index >= array.elements.length) return null
         const position = index++
         if (kind === 'keys') return primitive(position)
-        const item = array.elements[position] ?? UNDEFINED
+        const item = itemAt(array, position)
         return kind === 'values' ? item : this.createArray([primitive(position), item])
     })
 }
@@ -335,8 +349,10 @@ export const NATIVES: Record<string, Native> = {
     'Array': function (call) {
         const length = arg(call, 0)
         if (call.args.length === 1 && length.type === 'primitive' && typeof length.value === 'number') {
-            if (!Number.isInteger(length.value) || length.value < 0) return this.throwError(call.node, 'RangeError', 'Invalid array length')
-            return this.createArray(Array(length.value).fill(UNDEFINED))
+            if (!Number.isInteger(length.value) || length.value < 0 || length.value > 2 ** 32 - 1) return this.throwError(call.node, 'RangeError', 'Invalid array length')
+            this.checkArrayLength(length.value)
+            // Array(3): three positions, all empty.
+            return this.createArray(Array(length.value).fill(JS_VALUE_HOLE), true)
         }
         return this.createArray([...call.args])
     },
@@ -454,12 +470,12 @@ export const NATIVES: Record<string, Native> = {
         const elements = [...array.elements]
         const removed = elements.splice(start, call.args.length === 0 ? 0 : count, ...call.args.slice(2))
         this.replaceElements(array.ref, elements)
-        return this.createArray(removed)
+        return this.createArray(removed, true)
     },
     'Array.prototype.slice': function (call) {
         const array = thisArray.call(this, call, 'slice')
         const length = array.elements.length
-        return this.createArray(array.elements.slice(positionArg.call(this, call, 0, length, 0), positionArg.call(this, call, 1, length, length)))
+        return this.createArray(array.elements.slice(positionArg.call(this, call, 0, length, 0), positionArg.call(this, call, 1, length, length)), true)
     },
     'Array.prototype.concat': function (call) {
         const array = thisArray.call(this, call, 'concat')
@@ -469,7 +485,7 @@ export const NATIVES: Record<string, Native> = {
             if (object?.type === HEAP_OBJECT_TYPE.ARRAY) items.push(...object.elements)
             else items.push(value)
         }
-        return this.createArray(items)
+        return this.createArray(items, true)
     },
     'Array.prototype.join': function (call) {
         const array = thisArray.call(this, call, 'join')
@@ -488,7 +504,7 @@ export const NATIVES: Record<string, Native> = {
     'Array.prototype.indexOf': function (call) {
         const array = thisArray.call(this, call, 'indexOf')
         const from = positionArg.call(this, call, 1, array.elements.length, 0)
-        return primitive(array.elements.findIndex((item, index) => index >= from && strictEqual(item, arg(call, 0))))
+        return primitive(array.elements.findIndex((item, index) => index >= from && !isHole(item) && strictEqual(item, arg(call, 0))))
     },
     'Array.prototype.lastIndexOf': function (call) {
         const array = thisArray.call(this, call, 'lastIndexOf')
@@ -500,7 +516,7 @@ export const NATIVES: Record<string, Native> = {
             from = given < 0 ? length + given : Math.min(given, length - 1)
         }
         for (let index = from; index >= 0; index--) {
-            if (strictEqual(array.elements[index], arg(call, 0))) return primitive(index)
+            if (!isHole(array.elements[index]) && strictEqual(array.elements[index], arg(call, 0))) return primitive(index)
         }
         return primitive(-1)
     },
@@ -512,7 +528,7 @@ export const NATIVES: Record<string, Native> = {
     'Array.prototype.at': function (call) {
         const array = thisArray.call(this, call, 'at')
         const index = Math.trunc(this.toNumber(arg(call, 0))) || 0
-        return array.elements[index < 0 ? array.elements.length + index : index] ?? UNDEFINED
+        return itemAt(array, index < 0 ? array.elements.length + index : index)
     },
     'Array.prototype.fill': function (call) {
         const array = changingArray.call(this, call, 'fill', 'write')
@@ -529,13 +545,21 @@ export const NATIVES: Record<string, Native> = {
     },
     'Array.prototype.sort': function (call) {
         const array = changingArray.call(this, call, 'sort', 'write')
-        this.replaceElements(array.ref, sortItems.call(this, call, [...array.elements], 'sort'))
+        // The empty positions go to the end, and stay empty.
+        const items = array.elements.filter(item => !isHole(item))
+        const holes: JSValue[] = Array(array.elements.length - items.length).fill(JS_VALUE_HOLE)
+        this.replaceElements(array.ref, [...sortItems.call(this, call, items, 'sort'), ...holes])
         return call.thisValue
     },
     'Array.prototype.forEach': function (call) {
         const array = thisArray.call(this, call, 'forEach')
         const fn = callbackOf.call(this, call)
-        for (let index = 0; index < array.elements.length; index++) callForItem.call(this, call, 'forEach', fn, array.elements[index], index)
+        // The items the function adds while forEach runs are not visited: the length is read once.
+        const length = array.elements.length
+        for (let index = 0; index < length; index++) {
+            const item = heldAt(array, index)
+            if (item) callForItem.call(this, call, 'forEach', fn, item, index)
+        }
         return UNDEFINED
     },
     'Array.prototype.map': function (call) {
@@ -543,8 +567,12 @@ export const NATIVES: Record<string, Native> = {
         const fn = callbackOf.call(this, call)
         const length = array.elements.length
         const results: JSValue[] = []
-        for (let index = 0; index < length; index++) results.push(callForItem.call(this, call, 'map', fn, array.elements[index] ?? UNDEFINED, index))
-        return this.createArray(results)
+        // An empty position is skipped, and stays empty in the new array.
+        for (let index = 0; index < length; index++) {
+            const item = heldAt(array, index)
+            results.push(item ? filled(callForItem.call(this, call, 'map', fn, item, index)) : JS_VALUE_HOLE)
+        }
+        return this.createArray(results, true)
     },
     'Array.prototype.filter': function (call) {
         const array = thisArray.call(this, call, 'filter')
@@ -552,8 +580,8 @@ export const NATIVES: Record<string, Native> = {
         const length = array.elements.length
         const kept: JSValue[] = []
         for (let index = 0; index < length; index++) {
-            const item = array.elements[index] ?? UNDEFINED
-            if (this.toBoolean(callForItem.call(this, call, 'filter', fn, item, index))) kept.push(item)
+            const item = heldAt(array, index)
+            if (item && this.toBoolean(callForItem.call(this, call, 'filter', fn, item, index))) kept.push(item)
         }
         return this.createArray(kept)
     },
@@ -562,14 +590,18 @@ export const NATIVES: Record<string, Native> = {
         const fn = callbackOf.call(this, call)
         const length = array.elements.length
         const results: JSValue[] = []
-        for (let index = 0; index < length; index++) results.push(callForItem.call(this, call, 'flatMap', fn, array.elements[index] ?? UNDEFINED, index))
+        for (let index = 0; index < length; index++) {
+            const item = heldAt(array, index)
+            if (item) results.push(callForItem.call(this, call, 'flatMap', fn, item, index))
+        }
         return this.createArray(flatten.call(this, results, 1))
     },
     'Array.prototype.find': function (call) {
         const array = thisArray.call(this, call, 'find')
         const fn = callbackOf.call(this, call)
-        for (let index = 0; index < array.elements.length; index++) {
-            const item = array.elements[index] ?? UNDEFINED
+        const length = array.elements.length
+        for (let index = 0; index < length; index++) {
+            const item = itemAt(array, index)
             if (this.toBoolean(callForItem.call(this, call, 'find', fn, item, index))) return item
         }
         return UNDEFINED
@@ -577,8 +609,9 @@ export const NATIVES: Record<string, Native> = {
     'Array.prototype.findIndex': function (call) {
         const array = thisArray.call(this, call, 'findIndex')
         const fn = callbackOf.call(this, call)
-        for (let index = 0; index < array.elements.length; index++) {
-            if (this.toBoolean(callForItem.call(this, call, 'findIndex', fn, array.elements[index] ?? UNDEFINED, index))) return primitive(index)
+        const length = array.elements.length
+        for (let index = 0; index < length; index++) {
+            if (this.toBoolean(callForItem.call(this, call, 'findIndex', fn, itemAt(array, index), index))) return primitive(index)
         }
         return primitive(-1)
     },
@@ -586,7 +619,7 @@ export const NATIVES: Record<string, Native> = {
         const array = thisArray.call(this, call, 'findLast')
         const fn = callbackOf.call(this, call)
         for (let index = array.elements.length - 1; index >= 0; index--) {
-            const item = array.elements[index] ?? UNDEFINED
+            const item = itemAt(array, index)
             if (this.toBoolean(callForItem.call(this, call, 'findLast', fn, item, index))) return item
         }
         return UNDEFINED
@@ -594,33 +627,41 @@ export const NATIVES: Record<string, Native> = {
     'Array.prototype.some': function (call) {
         const array = thisArray.call(this, call, 'some')
         const fn = callbackOf.call(this, call)
-        for (let index = 0; index < array.elements.length; index++) {
-            if (this.toBoolean(callForItem.call(this, call, 'some', fn, array.elements[index] ?? UNDEFINED, index))) return primitive(true)
+        const length = array.elements.length
+        for (let index = 0; index < length; index++) {
+            const item = heldAt(array, index)
+            if (item && this.toBoolean(callForItem.call(this, call, 'some', fn, item, index))) return primitive(true)
         }
         return primitive(false)
     },
     'Array.prototype.every': function (call) {
         const array = thisArray.call(this, call, 'every')
         const fn = callbackOf.call(this, call)
-        for (let index = 0; index < array.elements.length; index++) {
-            if (!this.toBoolean(callForItem.call(this, call, 'every', fn, array.elements[index] ?? UNDEFINED, index))) return primitive(false)
+        const length = array.elements.length
+        for (let index = 0; index < length; index++) {
+            const item = heldAt(array, index)
+            if (item && !this.toBoolean(callForItem.call(this, call, 'every', fn, item, index))) return primitive(false)
         }
         return primitive(true)
     },
     'Array.prototype.reduce': function (call) {
         const array = thisArray.call(this, call, 'reduce')
         const fn = callbackOf.call(this, call)
+        const length = array.elements.length
         let index = 0
         let total: JSValue
         if (call.args.length > 1) {
             total = arg(call, 1)
         } else {
-            if (!array.elements.length) this.throwError(call.node, 'TypeError', 'Reduce of empty array with no initial value')
-            total = array.elements[0]
-            index = 1
+            // It starts from the first item: an empty position is none.
+            index = array.elements.findIndex(item => !isHole(item))
+            if (index < 0) this.throwError(call.node, 'TypeError', 'Reduce of empty array with no initial value')
+            total = array.elements[index]
+            index++
         }
-        for (; index < array.elements.length; index++) {
-            total = this.callValue(call.node, fn, [total, array.elements[index] ?? UNDEFINED, primitive(index), call.thisValue], UNDEFINED, 'reduce')
+        for (; index < length; index++) {
+            const item = heldAt(array, index)
+            if (item) total = this.callValue(call.node, fn, [total, item, primitive(index), call.thisValue], UNDEFINED, 'reduce')
         }
         return total
     },
@@ -632,12 +673,14 @@ export const NATIVES: Record<string, Native> = {
         if (call.args.length > 1) {
             total = arg(call, 1)
         } else {
-            if (!array.elements.length) this.throwError(call.node, 'TypeError', 'Reduce of empty array with no initial value')
+            while (index >= 0 && isHole(array.elements[index])) index--
+            if (index < 0) this.throwError(call.node, 'TypeError', 'Reduce of empty array with no initial value')
             total = array.elements[index]
             index--
         }
         for (; index >= 0; index--) {
-            total = this.callValue(call.node, fn, [total, array.elements[index] ?? UNDEFINED, primitive(index), call.thisValue], UNDEFINED, 'reduceRight')
+            const item = heldAt(array, index)
+            if (item) total = this.callValue(call.node, fn, [total, item, primitive(index), call.thisValue], UNDEFINED, 'reduceRight')
         }
         return total
     },
@@ -645,7 +688,7 @@ export const NATIVES: Record<string, Native> = {
         const array = thisArray.call(this, call, 'findLastIndex')
         const fn = callbackOf.call(this, call)
         for (let index = array.elements.length - 1; index >= 0; index--) {
-            if (this.toBoolean(callForItem.call(this, call, 'findLastIndex', fn, array.elements[index] ?? UNDEFINED, index))) return primitive(index)
+            if (this.toBoolean(callForItem.call(this, call, 'findLastIndex', fn, itemAt(array, index), index))) return primitive(index)
         }
         return primitive(-1)
     },
