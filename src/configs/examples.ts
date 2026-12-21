@@ -161,6 +161,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'object-to-text',
+        title: 'toString and valueOf',
+        description: 'How an object turns itself into text for a template and into a number for +',
+        category: 'classes',
+        active: true
+    },
+    {
         id: 'try',
         title: 'Try-Catch Blocks',
         description: 'Catching an error so the program can go on, and default values for parameters',
