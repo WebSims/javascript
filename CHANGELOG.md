@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.79.0 (2026-12-21)
+
+The steps of a class say what a class, new, this and an inherited method are, and sentences name an object as the code does (rex.eat, not object.eat).
+
+### New
+
+- **stage:** say what a class, new, this and an inherited method are, and name objects as the code does (62aa8db)
+
 ## 2.78.0 (2026-12-21)
 
 Puzzles and bug hunts speak with the recorded voice of the lessons, and no longer ask for the voice download.
