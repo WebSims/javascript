@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.27.0 (2026-12-21)
+
+On a phone the memory of a call with three or more variables now has two rows, so every variable stays in view. An old value no longer pushes a variable out: it shows where its row has room.
+
+### New
+
+- **stage:** show the memory of a phone in two rows, so every variable stays in view (870d09a)
+
 ## 2.26.0 (2026-12-21)
 
 The examples If Statements, For Loop, Properties of an Object, Functions Calling Functions and Classes are now short programs about one idea each. They used to be long lists of edge cases that were written to try the engine; those now live with the engine's tests.
