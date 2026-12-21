@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.86.1 (2026-12-21)
+
+The phone menu marks the place that is open in blue, opens with the open example in view, and keeps Playground and Learn above the list.
+
+### Fixes
+
+- **nav:** mark the open place in the phone menu and bring the open example into view (fb8227e)
+
 ## 2.86.0 (2026-12-21)
 
 Step sentences no longer quote long code or list every variable: a phone shows them whole.
