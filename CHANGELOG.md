@@ -14,6 +14,21 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.39.0 (2026-12-21)
+
+The console can do more than log: console.table draws a list as a table, group keeps lines together, count, assert and time work too. JSON runs toJSON, a replacer and a reviver, a class expression can use its own name, and an error prints the way it reads.
+
+### New
+
+- **engine:** run toJSON, a replacer and a reviver in JSON (174f609)
+- **engine:** add console.table, group, count, assert and time (ba52d09)
+- **engine:** let a class expression use its own name, and instanceof ask Symbol.hasInstance (f396df5)
+- **examples:** add examples for the console tools and for JSON with functions (fdedf38)
+
+### Fixes
+
+- **engine:** make an error list no properties of its own, and add error.stack (faa4e9f)
+
 ## 2.38.0 (2026-12-21)
 
 At the end of a run, the player offers what to do next: change the code, watch the next example, or take the lessons.
