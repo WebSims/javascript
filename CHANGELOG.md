@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.80.1 (2026-12-21)
+
+A finished long program stays on its last page, and a call bar is no longer drawn on a line of another page.
+
+### Fixes
+
+- **stage:** keep a finished program on its last page, and draw no call bar on a line of another page (135c6f6)
+
 ## 2.80.0 (2026-12-21)
 
 `for await (const order of orders)` runs: the loop waits for each item of an array of promises, of a generator, or of an object with `[Symbol.asyncIterator]`, in the same order as real JavaScript. The sentences say what it waits for, and there is a new example, "for await: Orders That Come Later".
