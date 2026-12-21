@@ -13,6 +13,7 @@ import { Film, TIMING, createFilm, getNow, isMotionReduced } from '@/components/
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
 import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
 import Printed from '@/components/stage/Printed'
+import ValueHistory, { Watched } from '@/components/stage/ValueHistory'
 import QueuePanel, { QUEUE_PANEL_WIDTH } from '@/components/stage/QueuePanel'
 import Scene from '@/components/stage/Scene'
 import StageControls from '@/components/stage/StageControls'
@@ -81,11 +82,14 @@ type StageProps = {
 }
 
 const Stage: React.FC<StageProps> = ({ isTight = false }) => {
-    const { stepViews, currentStep, simulatorError, runLimit, astError, isRunning, isPlaying, speed } = useSimulatorStore()
+    const { stepViews, currentStep, simulatorError, runLimit, astError, isRunning, isPlaying, speed, changeStep } = useSimulatorStore()
     const [sizeRef, stageSize] = useElementSize<HTMLDivElement>()
     const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null)
     const hasCameraRef = useRef(false)
     const [isFollowing, setIsFollowing] = useState(true)
+    // the variable whose history is open, of the program it was picked in
+    const [watch, setWatch] = useState<{ views: StepViews, watched: Watched } | null>(null)
+    const watched = watch && watch.views === stepViews ? watch.watched : null
     const index = currentStep?.index ?? 0
 
     const isNarrow = stageSize.width < NARROW_BELOW
@@ -149,8 +153,17 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
         })
     }, [])
 
+    // A tap on a variable opens its history. A tap on the same one again shuts it.
+    const handleTap = (target: HTMLElement) => {
+        const cell = target.closest<HTMLElement>('[data-cell]')
+        const card = cell?.closest<HTMLElement>('[data-layer]')
+        if (!cell?.dataset.cell || !card) return
+        const picked = { callId: Number(card.dataset.layer), name: cell.dataset.cell }
+        setWatch(watched && watched.callId === picked.callId && watched.name === picked.name ? null : { views: stepViews, watched: picked })
+    }
+
     const { worldRef, cameraRef, showCamera, stopCamera, flyTo } = useCamera({ liveRef: live, setShown, look })
-    const { isHeld, handlePointerDown, handlePointerMove, handlePointerUp } = useGestures({ stageNode, cameraRef, limits, showCamera, stopCamera, look })
+    const { isHeld, handlePointerDown, handlePointerMove, handlePointerUp } = useGestures({ stageNode, cameraRef, limits, showCamera, stopCamera, look, onTap: handleTap })
 
     const headRef = useRef<Playhead>({ step: index, isMoving: false, time: 0, direction: 1, ahead: 0, rate: 1, at: null })
     const targetRef = useRef(index)
@@ -398,6 +411,18 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
             {view.queues && <QueuePanel queues={view.queues} isNarrow={isNarrow} />}
 
             <Printed lines={view.output} isNarrow={isNarrow} isAlone={hasTightLook} />
+
+            {watched && (
+                <ValueHistory
+                    views={stepViews}
+                    watched={watched}
+                    step={shown.step}
+                    isNarrow={isNarrow}
+                    hasSidePanel={keepsSideFree}
+                    onJump={changeStep}
+                    onClose={() => setWatch(null)}
+                />
+            )}
         </div>
     )
 }

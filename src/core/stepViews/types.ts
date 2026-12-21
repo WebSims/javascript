@@ -185,6 +185,15 @@ export type StepView = {
     queues: QueuesView | null
 }
 
+// A value a variable was given at some step.
+export type ValueChange = {
+    // the step that gave it the value
+    index: number
+    value: Shown
+    // the line of the code that step is on. Not set for what is saved before the code runs.
+    line?: number
+}
+
 // How many objects stand beside the main program at some step, and how many rows they have together.
 export type ShelfLoad = {
     objects: number
@@ -211,6 +220,9 @@ export type StepViews = {
     // the objects at their fullest. Objects never go away, so there is one entry for each number
     // of objects the run ever had, with the most rows they had then.
     shelfLoads: ShelfLoad[]
+    // Every value a variable of a call was given up to the step `upTo`, oldest first: at most
+    // the newest `limit` of them. `earlier` counts the ones before those.
+    historyOf: (callId: number, name: string, upTo: number, limit?: number) => { changes: ValueChange[], earlier: number }
     // The most characters the name of a variable and the text of its value ever have together:
     // memory is made wide enough to show both. A link counts as the word on it.
     widestCell: number
