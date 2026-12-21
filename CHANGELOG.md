@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.50.0 (2026-12-21)
+
+The first example now uses names that mean something: a price, a count and a total.
+
+### New
+
+- **examples:** give the first example names that mean something (71f4fbb)
+
 ## 2.49.0 (2026-12-21)
 
 `await` now works in the main program, without an async function around it: the main program pauses on its card, the event loop runs what waits, and the rest of the program comes back from the microtask queue.
