@@ -1,9 +1,10 @@
 import * as ESTree from 'estree'
 import { formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
-import { findScopeIndexOf } from '@/core/stepViews/memory'
+import { findProperty, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeNative } from '@/core/stepViews/words'
-import { Reader, nameOf } from '@/core/stepViews/reading'
+import { JSValue } from '@/core/types'
+import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
 import { readNative } from '@/core/stepViews/readQueues'
@@ -104,6 +105,70 @@ export const readEvaluating: Reader = (tools, moment) => {
     }
 }
 
+const isSameRange = (a: [number, number] | undefined, b: [number, number]) => !!a && a[0] === b[0] && a[1] === b[1]
+
+// Whether nothing uses the value of this part of the code: it is a line of its own, or the
+// last part of a for loop's head. `count++` on its own line only changes count.
+const isOnItsOwn = (frame: FrameState, range: [number, number]) => {
+    const root = frame.root as ESTree.Node | null
+    if (root?.type === 'ExpressionStatement') return isSameRange((root.expression as RangedNode).range, range)
+    if (root?.type === 'ForStatement') return isSameRange((root.update as RangedNode | null | undefined)?.range, range)
+    return false
+}
+
+// The shorthands that work a new value out from the old one: `+=` and the like.
+const MATH_SHORTHANDS = ['+=', '-=', '*=', '/=', '%=', '**=']
+
+const isNumber = (value: JSValue | undefined) => value?.type === 'primitive' && (typeof value.value === 'number' || typeof value.value === 'bigint')
+
+// `count++`, `count += 2` and the like: the step takes the old value, works the new one out and
+// puts it back, all at once. The sentence spells that out, and the new value flies to its place.
+// Returns false when the step is not such a change.
+const readChange = (tools: Tools, moment: Moment): boolean => {
+    const { code, src, show, findOwner, keptPlace } = tools
+    const { reading, frames, step, before, frame, node, memory, heap, note } = moment
+    const expression = node as ESTree.Expression
+    const change = step.memoryChange
+    if (!before || (change.type !== 'write_variable' && change.type !== 'write_property')) return false
+    const isUpdate = expression.type === 'UpdateExpression'
+    if (!isUpdate && !(expression.type === 'AssignmentExpression' && MATH_SHORTHANDS.includes(expression.operator))) return false
+
+    const target = isUpdate ? expression.argument : expression.left
+    const name = src(target)
+    const old = change.type === 'write_variable'
+        ? findVariable(before.memorySnapshot, change.scopeId, change.variableName)
+        : findProperty(before.memorySnapshot, change.ref, change.property)
+    const oldText = formatValue(old, before.memorySnapshot.heap)
+    const newText = formatValue(change.value, heap)
+    const ownerId = change.type === 'write_variable' ? findOwner(frames, step, change.scopeIndex, change.scopeId) : undefined
+    const where = change.type === 'write_variable' && change.scopeIndex < 0 && ownerId !== undefined ? `, in ${keptPlace(ownerId, reading)}` : ''
+    const holds = `${name} now holds ${newText}${where}.`
+
+    if (isUpdate) {
+        const isUp = expression.operator === '++'
+        const does = isUp ? `adds 1 to ${name}` : `takes 1 away from ${name}`
+        const math = isNumber(old) ? `: ${oldText} ${isUp ? '+' : '-'} 1 is ${newText}` : ''
+        note.sentence = `${src(expression)} ${does}${math}. ${holds}`
+        // Where the line goes on with the value, it matters which one: the old or the new.
+        if (!isOnItsOwn(frame, node.range)) {
+            note.sentence += expression.prefix ? ' The line goes on with this new value.' : ` The line goes on with the old value, ${oldText}.`
+        }
+    } else {
+        const operator = expression.operator.slice(0, -1)
+        const right = renderWithSubs(code, (expression.right as RangedNode).range, frame.subs.values())
+        note.sentence = `${src(expression)} means ${name} = ${name} ${operator} ${src(expression.right)}. ${describeBinary(operator, oldText, right, newText).slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}`
+    }
+    if (ownerId !== undefined && change.type === 'write_variable' && !isFunctionValue(change.value, heap)) {
+        note.flights.push({
+            kind: 'write',
+            ...show(change.value, memory),
+            from: { layerId: frame.id, place: 'code', range: node.range },
+            to: { layerId: ownerId, place: 'memory', name: change.variableName, scope: change.scopeId },
+        })
+    }
+    return true
+}
+
 // A part of the line has its value: the value takes its place in the code.
 export const readEvaluated: Reader = (tools, moment) => {
     const { code, members, src, show, setSub, findOwner, keptPlace } = tools
@@ -131,7 +196,9 @@ export const readEvaluated: Reader = (tools, moment) => {
 
     // Plain values stay as written. An assignment stays too: only its right side turns into a value.
     // console.log(…) stays too: what it prints goes to the screen, not into the code.
+    // So does `count++` on a line of its own: nothing uses its value.
     const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint
+        || (expression.type === 'UpdateExpression' && isOnItsOwn(frame, node.range))
     if (!staysAsCode && ((!isFunction && !builtIn) || isCall || expression.type === 'NewExpression')) {
         setSub(frame, node.range, show(value, memory))
     }
@@ -180,6 +247,8 @@ export const readEvaluated: Reader = (tools, moment) => {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
     } else if (wasSet) {
         note.sentence = `Back in ${nameOf(frame)}: the setter ${step.accessor?.name} did the work for ${src(expression)}.`
+    } else if (readChange(tools, moment)) {
+        // the sentence and the flight are noted
     } else if (member) {
         note.sentence = `${member.name} is a ${MEMBER_WORDS[member.kind]}: ${MEMBER_MEANINGS[member.kind]}.`
     } else if (expression.type === 'AssignmentExpression' && expression.left.type === 'MemberExpression' && step.memoryChange.type === 'none' && !step.bubbleUp) {

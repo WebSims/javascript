@@ -6,6 +6,8 @@ import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
 import { getObjectBadge } from '@/components/stage/colors'
 import { TIMING, useFilmParts } from '@/components/stage/motion'
 import Token, { ObjectBadge, TokenText } from '@/components/stage/Token'
+import { fitWas } from '@/components/stage/memoryFit'
+import WasValue from '@/components/stage/WasValue'
 
 type ObjectsShelfProps = {
     objects: HeapItem[]
@@ -24,12 +26,25 @@ type EntryProps = {
     entry: ObjectEntry
     // true when the entry is new or holds another value than one step earlier
     isFresh: boolean
+    // what the step before said the entry held until then: it fades away now
+    wasBefore: ObjectEntry['was']
+}
+
+// The room beside an entry's value for the value it held before, in pixels.
+const getWasRoom = (entry: ObjectEntry, text: string) => {
+    const row = SHELF.width - 2 * 10 - 12
+    const marks = (entry.isPrivate ? 16 : 0) + (entry.isReadonly ? 16 : 0)
+    const name = Math.min(entry.key.length, MAX_KEY_LENGTH) * 7.2 + marks
+    const held = text.length * (text.length > 5 || entry.ref !== undefined ? 7.2 : 8.4) + 18 + (entry.ref !== undefined ? 16 : 0)
+    return row - name - held - 10
 }
 
 // One entry of an object: a slot with its name on it, like a variable in memory.
-const Entry: React.FC<EntryProps> = ({ entry, isFresh }) => {
+const Entry: React.FC<EntryProps> = ({ entry, isFresh, wasBefore }) => {
     const valueRef = useRef<HTMLSpanElement>(null)
     const text = fitValue(entry, MAX_VALUE_LENGTH)
+    const was = entry.was ?? wasBefore
+    const wasText = was ? fitWas(was, getWasRoom(entry, text)) : null
 
     useFilmParts(film => {
         if (!isFresh) return
@@ -50,14 +65,17 @@ const Entry: React.FC<EntryProps> = ({ entry, isFresh }) => {
                 {entry.isReadonly && <Lock aria-label='cannot change' className='h-3 w-3 text-slate-400' />}
                 {shorten(entry.key, MAX_KEY_LENGTH)}
             </span>
-            <span ref={valueRef} className='shrink-0'>
-                <Token
-                    value={entry}
-                    isNow={entry.changed}
-                    className={cn('block leading-5', text.length > 5 || entry.ref !== undefined ? 'text-xs' : 'text-sm', text.length > 10 && 'tracking-tighter')}
-                >
-                    <TokenText value={entry} text={text} />
-                </Token>
+            <span className='flex shrink-0 items-center gap-1.5'>
+                {was && wasText && <WasValue value={was} text={wasText} at={0} isLeaving={!entry.was} />}
+                <span ref={valueRef} className='shrink-0'>
+                    <Token
+                        value={entry}
+                        isNow={entry.changed}
+                        className={cn('block leading-5', text.length > 5 || entry.ref !== undefined ? 'text-xs' : 'text-sm', text.length > 10 && 'tracking-tighter')}
+                    >
+                        <TokenText value={entry} text={text} />
+                    </Token>
+                </span>
             </span>
         </li>
     )
@@ -162,6 +180,7 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
                                 key={entry.id ?? entry.key}
                                 entry={entry}
                                 isFresh={!!before && (!old || old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)}
+                                wasBefore={old?.was}
                             />
                         )
                     })}

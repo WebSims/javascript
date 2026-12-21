@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { ExecStep, HeapObject, JSValue, Scope } from '@/core/types'
-import type { HeapItem, MemoryCell, ObjectEntry } from '@/core/stepViews/types'
+import type { HeapItem, MemoryCell, ObjectEntry, Shown } from '@/core/stepViews/types'
 import { KeptNumbers, Memory, accessorWords, formatShort, isBuiltin, isTdz, isWritten, listRowKeys, showValue, writtenObject } from '@/core/stepViews/values'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, keyLabel } from '@/core/keys'
 
@@ -43,6 +43,33 @@ export const getChangedCells = (step: ExecStep) => {
     return changed
 }
 
+// A variable by the id of its scope: on the stack, in a scope that ended and was kept, or in
+// the memory of a call that has paused.
+export const findVariable = (memory: Memory, scopeId: number, name: string): JSValue | undefined => {
+    const scope = memory.scopes.find(item => item.id === scopeId)
+        ?? memory.ended[scopeId]
+        ?? Object.values(memory.paused).flatMap(call => call.scopes).find(item => item.id === scopeId)
+    return scope && Object.prototype.hasOwnProperty.call(scope.variables, name) ? scope.variables[name].value : undefined
+}
+
+// The value a property or an item of an object holds, or undefined when it has none.
+export const findProperty = (memory: Memory, ref: number, property: string | number): JSValue | undefined => {
+    const object = memory.heap[ref]
+    if (!object) return undefined
+    if (object.type === 'array' && /^\d+$/.test(String(property))) return object.elements[Number(property)]
+    return Object.prototype.hasOwnProperty.call(object.properties, property) ? object.properties[property] : undefined
+}
+
+const isSameShown = (a: Shown, b: Shown) => a.text === b.text && a.type === b.type && a.ref === b.ref
+
+// What a changed variable or row held until this step, as the stage shows it. Nothing when it
+// was empty, and nothing when the step wrote the same value again.
+export const showWas = (old: JSValue | undefined, now: Shown, before: ExecStep | undefined, numbers: KeptNumbers): Shown | undefined => {
+    if (!before || !old || isTdz(old)) return undefined
+    const was = showValue(old, before.memorySnapshot, numbers)
+    return isSameShown(was, now) ? undefined : was
+}
+
 export const toCell = (name: string, value: JSValue, scope: number, memory: Memory, numbers: KeptNumbers, changed: boolean, read: boolean): MemoryCell => {
     if (isTdz(value)) return { name, value: '', type: 'empty', changed, read, scope }
     const { text, type, keeps } = showValue(value, memory, numbers)
@@ -52,12 +79,18 @@ export const toCell = (name: string, value: JSValue, scope: number, memory: Memo
 
 // The rows of one object, as the stage draws it. A property that is a getter or setter shows
 // that in place of a value. A Map shows its keys and values, a Set its values.
-const toRows = (ref: number, object: HeapObject, step: ExecStep, numbers: KeptNumbers): ObjectEntry[] => {
+const toRows = (ref: number, object: HeapObject, step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers): ObjectEntry[] => {
     const change = step.memoryChange
     const changedKey = change.type === 'write_property' && change.ref === ref ? String(change.property) : null
     const show = (value: JSValue) => showValue(value, step.memorySnapshot, numbers)
+    // The row the step changed also says what it held until now.
+    const withWas = (entry: ObjectEntry): ObjectEntry => {
+        if (!entry.changed || !before || changedKey === null || entry.accessor) return entry
+        const was = showWas(findProperty(before.memorySnapshot, ref, changedKey), entry, before, numbers)
+        return was ? { ...entry, was } : entry
+    }
     if (object.type === 'array') {
-        return object.elements.map((element, index) => ({ key: String(index), ...show(element), changed: changedKey === String(index) }))
+        return object.elements.map((element, index) => withWas({ key: String(index), ...show(element), changed: changedKey === String(index) }))
     }
     if (object.type === 'object' && object.kind) {
         return Object.keys(object.properties).filter(isEntryKey).map(id => {
@@ -74,7 +107,7 @@ const toRows = (ref: number, object: HeapObject, step: ExecStep, numbers: KeptNu
             : { id, key: keyLabel(id), ...show(object.properties[id]), changed: changedKey === id }
         if (isPrivateKey(id)) entry.isPrivate = true
         if (isFrozen || flags?.readonly) entry.isReadonly = true
-        return entry
+        return withWas(entry)
     })
 }
 
@@ -92,7 +125,7 @@ const describeOrigin = (origin: ESTree.Node | undefined, src: (node: ESTree.Node
     return `${src(callee)}()`
 }
 
-export const collectObjects = (step: ExecStep, numbers: KeptNumbers, src: (node: ESTree.Node) => string): HeapItem[] => {
+export const collectObjects = (step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers, src: (node: ESTree.Node) => string): HeapItem[] => {
     const { heap } = step.memorySnapshot
     return Object.entries(heap)
         .filter(([, object]) => object.type !== 'function' && !object.builtin && !writtenObject(object) && !object.made)
@@ -111,7 +144,7 @@ export const collectObjects = (step: ExecStep, numbers: KeptNumbers, src: (node:
             const item: HeapItem = {
                 ref,
                 type: object.type === 'object' && object.kind ? ITEM_TYPES[object.kind] : object.type as 'object' | 'array',
-                entries: toRows(ref, object, step, numbers),
+                entries: toRows(ref, object, step, before, numbers),
             }
             if (object.locked) item.locked = object.locked
             return item

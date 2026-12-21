@@ -1,17 +1,21 @@
 import React, { useRef } from 'react'
 import { Backpack, Brain } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Layer, MemoryCell, Shown } from '@/core/stepViews'
+import { Layer, MemoryCell } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
+import { EMPTY, Held, MAX_NAME_LENGTH, NARROW_WAS_ROOM, fitSlot, fitWas, getWasRoom, isBig, pickNarrowCells, toShown } from '@/components/stage/memoryFit'
 import { EASING, TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
 import { getKeptColor } from '@/components/stage/colors'
 import Token, { KeptBadge, TokenText } from '@/components/stage/Token'
+import WasValue from '@/components/stage/WasValue'
 
 type MemoryPanelProps = {
     layer: Layer
     // The same layer one step earlier, while the change from that step is on the screen.
     previous: Layer | null
     isNarrow: boolean
+    // how wide the panel is, in pixels
+    width: number
     style: React.CSSProperties
     ref?: React.Ref<HTMLDivElement>
 }
@@ -21,17 +25,10 @@ type CellProps = {
     cell: MemoryCell
     before: MemoryCell | undefined
     isNew: boolean
+    isNarrow: boolean
 }
 
-const MAX_NAME_LENGTH = 9
 const MAX_CHIPS = 3
-
-type Held = Pick<MemoryCell, 'value' | 'type' | 'ref' | 'keeps'>
-
-const EMPTY: Held = { value: '', type: 'empty', ref: undefined }
-
-const toShown = (cell: Held): Shown | null =>
-    cell.type === 'empty' ? null : { text: cell.value, type: cell.type, ref: cell.ref, keeps: cell.keeps }
 
 type SlotValueProps = {
     cell: Held
@@ -45,13 +42,12 @@ const SlotValue: React.FC<SlotValueProps> = ({ cell, name, isNow }) => {
     if (!value) {
         return <span className='block rounded-md border-2 border-dashed border-slate-300 px-2 text-sm leading-7 text-slate-400'>empty</span>
     }
-    // A long value gets less room when its variable has a long name, so both can be read.
-    const text = fitValue(value, name.length > 6 ? 7 : 11)
+    const text = fitSlot(value, name)
     return (
         <Token
             value={value}
             isNow={isNow}
-            className={cn('block min-w-9 leading-7', text === value.text && text.length <= 5 && value.ref === undefined ? 'text-lg' : 'text-sm')}
+            className={cn('block min-w-9 leading-7', isBig(value, text) ? 'text-lg' : 'text-sm')}
         >
             <TokenText value={value} text={text} />
         </Token>
@@ -66,7 +62,7 @@ const isSameValue = (a: Held, b: Held) => a.value === b.value && a.type === b.ty
 
 // One variable: a slot with its name on it, and the value it holds. A variable that lives on
 // after its call or block has ended carries the backpack of that kept memory.
-const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
+const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow }) => {
     const rowRef = useRef<HTMLLIElement>(null)
     const valueRef = useRef<HTMLSpanElement>(null)
     const oldRef = useRef<HTMLSpanElement>(null)
@@ -76,6 +72,11 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
     const landing = useMemoryLanding(layerId, cell.name, cell.scope)
     const old = film && landing > 0 ? before ?? EMPTY : null
     const isKept = cell.kept !== undefined
+    // The value it held until this step stays beside the new one. One step later it fades away.
+    const shown = toShown(cell)
+    // On a narrow screen it goes at once: there it takes room the other variables need.
+    const was = cell.was ?? (film && !isNarrow ? before?.was : undefined)
+    const wasText = was && shown ? fitWas(was, isNarrow ? NARROW_WAS_ROOM : getWasRoom(cell)) : null
 
     useFilmParts(parts => {
         if (isNew) {
@@ -116,11 +117,12 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
             {...(isKept ? { 'data-kept': cell.kept } : {})}
             className={cn(
                 'flex min-w-0 items-center justify-between gap-2 rounded-lg bg-slate-100 pl-2 pr-1',
+                isNarrow && 'shrink-0',
                 (cell.read || cell.changed) && 'ring-2 ring-amber-400',
                 cell.changed && 'bg-amber-100',
             )}
             style={{ height: MEMORY.row - 6 }}
-            aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}${isKept ? ', kept alive for a function' : ''}`}
+            aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}${cell.was ? `, it was ${cell.was.text}` : ''}${isKept ? ', kept alive for a function' : ''}`}
         >
             <span className='flex min-w-0 shrink-0 items-center gap-1.5 font-code text-sm font-semibold text-slate-700'>
                 {isKept && (
@@ -130,15 +132,18 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew }) => {
                 )}
                 {shorten(cell.name, isKept ? MAX_NAME_LENGTH - 2 : MAX_NAME_LENGTH)}
             </span>
-            <span data-memory={cell.name} data-scope={cell.scope} className='relative shrink-0'>
-                <span ref={valueRef} className='block'>
-                    <SlotValue cell={cell} name={cell.name} isNow={cell.changed} />
-                </span>
-                {old && (
-                    <span ref={oldRef} aria-hidden='true' className='pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-0'>
-                        <SlotValue cell={old} name={cell.name} isNow={false} />
+            <span className='flex shrink-0 items-center gap-1.5'>
+                {was && wasText && <WasValue value={was} text={wasText} at={landing} isLeaving={!cell.was} />}
+                <span data-memory={cell.name} data-scope={cell.scope} className='relative shrink-0'>
+                    <span ref={valueRef} className='block'>
+                        <SlotValue cell={cell} name={cell.name} isNow={cell.changed} />
                     </span>
-                )}
+                    {old && (
+                        <span ref={oldRef} aria-hidden='true' className='pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-0'>
+                            <SlotValue cell={old} name={cell.name} isNow={false} />
+                        </span>
+                    )}
+                </span>
             </span>
         </li>
     )
@@ -153,10 +158,11 @@ const toSlots = (memory: MemoryCell[]) => {
 
 // The memory of one call: a panel on the call's card. When the call is over and a function can
 // still use its variables, the panel says so: it is memory that was kept.
-const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, style, ref }) => {
+const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, width, style, ref }) => {
     const headRef = useRef<HTMLHeadingElement>(null)
-    const hidden = Math.max(0, layer.memory.length - MEMORY.maxRows)
-    const slots = toSlots(layer.memory).slice(hidden)
+    const [first, end] = isNarrow ? pickNarrowCells(layer.memory, width) : [Math.max(0, layer.memory.length - MEMORY.maxRows), layer.memory.length]
+    const hidden = layer.memory.length - (end - first)
+    const slots = toSlots(layer.memory).slice(first, end)
     const before = previous ? toSlots(previous.memory) : null
     const { keptFor } = layer
     const isKept = keptFor !== undefined
@@ -210,6 +216,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, st
                             cell={cell}
                             before={old}
                             isNew={!!previous && !old}
+                            isNarrow={isNarrow}
                         />
                     )
                 })}

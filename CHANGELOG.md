@@ -16,11 +16,20 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 ## 2.17.0 (2026-12-21)
 
-The engine is now measured against real JavaScript: `npm run audit` runs 465 short programs in the engine and in Node and lists what differs. The first round fixes a crash when an error is thrown into a paused generator, makes `for...in` visit inherited properties, requires `super()` before `this`, and adds `new.target`, set math like `union`, `Map.groupBy`, `Promise.withResolvers` and `AggregateError`.
+A change can now be read, not only seen. `i++` and `score += 2` say what they do ("5 + 2 is 7, so score now holds 7") and the new value flies to its variable. For as long as the step is on the screen, the old value stays beside the new one, crossed out, in memory and in objects. On a phone the memory row no longer overlaps when a program has many variables.
 
 ### New
 
-- **engine:** run new.target, set math, Map.groupBy and more built-ins the audit missed (96324f7)
+- **run-view:** spell out what ++ and += do, and fly the new value to its variable (cff89cc)
+- **stage:** show the old value crossed out beside the new one, and fit a phone's memory row to its width (e60000b)
+
+## 2.16.1 (2026-12-21)
+
+On phones, the note about using a computer no longer interrupts a first visit: it waits for a later visit and shows once. Its email button now opens the learner's own mail app with the link, where it used to say an email was sent when none was.
+
+### Fixes
+
+- **phone:** show the computer reminder once, after the first run, with a real mail link (87912f4)
 
 ## 2.16.0 (2026-12-21)
 

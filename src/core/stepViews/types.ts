@@ -24,6 +24,9 @@ export type MemoryCell = {
     keeps?: number
     changed: boolean
     read: boolean
+    // Set at the step that changes the variable, when it held another value until then: that
+    // value. The stage shows it crossed out beside the new one.
+    was?: Shown
     // the id of the scope the variable lives in
     scope: number
     // Set when that scope has ended and the variable lives on, because a function written
@@ -96,6 +99,8 @@ export type ObjectEntry = Shown & {
     // Empty for a value of a Set, which has no name.
     key: string
     changed: boolean
+    // set at the step that changes the row, when it held another value until then: that value
+    was?: Shown
     // what tells this row apart from the others of its object, where `key` may not
     id?: string
     // The property is a getter and/or a setter: reading or writing it runs a function.

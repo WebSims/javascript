@@ -5,7 +5,7 @@ import { findKeptScopes } from '@/core/reach'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueType } from '@/core/stepViews/types'
 import { Memory, formatPrint, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
 import { HEADED, Member, RangedNode, findHeads, findMembers, getRootRange, isInside, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
-import { collectObjects, countRows, getChangedCells, getReadScope, groupScopesByLayer, toCell, topOfMemval } from '@/core/stepViews/memory'
+import { collectObjects, countRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
 import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/core/stepViews/readLines'
@@ -150,6 +150,12 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const readName = readScope === scope.id && step.node.type === 'Identifier' ? (step.node as ESTree.Identifier).name : null
         return Object.entries(scope.variables).map(([name, variable]) => {
             const cell = toCell(name, variable.value, scope.id, step.memorySnapshot, numbers, changed.has(`${scope.id}:${name}`), readName === name)
+            if (cell.changed && cell.type !== 'empty') {
+                // what it held until this step
+                const before = steps[step.index - 1]
+                const was = before && showWas(findVariable(before.memorySnapshot, scope.id, name), { text: cell.value, type: cell.type, ref: cell.ref }, before, numbers)
+                if (was) cell.was = was
+            }
             return kept === undefined ? cell : { ...cell, kept }
         })
     }
@@ -307,7 +313,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             layers: reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null)),
             leaving: note.leaving,
             flights: note.flights,
-            objects: collectObjects(step, numbers, src),
+            objects: collectObjects(step, steps[step.index - 1], numbers, src),
             output,
             kept,
             paused,
