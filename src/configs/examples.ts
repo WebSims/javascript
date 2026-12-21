@@ -91,6 +91,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'lost-this',
+        title: 'this: Who Is It Here?',
+        description: 'One method called on its object, then on its own: this is the object first, then the global object',
+        category: 'functions',
+        active: true
+    },
+    {
         id: 'bind',
         title: 'this and bind',
         description: 'A method taken off its object forgets who this is, and bind ties it back',
