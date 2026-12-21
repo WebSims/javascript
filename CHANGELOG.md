@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.77.0 (2026-12-21)
+
+The header and the editor name the example that is open.
+
+### New
+
+- **nav:** name the open example in the header and above the editor (be77722)
+
 ## 2.76.1 (2026-12-21)
 
 On a phone, the key and the event loop chip stay readable when a card goes under them.
