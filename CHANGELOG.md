@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.37.0 (2026-12-21)
+
+In a for...of loop over an array in a variable, the value of each round now flies out of the array's item into the loop's variable, and the sentence says which item it is: "price now holds 10, the next item of prices."
+
+### New
+
+- **stage:** let the value of a for...of loop fly out of the array, and say which item it is (4fb07f4)
+
 ## 2.36.0 (2026-12-21)
 
 The cheat sheet says every entry in plain words, and each group starts with a sentence that says what it is.
