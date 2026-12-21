@@ -14,6 +14,66 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.87.0 (2026-12-21)
+
+The test of an if keeps a true or false mark while its code runs, and plain values are said plainly ("put 12 in age").
+
+### New
+
+- **stage:** mark what the test of an if came to, and say plain values plainly (6d2aad9)
+
+## 2.86.1 (2026-12-21)
+
+The phone menu marks the place that is open in blue, opens with the open example in view, and keeps Playground and Learn above the list.
+
+### Fixes
+
+- **nav:** mark the open place in the phone menu and bring the open example into view (fb8227e)
+
+## 2.86.0 (2026-12-21)
+
+Step sentences no longer quote long code or list every variable: a phone shows them whole.
+
+### New
+
+- **sentences:** keep long code, long lists and timer numbers out of the step sentence (f2b84e6)
+
+## 2.85.2 (2026-12-21)
+
+The address of the picture that shared links show is now one build setting, ready for a move to another domain.
+
+### Fixes
+
+- **share:** take the address of the share picture from a build setting (3038b76)
+
+## 2.85.1 (2026-12-21)
+
+A call written over several lines gets its bar under its last line, no longer through the middle of the code.
+
+### Fixes
+
+- **stage:** mark a call written over several lines under its last line (15c9238)
+
+## 2.85.0 (2026-12-21)
+
+Async generators run: `async function*` with `yield`, `yield*` and `await`, taken by a `for await` loop or by `next()`, `return()` and `throw()`, in the same order as real JavaScript. The sentences say that each item is handed over one turn later, and there is a new example, "Async Generator: Pages That Load One by One".
+
+### New
+
+- **engine:** run async generators (228e51a)
+
+## 2.84.0 (2026-12-21)
+
+The editor's list of names offers only what runs in the simulator: no more document or window, and console comes before confirm.
+
+### New
+
+- **editor:** offer only the names the simulator has while typing (150f862)
+
+### Fixes
+
+- **editor:** let the list of names reach over the editor's edge (dacd8a3)
+
 ## 2.83.0 (2026-12-21)
 
 Every unit of the beginner path ends with a project: a small program you write alone, job by job, checked by running it with other numbers too.

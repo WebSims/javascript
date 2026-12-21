@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Repeat } from 'lucide-react'
+import { Check, Repeat, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
 import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, getRestLine, pageLines, toLines, toPieces } from '@/components/stage/geometry'
@@ -67,6 +67,32 @@ const RoundBadge: React.FC<{ round: number, before: number | undefined, isShort:
     )
 }
 
+// What the test of an if came to, on the line of the test: it stays while the code the if
+// picked runs, so the reason the code is where it is stays in sight. It pops in as the value
+// of the test turns back into code. `isShort` when the line leaves no room for the word.
+const AnswerMark: React.FC<{ isYes: boolean, isNew: boolean, isShort: boolean }> = ({ isYes, isNew, isShort }) => {
+    const markRef = useRef<HTMLSpanElement>(null)
+    useFilmParts(film => {
+        if (isNew) film.add(markRef.current, [{ transform: 'scale(0.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: TIMING.pop, easing: EASING.pop })
+    })
+    const Icon = isYes ? Check : X
+    return (
+        <span
+            ref={markRef}
+            data-answer={isYes}
+            aria-label={`this test was ${isYes}`}
+            className={cn(
+                'flex shrink-0 items-center gap-[0.25em] rounded-full px-[0.6em] py-[0.15em] font-sans text-[0.62em] font-semibold leading-none ring-1',
+                isYes ? 'bg-emerald-100 text-emerald-800 ring-emerald-300' : 'bg-slate-100 text-slate-500 ring-slate-300',
+                isShort ? 'absolute right-1.5 top-[calc(50%-0.75em)] origin-right' : 'ml-[1.2em] origin-left self-center',
+            )}
+        >
+            <Icon aria-hidden='true' strokeWidth={3} className='size-[1em]' />
+            {!isShort && String(isYes)}
+        </span>
+    )
+}
+
 // The mark on the part in focus. A call that gives its answer back marks nothing. A call that
 // has paused marks the yield it will go on from.
 const getMark = (layer: Layer) => {
@@ -88,6 +114,9 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
     const lineOf = (position: number) => code.slice(0, position).split('\n').length
     const rounds = new Map((layer.loops ?? []).map(loop => [lineOf(loop.at), loop]))
     const roundsBefore = new Map((previous?.loops ?? []).map(loop => [loop.at, loop.round]))
+    // what the test of each if came to, by the number of the line the test ends on
+    const answers = new Map((layer.answers ?? []).map(answer => [lineOf(answer.at), answer]))
+    const answersBefore = new Set((previous?.answers ?? []).map(answer => answer.at))
     const allLines = code.split('\n')
     const longest = Math.max(...allLines.map(line => line.length))
     const isReturning = layer.status === 'returning'
@@ -185,6 +214,13 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                                 }}
                             </CodeRow>
                         </span>
+                        {answers.has(line.number) && (
+                            <AnswerMark
+                                isYes={answers.get(line.number)?.isYes ?? false}
+                                isNew={!!previous && !answersBefore.has(answers.get(line.number)?.at ?? -1)}
+                                isShort={(allLines[line.number - 1]?.length ?? 0) > longest - ROUND_ROOM}
+                            />
+                        )}
                         {rounds.has(line.number) && (
                             <RoundBadge
                                 round={rounds.get(line.number)?.round ?? 1}

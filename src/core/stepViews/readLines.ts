@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, readDialog } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
+import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
 import { ExecStep, JSValue, isHole } from '@/core/types'
@@ -8,7 +8,7 @@ import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
-import { readNative } from '@/core/stepViews/readQueues'
+import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
 import { explainError } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
@@ -73,7 +73,7 @@ export const readExecuting: Reader = (tools, moment) => {
         frame.declaring = { node: statement, index }
         const declarator = statement.declarations[index]
         const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
-        note.sentence = (declarator?.init ? `Next: put the value of ${src(declarator.init)} in ${name}.` : `Next: create ${name}.`) + exportNote
+        note.sentence = (declarator?.init ? `Next: put ${describeRightSide(declarator.init, src)} in ${name}.` : `Next: create ${name}.`) + exportNote
     } else if (statement.type === 'IfStatement') {
         // An if written right after an else is the next question of the same chain.
         const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
@@ -175,8 +175,25 @@ export const readEvaluating: Reader = (tools, moment) => {
     } else if (member) {
         note.sentence = `Read the ${MEMBER_WORDS[member.kind]} ${member.name}.`
     } else {
-        note.sentence = `Work out ${renderInWords(code, node.range, frame.subs.values())}.`
+        const words = renderInWords(code, node.range, frame.subs.values())
+        note.sentence = `Work out ${words.length > MAX_QUOTE ? nameLongCode(expression) ?? 'this part of the line' : words}.`
     }
+}
+
+// What a new variable gets, as its "Next:" sentence says it. Long code is not quoted.
+const describeRightSide = (init: ESTree.Expression, src: Tools['src']) => {
+    const written = src(init)
+    // a value written as it is, like 12 or "hi", is no sum to work out
+    if (init.type === 'Literal' && written.length <= MAX_QUOTE) return written
+    if (written.length <= MAX_QUOTE) return `the value of ${written}`
+    return nameLongCode(init) ?? 'the value of the right side'
+}
+
+// "x is y" for a call of a built-in. A long call goes by the name of what was called.
+const describeAnswer = (expression: ESTree.Expression, written: string, valueText: string, src: Tools['src']) => {
+    const callee = expression.type === 'CallExpression' || expression.type === 'NewExpression' ? src(expression.callee) : ''
+    if (written.length <= MAX_QUOTE || callee === '' || callee.length > MAX_QUOTE / 2) return `${written} is ${valueText}.`
+    return expression.type === 'NewExpression' ? `new ${callee} makes ${valueText}.` : `${callee} gives back ${valueText}.`
 }
 
 const isSameRange = (a: [number, number] | undefined, b: [number, number]) => !!a && a[0] === b[0] && a[1] === b[1]
@@ -230,7 +247,10 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
     } else {
         const operator = expression.operator.slice(0, -1)
         const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
-        note.sentence = `${src(expression)} means ${name} = ${name} ${operator} ${src(expression.right)}. ${describeBinary(operator, oldText, right, newText).slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}`
+        // A long line is not said twice: the sum alone tells what happens.
+        const written = src(expression)
+        const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${src(expression.right)}. `
+        note.sentence = `${meaning}${describeBinary(operator, oldText, right, newText).slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}`
     }
     const to: Anchor | null = change.type === 'write_property'
         ? findRow(memory, change.ref, change.property)
@@ -364,19 +384,21 @@ const isTaken = (value: JSValue) =>
 // The test of an if or of a `? :` has its value: the code picks its way. The side it passes
 // over is noted, and the sentence says where the code goes on.
 const readChoice = (tools: Tools, moment: Moment) => {
-    const { tests, src } = tools
+    const { tests, src, code } = tools
     const { step, frame, value, note } = moment
     const choice = tests.get(step.node as ESTree.Node)
     if (!choice || !value || step.bubbleUp) return
     const isYes = isTaken(value)
     const isPlain = value.type === 'primitive' && typeof value.value === 'boolean'
     const passed = (isYes ? choice.alternate : choice.consequent) as RangedNode | null | undefined
-    frame.choices = [...(frame.choices ?? []).filter(item => item.node !== choice), { node: choice, skipped: passed?.range ?? null, isOver: false }]
+    const answer = choice.type === 'IfStatement' ? { range: (choice.test as RangedNode).range, isYes } : undefined
+    frame.choices = [...(frame.choices ?? []).filter(item => item.node !== choice), { node: choice, skipped: passed?.range ?? null, isOver: false, ...(answer ? { answer } : null) }]
     const counts = isPlain ? '' : ` That counts as ${isYes}.`
     if (choice.type === 'ConditionalExpression') {
         note.sentence += `${counts} The ? picks ${src(isYes ? choice.consequent : choice.alternate)}.`
     } else if (isYes) {
-        note.sentence += `${counts} Run the code inside the if.`
+        const isElseIf = /\belse\s*$/.test(code.slice(0, (choice as RangedNode).range[0]))
+        note.sentence += `${counts} Run the code inside the ${isElseIf ? 'else if' : 'if'}.`
     } else {
         note.sentence += `${counts} ${choice.alternate?.type === 'IfStatement' ? 'Skip to the else if' : choice.alternate ? 'Skip to the else' : 'Skip the code inside the if'}.`
     }
@@ -438,7 +460,8 @@ const readShortAnswer = (tools: Tools, moment: Moment) => {
     tools.noteType(frame.resultShown.type)
     frame.resultRange = node.range
     // After a long sentence only the fact is said: a phone shows two lines.
-    note.sentence += note.sentence.length > LONG_SENTENCE ? ' The arrow function gives that back.' : ' No { }, so the arrow function gives that back.'
+    // The sentence of a timer says it already.
+    if (!note.sentence.includes(ARROW_GIVES)) note.sentence += note.sentence.length > LONG_SENTENCE ? ' The arrow function gives that back.' : ' No { }, so the arrow function gives that back.'
     note.flights.push({
         kind: 'answer',
         ...frame.resultShown,
@@ -549,7 +572,7 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = describePrint(step.nativeCall as string, line, entry?.type === 'table')
             ?? (line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.')
     } else if (step.nativeCall) {
-        if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? `${before} is ${valueText}.`
+        if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? describeAnswer(expression, before, valueText, src)
         note.sentence += describeSkipped(expression, moment)
         // A built-in like push changed an object that another name leads to as well.
         const changed = step.memoryChange

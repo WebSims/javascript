@@ -273,6 +273,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'async-generator',
+        title: 'Async Generator: Pages That Load One by One',
+        description: 'A function that waits, hands over a page, and waits again, while a for await loop takes each page',
+        category: 'advanced',
+        active: true
+    },
+    {
         id: 'event-loop',
         title: 'Event Loop: What Runs First',
         description: 'Plain lines, a promise and a timer: see the order they run in, and the queues they wait in',

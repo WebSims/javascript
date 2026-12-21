@@ -17,8 +17,11 @@
       property="og:description"
       content="Write JavaScript and watch it run one step at a time. See the memory, the calls and every value move, explained in plain words for people who have never coded."
     />
-    <!-- The picture a chat or a social site shows beside a shared link. Those sites need its whole address. -->
-    <meta property="og:image" content="https://websims-js.pages.dev/og.png" />
+    <!--
+      The picture a chat or a social site shows beside a shared link. Those sites need its whole
+      address, so the build writes the address of the site here (VITE_SITE_URL, see .env).
+    -->
+    <meta property="og:image" content="%VITE_SITE_URL%/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A short program on the left and its memory on the right, stopped in the middle of a run" />

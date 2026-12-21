@@ -78,6 +78,9 @@ export type Layer = {
     // The code the computer passes over for now: the side of an if, or of a `? :`, that its test
     // did not pick. It stays until that if is finished.
     skipped?: [number, number][]
+    // What the test of each if came to, once the code has gone on: where the test ends in the
+    // code, and whether it was true. The step that works the test out shows its value instead.
+    answers?: { at: number, isYes: boolean }[]
     // The loops that run now, the inner one last: where each one starts in the code, and which
     // round it is in. A loop that has not started a round yet is not listed.
     loops?: { at: number, round: number }[]

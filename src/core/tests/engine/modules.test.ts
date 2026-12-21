@@ -82,7 +82,6 @@ describe('code the simulator cannot run', () => {
     it.each([
         ['with', 'const o = { x: 1 }\nwith (o) { console.log(x) }', "This code uses with, which the simulator can't run. JavaScript itself forbids it in strict code.", 2],
         ['JSX', 'const title = "Hi"\n\nconst el = <h1>{title}</h1>', 'This code has JSX: tags like <div> inside the code. JSX is not plain JavaScript, so the simulator cannot run it.', 3],
-        ['an async generator', 'const a = 1\nasync function* f() {}\nf()', "This code uses async generators, which the simulator can't run yet.", 2],
         ['import.meta', 'console.log(import.meta.url)', "This code uses import.meta, which the simulator can't run yet.", 1],
     ])('%s stops the run with a plain message and its line', (_, code, message, line) => {
         const stop = stopOf(code)

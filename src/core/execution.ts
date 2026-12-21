@@ -7,6 +7,7 @@ import { awaitItem } from '@/core/promises'
 import { createRegExp } from '@/core/regexp'
 import { type Iteration, type NativeIterator, callMethod, openIterator } from '@/core/iteration'
 import { delegateYield, pauseAtYield } from '@/core/generators'
+import { delegateAsyncYield } from '@/core/asyncGenerators'
 import { isHostOverflow } from '@/core/nativeCall'
 
 // How each kind of node runs. Every handler is a generator, so the code of a function body can
@@ -316,6 +317,12 @@ execHandlers["ReturnStatement"] = function* (astNode, options) {
     } else {
         this.pushMemval(JS_VALUE_UNDEFINED)
     }
+    // An async generator waits for the value it returns, as `return await value` would.
+    if (astNode.argument && options.asyncGenerator) {
+        const sent = yield { kind: 'await', value: this.popMemval(), node: astNode }
+        this.pushMemval(sent.value)
+        if (sent.kind === 'throw') this.addThrownStep(astNode)
+    }
     this.addExecutedStep(astNode, BUBBLE_UP_TYPE.RETURN)
     throw BUBBLE_UP_TYPE.RETURN
 }
@@ -485,6 +492,12 @@ function* awaitListItem(this: Simulator, site: ESTree.Node, iterator: NativeIter
 // The next item of an object with [Symbol.asyncIterator]: its next() gives a promise for
 // `{ value, done }`.
 function* awaitAsyncItem(this: Simulator, site: ESTree.Node, iterator: JSValue): Run<JSValue | null> {
+    // An async generator is asked without a call the views would show.
+    const native = iterator.type === 'reference' ? this.getNativeAsyncIterator(iterator.ref) : undefined
+    if (native) {
+        const result = yield* waitInLoop.call(this, site, native.next(site, JS_VALUE_UNDEFINED, FOR_AWAIT), 'item')
+        return this.toBoolean(this.readProperty(result, 'done', site)) ? null : this.readProperty(result, 'value', site)
+    }
     const next = this.readProperty(iterator, 'next', site)
     if (!this.isCallable(next)) return this.throwError(site, 'TypeError', `${this.describeValue(next)} is not a function`)
     const result = yield* waitInLoop.call(this, site, callMethod.call(this, site, next, 'next', iterator, FOR_AWAIT), 'item')
@@ -494,6 +507,11 @@ function* awaitAsyncItem(this: Simulator, site: ESTree.Node, iterator: JSValue):
 
 // The loop is left early: the object hears of it through its return(), when it has one.
 function* leaveAsyncList(this: Simulator, site: ESTree.Node, iterator: JSValue): Run {
+    const native = iterator.type === 'reference' ? this.getNativeAsyncIterator(iterator.ref) : undefined
+    if (native) {
+        yield* waitInLoop.call(this, site, native.return(site, JS_VALUE_UNDEFINED, FOR_AWAIT), 'leave')
+        return
+    }
     const end = this.readProperty(iterator, 'return', site)
     if (this.isCallable(end)) yield* waitInLoop.call(this, site, callMethod.call(this, site, end, 'return', iterator, FOR_AWAIT), 'leave')
 }
@@ -1390,7 +1408,8 @@ execHandlers["YieldExpression"] = function* (astNode, options) {
         this.pushMemval(JS_VALUE_UNDEFINED)
     }
     if (astNode.delegate) {
-        yield* delegateYield.call(this, astNode)
+        if (options.asyncGenerator) yield* delegateAsyncYield.call(this, astNode)
+        else yield* delegateYield.call(this, astNode)
     } else {
         yield* pauseAtYield.call(this, astNode)
     }

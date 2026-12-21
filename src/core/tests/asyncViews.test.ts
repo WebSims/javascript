@@ -56,8 +56,8 @@ describe('the views of an async function', () => {
     })
 
     it('says when the event loop takes over, and moves the clock to the timer', () => {
-        const view = findStep('The main program has no more lines.')
-        expect(view.sentence).toBe('The main program has no more lines. Now the event loop runs what waits, one at a time. The microtask queue is empty, so the clock jumps to 1000 ms. A timer is due: it calls resolve().')
+        const view = findStep('The main program is done.')
+        expect(view.sentence).toBe('The main program is done. Now the event loop runs what waits, one at a time. The microtask queue is empty, so the clock jumps to 1000 ms. A timer is due: it calls resolve().')
         expect(view.queues?.clock).toBe(1000)
         expect(view.queues?.running).toMatchObject({ label: 'setTimeout: resolve' })
         expect(view.queues?.timers).toEqual([])
@@ -157,7 +157,7 @@ main()
         findStep('An error ends load(-1). It goes into the promise of load(-1), not to the code that called it.')
         findStep('The promise of load(-1) is rejected with Error: bad id. Nothing waits for it.')
         findStep('main() pauses at this await. The promise is done already, but an await always waits a turn in the microtask queue.')
-        findStep('The main program has no more lines. Now the event loop runs what waits, one at a time. Next from the microtask queue: the rest of main(). The promise it waited for was rejected: its await throws the error.')
+        findStep('The main program is done. Now the event loop runs what waits, one at a time. Next from the microtask queue: the rest of main(). The promise it waited for was rejected: its await throws the error.')
         findStep('The promise was rejected, so the await throws its error here.')
         findStep('load(1) pauses at this await. An await always waits a turn, even for a ready value: the rest of load(1) goes to the microtask queue.')
         findStep('main() pauses at this await again. The promise it waits for is still pending. The event loop goes on with what waits next.')
@@ -176,7 +176,7 @@ queueMicrotask(() => console.log('micro'))
         const set = findStep('A timer is set: tick runs every 100 ms, until clearInterval stops it.')
         expect(views[set.index].queues?.timers.map(timer => timer.label)).toEqual(['setInterval: tick'])
         findStep('The function goes to the microtask queue. It runs right after this code, before any timer.')
-        findStep('The main program has no more lines. Now the event loop runs what waits, one at a time. Next from the microtask queue: the function given to queueMicrotask')
+        findStep('The main program is done. Now the event loop runs what waits, one at a time. Next from the microtask queue: the function given to queueMicrotask')
         findStep('The microtask queue is empty, so the clock jumps to 100 ms. A timer is due: tick runs now.')
         findStep('The event loop calls tick().')
         findStep('The tick() card is finished. Nothing uses its answer.')
@@ -278,7 +278,7 @@ describe('the views of a for await loop', () => {
         const pause = findStep('show() pauses at this for await.')
         expect(pause.sentence).toBe('show() pauses at this for await. The loop waits a turn for each item, even a ready one, in the microtask queue. The main program gets a promise for its answer and goes on.')
         expect(pause.queues?.jobs.map(job => [job.label, job.value?.text, job.isNew])).toEqual([['for await: an item', '"tea"', true]])
-        const job = findStep('The main program has no more lines.', pause.index)
+        const job = findStep('The main program is done.', pause.index)
         expect(job.sentence).toContain('Next from the microtask queue: a job of for await itself. It brings "tea" one turn closer to the loop.')
         expect(job.queues?.running).toMatchObject({ label: 'for await: an item' })
         const resume = findStep('Next from the microtask queue: the rest of show().', job.index)
@@ -333,5 +333,93 @@ describe('the views of a for await loop', () => {
     it('says so when nothing is left to give the loop its item', () => {
         const { views } = read('for await (const order of [new Promise(() => {})]) console.log(order)')
         expect(views[views.length - 1].sentence).toBe('The program ends here: the main program still waits at its for await, but nothing is left that could give the promise a value.')
+    })
+})
+
+const COUNT = `async function* count() {
+  yield 1
+  yield 2
+}
+for await (const n of count()) {
+  console.log(n)
+}
+`
+
+describe('the views of an async generator', () => {
+    it('opens its card like a generator: no code runs yet', () => {
+        const { findStep } = read(COUNT)
+        expect(findStep('A new card opens for count()').sentence).toBe('A new card opens for count(). The main program waits for its answer.')
+        expect(findStep('count() is an async generator function').sentence).toBe('count() is an async generator function: its code does not run yet. The main program gets a generator to wake it with.')
+    })
+
+    it('says that a yield hands its item over one turn later', () => {
+        const { findStep } = read(COUNT)
+        const start = findStep('The for await loop asks for the next item')
+        expect(start.sentence).toBe('The for await loop asks for the next item: count() starts running from its first line. The main program waits until it pauses or ends.')
+        const pause = findStep('count() pauses at this yield.', start.index)
+        expect(pause.sentence).toBe('count() pauses at this yield. Its item, 1, comes one turn later: the for await loop gets a promise for it.')
+        expect(pause.flights).toEqual([])
+        expect(pause.layers.map(layer => layer.status)).toEqual(['running'])
+        expect(pause.queues?.jobs.map(job => [job.label, job.value?.text])).toEqual([['item from count()', '1']])
+        const waits = views(pause.index + 1)
+        expect(waits.sentence).toBe('The main program pauses at this for await. The loop waits for its next item: its promise is still pending. Meanwhile the event loop runs what waits.')
+        const job = views(pause.index + 2)
+        expect(job.sentence).toBe('Next from the microtask queue: count() hands over its item, 1.')
+        expect(job.queues?.running).toMatchObject({ label: 'item from count()' })
+        expect(views(pause.index + 3).sentence).toBe('Next from the microtask queue: the rest of the main program. It goes on with its for await loop.')
+        // JavaScript's own promise and its { value, done } are not drawn.
+        expect(job.objects).toEqual([])
+    })
+
+    it('ends like a generator', () => {
+        const { findStep, views: all } = read(COUNT)
+        expect(findStep('The count() card is finished').sentence).toBe('The count() card is finished: this generator has nothing more to hand over.')
+        expect(all[all.length - 1].output).toEqual(['1', '2'])
+    })
+
+    const views = (index: number) => read(COUNT).views[index]
+
+    it('says what next() and return() give when the code calls them', () => {
+        const { findStep } = read('async function* count() {\n  yield 1\n  return "done"\n}\nconst gen = count()\nconst first = await gen.next()\nconst last = await gen.next()\ngen.return("x")')
+        expect(findStep('gen.next() starts count()').sentence).toBe('gen.next() starts count(): its code runs from the first line. The main program waits until it pauses or ends.')
+        expect(findStep('count() pauses at this yield.').sentence).toBe('count() pauses at this yield. Its item, 1, comes one turn later: the main program gets a promise for it.')
+        expect(findStep('next() gives a promise').sentence).toBe('next() gives a promise for the next item. It is still pending.')
+        expect(findStep('The promise of gen.next() is fulfilled').sentence).toBe('The promise of gen.next() is fulfilled with { value: 1, done: false }. The rest of the main program waited for it and goes to the microtask queue.')
+        expect(findStep('first now holds').sentence).toBe('first now holds a link to { value: 1, done: false }.')
+        expect(findStep('count() pauses at this return.').sentence).toBe('count() pauses at this return. An async generator waits a turn for the value it returns. The main program gets a promise for the next item and goes on.')
+        expect(findStep('Next from the microtask queue: the rest of count().').sentence).toBe('Next from the microtask queue: the rest of count(). It goes on with its return.')
+        expect(findStep('The count() card is finished').sentence).toBe('The count() card is finished: this generator has nothing more to hand over. Its last answer is "done".')
+        expect(findStep('return() tells the generator to stop.').sentence).toBe('return() tells the generator to stop. It gives a promise for the last answer. It is still pending.')
+        expect(findStep('Next from the microtask queue: count() was told to stop.').sentence).toBe('Next from the microtask queue: count() was told to stop. None of its code runs: it only says that it is done.')
+        expect(findStep('The promise of gen.return() is fulfilled').sentence).toBe('The promise of gen.return() is fulfilled with { value: "x", done: true }. Nothing waits for it.')
+    })
+
+    it('goes on from a yield when a request waits already, or when its promise was rejected', () => {
+        const { findStep, views: all } = read('async function* feed() {\n  try {\n    yield Promise.reject(new Error("lost"))\n  } catch (error) {\n    yield "retry"\n  }\n  yield "more"\n}\nconst gen = feed()\ngen.next().then(console.log)\ngen.next().then(console.log)\ngen.return("stop").then(console.log)')
+        const rejected = findStep('The main program is done.')
+        expect(rejected.sentence).toContain('Next from the microtask queue: the promise feed() yielded was rejected with Error: lost.')
+        expect(all[rejected.index + 1].sentence).toBe('So feed() comes back on the stack, and its yield throws the error.')
+        expect(findStep('feed() pauses at this yield. Its item, "retry"').sentence).toBe('feed() pauses at this yield. Its item, "retry", is handed over one turn later.')
+        expect(findStep('Another request waits already').sentence).toBe('Another request waits already: feed() comes back and goes on after its yield.')
+        expect(findStep('Next from the microtask queue: the rest of feed().').sentence).toBe('Next from the microtask queue: the rest of feed(). It was told to stop: it comes back only to return from its yield.')
+        expect(findStep('feed() was told to stop').sentence).toBe('feed() was told to stop, so it returns from this yield with "stop".')
+        expect(all[all.length - 1].output).toEqual(['{ value: "retry", done: false }', '{ value: "more", done: false }', '{ value: "stop", done: true }'])
+    })
+
+    it('waits at an await inside the generator like an async function', () => {
+        const { findStep } = read('async function* slow() {\n  await null\n  yield 1\n}\nfor await (const n of slow()) console.log(n)')
+        expect(findStep('slow() pauses at this await.').sentence).toBe('slow() pauses at this await. An await always waits a turn, even for a ready value: the rest of slow() goes to the microtask queue. The for await loop gets a promise for the next item and goes on.')
+        expect(findStep('Next from the microtask queue: the rest of slow().').sentence).toBe('Next from the microtask queue: the rest of slow(). It goes on right after its await.')
+        expect(findStep('slow() pauses at this yield.').sentence).toBe('slow() pauses at this yield. Its item, 1, is handed over one turn later.')
+    })
+
+    it('says what a yield* waits for and hands on', () => {
+        const { findStep } = read('async function* inner() {\n  yield 1\n  return "r"\n}\nasync function* outer() {\n  const got = yield* inner()\n  yield got\n}\nfor await (const x of outer()) console.log(x)')
+        expect(findStep('inner() pauses at this yield.').sentence).toBe('inner() pauses at this yield. Its item, 1, comes one turn later: the yield* in outer() gets a promise for it.')
+        expect(findStep('outer() pauses at this yield*.').sentence).toBe('outer() pauses at this yield*. It waits for the next item of inner(). The for await loop gets a promise for the next item and goes on.')
+        expect(findStep('Next from the microtask queue: the rest of outer().').sentence).toBe('Next from the microtask queue: the rest of outer(). It goes on with its yield*.')
+        expect(findStep('outer() pauses at this yield*:').sentence).toBe('outer() pauses at this yield*: it hands the item 1 on.')
+        expect(findStep('inner() pauses at this return.').sentence).toBe('inner() pauses at this return. An async generator waits a turn for the value it returns. The yield* in outer() gets a promise for the next item and goes on.')
+        expect(findStep('inner() has no more items.').sentence).toBe('inner() has no more items. What it returned, "r", becomes the value of the yield*.')
     })
 })

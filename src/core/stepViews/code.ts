@@ -263,3 +263,21 @@ export const renderWithSubs = (code: string, range: [number, number], subs: Iter
 // name `user`: "user.name" tells more than "object.name". Long code does not: it takes the
 // word for the object.
 export const renderInWords = (code: string, range: [number, number], subs: Iterable<Sub>) => renderWithSubs(code, range, subs, true)
+
+// Code longer than this is not quoted in a sentence: it is on the line that runs, and a
+// phone shows two lines of words.
+export const MAX_QUOTE = 60
+
+const LONG_CODE_WORDS: Partial<Record<ESTree.Node['type'], string>> = {
+    ObjectExpression: 'this object',
+    ArrayExpression: 'this array',
+    FunctionExpression: 'this function',
+    ArrowFunctionExpression: 'this function',
+    ClassExpression: 'this class',
+    TemplateLiteral: 'this text',
+}
+
+// What a sentence calls code that is too long to quote, like "this object". null for code
+// that has no word of its own, such as a long sum.
+export const nameLongCode = (node: ESTree.Node): string | null => LONG_CODE_WORDS[node.type] ?? null
+

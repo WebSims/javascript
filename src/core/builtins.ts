@@ -10,7 +10,7 @@ import { JSON_NATIVES } from '@/core/jsonNatives'
 import { SYMBOL_NATIVES, SYMBOL_BUILTINS } from '@/core/symbolNatives'
 import { COLLECTION_NATIVES, COLLECTION_BUILTINS, COLLECTION_NAMES } from '@/core/collectionNatives'
 import { createIterator } from '@/core/iteration'
-import { ITERATOR_KEY, ITERATOR_METHOD } from '@/core/keys'
+import { ASYNC_ITERATOR_METHOD, ITERATOR_KEY, ITERATOR_METHOD } from '@/core/keys'
 
 export { COLLECTION_NAMES }
 
@@ -199,6 +199,13 @@ const iteratorMethod = (name: 'next' | 'return' | 'throw'): Native => function (
     if (!ask) return this.throwError(call.node, 'TypeError', `${name} can only be used on ${name === 'next' ? 'an iterator' : 'a generator'}`)
     const step = ask(call.node, arg(call, 0))
     return this.createObject({ value: step.value, done: primitive(step.done) })
+}
+
+// next(), return() and throw() of an async generator: each gives a promise for the answer.
+const asyncIteratorMethod = (name: 'next' | 'return' | 'throw'): Native => function (call) {
+    const ask = call.thisValue.type === 'reference' ? this.getNativeAsyncIterator(call.thisValue.ref)?.[name] : undefined
+    if (!ask) return this.throwError(call.node, 'TypeError', `${name} method called on incompatible receiver ${this.describeValue(call.thisValue)}`)
+    return ask(call.node, arg(call, 0))
 }
 
 // An error as text, like `TypeError: x is not a function`.
@@ -758,6 +765,10 @@ export const NATIVES: Record<string, Native> = {
     'Generator.prototype.return': iteratorMethod('return'),
     'Generator.prototype.throw': iteratorMethod('throw'),
     [`Generator.prototype.${ITERATOR_METHOD}`]: function (call) { return call.thisValue },
+    'AsyncGenerator.prototype.next': asyncIteratorMethod('next'),
+    'AsyncGenerator.prototype.return': asyncIteratorMethod('return'),
+    'AsyncGenerator.prototype.throw': asyncIteratorMethod('throw'),
+    [`AsyncGenerator.prototype.${ASYNC_ITERATOR_METHOD}`]: function (call) { return call.thisValue },
     // An iterator is its own iterator, so a for...of loop can go through it.
     [`Iterator.prototype.${ITERATOR_METHOD}`]: function (call) { return call.thisValue },
 
@@ -889,6 +900,7 @@ export const BUILTIN_OBJECTS: BuiltinObject[] = [
     { name: 'Error.prototype', methods: ['toString'], values: { name: 'Error', message: '' }, getters: ['stack'] },
     { name: 'Iterator.prototype', methods: ['next', ITERATOR_METHOD] },
     { name: 'Generator.prototype', methods: ['next', 'return', 'throw', ITERATOR_METHOD] },
+    { name: 'AsyncGenerator.prototype', methods: ['next', 'return', 'throw', ASYNC_ITERATOR_METHOD] },
     { name: 'console', methods: methodsOf('console') },
     {
         name: 'Math',

@@ -32,7 +32,7 @@ import {
 
 const toReference = (ref: HeapRef): JSValueReference => ({ type: 'reference', ref })
 
-type Settled = 'fulfilled' | 'rejected'
+export type Settled = 'fulfilled' | 'rejected'
 
 // What runs when a promise gets its value: a function of the program, or work JavaScript does
 // itself. It gets the value (or the error) and its answer goes to the next promise.
@@ -51,6 +51,8 @@ type Reaction = {
     result?: HeapRef
     // the async call that waits here
     call?: AsyncCall
+    // the async generator whose yield, or whose end, waits here
+    owner?: HeapRef
     // kind 'item': what the `for await` loop waits for (see QueuedJob)
     loopWait?: QueuedJob['loopWait']
 }
@@ -83,8 +85,9 @@ type Resolvers = {
 
 // A call of an async function. It runs until its first await, then again each time the
 // promise it waits for has its value.
-type AsyncCall = {
-    // the promise the call gave back
+export type AsyncCall = {
+    // the promise the call gave back. For an async generator, which gives a promise for each
+    // item, the generator itself. The paused call is kept under this number.
     promise: HeapRef
     // the call in the code
     node: ESTree.Node
@@ -100,6 +103,12 @@ type AsyncCall = {
     isPaused: boolean
     // the code that called it has its promise: the call runs from the queue now
     handedOver: boolean
+    // an async generator: what it does when its code yields, and when its code is over. An
+    // async function has none: its answer goes into its promise.
+    generator?: {
+        onYield: (pause: WaitPause) => void
+        onEnd: (status: Settled, value: JSValue) => void
+    }
 }
 
 export type EventLoop = {
@@ -289,17 +298,20 @@ function addJobStep(this: Simulator, info: QueuedJob) {
 const hasOwnSteps = (simulator: Simulator, fn: JSValueReference) =>
     !(simulator.getHeapObject(fn.ref) as FunctionObject).native || simulator.loop.resolvers.has(fn.ref)
 
+// Jobs of JavaScript's own that keep their name whether they bring a value or an error.
+const OWN_JOBS: QueuedJob['kind'][] = ['item', 'yield', 'close']
+
 // A promise has its value: whoever waited for it gets a place in the queue.
 function queueReaction(this: Simulator, reaction: Reaction, status: Settled, value: JSValue) {
     const handler = status === 'fulfilled' ? reaction.onFulfilled : reaction.onRejected
     let kind = reaction.kind
-    if (!handler && kind !== 'item') kind = 'pass'
+    if (!handler && !OWN_JOBS.includes(kind)) kind = 'pass'
     else if (kind === 'then' && status === 'rejected') kind = 'catch'
     const fn = reaction.shown ?? (handler && typeof handler !== 'function' ? handler : undefined)
     // A job that only tells a for await loop that it is over shows no value.
     const { loopWait } = reaction
     const shown = loopWait && loopWait !== 'item' && status === 'fulfilled' ? undefined : value
-    queueJob.call(this, { kind, node: reaction.node, status, value: shown, fn, promise: reaction.call?.promise, ...(loopWait ? { loopWait } : null) }, function (info) {
+    queueJob.call(this, { kind, node: reaction.node, status, value: shown, fn, promise: reaction.call?.promise ?? reaction.owner, ...(loopWait ? { loopWait } : null) }, function (info) {
         runReaction.call(this, reaction, status, value, info)
     })
 }
@@ -379,12 +391,28 @@ function promiseResolve(this: Simulator, value: JSValue, node: ESTree.Node, hidd
 
 /* Async functions */
 
+// A `{ value, done }` object the program never sees: the views leave it out.
+export function hiddenResult(this: Simulator, value: JSValue, done: boolean): JSValueReference {
+    const result = this.createObject({ value, done: primitive(done) })
+    this.getHeapObject(result.ref).builtin = 'iterator result'
+    return result
+}
+
+// A promise that has its value already, for JavaScript's own work.
+export function readyPromise(this: Simulator, value: JSValue, node: ESTree.Node): JSValueReference {
+    const promise = createPromise.call(this, node, true)
+    settle.call(this, promise, 'fulfilled', value)
+    return toReference(promise)
+}
+
 // What a `for await` loop waits for when the list hands its items out at once, like an array
 // of promises: a promise for the value of the item. JavaScript takes one more turn of the
 // microtask queue for it than a plain `await item` would.
-export function awaitItem(this: Simulator, item: JSValue, node: ESTree.Node, loopWait: NonNullable<QueuedJob['loopWait']>): JSValue {
+// With `done`, the promise is for `{ value, done }`, as the next() of an async iterator gives it.
+export function awaitItem(this: Simulator, item: JSValue, node: ESTree.Node, loopWait: NonNullable<QueuedJob['loopWait']>, done?: boolean): JSValue {
     const waited = promiseResolve.call(this, item, node, true)
-    return then.call(this, waited, { kind: 'item', node, onFulfilled: value => value, loopWait }, true)
+    const wrap = (value: JSValue) => done === undefined ? value : hiddenResult.call(this, value, done)
+    return then.call(this, waited, { kind: 'item', node, onFulfilled: wrap, loopWait }, true)
 }
 
 // Calls an async function: its code runs right away, up to its first await. The code that
@@ -413,7 +441,7 @@ export function runMain(this: Simulator, node: ESTree.Node, run: Run<unknown>) {
 
 // Runs an async call on, from its start or from the await it paused at, until it pauses again
 // or is over.
-function driveAsync(this: Simulator, call: AsyncCall, sent?: Resume) {
+export function driveAsync(this: Simulator, call: AsyncCall, sent?: Resume) {
     let result: IteratorResult<WaitPause, unknown>
     try {
         result = this.runAtBase(call.memvalHeight, () => this.drive(call.run, sent))
@@ -421,18 +449,43 @@ function driveAsync(this: Simulator, call: AsyncCall, sent?: Resume) {
         if (bubbleUp !== BUBBLE_UP_TYPE.THROW || call.isMain) throw bubbleUp
         // Nothing inside the function caught the error: it goes into the promise.
         this.clearMemval(call.memvalHeight)
+        if (call.generator) return call.generator.onEnd('rejected', this.thrownValue)
         settle.call(this, call.promise, 'rejected', this.thrownValue)
         addSettleStep.call(this, call.node, call.promise)
         return
     }
     if (result.done) {
         if (call.isMain) return
+        if (call.generator) return call.generator.onEnd('fulfilled', this.popMemval())
         // What the function gives back goes into the promise.
         resolvePromise.call(this, call.promise, this.popMemval(), call.node)
         addSettleStep.call(this, call.node, call.promise)
         return
     }
+    if (result.value.kind === 'yield' && call.generator) return call.generator.onYield(result.value)
     pauseAsync.call(this, call, result.value)
+}
+
+// Waits for a value as an await does, for JavaScript's own work: `then` runs one turn of the
+// microtask queue later, or when the promise the value is has ended.
+export function waitFor(this: Simulator, value: JSValue, reaction: Pick<Reaction, 'kind' | 'node' | 'call' | 'owner'>, then: (status: Settled, value: JSValue) => void) {
+    const react = (status: Settled) => (settled: JSValue) => {
+        then(status, settled)
+        return UNDEFINED
+    }
+    performThen.call(this, promiseResolve.call(this, value, reaction.node, true), { ...reaction, onFulfilled: react('fulfilled'), onRejected: react('rejected') })
+}
+
+// A new promise for an answer JavaScript gives later, like the next item of an async generator.
+// A hidden one never reaches the program.
+export function makePromise(this: Simulator, node: ESTree.Node, hidden: boolean): HeapRef {
+    return createPromise.call(this, node, hidden)
+}
+
+// That promise gets its value or its error, in a step of its own when the program can see it.
+export function settlePromise(this: Simulator, promise: HeapRef, status: Settled, value: JSValue, node: ESTree.Node) {
+    settle.call(this, promise, status, value)
+    addSettleStep.call(this, node, promise)
 }
 
 // The call reached an await: it waits for that value off the stacks, and the code that called

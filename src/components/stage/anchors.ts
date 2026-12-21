@@ -88,6 +88,21 @@ export const getCodeBox = (card: HTMLElement, range: [number, number]): Box | nu
     return holder ? getBoxWithin(holder, card) : null
 }
 
+// The last line of a stretch of a card's code, without the room before its first letter. A
+// call written over several lines is marked there: a mark in its middle would cross its code.
+export const getLastLineBox = (card: HTMLElement, range: [number, number]): Box | null => {
+    const boxes = [...card.querySelectorAll<HTMLElement>('[data-code]')]
+        .filter(part => {
+            const [start, end] = parseRange(part.dataset.code)
+            return start >= range[0] && end <= range[1] && (part.textContent ?? '').trim() !== ''
+        })
+        .map(part => getBoxWithin(part, card))
+    if (boxes.length === 0) return getCodeBox(card, range)
+    const lowest = Math.max(...boxes.map(box => box.y + box.height / 2))
+    const height = Math.min(...boxes.map(box => box.height))
+    return uniteBoxes(boxes.filter(box => lowest - (box.y + box.height / 2) < height / 2))
+}
+
 // Where the start or the end of a flight stands on a card. A stretch of code counts even when
 // values inside it have cut it into parts.
 export const getAnchorBox = (card: HTMLElement, anchor: Anchor): Box | null => {

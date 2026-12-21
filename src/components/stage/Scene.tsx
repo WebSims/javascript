@@ -3,7 +3,7 @@ import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 import { findLayer, getCallAt } from '@/core/runTree'
 import { CARD, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, countLines, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeCallLine, routeThrow, routeWire } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
-import { Box, getAnchorBox, getBoxWithin, getCodeBox, getFocusBox } from '@/components/stage/anchors'
+import { Box, getAnchorBox, getBoxWithin, getFocusBox, getLastLineBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
 import { OVER_COLOR, getKeptColor, getLayerColor, getObjectBadge } from '@/components/stage/colors'
 import { Sight } from '@/components/stage/sight'
@@ -361,7 +361,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             offPage.clear()
             for (const { call } of shown) {
                 const callerCard = call.parentId !== null && call.site ? cardOf(call.parentId) : null
-                const written = callerCard && call.site && getCodeBox(callerCard, call.site)
+                const written = callerCard && call.site && getLastLineBox(callerCard, call.site)
                 if (written) read.set(call.id, { x: written.x + written.width / 2, y: written.y + written.height / 2, width: written.width })
                 else if (callerCard?.querySelector('[data-code]')) offPage.add(call.id)
             }
