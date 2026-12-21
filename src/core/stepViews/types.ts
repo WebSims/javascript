@@ -72,6 +72,9 @@ export type Layer = {
     line: string
     lineRange: [number, number] | null
     memory: MemoryCell[]
+    // The code the computer passes over for now: the side of an if, or of a `? :`, that its test
+    // did not pick. It stays until that if is finished.
+    skipped?: [number, number][]
     status: LayerStatus
     waitingFor?: string
     result?: Shown

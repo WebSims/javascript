@@ -2,7 +2,7 @@ import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
 import { Memory } from '@/core/stepViews/values'
-import { Member, RangedNode } from '@/core/stepViews/code'
+import { ChoiceNode, Member, RangedNode } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
@@ -38,6 +38,17 @@ export type FrameState = {
     hasLeft?: boolean
     // The for...of loops it is in, the inner one last: for each, how many rounds it has started.
     loops?: { node: ESTree.ForOfStatement, rounds: number }[]
+    // The ifs and the `? :` whose test has its value while the code they decide is still running.
+    choices?: Choice[]
+}
+
+// An if or a `? :` that has picked its way.
+export type Choice = {
+    node: ChoiceNode
+    // the code it passes over. null when nothing is passed over: an if without else that runs.
+    skipped: [number, number] | null
+    // The if has finished in this step: it still shows what it skipped, and is gone at the next step.
+    isOver: boolean
 }
 
 export type PendingCall = {
@@ -69,7 +80,7 @@ export type Reading = {
     closedAsync: string | null
 }
 
-const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs), loops: frame.loops?.map(loop => ({ ...loop })) })
+const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs), loops: frame.loops?.map(loop => ({ ...loop })), choices: frame.choices?.map(choice => ({ ...choice })) })
 
 export const copyReading = (reading: Reading): Reading => ({
     ...reading,
@@ -121,6 +132,8 @@ export type Tools = {
     code: string
     // the head of each loop, by the nodes that run when a round starts again
     heads: Map<ESTree.Node, ESTree.Node>
+    // the if or the `? :` that each test decides
+    tests: Map<ESTree.Node, ChoiceNode>
     // the functions written as a method, a getter or a setter
     members: Map<ESTree.Node, Member>
     // the numbers of the kept scopes, in the order they ended

@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { HEADED, LINE_ROOTS, LOOPS, RangedNode, getRootRange, isInside, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeNative, describePrint } from '@/core/stepViews/words'
 import { JSValue } from '@/core/types'
@@ -45,6 +45,8 @@ export const readExecuting: Reader = (tools, moment) => {
         const loop = findLoopOf(frame, statement)
         if (loop) loop.rounds++
     }
+    // An if the code has left without finishing it, by a break or an error, is over too.
+    if (frame.choices) frame.choices = frame.choices.filter(choice => isInside(node.range, (choice.node as RangedNode).range))
     if (LINE_ROOTS.includes(statement.type) || HEADED.includes(statement.type)) {
         frame.root = node
         frame.subs.clear()
@@ -269,8 +271,41 @@ const readMember = (tools: Tools, moment: Moment) => {
     }
 }
 
+// What JavaScript takes for false where it needs a yes or a no. Everything else is taken for true.
+const isTaken = (value: JSValue) =>
+    value.type === 'reference' || !(value.value === false || value.value === 0 || value.value === '' || value.value === null || value.value === undefined || value.value === BigInt(0) || Number.isNaN(value.value))
+
+// The test of an if or of a `? :` has its value: the code picks its way. The side it passes
+// over is noted, and the sentence says where the code goes on.
+const readChoice = (tools: Tools, moment: Moment) => {
+    const { tests, src } = tools
+    const { step, frame, value, note } = moment
+    const choice = tests.get(step.node as ESTree.Node)
+    if (!choice || !value || step.bubbleUp) return
+    const isYes = isTaken(value)
+    const isPlain = value.type === 'primitive' && typeof value.value === 'boolean'
+    const passed = (isYes ? choice.alternate : choice.consequent) as RangedNode | null | undefined
+    frame.choices = [...(frame.choices ?? []).filter(item => item.node !== choice), { node: choice, skipped: passed?.range ?? null, isOver: false }]
+    const counts = isPlain ? '' : ` That counts as ${isYes}.`
+    if (choice.type === 'ConditionalExpression') {
+        note.sentence += `${counts} So the ? picks ${src(isYes ? choice.consequent : choice.alternate)}.`
+    } else if (isYes) {
+        note.sentence += `${counts} Run the code inside the if.`
+    } else {
+        note.sentence += `${counts} ${choice.alternate?.type === 'IfStatement' ? 'Skip to the else if' : choice.alternate ? 'Skip to the else' : 'Skip the code inside the if'}.`
+    }
+}
+
 // A part of the line has its value: the value takes its place in the code.
 export const readEvaluated: Reader = (tools, moment) => {
+    const { frame, node } = moment
+    // A `? :` has its answer: nothing of it is left to pass over.
+    if (node.type === 'ConditionalExpression' && frame.choices) frame.choices = frame.choices.filter(choice => choice.node !== (moment.step.node as ESTree.Node))
+    readValue(tools, moment)
+    readChoice(tools, moment)
+}
+
+const readValue: Reader = (tools, moment) => {
     const { code, members, src, show, setSub, findOwner, keptPlace } = tools
     const { reading, frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const expression = node as ESTree.Expression
@@ -352,10 +387,7 @@ export const readEvaluated: Reader = (tools, moment) => {
     } else if (expression.type === 'BinaryExpression') {
         const left = renderWithSubs(code, (expression.left as RangedNode).range, frame.subs.values())
         const right = renderWithSubs(code, (expression.right as RangedNode).range, frame.subs.values())
-        const root = frame.root
-        const isIfTest = root?.type === 'IfStatement' && rangeKey((root.test as RangedNode).range) === rangeKey(node.range)
         note.sentence = describeBinary(expression.operator, left, right, valueText)
-        if (isIfTest) note.sentence += valueText === 'true' ? ' Run the code inside the if.' : ' Skip the code inside the if.'
     } else if (isCall || gotten) {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
     } else if (wasSet) {
@@ -417,6 +449,7 @@ export const readExecuted: Reader = (tools, moment) => {
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const statement = node as ESTree.Statement
     if (statement.type === 'ForOfStatement' && frame.loops) frame.loops = frame.loops.filter(loop => loop.node !== statement)
+    if (statement.type === 'IfStatement') frame.choices?.forEach(choice => { if (choice.node === (step.node as ESTree.Node)) choice.isOver = true })
     if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
         frame.status = 'returning'
         frame.result = valueText

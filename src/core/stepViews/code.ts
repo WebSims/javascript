@@ -38,6 +38,29 @@ export const findHeads = (program: ESTree.Node) => {
     return heads
 }
 
+// A part of the code that picks one of two ways to go on: an if, or a `test ? a : b`.
+export type ChoiceNode = ESTree.IfStatement | ESTree.ConditionalExpression
+
+// The test of each if and of each `? :`, with the if or the `? :` it decides.
+export const findTests = (program: ESTree.Node) => {
+    const tests = new Map<ESTree.Node, ChoiceNode>()
+    const visit = (node: unknown) => {
+        if (!node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(visit)
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        if (item.type === 'IfStatement' || item.type === 'ConditionalExpression') tests.set(item.test, item)
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+        }
+    }
+    visit(program)
+    return tests
+}
+
 const LOOP_WORDS: Record<string, string> = {
     ForStatement: 'for loop',
     ForOfStatement: 'for loop',

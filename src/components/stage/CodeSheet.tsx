@@ -18,6 +18,11 @@ type CodeSheetProps = {
 
 const keyOf = (range: Range) => `${range[0]}:${range[1]}`
 
+// How much of code that is passed over still shows.
+const SKIPPED_OPACITY = 0.32
+
+const isSkipped = (layer: Layer, range: Range) => !!layer.skipped?.some(skipped => range[0] >= skipped[0] && range[1] <= skipped[1])
+
 // Where the band behind the lines in focus stands.
 const getBand = (code: string, layer: Layer, marks: Range[], metrics: Metrics) => {
     const { lines } = pageLines(toLines(code, toPieces(code, layer.codeRange, layer.subs, layer.focus, marks)))
@@ -43,8 +48,10 @@ const getMark = (layer: Layer) => {
 // so the line reads like an equation being solved.
 const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, marks }) => {
     const bandRef = useRef<HTMLDivElement>(null)
+    const linesRef = useRef<HTMLDivElement>(null)
     const motion = useStageMotion()
-    const pieces = toPieces(code, layer.codeRange, layer.subs, layer.focus, marks)
+    // The code that is passed over is made of pieces of its own, so it can fade.
+    const pieces = toPieces(code, layer.codeRange, layer.subs, layer.focus, [...marks, ...(layer.skipped ?? [])])
     const { lines, hasLinesAbove, hasLinesBelow } = pageLines(toLines(code, pieces))
     const isReturning = layer.status === 'returning'
     const isWaiting = layer.status === 'waiting'
@@ -64,6 +71,16 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
             ],
             { duration: TIMING.morph, easing: EASING.move },
         )
+    })
+
+    // Code that the computer starts to pass over in this step fades. Code it passed over before stays faded.
+    useFilmParts(film => {
+        if (!previous || !linesRef.current) return
+        linesRef.current.querySelectorAll<HTMLElement>('[data-skipped]').forEach(part => {
+            const [start, end] = (part.dataset.code ?? '').split(':').map(Number)
+            if (isSkipped(previous, [start, end])) return
+            film.add(part, [{ opacity: 1 }, { opacity: SKIPPED_OPACITY }], { duration: TIMING.morph, easing: EASING.move })
+        })
     })
 
     // The code a value replaces, as it stood one step ago. null for a value that was already there.
@@ -94,7 +111,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
             {hasLinesAbove && <span aria-hidden='true' className='absolute left-0 top-0 pr-3 text-right text-xs leading-3 text-slate-300' style={{ width: CODE.gutter }}>…</span>}
             {hasLinesBelow && <span aria-hidden='true' className='absolute bottom-0.5 left-0 pr-3 text-right text-xs leading-3 text-slate-300' style={{ width: CODE.gutter }}>…</span>}
 
-            <div className='relative' style={{ paddingTop: CODE.padY }}>
+            <div ref={linesRef} className='relative' style={{ paddingTop: CODE.padY }}>
                 {lines.map(line => (
                     <div key={line.number} className='flex' style={{ height: metrics.line }}>
                         <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal text-slate-300' style={{ width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
@@ -105,8 +122,14 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                                 {piece => {
                                     const key = keyOf(piece.range)
                                     if (!piece.value) {
+                                        const skipped = isSkipped(layer, piece.range)
                                         return (
-                                            <span key={key} data-code={key} {...(piece.inFocus && !isReturning ? { 'data-focus': '' } : {})}>
+                                            <span
+                                                key={key}
+                                                data-code={key}
+                                                {...(piece.inFocus && !isReturning ? { 'data-focus': '' } : {})}
+                                                {...(skipped ? { 'data-skipped': '', style: { opacity: SKIPPED_OPACITY } } : {})}
+                                            >
                                                 {piece.text}
                                             </span>
                                         )
