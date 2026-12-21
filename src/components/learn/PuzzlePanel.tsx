@@ -29,12 +29,13 @@ type PuzzlePanelProps = {
 const LINK = 'inline-flex items-center gap-1.5 rounded-sm text-xs text-slate-500 underline underline-offset-2 outline-none hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'
 
 // Why a program stopped, in the words of the lessons. Lines in a wrong order mostly read a box
-// too early: those two errors get a sentence of their own.
+// too early: those two errors get a sentence of their own. So do calls that never end.
 const explainStop = (message: string) => {
     const early = /Cannot access '(\w+)' before initialization/.exec(message)
     if (early) return `Your program stopped: a line reads \`${early[1]}\` before the line that makes \`${early[1]}\` has run. Watch it run to see where.`
     const missing = /ReferenceError: (\w+) is not defined/.exec(message)
     if (missing) return `Your program stopped: a line reads \`${missing[1]}\`, but there is no box with that name at that moment. Watch it run to see where.`
+    if (message.includes('Maximum call stack size exceeded')) return 'Your program stopped: a function called itself again and again, without end. Watch it run: which line could stop the calls, and does it come first?'
     return message.replace('Play it to see where.', 'Watch it run to see where.')
 }
 

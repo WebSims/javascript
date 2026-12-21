@@ -12,7 +12,7 @@ const tryProgram = (bug: BugHunt, draft: string) =>
 
 describe('the bug hunts', () => {
     it('come after the lessons of a unit, each with an id of its own', () => {
-        expect(UNITS.map(unit => unit.bug?.id)).toEqual(['bug-values', 'bug-flow', 'bug-functions', 'bug-data', undefined])
+        expect(UNITS.map(unit => unit.bug?.id)).toEqual(['bug-values', 'bug-flow', 'bug-functions', 'bug-data', 'bug-deeper'])
         const ids = [...LESSONS, ...PUZZLES, ...BUGS].map(item => item.id)
         expect(new Set(ids).size).toBe(ids.length)
     })
@@ -22,7 +22,7 @@ describe.each(BUGS)('bug hunt $id', bug => {
     const lines = getBugLines(bug)
 
     it('is small enough for a phone', () => {
-        expect(lines.length).toBeLessThanOrEqual(6)
+        expect(lines.length).toBeLessThanOrEqual(7)
         expect(Math.max(...lines.map(line => line.length), ...getFixes(bug).map(fix => fix.length))).toBeLessThanOrEqual(36)
     })
 

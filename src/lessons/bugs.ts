@@ -76,7 +76,28 @@ let last = names[count]
     learned: 'The places of a list start at 0, so the last item sits at `length - 1`. Reading a place that is not there gives undefined, without an error.',
 }
 
-export const BUGS: BugHunt[] = [VALUES_BUG, FLOW_BUG, FUNCTIONS_BUG, DATA_BUG]
+export const DEEPER_BUG: BugHunt = {
+    id: 'bug-deeper',
+    title: 'Everything times zero',
+    story: 'This program should work out 3 * 2 * 1, so `result` should end as 6. But it ends as 0.',
+    hint: 'Watch the answers come back, from the last call to the first. Which answer turns every multiplication into 0?',
+    code: `function fact(n) {
+  if (n === 0) {
+    return 0
+  }
+  return n * fact(n - 1)
+}
+let result = fact(3)
+`,
+    line: 2,
+    fix: 'return 1',
+    wrong: ['return n', 'return 3'],
+    goals: [{ variable: 'result', equals: '6' }],
+    found: 'Yes. The last call gives back 0, and anything times 0 is 0. So every call that waits for it gives back 0 too.',
+    learned: 'The call that stops a recursion gives the first real answer, and every other answer is built on it. One wrong value there spoils them all.',
+}
+
+export const BUGS: BugHunt[] = [VALUES_BUG, FLOW_BUG, FUNCTIONS_BUG, DATA_BUG, DEEPER_BUG]
 
 // The lines of the program, as they are shown.
 export const getBugLines = (bug: BugHunt) => bug.code.replace(/\n$/, '').split('\n')

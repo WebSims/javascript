@@ -7,16 +7,16 @@ import { addDay, countStars, getDay, getStreak, mergeProgress } from '@/lessons/
 import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, getNextLine, getUncaughtError, isCodeLine, isGoalReached, isPickComplete, isPickRight, readVariable, shuffle } from '@/lessons/beats'
 
 describe('the beginner path', () => {
-    it('has 14 lessons, each with its own id', () => {
-        expect(LESSONS).toHaveLength(14)
-        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(14)
+    it('has 16 lessons, each with its own id', () => {
+        expect(LESSONS).toHaveLength(16)
+        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(16)
         expect(getLesson('loops')?.title).toBe('Do it again')
         expect(getLesson('nope')).toBeUndefined()
         expect(getLessonNumber('variables')).toBe(1)
     })
 
     it('is cut into units that hold every lesson once', () => {
-        expect(UNITS.map(unit => unit.lessons.length)).toEqual([4, 4, 2, 3, 1])
+        expect(UNITS.map(unit => unit.lessons.length)).toEqual([4, 4, 2, 4, 2])
         expect(new Set(UNITS.map(unit => unit.id)).size).toBe(UNITS.length)
         expect(UNITS.flatMap(unit => unit.lessons)).toEqual(LESSONS)
         expect(LESSONS[0].id).toBe('variables')
@@ -173,9 +173,9 @@ describe('what the learner earned', () => {
 
     it('is one line of steps: the lessons of a unit, then its puzzle and its bug hunt', () => {
         expect(PATH_STEPS.slice(0, 7).map(step => step.id)).toEqual(['variables', 'math', 'text', 'copies', 'puzzle-values', 'bug-values', 'decisions'])
-        expect(PATH_STEPS).toHaveLength(LESSONS.length + 8)
+        expect(PATH_STEPS).toHaveLength(LESSONS.length + 10)
         expect(new Set(PATH_STEPS.map(step => step.to)).size).toBe(PATH_STEPS.length)
-        expect(PATH_STEPS[PATH_STEPS.length - 1].id).toBe('recursion')
+        expect(PATH_STEPS[PATH_STEPS.length - 1].id).toBe('bug-deeper')
     })
 
     it('sends the learner to the first step that is not done after the furthest one that is', () => {
@@ -187,7 +187,8 @@ describe('what the learner earned', () => {
         // far along from before there were puzzles: on with the lessons, not back
         expect(getNextStep(done('variables', 'math', 'text', 'copies', 'decisions'))?.id).toBe('logic')
         // all lessons done: what is left behind comes now
-        expect(getNextStep(done(...LESSONS.map(lesson => lesson.id)))?.id).toBe('puzzle-values')
+        expect(getNextStep(done(...LESSONS.map(lesson => lesson.id)))?.id).toBe('puzzle-deeper')
+        expect(getNextStep(done(...LESSONS.map(lesson => lesson.id), 'puzzle-deeper', 'bug-deeper'))?.id).toBe('puzzle-values')
         expect(getNextStep(done(...PATH_STEPS.map(step => step.id)))).toBeUndefined()
     })
 
@@ -199,7 +200,8 @@ describe('what the learner earned', () => {
         const solved = mergeProgress(mergeProgress({}, 'puzzle-values', { done: true }), 'math', { done: true })
         expect(getStepAfter('copies', solved)?.id).toBe('bug-values')
         expect(getStepAfter('variables', solved)?.id).toBe('math')
-        expect(getStepAfter('recursion', {})).toBeUndefined()
+        expect(getStepAfter('recursion', {})?.id).toBe('puzzle-deeper')
+        expect(getStepAfter('bug-deeper', {})).toBeUndefined()
     })
 
     it('counts days in a row', () => {

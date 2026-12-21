@@ -69,7 +69,25 @@ export const DATA_PUZZLE: Puzzle = {
     learned: 'A loop over a list reads each item when it gets to it. What changes in the list after the loop is not added up.',
 }
 
-export const PUZZLES: Puzzle[] = [VALUES_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, DATA_PUZZLE]
+export const DEEPER_PUZZLE: Puzzle = {
+    id: 'puzzle-deeper',
+    title: 'Add up to four',
+    task: 'The function `sum` adds up the numbers from `n` down to 1, by calling itself. Put the lines in order so that `total` ends as 10.',
+    hint: 'A function that calls itself needs a way out. The question that stops it has to come before the line where it calls itself.',
+    lines: [
+        'function sum(n) {',
+        '  if (n === 0) {',
+        '    return 0',
+        '  }',
+        '  return n + sum(n - 1)',
+        '}',
+        'let total = sum(4)',
+    ],
+    goals: [{ variable: 'total', equals: '10' }],
+    learned: 'A function that calls itself has to ask first whether it is done. When the call comes before that question, the calls never end.',
+}
+
+export const PUZZLES: Puzzle[] = [VALUES_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, DATA_PUZZLE, DEEPER_PUZZLE]
 
 export const getPuzzle = (id: string | undefined) => PUZZLES.find(puzzle => puzzle.id === id)
 

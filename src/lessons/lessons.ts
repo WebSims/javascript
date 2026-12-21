@@ -1,5 +1,5 @@
-import { DATA_BUG, FLOW_BUG, FUNCTIONS_BUG, VALUES_BUG } from '@/lessons/bugs'
-import { DATA_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, VALUES_PUZZLE } from '@/lessons/puzzles'
+import { DATA_BUG, DEEPER_BUG, FLOW_BUG, FUNCTIONS_BUG, VALUES_BUG } from '@/lessons/bugs'
+import { DATA_PUZZLE, DEEPER_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, VALUES_PUZZLE } from '@/lessons/puzzles'
 import { Lesson, Unit } from '@/lessons/types'
 
 // The beginner path, in order. Every lesson is a short program that the run view plays, cut
@@ -1035,6 +1035,207 @@ ___
     },
 }
 
+const RECORDS: Lesson = {
+    id: 'records',
+    title: 'A list of things',
+    summary: 'Put objects in a list, and find the one you want.',
+    words: ['pets[0]', 'pet.age'],
+    code: `let milo = { name: "Milo", age: 3 }
+let rex = { name: "Rex", age: 7 }
+let pets = [milo, rex]
+let oldest = pets[0]
+
+for (let pet of pets) {
+  if (pet.age > oldest.age) {
+    oldest = pet
+  }
+}
+let winner = oldest.name
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'Real programs keep many things of the same kind: pets, songs, messages. Each thing is an **object**, and a **list** keeps them together. This program finds the oldest pet.',
+        },
+        {
+            at: { on: 'let pets = [milo, rex]' },
+            say: 'Two objects sit beside the card: one for Milo and one for Rex. Now a list is made from the boxes `milo` and `rex`.',
+            question: {
+                kind: 'choice',
+                ask: 'How many pet objects will there be after this line?',
+                choices: ['2', '4'],
+                answer: '2',
+                why: 'The boxes `milo` and `rex` hold **links**. The list gets a copy of each link, not a copy of each pet. Follow the lines: they end at the same two objects.',
+            },
+        },
+        {
+            at: { on: 'let oldest = pets[0]' },
+            say: 'The program needs a first guess for the oldest pet. It takes the pet at place 0 of the list.',
+            question: {
+                kind: 'choice',
+                ask: 'Which pet will `oldest` link to after this line?',
+                choices: ['{ name: "Milo", age: 3 }', '{ name: "Rex", age: 7 }'],
+                answer: '{ name: "Milo", age: 3 }',
+                why: 'Places start at 0, so `pets[0]` is the first link in the list. It leads to Milo.',
+                proof: { variable: 'oldest', value: '{ name: "Milo", age: 3 }', at: { on: 'for (let pet of pets) {' } },
+            },
+        },
+        {
+            at: { on: 'if (pet.age > oldest.age) {' },
+            say: 'The loop visits every pet. In this round `pet` is Milo. The question reads one detail of each object: is 3 greater than 3? No, so the block is skipped.',
+        },
+        {
+            at: { on: 'if (pet.age > oldest.age) {', visit: 2 },
+            say: 'Second round: `pet` is Rex now, and `oldest` is still Milo. Read the two ages from the objects.',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: 'Rex is 7 and Milo is 3. 7 is greater than 3, so the block runs: Rex is the oldest pet so far.',
+            },
+        },
+        {
+            at: { on: 'let winner = oldest.name' },
+            say: 'The loop is done. `oldest` now links to the pet that won every comparison. This line reads the name of that pet.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `winner` hold?',
+                choices: ['"Milo"', '"Rex"', '7'],
+                answer: '"Rex"',
+                why: '`oldest` links to Rex since the second round, and `oldest.name` reads the name from that object.',
+                proof: { variable: 'winner', value: '"Rex"' },
+            },
+        },
+        {
+            at: 'end',
+            say: 'You just read a real search: keep the best one so far, look at every item, and swap when a better one comes. No pet was copied on the way. Only links moved.',
+        },
+    ],
+    learned: [
+        'A list can hold objects. It holds **links** to them, not copies.',
+        '`pets[0].name` and `pet.age` read a detail of an object in a list.',
+        'To find the best item: keep the best so far, and compare it with every item in a loop.',
+    ],
+    challenge: {
+        task: 'Find the **youngest** pet instead. Change the question so that `winner` ends as "Milo".',
+        hint: 'The pet in the loop wins when its age is smaller. Which sign asks "is smaller than"?',
+        goal: { variable: 'winner', equals: '"Milo"' },
+        template: `let milo = { name: "Milo", age: 3 }
+let rex = { name: "Rex", age: 7 }
+let pets = [rex, milo]
+let youngest = pets[0]
+
+for (let pet of pets) {
+  if (pet.age ___ youngest.age) {
+    youngest = pet
+  }
+}
+let winner = youngest.name
+`,
+        tiles: ['>', '>=', '<', '!=='],
+        answer: ['<'],
+    },
+}
+
+const CLOSURES: Lesson = {
+    id: 'closures',
+    title: 'A function that remembers',
+    summary: 'See a function keep the memory it was made in.',
+    words: ['return add', 'click()'],
+    code: `function makeCounter() {
+  let count = 0
+  function add() {
+    count = count + 1
+    return count
+  }
+  return add
+}
+
+let click = makeCounter()
+let first = click()
+let second = click()
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'A function can make another function and hand it back. Here `makeCounter` makes a small function `add`. Watch what happens to the box `count` when `makeCounter` is done.',
+        },
+        {
+            at: { on: 'let click = makeCounter()' },
+            say: 'The program calls `makeCounter`. Its call gets a card and a memory of its own, as every call does.',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: 'A call jumps into the function. The first line inside `makeCounter` makes the box `count`.',
+            },
+        },
+        {
+            at: { on: 'return add' },
+            say: 'The call has a box `count` with 0 in it, and a function `add`. This line hands back `add`: the function itself, not an answer from it.',
+            question: {
+                kind: 'choice',
+                inWords: true,
+                ask: 'The call ends after this line. What happens to its box `count`?',
+                choices: ['It can never be used again', 'It is kept, because add still needs it'],
+                answer: 'It is kept, because add still needs it',
+                why: 'The lines of `add` read and change `count`. So the computer keeps that memory for as long as `add` can be called. A function together with the memory it keeps is a **closure**.',
+            },
+        },
+        {
+            at: { on: 'let first = click()' },
+            say: 'The box `click` now holds the function `add`. Calling `click()` runs the lines of `add`. They use the `count` that was kept.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `click()` give back?',
+                choices: ['0', '1', 'undefined'],
+                answer: '1',
+                why: 'The kept `count` held 0. The call adds 1, stores it back in `count`, and gives back 1.',
+                proof: { variable: 'first', value: '1', at: { on: 'let second = click()' } },
+            },
+        },
+        {
+            at: { on: 'let second = click()' },
+            say: 'Now `click` is called once more. This call gets a new card. But does it get a new `count`?',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be at the end.',
+                boxes: ['first', 'second'],
+                extras: ['0', '3'],
+                why: 'There is only one `count`, made by the one call of `makeCounter`. Both calls of `click` use it, so the second call finds 1 and makes it 2.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'The function remembered. Every call of `click` used the same kept `count`, and nothing outside the function can touch it. Counters, scores and timers in real programs work this way.',
+        },
+    ],
+    learned: [
+        'A function can `return` another function.',
+        'A function keeps the memory it was made in. That is a **closure**.',
+        'Each call of the kept function uses the same kept boxes, so values live on between calls.',
+    ],
+    challenge: {
+        task: 'Count one more click. Add a variable `third` that ends as 3.',
+        hint: 'Call the function in `click` once more, with round brackets: `click ()`',
+        goal: { variable: 'third', equals: '3' },
+        template: `function makeCounter() {
+  let count = 0
+  function add() {
+    count = count + 1
+    return count
+  }
+  return add
+}
+
+let click = makeCounter()
+let first = click()
+let second = click()
+let third = ___
+`,
+        tiles: ['makeCounter', 'count', 'click', 'add', '()'],
+        answer: ['click', '()'],
+    },
+}
+
 const RECURSION: Lesson = {
     id: 'recursion',
     title: 'A function that calls itself',
@@ -1132,8 +1333,8 @@ export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES], puzzle: VALUES_PUZZLE, bug: VALUES_BUG },
     { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], puzzle: FLOW_PUZZLE, bug: FLOW_BUG },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG },
-    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS], puzzle: DATA_PUZZLE, bug: DATA_BUG },
-    { id: 'together', title: 'All together', summary: 'Everything so far, in one small program.', lessons: [RECURSION] },
+    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS], puzzle: DATA_PUZZLE, bug: DATA_BUG },
+    { id: 'together', title: 'Going deeper', summary: 'Functions that remember, and functions that call themselves.', lessons: [CLOSURES, RECURSION], puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG },
 ]
 
 export const LESSONS: Lesson[] = UNITS.flatMap(unit => unit.lessons)
