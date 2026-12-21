@@ -26,6 +26,9 @@ export const isSymbolKey = (key: string) => key.startsWith(`${MARK}@`)
 // The method that makes an iterator, as code writes its name, and the key it is kept under.
 export const ITERATOR_METHOD = '[Symbol.iterator]'
 export const ITERATOR_KEY = wellKnownKey('Symbol.iterator')
+// The method a `for await` loop asks for an iterator whose items come later, and its key.
+export const ASYNC_ITERATOR_METHOD = '[Symbol.asyncIterator]'
+export const ASYNC_ITERATOR_KEY = wellKnownKey('Symbol.asyncIterator')
 // The key of the name an object gives itself for Object.prototype.toString: [object <name>].
 export const TO_STRING_TAG_KEY = wellKnownKey('Symbol.toStringTag')
 // The key of the method an object turns itself into a plain value with, for + and the like.

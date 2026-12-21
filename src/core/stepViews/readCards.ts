@@ -419,7 +419,7 @@ export const readScriptEnd: Reader = (_, moment) => {
     }
     if (frames[0]?.awaitsAt) {
         // The main program waits at an await of its own, and nothing is left that could wake it.
-        note.sentence = 'The program ends here: the main program still waits at its await, but nothing is left that could give the promise a value.'
+        note.sentence = `The program ends here: the main program still waits at its ${frames[0].awaitsLoop ? 'for await' : 'await'}, but nothing is left that could give the promise a value.`
         frames.forEach(item => { item.status = 'done' })
         return
     }

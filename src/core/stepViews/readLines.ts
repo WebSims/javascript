@@ -31,9 +31,14 @@ const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Mo
     const list = scope?.variables[right.name].value
     const array = list?.type === 'reference' ? memory.heap[list.ref] : undefined
     const index = loop.rounds - 1
-    if (list?.type !== 'reference' || array?.type !== 'array' || !isSameValue(array.elements[index], written)) return null
+    if (list?.type !== 'reference' || array?.type !== 'array') return null
+    // A for await loop hands over what a promise in the array was fulfilled with.
+    const held = array.elements[index] as JSValue | undefined
+    const state = loop.node.await && held?.type === 'reference' ? memory.heap[held.ref]?.promise : undefined
+    const isAwaited = state?.status === 'fulfilled' && isSameValue(state.value, written)
+    if (!isAwaited && !isSameValue(held, written)) return null
     const row = findRow(memory, list.ref, index)
-    return row && { row, index, name: right.name }
+    return row && { row, index, name: right.name, isAwaited }
 }
 
 export const readExecuting: Reader = (tools, moment) => {
@@ -83,7 +88,9 @@ export const readExecuting: Reader = (tools, moment) => {
     } else if (statement.type === 'DoWhileStatement') {
         note.sentence = `Next: a do-while loop. It runs once, then repeats while ${src(statement.test)}.`
     } else if (statement.type === 'ForOfStatement') {
-        note.sentence = `Next: go through each item of ${src(statement.right)}, one at a time.`
+        note.sentence = statement.await
+            ? `Next: go through each item of ${src(statement.right)}, and wait for each one.`
+            : `Next: go through each item of ${src(statement.right)}, one at a time.`
     } else if (statement.type === 'ForInStatement') {
         note.sentence = `Next: go through each property name of ${src(statement.right)}, one at a time.`
     } else if (statement.type === 'SwitchStatement') {
@@ -690,7 +697,10 @@ export const readExecuted: Reader = (tools, moment) => {
         const loop = declarator && !declarator.init ? findLoopOf(frame, statement) : undefined
         const item = loop ? findLoopItem(loop, memory, written) : null
         if (item) {
-            note.sentence = `${variableName} now holds ${formatHeld(written, heap)}, the ${item.index === 0 ? 'first' : 'next'} item of ${item.name}.`
+            const place = item.index === 0 ? 'first' : 'next'
+            note.sentence = item.isAwaited
+                ? `${variableName} now holds ${formatHeld(written, heap)}, the value of the ${place} item of ${item.name}, a promise.`
+                : `${variableName} now holds ${formatHeld(written, heap)}, the ${place} item of ${item.name}.`
             if (ownerId !== undefined && !isFunctionValue(written, heap)) {
                 note.flights.push({
                     kind: 'write',

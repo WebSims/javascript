@@ -162,7 +162,8 @@ export type QueuedJob = {
     // timeout, interval: the callback of a timer. microtask: a function given to queueMicrotask.
     // pass: nobody's callback, the value or the error only moves on to the next promise.
     // thenable: a promise that was given another promise asks that one for its value.
-    kind: 'then' | 'catch' | 'finally' | 'await' | 'timeout' | 'interval' | 'microtask' | 'pass' | 'thenable'
+    // item: an item of a plain list moves on to the `for await` loop that waits for it.
+    kind: 'then' | 'catch' | 'finally' | 'await' | 'timeout' | 'interval' | 'microtask' | 'pass' | 'thenable' | 'item'
     // where in the code it was set up: the call of then or setTimeout, the await
     node: ESTree.Node
     // how the promise it waited for ended, and with what
@@ -172,6 +173,9 @@ export type QueuedJob = {
     fn?: JSValueReference
     // await: the promise of the async call that goes on (the id of its paused call)
     promise?: HeapRef
+    // item: what the `for await` loop waits for. Its next item, the news that the list has none
+    // left, or, when the loop is left early, the list to hear of it. Only an item has a `value`.
+    loopWait?: 'item' | 'none' | 'leave'
     // a timer: what its callback is given, the wait that was asked for and the time it runs at,
     // both in milliseconds of the simulator's clock
     args?: JSValue[]
@@ -427,6 +431,8 @@ export type ExecStep = {
     // on the 'function_call' step of a function that no code calls by name, like the next() a
     // for...of loop calls: that name
     calledAs?: string
+    // on the 'pause' step of a `for await` loop: what the loop waits for (see QueuedJob)
+    loopWait?: QueuedJob['loopWait']
     // on a 'job' step: the job that starts. It is no longer in the queue.
     job?: QueuedJob
     // on a 'settle' step: the promise it is about

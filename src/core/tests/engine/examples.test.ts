@@ -34,7 +34,7 @@ const programs = fs.readdirSync(PROGRAMS_DIR)
 
 // Examples with an await at the top level: Node runs them inside a function, so the printed
 // lines are compared and not the variables.
-const WITH_AWAIT = ['await-main']
+const WITH_AWAIT = ['await-main', 'for-await']
 
 describe('the examples', () => {
     it.each(examples)('%s', (name, code) => {

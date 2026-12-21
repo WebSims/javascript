@@ -296,7 +296,6 @@ describe('errors in the steps', () => {
 
     it('names a part of JavaScript it cannot run yet', () => {
         expect(() => runEngine('async function* f() {}\nlet g = f()')).toThrow("can't run yet")
-        expect(() => runEngine('async function f() { for await (const item of []) {} }\nf()')).toThrow("can't run yet")
         expect(() => runEngine('with (Math) { max(1, 2) }')).toThrow("This code uses with, which the simulator can't run.")
     })
 })

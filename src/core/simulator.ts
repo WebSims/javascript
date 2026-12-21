@@ -147,7 +147,7 @@ const UNKNOWN_PARTS: Record<string, string> = {
     JSXFragment: JSX_MESSAGE,
 }
 
-// Stops the run at code the simulator does not run yet. `what` names it, like "for await".
+// Stops the run at code the simulator does not run yet. `what` names it, like "async generators".
 export const throwCannotRun = (node: ESTree.BaseNode, what: string = node.type): never => {
     throw new CannotRunError(UNKNOWN_PARTS[what] ?? `This code uses ${what}, which the simulator can't run yet.`, node)
 }
@@ -272,7 +272,7 @@ class Simulator {
     private questionsLeft: number
     // the program has an import or an export: it is a module, which is always strict
     private isModule = false
-    private stepExtra: Pick<ExecStep, 'lookup' | 'timersStopped' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded' | 'accessor' | 'job' | 'settled'> | null
+    private stepExtra: Pick<ExecStep, 'lookup' | 'timersStopped' | 'nativeCall' | 'calledBy' | 'calledAs' | 'consoleAdded' | 'accessor' | 'job' | 'settled' | 'loopWait'> | null
     private lastBuiltinRef: number
     // names JavaScript provides, like console and Math
     private globals: Record<string, JSValue>
