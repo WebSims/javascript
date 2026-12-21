@@ -1,4 +1,4 @@
-import { ConsoleEntry, ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope, isHole } from '@/core/types'
+import { ConsoleEntry, ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope, Wrapped, isHole } from '@/core/types'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, isSpecialKey, keyLabel } from '@/core/keys'
 import type { Shown, ValueType } from '@/core/stepViews/types'
 
@@ -18,11 +18,19 @@ const formatDate = (time: number) => {
     return `Date ${day}${clock}`
 }
 
+// The object around a plain value, written as the console writes it: [Number: 5], [String: "a"].
+const formatWrapper = (wraps: Wrapped): string => {
+    const kind = typeof wraps
+    const text = kind === 'string' ? JSON.stringify(wraps) : kind === 'bigint' ? `${String(wraps)}n` : String(wraps)
+    return `[${kind === 'bigint' ? 'BigInt' : kind[0].toUpperCase() + kind.slice(1)}: ${text}]`
+}
+
 // An object that is one value to the reader, like a regular expression or a date: it is shown
 // by its text, where it is used, and not as an object with properties.
 export const writtenObject = (object: HeapObject | undefined): string | undefined => {
     if (object?.regex) return `/${object.regex.source}/${object.regex.flags}`
     if (object?.date !== undefined) return formatDate(object.date)
+    if (object?.wraps !== undefined) return formatWrapper(object.wraps)
     return undefined
 }
 
@@ -42,7 +50,13 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, a
     if (object.type === 'function') return object.classNode ? 'class' : 'function'
     if (object.builtin) return object.builtin
     const written = writtenObject(object)
-    if (written) return written
+    if (written) {
+        // What the program added to such an object follows, as the console writes it.
+        const added = depth > 0 ? [] : listRowKeys(object)
+            .filter(key => !object.flags?.[key]?.hidden && !(asPrinted && isPrivateKey(key)))
+            .map(key => `${keyLabel(key)}: ${formatValue(object.properties[key], heap, depth + 1, asPrinted)}`)
+        return added.length ? `${written} { ${added.join(', ')} }` : written
+    }
     if (object.made) return object.made === 'iterator' ? 'an iterator' : 'a generator'
     if (object.promise) {
         if (depth > 0) return 'a promise'

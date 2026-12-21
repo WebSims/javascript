@@ -57,6 +57,9 @@ export type ClassMember =
     // a #private method, getter or setter
     | { kind: 'method' | 'get' | 'set', key: string, fn: HeapRef }
 
+// A plain value that an object can be put around: see `wraps`.
+export type Wrapped = string | number | boolean | symbol | bigint
+
 interface BaseObject {
     // Under a text: a property. Under a special key (see keys.ts): a property named by a symbol,
     // a #private field, an entry of a Map or Set.
@@ -82,6 +85,9 @@ interface BaseObject {
     holds?: JSValue[]
     // a regular expression like /\d+/g: what it looks for, and where its next search starts
     regex?: RegExpSlot
+    // set on the object that `new Number(5)`, `new String("a")`, `new Boolean(false)` or
+    // `Object(1)` makes: the plain value it wraps
+    wraps?: Wrapped
     // a Date: its moment, in milliseconds since the start of 1970. NaN for a date that is not valid.
     date?: number
     // set on an iterator or a generator of JavaScript's own, which a call like list.entries()

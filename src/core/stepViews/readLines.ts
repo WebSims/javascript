@@ -574,6 +574,9 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = object?.type === 'array' && /^\d+$/.test(String(property))
             ? `${name} is taken out. Place ${property} stays, empty: the array keeps its length, ${object.elements.length}.`
             : `${name} is taken out of the object.`
+    } else if (expression.type === 'ThisExpression' && value?.type === 'reference' && heap[value.ref]?.wraps !== undefined) {
+        // A function that is not strict gets a plain value as an object: kind.call("hi").
+        note.sentence = `this is ${valueText}, an object that holds ${formatValue({ type: 'primitive', value: heap[value.ref].wraps }, heap)}.`
     } else if (readMade(tools, moment)) {
         // the sentence and the flights are noted
     } else if (isFunction) {

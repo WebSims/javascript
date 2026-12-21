@@ -658,3 +658,32 @@ describe('empty places of an array', () => {
         expect(filled?.objects[0].entries[1].was).toBeUndefined()
     })
 })
+
+describe('an object around a plain value', () => {
+    const CODE = 'const count = new Number(5)\nconst no = new Boolean(false)\nif (no) console.log(typeof count)\nconst word = Object("hi")\nword.extra = 1\nconsole.log(word)\nconst plain = Number("5")\nfunction kind() { return this }\nkind.call("hi")'
+
+    it('says what new Number and its family make', () => {
+        const sentences = viewsOf(CODE).map(view => view.sentence)
+        expect(sentences).toContain('new Number(5) makes an object that holds 5, not a plain number.')
+        expect(sentences).toContain('new Boolean(false) makes an object that holds false. Every object counts as true.')
+        expect(sentences).toContain('Object("hi") makes an object that holds "hi", not a plain text.')
+        expect(sentences).toContain('Number("5") is 5.')
+        expect(sentences).toContain('no is [Boolean: false]. That counts as true. Run the code inside the if.')
+        expect(sentences).toContain('typeof [Number: 5] is "object".')
+    })
+
+    it('writes it as the console does, with what the program added', () => {
+        const views = viewsOf(CODE)
+        expect(views[views.length - 1].output).toEqual(['object', '[String: "hi"] { extra: 1 }'])
+        const last = views[views.length - 1].layers[0].memory
+        expect(last.filter(cell => cell.type !== 'function').map(cell => [cell.name, cell.value, cell.type])).toEqual([
+            ['count', '[Number: 5]', 'object'], ['no', '[Boolean: false]', 'object'], ['word', '[String: "hi"] { extra: 1 }', 'object'], ['plain', '5', 'number'],
+        ])
+        // Like a date, it is one value to the reader: no card of rows beside the program.
+        expect(views[views.length - 1].objects).toEqual([])
+    })
+
+    it('says that this is an object in a function that is not strict', () => {
+        expect(viewsOf(CODE).map(view => view.sentence)).toContain('this is [String: "hi"], an object that holds "hi".')
+    })
+})

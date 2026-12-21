@@ -1,6 +1,6 @@
 import Simulator, { primitive } from '@/core/simulator'
 import { PROMISE_NATIVES } from '@/core/promises'
-import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JSValue, JSValueReference, JS_VALUE_HOLE, JS_VALUE_UNDEFINED, isHole } from '@/core/types'
+import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JSValue, JSValueReference, JS_VALUE_HOLE, JS_VALUE_UNDEFINED, Wrapped, isHole } from '@/core/types'
 import { Native, NativeCall, UNDEFINED, arg, isUndefined, runOwn, toRaw } from '@/core/nativeCall'
 import { REGEXP_NATIVES } from '@/core/regexp'
 import { DATE_NATIVES, DATE_PROTOTYPE } from '@/core/date'
@@ -343,9 +343,19 @@ export const NATIVES: Record<string, Native> = {
     'parseFloat': function (call) { return primitive(parseFloat(this.toString(arg(call, 0)))) },
     'isNaN': function (call) { return primitive(Number.isNaN(this.toNumber(arg(call, 0)))) },
     'isFinite': function (call) { return primitive(Number.isFinite(this.toNumber(arg(call, 0)))) },
-    'Number': function (call) { return primitive(call.args.length ? this.toNumber(arg(call, 0)) : 0) },
-    'String': function (call) { return primitive(call.args.length ? this.toString(arg(call, 0)) : '') },
-    'Boolean': function (call) { return primitive(this.toBoolean(arg(call, 0))) },
+    // With `new` each of these three gives an object that wraps the plain value.
+    'Number': function (call) {
+        const value = call.args.length ? this.toNumber(arg(call, 0)) : 0
+        return call.isNew ? this.createWrapper(value) : primitive(value)
+    },
+    'String': function (call) {
+        const value = call.args.length ? this.toString(arg(call, 0)) : ''
+        return call.isNew ? this.createWrapper(value) : primitive(value)
+    },
+    'Boolean': function (call) {
+        const value = this.toBoolean(arg(call, 0))
+        return call.isNew ? this.createWrapper(value) : primitive(value)
+    },
     'Array': function (call) {
         const length = arg(call, 0)
         if (call.args.length === 1 && length.type === 'primitive' && typeof length.value === 'number') {
@@ -358,7 +368,9 @@ export const NATIVES: Record<string, Native> = {
     },
     'Object': function (call) {
         const value = arg(call, 0)
-        return value.type === 'reference' ? value : this.createObject({})
+        if (value.type === 'reference') return value
+        // Object(5): the object around a plain value. Nothing to wrap gives an empty object.
+        return value.value === undefined || value.value === null ? this.createObject({}) : this.createWrapper(value.value as Wrapped)
     },
     'Number.isInteger': function (call) { return primitive(Number.isInteger(toRaw.call(this, arg(call, 0)))) },
     'Number.isNaN': function (call) { return primitive(Number.isNaN(toRaw.call(this, arg(call, 0)))) },
@@ -942,4 +954,4 @@ export const BUILTIN_FUNCTIONS: BuiltinFunction[] = [
 export const ERROR_TYPES = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'EvalError', 'URIError', 'AggregateError']
 
 // Built-in functions that also work with `new`.
-export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'RegExp', 'Date', 'Promise', ...COLLECTION_BUILTINS.constructors]
+export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'Number', 'String', 'Boolean', 'RegExp', 'Date', 'Promise', ...COLLECTION_BUILTINS.constructors]

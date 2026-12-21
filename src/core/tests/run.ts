@@ -215,6 +215,7 @@ const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain =
     if (object.type === 'function') return '[Function]'
     if (object.regex) return { regex: `/${object.regex.source}/${object.regex.flags}`, lastIndex: object.regex.lastIndex }
     if (object.date !== undefined) return { date: object.date }
+    if (object.wraps !== undefined) return { wraps: typeof object.wraps === 'symbol' || typeof object.wraps === 'bigint' ? object.wraps.toString() : object.wraps, ...plainProperties(object, heap, seen) }
     const inner = [...seen, value.ref]
     if (object.type === 'array') return object.elements.map(element => isHole(element) ? EMPTY_PLACE : engineToPlain(element, heap, inner))
     if (object.kind) {
@@ -225,6 +226,11 @@ const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain =
         })
         return { [`[${object.kind}]`]: entries }
     }
+    return plainProperties(object, heap, seen.concat(value.ref))
+}
+
+// The properties of an object that a loop would list, each as plain data.
+function plainProperties(object: HeapObject, heap: Heap, inner: number[]): Record<string, Plain> {
     return Object.fromEntries(Object.entries(object.properties)
         .filter(([key]) => !isSpecialKey(key) && !object.flags?.[key]?.hidden)
         .map(([key, item]) => {
@@ -232,6 +238,8 @@ const engineToPlain = (value: JSValue, heap: Heap, seen: number[] = []): Plain =
             return [key, flags?.accessor ? accessorText(flags.get !== undefined, flags.set !== undefined) : engineToPlain(item, heap, inner)]
         }))
 }
+
+const WRAPPER_KINDS = ['[object Number]', '[object String]', '[object Boolean]', '[object Symbol]', '[object BigInt]']
 
 const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {
     if (typeof value === 'function') return '[Function]'
@@ -242,6 +250,12 @@ const nodeToPlain = (value: unknown, seen: unknown[] = []): Plain => {
     const kind = Object.prototype.toString.call(value)
     if (kind === '[object RegExp]') return { regex: String(value), lastIndex: (value as RegExp).lastIndex }
     if (kind === '[object Date]') return { date: (value as Date).getTime() }
+    // new Number(5), Object("a"): the plain value inside, and what the program added to the object.
+    if (WRAPPER_KINDS.includes(kind)) {
+        const wraps = (value as { valueOf: () => unknown }).valueOf()
+        const added = Object.keys(value).filter(key => !/^\d+$/.test(key)).map(key => [key, nodeToPlain((value as Record<string, unknown>)[key], [...seen, value])])
+        return { wraps: typeof wraps === 'symbol' || typeof wraps === 'bigint' ? wraps.toString() : wraps, ...Object.fromEntries(added) }
+    }
     // The engine keeps an error's name and message on the error itself, where beginners can see them.
     if (kind === '[object Error]') {
         const error = value as Error

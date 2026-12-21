@@ -42,6 +42,7 @@ import {
     Resume,
     Pause,
     WaitPause,
+    Wrapped,
 } from "@/core/types"
 import { execHandlers } from './execution'
 import { declaresNames, hoistDeclarations, usesArguments } from './hoisting'
@@ -90,6 +91,9 @@ export type Host = {
     prompt?: (message: string, suggested: string) => string | null
     confirm?: (message: string) => boolean
 }
+
+// The built-in that makes the wrapper object of each kind of plain value.
+const WRAPPER_NAMES: Record<string, string> = { string: 'String', number: 'Number', boolean: 'Boolean', symbol: 'Symbol', bigint: 'BigInt' }
 
 // The longest array JavaScript knows, and the longest one the simulator keeps.
 const MAX_LENGTH = 2 ** 32 - 1
@@ -875,6 +879,15 @@ class Simulator {
         return { type: 'reference', ref: this.lastRef }
     }
 
+    // The object around a plain value, as `new Number(5)` and `Object("a")` make it: it takes its
+    // methods from the same place as the plain value does, but it is an object, with all that
+    // follows (typeof says "object", it counts as true, two of them are never equal).
+    createWrapper(value: Wrapped): JSValueReference {
+        const made = this.createObject({}, this.getPrototypeRef(primitive(value)) ?? undefined)
+        this.heap[made.ref].wraps = value
+        return made
+    }
+
     // What a tagged template like tag`a${1}b` gives its function first: the pieces of text, with
     // the same pieces as they are written in `.raw`. Both are read-only. The raw pieces stay off
     // the stage: they would be a second list that looks the same. For a built-in tag like
@@ -907,7 +920,11 @@ class Simulator {
         const made = this.heap[copy.ref]
         if (object.regex) made.regex = { ...object.regex }
         if (object.date !== undefined) made.date = object.date
-        if (object.regex || object.date !== undefined || this.isError(value)) made.proto = this.getPrototypeRef(value)
+        if (object.wraps !== undefined) {
+            if (typeof object.wraps === 'symbol') return this.throwError(node, 'DataCloneError', `${this.describeReceiver(value)} could not be cloned.`)
+            made.wraps = object.wraps
+        }
+        if (object.regex || object.date !== undefined || object.wraps !== undefined || this.isError(value)) made.proto = this.getPrototypeRef(value)
         if (object.type === HEAP_OBJECT_TYPE.ARRAY && made.type === HEAP_OBJECT_TYPE.ARRAY) {
             made.elements = object.elements.map(item => this.cloneDeep(node, item, copies))
         }
@@ -985,6 +1002,7 @@ class Simulator {
         const object = this.heap[value.ref]
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return undefined
         if (object.date !== undefined) return new Date(object.date)
+        if (object.wraps !== undefined) return object.wraps
         const inner = [...seen, value.ref]
         if (object.type === HEAP_OBJECT_TYPE.ARRAY) return object.elements.map(item => this.toRaw(item, inner))
         // A getter runs, so its answer is written out like any other value.
@@ -1213,6 +1231,7 @@ class Simulator {
         if (heapObj.builtin === GLOBAL_OBJECT && this.readGlobalName(key) !== undefined) return true
         if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY && (key === 'length' || (this.isArrayIndex(key) && Number(key) < heapObj.elements.length && !isHole(heapObj.elements[Number(key)])))) return true
         if (heapObj.regex && key === 'lastIndex') return true
+        if (typeof heapObj.wraps === 'string' && (key === 'length' || (this.isArrayIndex(key) && Number(key) < heapObj.wraps.length))) return true
         return hasOwn(heapObj.properties, key)
     }
 
@@ -1279,6 +1298,11 @@ class Simulator {
             if (heapObj.builtin === GLOBAL_OBJECT) {
                 const known = this.readGlobalName(key)
                 if (known) return known
+            }
+            // new String("abc") has the letters and the length of its text.
+            if (typeof heapObj.wraps === 'string') {
+                if (key === 'length') return primitive(heapObj.wraps.length)
+                if (this.isArrayIndex(key) && Number(key) < heapObj.wraps.length) return primitive(heapObj.wraps[Number(key)])
             }
             if (heapObj.type === HEAP_OBJECT_TYPE.ARRAY) {
                 if (key === 'length') return primitive(heapObj.elements.length)
@@ -1349,6 +1373,7 @@ class Simulator {
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return '[object Function]'
         if (object.kind) return `[object ${COLLECTION_NAMES[object.kind]}]`
         if (object.date !== undefined) return '[object Date]'
+        if (object.wraps !== undefined) return `[object ${WRAPPER_NAMES[typeof object.wraps]}]`
         if (object.regex) return '[object RegExp]'
         if (object.promise) return '[object Promise]'
         if (object.made) return object.made === 'generator' ? '[object Generator]' : '[object Array Iterator]'
@@ -1434,6 +1459,10 @@ class Simulator {
             if (!Number.isInteger(length) || length < 0 || length > MAX_LENGTH) return this.throwError(node, 'RangeError', 'Invalid array length')
         }
         const has = isOwn || this.hasOwnKey(target, key)
+        // The letters and the length of new String("abc") are fixed, as the text itself is.
+        if (has && typeof object.wraps === 'string' && !hasOwn(object.properties, key)) {
+            return fail(`Cannot assign to read only property '${keyLabel(key)}' of object '[object String]'`)
+        }
         if (has && object.locked === 'frozen') return fail(`Cannot assign to read only property '${keyLabel(key)}' of object '${this.describeObject(target)}'`)
         if (!has && object.locked) return fail(`Cannot add property ${keyLabel(key)}, object is not extensible`)
         this.writeProperty(target.ref, key, value)
@@ -1543,10 +1572,11 @@ class Simulator {
             return withHidden ? [...indexes, 'length'] : indexes
         }
         const heapObj = this.heap[value.ref]
-        const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.flatMap((item, index) => isHole(item) ? [] : [String(index)]) : []
+        const indexes = heapObj.type === HEAP_OBJECT_TYPE.ARRAY ? heapObj.elements.flatMap((item, index) => isHole(item) ? [] : [String(index)])
+            : typeof heapObj.wraps === 'string' ? Array.from(heapObj.wraps, (_, index) => String(index)) : []
         const flags = heapObj.flags
         const names = Object.keys(heapObj.properties).filter(key => !isSpecialKey(key) && (withHidden || !flags?.[key]?.hidden))
-        if (withHidden && heapObj.type === HEAP_OBJECT_TYPE.ARRAY) names.unshift('length')
+        if (withHidden && (heapObj.type === HEAP_OBJECT_TYPE.ARRAY || typeof heapObj.wraps === 'string')) names.unshift('length')
         return [...indexes, ...names]
     }
 
@@ -1988,6 +2018,9 @@ class Simulator {
         const conversionSite = this.conversionSite
         this.nativeSite = { node: callNode, name: fn.native as string }
         this.conversionSite = null
+        // A method of texts, numbers and the like works on the plain value inside a wrapper object.
+        const wraps = thisValue.type === 'reference' ? this.heap[thisValue.ref].wraps : undefined
+        if (wraps !== undefined && (fn.native as string).startsWith(`${WRAPPER_NAMES[typeof wraps]}.prototype.`)) thisValue = primitive(wraps)
         try {
             return NATIVES[fn.native as string].call(this, { args, thisValue, node: callNode, isNew, callee: fnRef })
         } finally {
@@ -2086,6 +2119,10 @@ class Simulator {
         const body = node.body
         const options: TraverseASTOptions = { strict: fn.strict }
         const isArrow = node.type === 'ArrowFunctionExpression'
+        // Code that is not strict always gets an object as `this`: a plain value is wrapped in one.
+        if (!isArrow && !fn.strict && thisValue.type === 'primitive' && thisValue.value !== undefined && thisValue.value !== null) {
+            thisValue = this.createWrapper(thisValue.value as Wrapped)
+        }
         try {
             yield* this.runInScope(body, SCOPE_KIND.FUNCTION, fn.scopeId, function* () {
                 this.scopeCallees[this.getCurrentScope().id] = fnRef.ref

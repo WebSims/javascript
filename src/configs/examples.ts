@@ -217,6 +217,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'wrapper-objects',
+        title: 'Number or new Number?',
+        description: 'new Number(5) makes an object around the number: typeof says "object", === says false, and new Boolean(false) counts as true',
+        category: 'advanced',
+        active: true
+    },
+    {
         id: 'regex',
         title: 'Regular Expressions',
         description: 'Patterns that find, check and replace parts of a text',
