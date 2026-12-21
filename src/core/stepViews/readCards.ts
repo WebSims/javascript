@@ -1,10 +1,11 @@
 import * as ESTree from 'estree'
+import type { RunStop } from '@/core/types'
 import type { Layer } from '@/core/stepViews/types'
 import { formatError, formatShort, formatValue, isEmptyScope, isFunctionValue } from '@/core/stepViews/values'
 import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
-import { PendingCall, Reader, nameOf, release } from '@/core/stepViews/reading'
+import { Moment, PendingCall, Reader, Tools, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
 
@@ -408,9 +409,34 @@ export const readScopeClosing: Reader = (tools, moment) => {
     }
 }
 
+// The tests that ask a question, like `i < 3` or `!done`: their answer is true or false.
+const ASKS = ['BinaryExpression', 'UnaryExpression', 'LogicalExpression']
+
+// The simulator stopped the program in the middle. The cards stay as they are: nothing has
+// finished. A phone shows two lines of a sentence, so the reason comes first, and the round
+// is left to the card.
+const readStop = ({ src }: Tools, { frame, step, note }: Moment, { reason, loop }: RunStop) => {
+    const test = loop && 'test' in loop.node ? loop.node.test : null
+    if (reason === 'same') {
+        // `while (true)` and `for (;;)` have no test that could turn false.
+        const why = !test || test.type === 'Literal' ? 'Nothing changes and no break ends the loop'
+            : `Nothing changes, so ${src(test)} ${ASKS.includes(test.type) ? 'stays true forever' : 'keeps the loop going'}`
+        note.sentence = `${why}. The simulator stops here.`
+    } else {
+        const steps = `Stopped after ${step.index.toLocaleString('en-US')} steps.`
+        note.sentence = loop ? `${steps} Does the loop on line ${loop.node.loc?.start.line} ever end?` : `${steps} Try it with a smaller number.`
+    }
+    // The test of the loop shows as the place to look, when the loop runs on the top card.
+    if (test && frame.loops?.some(item => item.node === loop?.node)) note.focusOverride = (test as RangedNode).range
+}
+
 // The run is over.
-export const readScriptEnd: Reader = (_, moment) => {
+export const readScriptEnd: Reader = (tools, moment) => {
     const { frames, step, heap, note } = moment
+    if (step.stopped) {
+        readStop(tools, moment, step.stopped)
+        return
+    }
     if (step.bubbleUp === 'throw') {
         const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
         const printed = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value) : 'Uncaught an error'

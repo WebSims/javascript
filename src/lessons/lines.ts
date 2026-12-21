@@ -58,7 +58,7 @@ const explainStop = (message: string) => {
     const missing = /ReferenceError: (\w+) is not defined/.exec(message)
     if (missing) return `Your program stopped: a line reads \`${missing[1]}\`, but there is no box with that name at that moment. Watch it run to see where.`
     if (message.includes('Maximum call stack size exceeded')) return 'Your program stopped: a function called itself again and again, without end. Watch it run: which line could stop the calls, and does it come first?'
-    return message.replace('Play it to see where.', 'Watch it run to see where.')
+    return message.replace('Play it to see where.', 'Watch it run to see where.').replace('Play it to see.', 'Watch it run to see.')
 }
 
 // How the program of a puzzle did, when it did not reach the goals. '' while there is nothing to say.

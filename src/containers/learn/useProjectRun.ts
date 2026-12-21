@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
-import { getUncaughtError } from '@/lessons/beats'
+import { getStopLine, getUncaughtError } from '@/lessons/beats'
 import { XP, useProgress } from '@/lessons/progress'
 import { JobState, buildProject, getAnswer, getProjectVerdict, judgeJobs, runOther } from '@/lessons/projects'
 import { Project } from '@/lessons/types'
@@ -88,7 +88,9 @@ export const useProjectRun = (project: Project): ProjectRun => {
     const [kept, setKept] = useState(NO_JOBS)
     if (judged && judged !== kept) setKept(judged)
     const jobs = judged ?? kept
-    const isSolved = !!judged && judged.every(job => job === 'done')
+    // A program the simulator had to stop has no end, so it has not done its jobs.
+    const stop = getStopLine(lastStep)
+    const isSolved = !stop && !!judged && judged.every(job => job === 'done')
     const firstOpen = jobs.findIndex(job => job !== 'done')
     const nextJob = jobs.length === 0 ? 0 : firstOpen
 
@@ -97,7 +99,7 @@ export const useProjectRun = (project: Project): ProjectRun => {
         if (astError || simulatorError) return 'broken'
         if (!hasSteps) return 'checking'
         if (isSolved) return 'solved'
-        return getUncaughtError(lastStep) ? 'broken' : 'not-yet'
+        return stop || getUncaughtError(lastStep) ? 'broken' : 'not-yet'
     }
     const runStatus = getRunStatus()
     // A solved project stays solved. Any other verdict is about the code as it was run.
@@ -107,6 +109,7 @@ export const useProjectRun = (project: Project): ProjectRun => {
         if (checked === null || runStatus === 'checking' || runStatus === 'solved') return ''
         if (astError) return 'The computer can\'t read this code yet. Is a piece missing, or is one too many? Look for a `{` without its `}`, or a name with a typing mistake.'
         if (simulatorError) return simulatorError
+        if (stop) return stop
         return getProjectVerdict(project, checked, lastStep, otherLastStep)
     }
     const verdict = getVerdict()

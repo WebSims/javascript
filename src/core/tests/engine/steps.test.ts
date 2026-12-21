@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ExecStep } from '@/core/types'
-import { MAX_STEPS, MEMORY_BUDGET } from '@/core/simulator'
+import { MEMORY_BUDGET } from '@/core/simulator'
 import { runEngine } from '@/core/tests/run'
 
 // The step data the views are built from: the order of steps, memory at each step, and what
@@ -254,29 +254,6 @@ describe('errors in the steps', () => {
         const steps = runEngine('try { throw "x" } catch (e) { }')
         const hoisting = steps.find(step => step.type === 'hoisting' && step.memoryChange.type === 'declaration' && step.memoryChange.declarations.length)
         expect(hoisting?.memoryChange).toMatchObject({ declarations: [{ variableName: 'e', initialValue: { type: 'primitive', value: 'x' } }] })
-    })
-
-    it('stops a loop that never ends', () => {
-        expect(MAX_STEPS).toBe(1000000)
-        expect(() => runEngine('while (true) {}', { maxSteps: 20000 })).toThrow('more than 20,000 steps')
-        expect(runEngine('let i = 0\nwhile (i < 3) { i++ }', { maxSteps: 200 }).length).toBeLessThan(200)
-    })
-
-    it('says which line the run was on when it was stopped', () => {
-        const code = 'let n = 0\n\nwhile (true) {\n  n = n + 1\n}\nlet after = 1'
-        let line: number | null = null
-        try {
-            runEngine(code, { maxSteps: 300 })
-        } catch (error) {
-            line = (error as { line: number | null }).line
-        }
-        // somewhere in the loop: its check or its body
-        expect(line === 3 || line === 4).toBe(true)
-    })
-
-    it('stops at the limit inside try, catch and finally too', () => {
-        const code = 'let rounds = 0\ntry {\n  while (true) { rounds++ }\n} catch (e) {\n  rounds = -1\n} finally {\n  rounds = -2\n}'
-        expect(() => runEngine(code, { maxSteps: 500 })).toThrow('more than 500 steps')
     })
 
     it('stops a run whose steps keep more of memory than there is room for', () => {

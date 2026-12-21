@@ -18,8 +18,9 @@ type RunStoppedProps = {
     onChange: (place: { line: number, column: number } | null) => void
 }
 
-// The run view of code whose run was stopped, like a loop that never ends: there is nothing to
-// play, so it says why, shows the line the computer was on, and leads back to the editor.
+// The run view of code that has no run to show, like calls far too deep or an import: there is
+// nothing to play, so it says why, shows the line the computer was on, and leads back to the
+// editor. A loop that never ends is not such code: its run is kept and says where it was stopped.
 const RunStopped: React.FC<RunStoppedProps> = ({ code, message, limit, line, onChange }) => {
     const excerpt = line === null ? null : getCodeExcerpt(code, { line, column: null })
     const place = excerpt ? { line: excerpt.markLine, column: 1 } : null

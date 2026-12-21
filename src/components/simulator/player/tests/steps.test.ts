@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EXEC_STEP_TYPE } from '@/core/types'
-import { getStripColumns, hslToRgb } from '@/components/simulator/player/steps'
+import { getStopNotice, getStripColumns, hslToRgb } from '@/components/simulator/player/steps'
 import { runEngine } from '@/core/tests/run'
 
 const CODE = `function double(n) {
@@ -77,5 +77,15 @@ describe('the step strip under the slider', () => {
         expect(getStripColumns(steps, 0)).toEqual([])
         expect(getStripColumns(steps.slice(0, 1), 100)).toEqual([])
         expect(getStripColumns([], 100)).toEqual([])
+    })
+})
+
+describe('a run the simulator stopped', () => {
+    it('says why from its first step, and has a strip like any other run', () => {
+        const stoppedSteps = runEngine('let i = 0\nwhile (i < 3) {}\n', { maxSameRounds: 3 })
+        const last = stoppedSteps[stoppedSteps.length - 1]
+        expect(last.stopped && getStopNotice(last.stopped)).toBe('This program has a loop that never ends, so the simulator stops it.')
+        expect(getStopNotice({ reason: 'steps' })).toBe('This program is too long to follow to its end, so the simulator stops it.')
+        expect(getStripColumns(stoppedSteps, 40).length).toBe(40)
     })
 })

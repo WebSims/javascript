@@ -343,7 +343,10 @@ export const NATIVES: Record<string, Native> = {
         'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'fround', 'clz32', 'imul',
     ] as (keyof Math)[])
         .map(name => [`Math.${String(name)}`, mathFunction(name)])),
-    'Math.random': function () { return primitive(Math.random()) },
+    'Math.random': function () {
+        this.unseen++
+        return primitive(Math.random())
+    },
 
     /* functions any code can call by name */
     'parseInt': function (call) { return primitive(parseInt(this.toString(arg(call, 0)), isUndefined(arg(call, 1)) ? undefined : this.toNumber(arg(call, 1)))) },

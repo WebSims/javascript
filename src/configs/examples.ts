@@ -63,6 +63,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'endless-loop',
+        title: 'A Loop That Never Ends',
+        description: 'A while loop whose test stays true, because nothing in it changes the variable. The simulator stops it and says why',
+        category: 'basics',
+        active: true
+    },
+    {
         id: 'ask-name',
         title: 'Ask and Answer',
         description: 'prompt asks for a text, confirm asks yes or no, alert shows a message: the boxes of the browser',

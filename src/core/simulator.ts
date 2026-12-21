@@ -1,5 +1,6 @@
 import * as ESTree from 'estree'
 import {
+    RunStop,
     JS_VALUE_UNDEFINED,
     JS_VALUE_HOLE,
     isHole,
@@ -76,6 +77,11 @@ export const MAX_CALL_DEPTH = 1000
 // run stops after this many rounds, so there is something to watch: a countdown from 100 fits.
 export const MAX_TIMER_ROUNDS = 200
 
+// How many rounds in a row a loop may go around with nothing changed: no variable, no object,
+// nothing that waits. Its next round is then the same again, so it can never end. The run stops
+// there with a few rounds to watch, long before the step limit.
+export const MAX_SAME_ROUNDS = 100
+
 // How many of those calls can be made by JavaScript itself and not by a call in the code: a
 // callback of map, a getter, a constructor, a toString() that + asks for. Each of them does use
 // the stack the simulator itself runs on, which holds 100 to 350 of them (see drive).
@@ -89,7 +95,45 @@ export type Limits = {
     memoryBudget: number
     maxCallDepth: number
     maxTimerRounds: number
+    maxSameRounds: number
 }
+
+// One run of a loop, from its first round until it is left: see startRound.
+export type LoopWatch = {
+    // the rounds started so far
+    rounds: number
+    // how many of the last rounds started with memory as it was a round before
+    same: number
+    // memory at the start of the last round, and what happened out of its sight until then
+    memory: ExecStep["memorySnapshot"] | null
+    unseen: number
+    // the step the loop began after, and the yields there had been by then
+    since: number
+    yields: number
+}
+
+// Thrown through the code that runs when the simulator stops the program in the middle (see
+// stopRun). It is no Error, so nothing takes it for an error of the program or of a built-in.
+const RUN_STOPPED = Symbol('run stopped')
+
+const isSameVariable = (a: VariableValue | undefined, b: VariableValue | undefined) => a !== undefined && b !== undefined
+    && a.declarationType === b.declarationType
+    && (a.value.type === 'reference' ? b.value.type === 'reference' && a.value.ref === b.value.ref : b.value.type === 'primitive' && Object.is(a.value.value, b.value.value))
+
+// Whether two scopes hold the same variables with the same values.
+const isSameScope = (a: Scope, b: Scope) => {
+    if (a === b) return true
+    const names = Object.keys(a.variables)
+    return names.length === Object.keys(b.variables).length && names.every(name => isSameVariable(a.variables[name], hasOwn(b.variables, name) ? b.variables[name] : undefined))
+}
+
+// Whether memory is the same at two moments: the same variables with the same values, and no
+// object, kept scope, paused call or queue that changed in between. Snapshots share what did
+// not change, so this looks at little.
+const isSameMemory = (a: ExecStep["memorySnapshot"], b: ExecStep["memorySnapshot"]) => a === b || (
+    a.heap === b.heap && a.ended === b.ended && a.paused === b.paused && a.queues === b.queues
+    && a.scopes.length === b.scopes.length && a.scopes.every((scope, index) => isSameScope(scope, b.scopes[index]))
+)
 
 // The person in front of the program, for the boxes a browser shows: prompt and confirm ask
 // them. Without one, every box is closed with OK: prompt gives the text it suggests, confirm true.
@@ -109,8 +153,9 @@ const MAX_ARRAY_LENGTH = 100_000
 // How many boxes one run asks the person: a loop that never ends would ask forever.
 const MAX_QUESTIONS = 20
 
-// The limit a run went over.
-export type Limit = 'steps' | 'memory' | 'depth'
+// The limit a run went over. A run that gets too long is no such run: it is kept and ends with
+// a step that says so (see stopRun).
+export type Limit = 'memory' | 'depth'
 
 // A run that was stopped because it went over a limit. Nothing is wrong with the simulator or,
 // often, with the code: the run is only too long or too big to show.
@@ -268,6 +313,13 @@ class Simulator {
     private lastScopeId: number
     private lastRef: number
     private stepCounter: number
+    // set once the simulator has stopped the program in the middle: no step comes after that
+    private isStopped = false
+    // Counts what changes out of sight of the memory snapshots: a random number, the clock, an
+    // answer of the person, a call that pauses, an iterator that moves on. See startRound.
+    unseen = 0
+    // how many times a call has paused at a yield
+    private yields = 0
     private stepMemoryChange: MemoryChange
     private stepMemvalChanges: MemvalChange[]
     // what the next step also tells the views
@@ -333,7 +385,7 @@ class Simulator {
         this.ast = ast
         this.host = host
         this.questionsLeft = MAX_QUESTIONS
-        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, maxTimerRounds: MAX_TIMER_ROUNDS, ...limits }
+        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, maxTimerRounds: MAX_TIMER_ROUNDS, maxSameRounds: MAX_SAME_ROUNDS, ...limits }
         this.steps = []
         this.scopes = []
         this.scopesById = {}
@@ -508,6 +560,8 @@ class Simulator {
             if (isHostOverflow(error)) {
                 throw new LimitError('depth', 'This code calls functions inside other functions, deeper than the simulator can follow, so it was stopped. Is there a function that calls itself without end?')
             }
+            // The simulator stopped the program in the middle: the steps end there.
+            if (error === RUN_STOPPED) return this.steps
             if (error !== BUBBLE_UP_TYPE.THROW) throw error
             // Nothing caught the error, so the program stops here and the console shows it.
             bubbleUp = error
@@ -613,9 +667,9 @@ class Simulator {
     /* Step */
     addStep(astNode: ESTree.BaseNode, type: ExecStepType, bubbleUp?: BubbleUp) {
         const { maxSteps, memoryBudget } = this.limits
-        if (this.stepCounter >= maxSteps) {
-            throw new LimitError('steps', `This code takes more than ${maxSteps.toLocaleString('en-US')} steps, so it was stopped. Is there a loop that never ends? If not, try it with a smaller number.`, astNode.loc?.start.line ?? null)
-        }
+        // Code that still runs on the way out of a stopped program, like a finally, makes no step.
+        if (this.isStopped) throw RUN_STOPPED
+        if (this.stepCounter >= maxSteps) this.stopRun({ reason: 'steps' })
         const memorySnapshot = this.createMemorySnapshot()
         if (this.keptValues > memoryBudget) {
             // Every call that waits stays in the memory of each later step, so deep calls fill it fast.
@@ -638,6 +692,56 @@ class Simulator {
         this.stepMemoryChange = NO_MEMORY_CHANGE
         this.stepMemvalChanges = NO_MEMVAL_CHANGES
         this.stepExtra = null
+    }
+
+    // Stops the program in the middle: it would not end by itself, or not soon. The run keeps
+    // every step up to here, so there is something to watch, and ends with a step that says why.
+    // That step is on the code the step before it was on, and shows memory as that step left
+    // it: what changed since belongs to a step that never came.
+    stopRun(stopped: RunStop): never {
+        const last = this.steps[this.steps.length - 1]
+        this.steps.push({
+            index: this.stepCounter++,
+            node: last.node,
+            type: EXEC_STEP_TYPE.SCRIPT_EXECUTED,
+            scopeIndex: last.scopeIndex,
+            memorySnapshot: last.memorySnapshot,
+            memoryChange: NO_MEMORY_CHANGE,
+            memvalChanges: NO_MEMVAL_CHANGES,
+            stopped,
+        })
+        this.isStopped = true
+        throw RUN_STOPPED
+    }
+
+    // A loop starts its next round. When nothing at all has changed since the round before,
+    // this round does the same again, and so does every round after it: the loop never ends.
+    // After enough of those rounds the run stops.
+    startRound(astNode: ESTree.Node, watch: LoopWatch) {
+        watch.rounds++
+        const memory = this.createMemorySnapshot()
+        const isSame = watch.memory !== null && watch.unseen === this.unseen && isSameMemory(watch.memory, memory)
+        watch.same = isSame ? watch.same + 1 : 0
+        watch.memory = memory
+        watch.unseen = this.unseen
+        if (watch.same >= this.limits.maxSameRounds) this.stopRun({ reason: 'same', loop: { node: astNode, rounds: watch.rounds } })
+    }
+
+    watchLoop(): LoopWatch {
+        return { rounds: 0, same: 0, memory: null, unseen: this.unseen, since: this.stepCounter, yields: this.yields }
+    }
+
+    // A program that was stopped for its length leaves a loop on its way out. The loop that
+    // took most of the run is the one that kept it going: the innermost such loop is told.
+    // A loop of a generator that yields in its rounds is not it: it goes around when its items
+    // are asked for, like a `while (true)` with a yield, so the loop that asks is the one.
+    leaveLoop(signal: unknown, astNode: ESTree.Node, watch: LoopWatch, options: TraverseASTOptions) {
+        if (signal !== RUN_STOPPED) return
+        const stopped = this.steps[this.steps.length - 1].stopped
+        if (!stopped || stopped.loop || stopped.reason !== 'steps') return
+        const isLong = (this.stepCounter - watch.since) * 2 >= this.stepCounter
+        const isAsked = options.generator === true && (this.yields - watch.yields) * 2 >= watch.rounds
+        if (isLong && !isAsked) stopped.loop = { node: astNode, rounds: watch.rounds }
     }
 
     // Something the next step also tells the views.
@@ -1099,6 +1203,8 @@ class Simulator {
     // answered is what the call gives back.
     showDialog(kind: 'alert' | 'prompt' | 'confirm', message: string, suggested = ''): JSValue {
         const canAsk = this.questionsLeft > 0
+        // What the person answers is not in memory. Once no box is left, the answer is always the same.
+        if (canAsk) this.unseen++
         let answer: JSValue | undefined
         if (kind === 'prompt') {
             const ask = canAsk ? this.host.prompt : undefined
@@ -2012,6 +2118,8 @@ class Simulator {
     // it back. `scopeIndex` and `memvalHeight` say where the call sits. `value` is what it hands
     // to the code that goes on: it is on top of memval in the step, and left there.
     addPauseStep(astNode: ESTree.BaseNode, id: number, kind: PausedKind, at: 'start' | 'yield' | 'await', scopeIndex: number, memvalHeight: number, value: JSValue) {
+        this.unseen++
+        if (at === 'yield') this.yields++
         const { scopes, memval } = this.pauseCall(scopeIndex, memvalHeight)
         this.paused[id] = { kind, scopes, memval }
         scopes.forEach(scope => this.pausedScopes.add(scope))
@@ -2163,7 +2271,7 @@ class Simulator {
     *runBody(node: ESTree.Function, fnRef: JSValueReference, thisValue: JSValue, beforeBody?: (this: Simulator) => Run | void, atEnd?: () => void): Run<BubbleUp | undefined> {
         const fn = this.getHeapObject(fnRef.ref) as FunctionObject
         const body = node.body
-        const options: TraverseASTOptions = { strict: fn.strict, ...(node.async && node.generator ? { asyncGenerator: true } : null) }
+        const options: TraverseASTOptions = { strict: fn.strict, ...(node.generator ? { generator: true, asyncGenerator: node.async } : null) }
         const isArrow = node.type === 'ArrowFunctionExpression'
         // Code that is not strict always gets an object as `this`: a plain value is wrapped in one.
         if (!isArrow && !fn.strict && thisValue.type === 'primitive' && thisValue.value !== undefined && thisValue.value !== null) {
@@ -2461,6 +2569,7 @@ class Simulator {
     }
 
     getNativeIterator(ref: HeapRef): NativeIterator | undefined {
+        this.unseen++
         return this.iterators.get(ref)
     }
 
@@ -2474,6 +2583,7 @@ class Simulator {
     }
 
     getNativeAsyncIterator(ref: HeapRef): NativeAsyncIterator | undefined {
+        this.unseen++
         return this.asyncIterators.get(ref)
     }
 
