@@ -14,6 +14,16 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.62.0 (2026-12-21)
+
+`alert`, `prompt` and `confirm` now work: when you press Run, the browser asks you each question, and the steps show your answers where the program got them. A program that uses `document`, `fetch` or `require` is told why that name is not there.
+
+### New
+
+- **engine:** say why document, fetch or require is not there (2d204d5)
+- **engine:** run alert, prompt and confirm (107c3f7)
+- **examples:** add an example of prompt, confirm and alert (0773786)
+
 ## 2.61.0 (2026-12-21)
 
 A switch now says which case matches, and &&, || and ?? say when they skip their right side; the skipped code fades.
