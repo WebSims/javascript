@@ -211,7 +211,7 @@ describe('step views of loops, jumps and errors', () => {
 
     it('says which error happened, and when nothing catches it', () => {
         const sentences = sentencesOf('let user\nlet name = user.name')
-        expect(sentences).toContain("TypeError: Cannot read properties of undefined (reading 'name') The code stops here.")
+        expect(sentences).toContain("TypeError: Cannot read properties of undefined (reading 'name'). user is undefined: it has no value yet. So there is nothing to read name from.")
         expect(sentences[sentences.length - 1]).toBe("The program stopped: nothing caught the error TypeError: Cannot read properties of undefined (reading 'name').")
         expect(viewsOf('throw "x"').map(view => view.sentence)).toContain('The error is thrown. The code stops here and looks for a catch.')
     })
