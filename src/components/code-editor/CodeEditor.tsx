@@ -99,6 +99,8 @@ const EDITOR_OPTIONS: MonacoEditor.IStandaloneEditorConstructionOptions = {
     lineNumbersMinChars: 3,
     stickyScroll: { enabled: false },
     scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false },
+    // the list of names and its note may reach over the edge of the editor, into the parts
+    fixedOverflowWidgets: true,
 }
 
 interface InternalMonacoModel extends MonacoEditor.ITextModel {
