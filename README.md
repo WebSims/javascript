@@ -11,8 +11,8 @@ Live: https://websims-js.pages.dev
 - **Run mode.** The program plays on an endless canvas. Each function call is a card with its own code and memory. Values fly from where they are made to where they are kept. Objects and arrays sit beside the cards, linked to the variables that point at them.
 - **A player.** Play, pause, step forward and back, skip a call, finish a call, or drag the slider. Going back rewinds the step exactly. Each step has a sentence and a sound.
 - **Code mode.** An editor on the left, the same code as named parts on the right, and a cheat sheet of what each part is called. Point at one and the other two show the same part.
-- **Lessons.** A beginner path of short lessons at `/learn`, from variables to a function that calls itself. A coach plays a program, stops, and asks what happens next. Right answers give points and a streak.
-- **A voice.** Every step and every lesson line can be read out loud. The voice is Kokoro, run in the browser, after a one-time download of about 90 MB.
+- **Lessons.** A beginner path of short lessons at `/learn`, from variables to a function that calls itself. A coach plays a program, stops, and asks what happens next. Right answers give points and a streak. Each unit ends with a puzzle (put the lines in order) and a bug hunt (find the wrong line and fix it), and practice brings old questions back.
+- **A voice.** Every step and every lesson line can be read out loud. The lessons, puzzles and bug hunts are recorded, so they speak at once. For any other code the voice is Kokoro, run in the browser, after a one-time download of about 90 MB.
 - **Examples.** Short programs in the menu, from math to closures, recursion, promises and async/await.
 - **Its own engine.** The code runs in a small JavaScript engine written for this project, so every step and every change to memory is recorded. Tests compare its results with Node.
 
@@ -54,6 +54,9 @@ docker compose up production    # built app on http://localhost:8080
 | `/examples/:exampleId` | The simulator with an example loaded |
 | `/learn` | The beginner path: all lessons |
 | `/learn/:lessonId` | One lesson on the run view |
+| `/learn/practice` | Questions of finished lessons, back when they are due |
+| `/learn/puzzle/:unitId` | The puzzle of a unit |
+| `/learn/bug/:unitId` | The bug hunt of a unit |
 | `/parts` | Every part of the code on its own, and across its steps |
 
 ## How it works
@@ -87,7 +90,7 @@ const views = createStepViews(steps, code)
 | `src/components/simulator` | The player and the cheat sheet. `player/steps.ts` gives each kind of step its name and colour. |
 | `src/components/learn` | The lesson screen: coach, questions, feedback, "Your turn" |
 | `src/lessons` | The lessons themselves, their questions and the learner's progress |
-| `src/voice` | The voice: the model in a worker, and code turned into words |
+| `src/voice` | The voice: recorded sentences, the model in a worker, and code turned into words |
 | `src/components/ui` | shadcn components |
 | `src/containers` | Pages |
 | `src/contexts` | `SimulatorContext`, made of three hooks in `simulator/`: the files, the run and the player. `CodeLinkContext` links the editor, the code parts and the cheat sheet. |
@@ -97,7 +100,9 @@ Tests sit in a `tests` folder beside the code they test.
 
 ## Add a lesson
 
-Add it to `LESSONS` in `src/lessons/lessons.ts`. The tests run every lesson in the engine and say if a question has no answer.
+Add it to a unit in `UNITS` in `src/lessons/lessons.ts`. The tests run every lesson in the engine and say if a question has no answer.
+
+Puzzles are in `src/lessons/puzzles.ts` and bug hunts in `src/lessons/bugs.ts`. The voice of all three is recorded: after a change to what they say or to their code, run `npm run voice` (it needs `ffmpeg`) and commit the new files in `public/voice`.
 
 ## Add an example
 
