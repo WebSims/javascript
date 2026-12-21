@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.76.0 (2026-12-21)
+
+Ctrl + Enter (⌘ Enter on a Mac) runs the code, and the Run button says so.
+
+### New
+
+- **playground:** run the code with Ctrl or Cmd and Enter (5db7a72)
+
 ## 2.75.0 (2026-12-21)
 
 The async, promise and timer steps say the same in fewer words, and a cut sentence on a phone shows "more".
