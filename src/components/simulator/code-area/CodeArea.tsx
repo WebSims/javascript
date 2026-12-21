@@ -7,6 +7,7 @@ import { useResponsive } from '@/hooks/useResponsive'
 import CodeView from '@/components/code-view/CodeView'
 import { PartInfo, findPartAt, isUnder, readMarked, readPart } from '@/components/code-view/marks'
 import { RangedNode } from '@/components/code-view/source'
+import StartChoices from '@/components/simulator/start/StartChoices'
 import { cn } from '@/lib/utils'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-700.css'
@@ -108,7 +109,17 @@ const CodeArea: React.FC = () => {
                     </p>
                 )}
                 <div ref={codeAreaRef} className={cn('min-h-full min-w-fit px-4 pb-6 pt-7 transition-opacity', astError && 'opacity-40')} onClick={handleBlankClick}>
-                    {isEmpty && <p className='font-sans text-sm text-slate-400'>Write some code on the left to see its parts here.</p>}
+                    {isEmpty && (
+                        <div className='flex max-w-md flex-col gap-4 font-sans'>
+                            <div>
+                                <h2 className='text-base font-semibold text-slate-900'>No code yet</h2>
+                                <p className='mt-1 text-sm text-slate-600'>
+                                    {isDesktop ? 'Type some code in the editor on the left' : 'Type some code in the Editor tab'} and its parts show up here. Or start from code that is ready:
+                                </p>
+                            </div>
+                            <StartChoices />
+                        </div>
+                    )}
                     {!isEmpty && shown && (
                         <CodeView
                             code={shown.code}

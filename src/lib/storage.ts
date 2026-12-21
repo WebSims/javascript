@@ -1,0 +1,43 @@
+// What the playground keeps on this device: the learner's code, and that the welcome note was seen.
+const FILES_KEY = 'simulatorFiles'
+const WELCOME_KEY = 'welcomeSeen'
+
+// The browser can refuse its storage, in a private window for one. The page then works
+// without it.
+const read = (key: string): string | null => {
+    try {
+        return localStorage.getItem(key)
+    } catch {
+        return null
+    }
+}
+
+const write = (key: string, value: string) => {
+    try {
+        localStorage.setItem(key, value)
+    } catch {
+        // nothing is kept
+    }
+}
+
+// The code kept on this device, or null when nothing was ever kept or it can't be read.
+export const readSavedFiles = (): Record<string, string> | null => {
+    const saved = read(FILES_KEY)
+    if (saved === null) return null
+    try {
+        const files: unknown = JSON.parse(saved)
+        if (!files || typeof files !== 'object' || Array.isArray(files)) return null
+        const names = Object.keys(files)
+        if (names.length === 0 || names.some(name => typeof (files as Record<string, unknown>)[name] !== 'string')) return null
+        return files as Record<string, string>
+    } catch {
+        return null
+    }
+}
+
+export const saveFiles = (files: Record<string, string>) => write(FILES_KEY, JSON.stringify(files))
+
+// The welcome note shows until it is closed or the program was run once.
+export const isWelcomeSeen = () => read(WELCOME_KEY) !== null
+
+export const markWelcomeSeen = () => write(WELCOME_KEY, '1')

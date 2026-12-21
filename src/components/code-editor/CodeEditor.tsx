@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from 'radix-ui/tabs'
 import { cn } from '@/lib/utils'
 import { useNavigate, useParams } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
+import { saveFiles } from '@/lib/storage'
 import EditorLink from './EditorLink'
 import './monacoLoader'
 
@@ -189,7 +190,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                     const currentModel = edt.getModel()
                     if (currentModel) {
                         const newFiles = { ...filesRef.current, [activeFileRef.current]: currentModel.getValue() }
-                        localStorage.setItem('simulatorFiles', JSON.stringify(newFiles))
+                        saveFiles(newFiles)
                     }
                 },
             })
@@ -213,7 +214,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
         reportedRef.current.push(value || '')
         if (settings.autoSave) {
             const newFiles = { ...files, [activeFile]: value || '' }
-            localStorage.setItem('simulatorFiles', JSON.stringify(newFiles))
+            saveFiles(newFiles)
         }
         updateFileContent(activeFile, value || '')
 

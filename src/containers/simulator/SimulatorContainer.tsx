@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import CodeMode from './components/CodeMode'
@@ -11,6 +11,10 @@ import useSimulatorHotkeys from '@/hooks/useSimulatorHotkeys'
 import { useModeToggle } from '@/hooks/useModeToggle'
 import useEmailReminderTrigger from '@/hooks/useEmailReminderTrigger'
 import { CodeLinkProvider } from '@/contexts/CodeLinkContext'
+import Welcome from '@/components/simulator/start/Welcome'
+import NoCode from '@/components/simulator/start/NoCode'
+import { getStarterFiles } from '@/configs/starter'
+import { isWelcomeSeen, markWelcomeSeen, readSavedFiles } from '@/lib/storage'
 
 const exampleFiles = import.meta.glob('/src/examples/**', { query: '?raw', import: 'default', eager: true })
 
@@ -34,6 +38,21 @@ const SimulatorContainer: React.FC = () => {
   const { files, initializeFiles, activeFile } = useSimulatorStore()
   const { currentMode, toggleMode } = useModeToggle()
   const { shouldShowDrawer, dismissDrawer } = useEmailReminderTrigger()
+  const isBlank = (files[activeFile] ?? '').trim() === ''
+
+  // The welcome note is for a newcomer who has not run anything yet. Closing it, or running
+  // the code once, ends it for good.
+  const [isWelcomeOpen, setIsWelcomeOpen] = useState(() => !isWelcomeSeen())
+  const hasRun = currentMode === 'RUN' && !isBlank
+  if (isWelcomeOpen && hasRun) setIsWelcomeOpen(false)
+  useEffect(() => {
+    if (hasRun) markWelcomeSeen()
+  }, [hasRun])
+
+  const handleWelcomeClose = () => {
+    markWelcomeSeen()
+    setIsWelcomeOpen(false)
+  }
 
   useEffect(() => {
     if (exampleId) {
@@ -44,14 +63,8 @@ const SimulatorContainer: React.FC = () => {
         initializeFiles({ 'src/main.js': '' })
       }
     } else {
-      const savedFilesString = localStorage.getItem('simulatorFiles')
-      const savedFiles = JSON.parse(savedFilesString || '{}')
-
-      if (savedFiles && Object.keys(savedFiles).length > 0) {
-        initializeFiles(savedFiles)
-      } else {
-        initializeFiles({ 'src/main.js': '' })
-      }
+      // A first visit finds a small program instead of an empty editor.
+      initializeFiles(readSavedFiles() ?? getStarterFiles())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exampleId])
@@ -67,8 +80,15 @@ const SimulatorContainer: React.FC = () => {
 
   return (
     <MainLayout>
-      {currentMode === 'CODE' && <CodeLinkProvider><CodeMode /></CodeLinkProvider>}
-      {currentMode === 'RUN' && <RunMode />}
+      {currentMode === 'CODE' && (
+        <div className='flex h-full flex-col'>
+          {isWelcomeOpen && !isBlank && <Welcome onRun={toggleMode} onClose={handleWelcomeClose} />}
+          <div className='min-h-0 flex-1'>
+            <CodeLinkProvider><CodeMode /></CodeLinkProvider>
+          </div>
+        </div>
+      )}
+      {currentMode === 'RUN' && (isBlank ? <NoCode onWrite={toggleMode} /> : <RunMode />)}
       <EmailReminder
         isOpen={shouldShowDrawer}
         onClose={dismissDrawer}

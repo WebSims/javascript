@@ -67,7 +67,7 @@ const CodeMode: React.FC = () => {
         >
           <TabsList>
             <TabsTrigger value="EDITOR">Editor</TabsTrigger>
-            <TabsTrigger value="PARSED">Parsed</TabsTrigger>
+            <TabsTrigger value="PARSED">Parts</TabsTrigger>
           </TabsList>
           <div className='h-[calc(100%-44px)]'>
             <TabsContent value="EDITOR" className='h-full overflow-auto'>
