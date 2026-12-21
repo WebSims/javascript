@@ -181,12 +181,28 @@ describe('step views with objects', () => {
 describe('step views of loops, jumps and errors', () => {
     const sentencesOf = (code: string) => viewsOf(code).map(view => view.sentence)
 
+    it('says once that a loop ends', () => {
+        // the test already says it
+        expect(sentencesOf('let n = 0\nwhile (n < 1) { n++ }').slice(-3, -1)).toEqual(['Is 1 less than 1? No, so it is false. The loop ends after 1 round.', 'Go on with the line after the loop.'])
+        // a break does not
+        expect(sentencesOf('while (true) { break }').slice(-3, -1)).toEqual(['Jump out now.', 'The loop is finished. Go to the next line.'])
+        // a function still uses the loop's variable: it is not gone
+        expect(sentencesOf('let f\nfor (let i = 0; i < 1; i++) { f = () => i }').filter(sentence => sentence.includes('gone from memory'))).toEqual([])
+    })
+
+    it('ends a chain of else if in one step', () => {
+        const sentences = sentencesOf('const n = 7\nlet size\nif (n > 10) { size = "big" } else if (n > 5) { size = "medium" } else { size = "small" }')
+        expect(sentences.filter(sentence => sentence.startsWith('Next: check the'))).toEqual(['Next: check the if. Is n > 10?', 'Next: check the else if. Is n > 5?'])
+        expect(sentences.filter(sentence => sentence === 'The if is finished. Go to the next line.')).toHaveLength(1)
+    })
+
     it('says what each loop does', () => {
         expect(sentencesOf('let n = 0\nwhile (n < 2) { n++ }')).toContain('Next: a while loop. It repeats while n < 2.')
         expect(sentencesOf('let n = 0\ndo { n++ } while (n < 2)')).toContain('Next: a do-while loop. It runs once, then repeats while n < 2.')
         expect(sentencesOf('for (const x of [1, 2]) {}')).toContain('Next: go through each item of [1, 2], one at a time.')
         expect(sentencesOf('for (const k in { a: 1 }) {}')).toContain('Next: go through each property name of { a: 1 }, one at a time.')
-        expect(sentencesOf('for (let i = 0; i < 1; i++) {}')).toContain('The loop is finished. Go to the next line.')
+        expect(sentencesOf('for (let i = 0; i < 1; i++) {}').slice(-3, -1)).toEqual(['The loop is finished. i is gone from memory: it lived only inside the loop.', 'Go on with the line after the loop.'])
+        expect(sentencesOf('for (let i = 0, j = 1; i < 1; i++) {}')).toContain('The loop is finished. i and j are gone from memory: they lived only inside the loop.')
     })
 
     it('shows the loop head as the line while its test is worked out again', () => {

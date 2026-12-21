@@ -343,7 +343,16 @@ export const readScopeClosing: Reader = (tools, moment) => {
                 : `The ${finished.title} card is finished.`
         }
     } else if (change.kind === 'loop') {
-        note.sentence = 'The loop is finished.'
+        // What the loop made for itself goes with it, unless a function still uses it (said below).
+        const loopScope = before?.memorySnapshot.scopes[change.scopeIndex]
+        // A loop with let has a copy of its memory for each round, and a function made in a
+        // round keeps that round's copy. Then the names are still to be seen: not gone.
+        const names = loopScope ? Object.keys(loopScope.variables) : []
+        const isKept = Object.values(memory.ended).some(scope => scope.parentId === loopScope?.parentId && scope.type === 'block' && names.every(name => name in scope.variables))
+        const own = isKept ? [] : names
+        note.sentence = own.length > 0
+            ? `The loop is finished. ${listNames(own)} ${own.length > 1 ? 'are' : 'is'} gone from memory: ${own.length > 1 ? 'they' : 'it'} lived only inside the loop.`
+            : 'The loop is finished.'
     } else if (node.type === 'ClassBody') {
         const closedScope = before?.memorySnapshot.scopes[change.scopeIndex]
         note.sentence = isFunctionValue(closedScope?.thisValue, heap) ? 'The static parts of the class are set.' : 'The fields are set.'

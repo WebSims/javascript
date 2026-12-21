@@ -3,7 +3,7 @@ import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuil
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
-import { JSValue } from '@/core/types'
+import { ExecStep, JSValue } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
@@ -61,7 +61,9 @@ export const readExecuting: Reader = (tools, moment) => {
         const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
         note.sentence = declarator?.init ? `Next: put the value of ${src(declarator.init)} in ${name}.` : `Next: create ${name}.`
     } else if (statement.type === 'IfStatement') {
-        note.sentence = `Next: check the if. Is ${src(statement.test)}?`
+        // An if written right after an else is the next question of the same chain.
+        const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
+        note.sentence = `Next: check the ${isElseIf ? 'else if' : 'if'}. Is ${src(statement.test)}?`
     } else if (statement.type === 'ReturnStatement') {
         note.sentence = statement.argument ? `Next: give back ${src(statement.argument)}.` : 'Next: stop and give back nothing.'
     } else if (statement.type === 'ExpressionStatement') {
@@ -523,12 +525,24 @@ const readValue: Reader = (tools, moment) => {
 }
 
 // A statement has run.
+// Whether a step already tells that this loop ends: its test came out false, or its memory closed.
+const saysLoopEnds = (step: ExecStep, loop: ESTree.Statement) => {
+    if (step.bubbleUp) return false
+    if (step.type === 'pop_scope') return (step.node as ESTree.Node) === (loop as ESTree.Node)
+    const test = loop.type === 'ForStatement' || loop.type === 'WhileStatement' || loop.type === 'DoWhileStatement' ? loop.test : null
+    return step.type === 'evaluated' && test !== null && test !== undefined && (step.node as ESTree.Node) === (test as ESTree.Node)
+}
+
 export const readExecuted: Reader = (tools, moment) => {
     const { show, noteType, findOwner } = tools
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const statement = node as ESTree.Statement
     if (LOOPS.includes(statement.type) && frame.loops) frame.loops = frame.loops.filter(loop => loop.node !== (statement as ESTree.Node))
-    if (statement.type === 'IfStatement' || statement.type === 'SwitchStatement') frame.choices?.forEach(choice => { if (choice.node === (step.node as ESTree.Node)) choice.isOver = true })
+    // An if or a switch is over, and so is every choice made inside it: the ifs of an
+    // `else if` chain end with the first one.
+    if (statement.type === 'IfStatement' || statement.type === 'SwitchStatement') {
+        frame.choices?.forEach(choice => { if (isInside((choice.node as RangedNode).range, node.range)) choice.isOver = true })
+    }
     if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
         frame.status = 'returning'
         frame.result = valueText
@@ -599,7 +613,8 @@ export const readExecuted: Reader = (tools, moment) => {
     } else if (step.bubbleUp === 'continue') {
         note.sentence = 'Skip to the next round of the loop.'
     } else if (LOOPS.includes(statement.type)) {
-        note.sentence = 'The loop is finished. Go to the next line.'
+        // The step before often said that the loop ends: its test was false, or its memory closed.
+        note.sentence = moment.before && saysLoopEnds(moment.before, statement) ? 'Go on with the line after the loop.' : 'The loop is finished. Go to the next line.'
     } else if (statement.type === 'SwitchStatement') {
         note.sentence = 'The switch is finished. Go to the next line.'
     } else if (statement.type === 'IfStatement') {
