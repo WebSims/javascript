@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.94.0 (2026-12-21)
+
+Sentences about rejected promises and promises made from long code are shorter.
+
+### New
+
+- **sentences:** shorten the sentences of promises that are rejected or made from long code (85eeaa3)
+
 ## 2.93.0 (2026-12-21)
 
 The Modern JavaScript unit ends with a puzzle, a bug hunt and a project, like every other unit.
