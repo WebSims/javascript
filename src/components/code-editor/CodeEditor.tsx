@@ -3,7 +3,7 @@ import { BeforeMount, Editor, OnMount } from '@monaco-editor/react'
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import type { editor as MonacoEditor, IDisposable, Uri as MonacoUri } from 'monaco-editor'
 import type * as MonacoType from 'monaco-editor'
-import { Tabs, TabsList, TabsTrigger } from 'radix-ui/tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from 'radix-ui/tabs'
 import { cn } from '@/lib/utils'
 import { useNavigate } from 'react-router'
 import { useModeToggle } from '@/hooks/useModeToggle'
@@ -12,6 +12,7 @@ import { useCodeAddress } from '@/hooks/useCodeAddress'
 import { onEditorJump, takeEditorJump } from '@/lib/editorJump'
 import EditorLink from './EditorLink'
 import EditorMistake from './EditorMistake'
+import EditorLeave, { EDITOR_LABEL } from './EditorLeave'
 import CodeOrigin from './CodeOrigin'
 import './monacoLoader'
 
@@ -65,6 +66,7 @@ const handleEditorWillMount: BeforeMount = (monaco) => {
 
 const EDITOR_OPTIONS: MonacoEditor.IStandaloneEditorConstructionOptions = {
     automaticLayout: true,
+    ariaLabel: EDITOR_LABEL,
     fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     fontSize: 14,
     lineHeight: 22,
@@ -306,11 +308,8 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     }, [])
 
     return (
-        <div className="flex flex-col h-full">
-            <Tabs
-                className='flex h-9 flex-none items-center border-b border-slate-100 bg-slate-50'
-                defaultValue={activeFile}
-            >
+        <Tabs className="flex flex-col h-full" value={activeFile}>
+            <div className='flex h-9 flex-none items-center border-b border-slate-100 bg-slate-50'>
                 <TabsList className='flex h-full flex-none'>
                     {Object.keys(files).map((file) => (
                         <TabsTrigger
@@ -331,10 +330,11 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                     ))}
                 </TabsList>
                 <CodeOrigin />
-            </Tabs>
-            <div className="min-h-0 grow">
+            </div>
+            <TabsContent value={activeFile} tabIndex={-1} className="relative min-h-0 grow">
                 {mounted && <EditorLink editor={mounted.editor} monaco={mounted.monaco} />}
                 {mounted && <EditorMistake editor={mounted.editor} monaco={mounted.monaco} />}
+                {mounted && <EditorLeave editor={mounted.editor} monaco={mounted.monaco} />}
                 <Editor
                     path={MODEL_PATH}
                     language="javascript"
@@ -345,8 +345,8 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                     theme='websims'
                     options={EDITOR_OPTIONS}
                 />
-            </div>
-        </div>
+            </TabsContent>
+        </Tabs>
     )
 })
 

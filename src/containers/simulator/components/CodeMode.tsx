@@ -50,13 +50,13 @@ const CodeMode: React.FC = () => {
             <ResizablePanel minSize="20%" maxSize="80%">
               <CodeEditor />
             </ResizablePanel>
-            <ResizableHandle withHandle className="bg-slate-100 hover:bg-slate-200 transition-colors" />
+            <ResizableHandle withHandle aria-label="Width of the editor and the parts" className="bg-slate-100 hover:bg-slate-200 transition-colors" />
             <ResizablePanel>
               <CodeArea onShowPlace={handleShowPlace} />
             </ResizablePanel>
           </ResizablePanelGroup >
         </ResizablePanel>
-        <ResizableHandle withHandle className="bg-slate-100 hover:bg-slate-200 transition-colors" />
+        <ResizableHandle withHandle aria-label="Height of the cheat sheet" className="bg-slate-100 hover:bg-slate-200 transition-colors" />
         <ResizablePanel
           defaultSize="30%"
           minSize="30%"
@@ -90,7 +90,7 @@ const CodeMode: React.FC = () => {
           </div>
         </Tabs>
       </ResizablePanel>
-      <ResizableHandle withHandle className="bg-slate-100 hover:bg-slate-200 transition-colors" />
+      <ResizableHandle withHandle aria-label="Height of the cheat sheet" className="bg-slate-100 hover:bg-slate-200 transition-colors" />
       <ResizablePanel
         defaultSize="50%"
         maxSize={isCheatSheetOpen ? "70%" : "5%"}
