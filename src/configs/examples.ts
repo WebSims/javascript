@@ -56,6 +56,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'const-let',
+        title: 'const Stays, let Changes',
+        description: 'A let variable gets a new value. A const variable refuses one: the program stops with an error that says why',
+        category: 'basics',
+        active: true
+    },
+    {
         id: 'console-tools',
         title: 'More Than console.log',
         description: 'A list as a table, lines kept together in a group, a counter and a check',
