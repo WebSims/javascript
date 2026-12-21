@@ -1,0 +1,496 @@
+## operators
+console.log(1 + 2 * 3, (1 + 2) * 3, 7 % 3, -7 % 3, 2 ** 10, 2 ** -1)
+console.log(1 / 0, -1 / 0, 0 / 0, 0.1 + 0.2, 5 / 2, 9007199254740993)
+console.log('5' + 3, '5' - 3, '5' * '2', true + 1, null + 1, undefined + 1, [] + [], [] + {}, 1 + '1' - 1)
+console.log(1 < 2 < 3, 3 > 2 > 1, '2' > '12', 2 > '12', 'a' < 'b', null >= 0, undefined == 0, null == undefined, NaN == NaN)
+console.log(5 & 3, 5 | 3, 5 ^ 3, ~5, 1 << 3, -8 >> 1, -8 >>> 28)
+console.log(typeof 1, typeof 'a', typeof true, typeof undefined, typeof null, typeof {}, typeof [], typeof (() => 1), typeof Symbol(), typeof 1n, typeof notDeclared)
+let a = 1; a += 2; a -= 1; a *= 5; a /= 2; a %= 3; a **= 2; console.log(a)
+let a = 5; a <<= 1; a >>= 1; a >>>= 0; a &= 7; a |= 8; a ^= 1; console.log(a)
+let a = null; a ??= 5; let b = 0; b ||= 7; let c = 1; c &&= 9; console.log(a, b, c)
+let i = 0; console.log(i++, ++i, i--, --i, i)
+console.log(null ?? 'x', 0 ?? 'x', 0 || 'x', '' && 'y', 1 && 2 && 3, null || undefined || 0)
+console.log((1, 2, 3), void 0, !0, !!'a', -'3', +'', +' 12 ', +'1e3', +[], +{}, +null, +undefined, +true)
+const o = { a: { b: [1, 2] } }; console.log(o?.a?.b?.[1], o.x?.y.z, o.f?.(), o.a.b.at?.(-1))
+console.log(1 == '1', 1 === '1', 0 == '', 0 == '0', '' == '0', false == 'false', [1] == 1, [1,2] == '1,2', ({}) == '[object Object]')
+console.log('b' in { b: 1 }, 'toString' in {}, 2 in [1, 2, 3], 'length' in [], [] instanceof Array, [] instanceof Object, (() => 1) instanceof Function)
+console.log(10n + 5n, 2n ** 64n, 7n / 2n, 10n > 5, 10n == 10, typeof (5n * 2n), -5n, BigInt(10) + 1n)
+try { console.log(1n + 1) } catch (e) { console.log(e.name, e.message) }
+console.log(0.1 * 3, 1e21, 1e-7, 123456789012345680000, 0xff, 0b101, 0o17, 1_000_000, .5, 5., 0.1 + 0.7)
+console.log(-0, 0 === -0, Object.is(0, -0), 1 / -0, [-0] + '', `${-0}`, JSON.stringify(-0))
+console.log('a' + 1 + 2, 1 + 2 + 'a', '3' * '4', '10' / 4, 'abc' * 2, '5' - - '2', '1' + + '2')
+console.log(true && 'yes', false || 'no', !'' , !'0', !![] , !!{}, !!NaN, !!0n, !!-1)
+var x = 10; console.log(x > 5 ? 'big' : 'small', x > 50 ? 'big' : x > 5 ? 'mid' : 'small')
+console.log(new Number(5) + 1, typeof new Number(5), new String('a') + 'b', typeof new String('a'), new Boolean(false) ? 'truthy' : 'falsy')
+console.log(typeof Object(1), Object('abc').length, new String('abc')[1], new Number(3).toFixed(1))
+
+## variables and scope
+var a = 1; { var a = 2 }; let b = 1; { let b = 2 }; console.log(a, b)
+console.log(x); var x = 5; console.log(x)
+try { console.log(y); let y = 1 } catch (e) { console.log(e.name + ': ' + e.message) }
+try { const c = 1; c = 2 } catch (e) { console.log(e.name + ': ' + e.message) }
+function f() { return typeof g; function g() {} } console.log(f())
+for (var i = 0; i < 3; i++) {} console.log(i); for (let j = 0; j < 3; j++) {} console.log(typeof j)
+const fs = []; for (let i = 0; i < 3; i++) fs.push(() => i); console.log(fs.map(f => f()))
+const fs = []; for (var i = 0; i < 3; i++) fs.push(() => i); console.log(fs.map(f => f()))
+x = 5; console.log(x, typeof x, delete x, typeof x)
+'use strict'; try { undeclared = 1 } catch (e) { console.log(e.name + ': ' + e.message) }
+var a = 1; function f() { a = 2; return; function a() {} } f(); console.log(a)
+let [a, b = 2, ...rest] = [1, undefined, 3, 4]; console.log(a, b, rest)
+const { x, y: { z = 5 } = {}, ...others } = { x: 1, p: 2, q: 3 }; console.log(x, z, others)
+let a = 1, b = 2; [a, b] = [b, a]; console.log(a, b)
+const { length } = 'hello'; const [first, , third] = 'abc'; console.log(length, first, third)
+const { a = 1, b = a + 1 } = {}; console.log(a, b)
+const key = 'k'; const { [key]: v } = { k: 9 }; console.log(v)
+function f({ a, b } = {}, [c, d] = [1, 2]) { return [a, b, c, d] } console.log(f(), f({ a: 5 }, [7]))
+try { const { a } = null } catch (e) { console.log(e.name + ': ' + e.message) }
+try { const [a] = {} } catch (e) { console.log(e.name + ': ' + e.message) }
+console.log(typeof globalThis, globalThis === this, typeof globalThis.console, typeof globalThis.Math)
+var g = 5; console.log(globalThis.g, this.g, 'g' in globalThis)
+function f() { return this } console.log(f() === globalThis, typeof f())
+function f() { 'use strict'; return this } console.log(f())
+let a = 1; { let a = 2; { let a = 3; console.log(a) } console.log(a) } console.log(a)
+switch (1) { case 1: let a = 1; console.log(a) }
+label: { console.log(1); break label; console.log(2) } console.log(3)
+outer: for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) { if (j === 1) continue outer; if (i === 2) break outer; console.log(i, j) } }
+
+## control flow
+let s = ''; for (let i = 0; i < 5; i++) { if (i === 1) continue; if (i === 4) break; s += i } console.log(s)
+let n = 0; while (n < 3) n++; do { n-- } while (n > 0); console.log(n)
+for (const k in { a: 1, b: 2 }) console.log(k); for (const v of [1, 2]) console.log(v); for (const c of 'hi') console.log(c)
+for (const i in ['a', 'b']) console.log(i, typeof i)
+for (const k in 'ab') console.log(k)
+const o = Object.create({ inherited: 1 }); o.own = 2; for (const k in o) console.log(k)
+for (const [k, v] of Object.entries({ a: 1, b: 2 })) console.log(k, v)
+for (const [i, v] of ['a', 'b'].entries()) console.log(i, v)
+switch ('b') { case 'a': console.log('a'); case 'b': console.log('b'); case 'c': console.log('c'); break; default: console.log('d') }
+switch (3) { default: console.log('d'); case 1: console.log(1) }
+function f(x) { switch (true) { case x > 10: return 'big'; case x > 5: return 'mid'; default: return 'small' } } console.log(f(11), f(7), f(1))
+let i = 0; for (;;) { if (++i > 3) break } console.log(i)
+for (let i = 0, j = 10; i < j; i += 3, j -= 3) console.log(i, j)
+function f() { try { return 'try' } finally { console.log('finally') } } console.log(f())
+function f() { try { throw new Error('x') } catch (e) { return 'catch' } finally { return 'finally' } } console.log(f())
+function f() { for (const x of [1, 2, 3]) { try { if (x === 2) continue; if (x === 3) break; console.log(x) } finally { console.log('f' + x) } } } f()
+try { try { throw new Error('inner') } finally { console.log('cleanup') } } catch (e) { console.log(e.message) }
+try { null.x } catch { console.log('no binding') }
+try { throw 42 } catch (e) { console.log(e, typeof e) }
+try { throw { code: 1 } } catch ({ code }) { console.log(code) }
+if (0) console.log('a'); else if ('') console.log('b'); else console.log('c')
+var i = 5; while (i --> 0) if (i % 2) continue; else console.log(i)
+let x = 0; a: while (true) { b: while (true) { x++; if (x > 2) break a; continue a } } console.log(x)
+const arr = [3, 1, 2]; for (let i = arr.length - 1; i >= 0; i--) console.log(arr[i])
+
+## functions
+function add(a, b = 2, ...rest) { return a + b + rest.length } console.log(add(1), add(1, 1), add(1, 1, 1, 1), add.length, add.name)
+const f = function fact(n) { return n <= 1 ? 1 : n * fact(n - 1) }; console.log(f(5), f.name, typeof fact)
+const add = a => b => a + b; console.log(add(1)(2), (() => {})(), (() => ({}))(), (a, b) => a + b)
+function f() { return arguments.length + ':' + Array.from(arguments).join() } console.log(f(1, 2, 3), f())
+function f(a) { arguments[0] = 9; return a } console.log(f(1))
+function f(a) { 'use strict'; arguments[0] = 9; return a } console.log(f(1))
+function f() { return typeof arguments, Array.isArray(arguments), arguments instanceof Object } console.log(f())
+const o = { n: 1, f() { return this.n }, g: () => typeof this, h: function () { return (() => this.n)() } }; console.log(o.f(), o.g(), o.h())
+const o = { n: 1, f() { return this } }; const g = o.f; console.log(g() === undefined || g() === globalThis, (0, o.f)() === o, (o.f)() === o)
+function f() { return this.x } console.log(f.call({ x: 1 }), f.apply({ x: 2 }), f.bind({ x: 3 })(), f.bind({ x: 3 }).bind({ x: 4 })())
+function f(a, b) { return [this, a, b] } console.log(f.call(1, 2, 3), f.apply('s', [1, 2]))
+function f() { 'use strict'; return typeof this } console.log(f.call(1), f.call('s'), f.call(null), f.call(undefined))
+function f() { return typeof this } console.log(f.call(1), f.call('s'), f.call(true))
+function outer() { let c = 0; return { inc: () => ++c, get: () => c } } const k = outer(); k.inc(); k.inc(); console.log(k.get())
+const compose = (...fs) => x => fs.reduceRight((v, f) => f(v), x); console.log(compose(x => x + 1, x => x * 2)(5))
+function f(a, b = a * 2, c = a + b) { return [a, b, c] } console.log(f(1), f(1, 1), f(1, undefined, 0))
+function f(x = (() => { throw new Error('required') })()) { return x } try { f() } catch (e) { console.log(e.message) }
+(function () { console.log('iife') })(); (() => console.log('arrow iife'))(); !function () { console.log('bang') }()
+function f() {} console.log(f(), typeof f, f instanceof Function, f.constructor === Function, f.prototype.constructor === f)
+function Counter() { this.n = 0 } Counter.prototype.inc = function () { return ++this.n }; const c = new Counter(); c.inc(); console.log(c.inc(), c instanceof Counter, c.constructor.name)
+function F() { if (!new.target) return 'no new'; this.ok = true } console.log(F(), new F().ok)
+function F() { return { custom: 1 } } function G() { return 5 } console.log(new F(), new G())
+const memo = {}; function fib(n) { return n < 2 ? n : memo[n] ??= fib(n - 1) + fib(n - 2) } console.log(fib(30))
+function f() { return f.count = (f.count || 0) + 1 } f(); f(); console.log(f.count, Object.keys(f))
+console.log((function () { return typeof arguments.callee })(), (function (a, b) {}).length, ((a, b = 1, c) => {}).length, ((...a) => {}).length)
+console.log((function () {}).name, (() => {}).name, (class {}).name, (function named() {}).name)
+const o = { f() {}, g: function () {}, h: () => {}, ['i' + 1]: () => {} }; console.log(o.f.name, o.g.name, o.h.name, o.i1.name)
+try { undefinedFn() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { const o = {}; o.method() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { const o = { a: {} }; o.a.b.c() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { null.f() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { (void 0)() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { [1, 2].map(5) } catch (e) { console.log(e.name + ': ' + e.message) }
+try { new (() => {})() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { function r() { r() } r() } catch (e) { console.log(e.name + ': ' + e.message) }
+function curry(f) { return function c(...a) { return a.length >= f.length ? f(...a) : (...b) => c(...a, ...b) } } console.log(curry((a, b, c) => a + b + c)(1)(2)(3))
+function f() { return 1 } console.log(String(f), f.toString(), `${() => 1}`)
+function debounceLike(fn) { let calls = 0; return (...args) => { calls++; return fn(...args, calls) } } console.log(debounceLike((a, n) => a + n)(1))
+var f = function () { return 'expr' }; function f() { return 'decl' } console.log(f())
+console.log(typeof hoisted, hoisted()); function hoisted() { return 'ok' }
+function f(a, a2 = a) { var a = 5; return a2 } console.log(f(1))
+const obj = { toString() { return 'S' }, valueOf() { return 7 } }; console.log(obj + 1, `${obj}`, obj * 2, String(obj), obj + '', obj > 5, [obj] + '')
+const obj = { toString() { return 'only' } }; console.log(obj + 1, `${obj}`, +obj, obj == 'only', [1, obj].join('-'))
+const obj = { valueOf() { return 42 } }; console.log(obj + 1, `${obj}`, obj > 41, Number(obj), obj == 42)
+const obj = { [Symbol.toPrimitive](hint) { return hint === 'number' ? 1 : hint === 'string' ? 's' : 'd' } }; console.log(+obj, `${obj}`, obj + '', obj * 2)
+class Money { constructor(v) { this.v = v } valueOf() { return this.v } toString() { return '$' + this.v } } const m = new Money(5); console.log(m + m, `${m}`, m > new Money(3), String(m), 'total: ' + m)
+class P { constructor(n) { this.n = n } toString() { return `P(${this.n})` } } console.log(String(new P(1)), [new P(1), new P(2)].join(), '' + new P(3), [new P(4)].toString())
+const d = { toJSON() { return 'custom' } }; console.log(JSON.stringify(d), JSON.stringify({ d }), JSON.stringify([d]))
+
+## strings
+const s = 'Hello, World'; console.log(s.length, s[0], s.at(-1), s.charAt(1), s.charCodeAt(0), s.codePointAt(0), s[99], s.at(99))
+const s = 'Hello, World'; console.log(s.toUpperCase(), s.toLowerCase(), s.indexOf('o'), s.lastIndexOf('o'), s.indexOf('z'), s.includes('World'), s.startsWith('Hell'), s.endsWith('d'))
+const s = 'Hello, World'; console.log(s.slice(7), s.slice(-5, -1), s.substring(7, 12), s.substring(5, 2), s.substr(7, 3), s.slice(2, 1))
+console.log('  pad  '.trim() + '|', '  pad  '.trimStart() + '|', '  pad  '.trimEnd() + '|', '5'.padStart(3, '0'), '5'.padEnd(3, '*'), 'ab'.repeat(3))
+console.log('a-b-c'.split('-'), 'abc'.split(''), 'a,b,,c'.split(','), 'a b  c'.split(' '), 'abc'.split(), 'a-b-c'.split('-', 2), ''.split(''), ''.split(','))
+console.log('a-b-c'.replace('-', '+'), 'a-b-c'.replaceAll('-', '+'), 'aaa'.replace(/a/g, 'b'), 'John Smith'.replace(/(\w+)\s(\w+)/, '$2, $1'), 'abc'.replace('b', m => m.toUpperCase()))
+console.log('abc'.concat('def', 1, null), 'a'.localeCompare('b'), 'b'.localeCompare('a'), 'a'.localeCompare('a'), 'abc' < 'abd', 'Z' < 'a', 'apple' < 'banana')
+console.log('The Quick'.match(/quick/i)?.[0], 'a1b22'.match(/\d+/g), 'abc'.match(/z/), 'abc'.search(/c/), /^\d+$/.test('123'), /(?<y>\d{4})/.exec('in 2024').groups.y)
+console.log([...'a1b2'.matchAll(/\d/g)].map(m => m[0] + '@' + m.index), 'x'.matchAll(/x/g)[Symbol.iterator] !== undefined, typeof 'x'.matchAll(/x/g).next)
+console.log('abc'.split('').reverse().join(''), [...'héllo'].length, 'ß'.toUpperCase(), 'İ'.toLowerCase().length, '😀'.length, [...'😀'].length, '😀'.codePointAt(0))
+console.log(`line1\nline2`.split('\n').length, 'tab\there', 'quote"s', "it's", 'back\\slash', '\u0041', '\x41')
+console.log(String(123), (123).toString(), 123 + '', String(null), String(undefined), String(true), String([1, [2, 3]]), String({}), String(Symbol('d')), String(() => 1).length > 0)
+console.log(parseInt('42px'), parseInt('px'), parseInt('0x1f'), parseInt('101', 2), parseInt('3.9'), parseFloat('3.14abc'), parseFloat('.5'), Number('42px'), Number(''), Number(' 12 '), Number('1e3'), Number(null), Number(undefined), Number(true), Number([5]), Number([1, 2]), Number({}))
+console.log((255).toString(16), (255).toString(2), (0.5).toString(2), (1234.5678).toFixed(2), (0.000001234).toExponential(2), (1234.5678).toPrecision(6), (1e21).toFixed(2), (-1.5).toFixed(0), (2.5).toFixed(0), (1.005).toFixed(2))
+console.log('abc'.at(0), 'abc'.at(-1), 'a\tb'.length, 'abc'[1], 'abc'['length'], 'abc'.length = 5, 'abc'.foo, 'abc'.constructor === String, typeof 'abc'.valueOf())
+const s = 'abc'; s[0] = 'z'; s.x = 1; console.log(s, s.x)
+'use strict'; try { const s = 'abc'; s[0] = 'z' } catch (e) { console.log(e.name + ': ' + e.message) }
+console.log('a,b'.split(',').map(x => x.toUpperCase()).join('+'), 'title case words'.split(' ').map(w => w[0].toUpperCase() + w.slice(1)).join(' '))
+console.log('%s is %d years', 'Bob', 42); console.log('100%', 'done'); console.log('%o', { a: 1 })
+console.log('abc'.normalize(), 'abc'.isWellFormed(), 'a\u0300'.normalize('NFC').length, 'x'.toLocaleUpperCase(), 'A'.toLocaleLowerCase())
+console.log(encodeURIComponent('a b&c=d/é'), decodeURIComponent('a%20b'), encodeURI('http://x.com/a b?q=é'), escape ? 'has escape' : '')
+console.log(String.fromCharCode(72, 105), String.fromCodePoint(128512), 'a'.charCodeAt(), 'abc'.codePointAt(1), String.raw`a\nb${1 + 1}`)
+console.log('one two three'.split(' ').map(w => w.length), 'a1b2c3'.replace(/\d/g, d => d * 2), 'camelCaseString'.replace(/([A-Z])/g, ' $1').toLowerCase())
+console.log('x'.padStart(5).length, 'abc'.padStart(2), 'abc'.padEnd(6, '12'), 'abc'.repeat(0) === '', 'abc'.indexOf(''), 'abc'.indexOf('c', 5), 'abc'.includes(''))
+console.log('a\nb'.split(/\r?\n/), 'a1b2'.split(/\d/), 'a1b2'.split(/(\d)/), 'aXbxc'.split(/x/i), 'test'.split('', 2))
+console.log('I am 20'.replace(/\d+/, n => +n + 1), 'aaa'.lastIndexOf('a', 1), 'abc'.substring(-1, 2), 'abc'.substr(-2), 'abc'.slice(-2), 'abcdef'.slice(2, -1))
+try { 'abc'.repeat(-1) } catch (e) { console.log(e.name + ': ' + e.message) }
+try { null.length } catch (e) { console.log(e.name + ': ' + e.message) }
+try { undefined.toUpperCase() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { (5).toUpperCase() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { let u; u.x.y } catch (e) { console.log(e.name + ': ' + e.message) }
+try { let o = {}; o.a.b } catch (e) { console.log(e.name + ': ' + e.message) }
+try { let o = { a: null }; o.a.b = 1 } catch (e) { console.log(e.name + ': ' + e.message) }
+try { let arr; arr[0] } catch (e) { console.log(e.name + ': ' + e.message) }
+try { let arr = [1]; arr[5].x } catch (e) { console.log(e.name + ': ' + e.message) }
+
+## numbers and math
+console.log(Math.max(1, 5, 3), Math.min(1, 5, 3), Math.max(), Math.min(), Math.max(...[1, 2]), Math.max([1, 2]), Math.max(1, 'a'), Math.max(1, '5'))
+console.log(Math.round(2.5), Math.round(-2.5), Math.round(2.4), Math.floor(-2.5), Math.ceil(-2.5), Math.trunc(-2.9), Math.sign(-3), Math.abs(-3), Math.sqrt(16), Math.cbrt(27), Math.pow(2, 8), Math.hypot(3, 4))
+console.log(Math.PI.toFixed(4), Math.E.toFixed(4), Math.log(Math.E), Math.log10(1000), Math.log2(8), Math.exp(0), Math.sin(0), Math.cos(0), Math.atan2(1, 1).toFixed(3))
+const r = Math.random(); console.log(r >= 0 && r < 1, typeof r, Math.floor(Math.random() * 1) )
+console.log(Number.isInteger(5.0), Number.isInteger(5.5), Number.isNaN('a'), isNaN('a'), Number.isFinite('5'), isFinite('5'), Number.isSafeInteger(2 ** 53), Number.MAX_SAFE_INTEGER, Number.EPSILON > 0, Number.MIN_VALUE > 0)
+console.log(Number.parseFloat('1.5'), Number.parseInt('12', 8), Number('0b11'), Number('0o7'), Number('-'), Number('Infinity'), Number('12abc'), Number(new Date(5)), Number(false), Number([]), Number('  '))
+console.log((25).toString(36), (-7).toString(2), (0.1).toFixed(20), (1e21).toString(), (123.456).toFixed(), (5).toString().padStart(3, '0'), 1e3.toString(), 0.000001 + '', 0.0000001 + '')
+console.log(NaN === NaN, Object.is(NaN, NaN), [NaN].includes(NaN), [NaN].indexOf(NaN), isNaN(undefined), isNaN(null), typeof NaN, Infinity - Infinity, Infinity * 0, 5 % 0)
+console.log((1000000).toLocaleString('en-US'), (1234.5).toLocaleString('en-US', { style: 'currency', currency: 'USD' }), (0.256).toLocaleString('en-US', { style: 'percent' }), (1234.5).toLocaleString('de-DE'))
+console.log(new Intl.NumberFormat('en-US').format(1234567.891), new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(2.5), typeof Intl)
+console.log(Math.floor(7 / 2), 7 / 2 | 0, ~~3.7, 7 >> 1, parseInt(7 / 2), Math.trunc(-7 / 2), Math.round(1.005 * 100) / 100, +(0.1 + 0.2).toFixed(2))
+console.log(Number.MAX_VALUE * 2, -Number.MAX_VALUE * 2, 2 ** 53 === 2 ** 53 + 1, 0.1 + 0.2 === 0.3, Math.abs(0.1 + 0.2 - 0.3) < Number.EPSILON)
+console.log(Math.clz32(1), Math.fround(5.5), Math.imul(2, 4), Math.sinh(0), Math.log1p(0), Math.expm1(0), Math.tanh(0), Math.asin(1) > 1.5, Math.SQRT2 > 1.41, Math.LN2 < 0.7)
+console.log(Number.prototype.toFixed.call(1.5, 0), Number('1,000'), +'1_000', 1_000 + 1, 08 + 1, 0.1 * 0.1, 9.95.toFixed(1), 1.45.toFixed(1))
+
+## arrays basic
+const a = [1, 2, 3]; console.log(a.length, a[0], a[a.length - 1], a[5], a.at(-1), a.indexOf(2), a.includes(3), a.join('-'), a + '', String(a), a.toString())
+const a = [1, 2, 3]; a.push(4, 5); a.pop(); a.unshift(0); a.shift(); console.log(a, a.push(9), a.unshift(8), a.pop(), a.shift())
+const a = [1, 2, 3, 4, 5]; console.log(a.slice(1, 3), a.slice(-2), a.slice(), a.splice(1, 2), a, a.splice(1, 0, 'x', 'y'), a, a.splice(-1), a)
+const a = [3, 1, 10, 2]; console.log([...a].sort(), [...a].sort((x, y) => x - y), [...a].sort((x, y) => y - x), a.reverse(), a, ['b', 'a', 'C'].sort(), [true, false].sort())
+const a = [1, 2, 3]; console.log(a.map(x => x * 2), a.filter(x => x % 2), a.reduce((s, x) => s + x, 0), a.reduce((s, x) => s + x), a.find(x => x > 1), a.findIndex(x => x > 1), a.some(x => x > 2), a.every(x => x > 2), a.findLast(x => x < 3), a.findLastIndex(x => x > 5))
+const a = [1, [2, [3, [4]]]]; console.log(a.flat(), a.flat(2), a.flat(Infinity), [1, 2].flatMap(x => [x, x * 2]), [[1, 2], [3]].flat().length)
+console.log(Array.from('abc'), Array.from({ length: 3 }, (_, i) => i * 2), Array.of(7, 8), Array(3).fill(0), new Array(2, 3), Array.from(new Set([1, 1, 2])), Array.from(new Map([[1, 2]])), Array.isArray([]), Array.isArray('a'), Array.from([1, 2], x => x * 2))
+console.log([1, 2].concat([3], 4, [[5]]), [...[1, 2], ...[3]], [1, 2, 3].indexOf(4), [1, 2, 1].lastIndexOf(1), [1, 2, 3].fill(0, 1), [1, 2, 3].copyWithin(0, 1), [1, 2, 3].with(1, 9), [3, 1, 2].toSorted(), [1, 2, 3].toReversed(), [1, 2, 3].toSpliced(0, 1))
+const a = [1, 2, 3]; a.length = 1; console.log(a); a[3] = 4; console.log(a, a.length, 1 in a, a[1]); a.length = 0; console.log(a)
+const a = [1, , 3]; console.log(a.length, 1 in a, a[1], a.map(x => 1), Object.keys(a), a.indexOf(undefined), a.includes(undefined), JSON.stringify(a))
+const a = []; a[2] = 'x'; console.log(a, a.length, a.findIndex(x => x === undefined)); a.forEach((v, i) => console.log(i, v))
+console.log(Array(3), new Array(3).length, Array(3).join('-'), [, ,].length, Array.apply(null, Array(2)), [...Array(2)], Array(2).map(() => 1), Array.from(Array(2), () => 1))
+const a = ['a', 'b']; a.x = 1; console.log(a.length, Object.keys(a), a.x, JSON.stringify(a)); for (const k in a) console.log(k)
+const a = [1, 2, 3]; const b = a; b.push(4); const c = [...a]; c.push(5); console.log(a, a === b, a === c, [] === [], [1] == [1])
+const [x, y] = [1, 2, 3]; const [h, ...t] = 'abc'; console.log(x, y, h, t, Math.max(...[1, 5, 3]), [...'ab', ...[1]], [...new Set([1, 1])])
+const m = [[1, 2], [3, 4]]; console.log(m[1][0], m.map(r => r.map(x => x * 2)), m.flat().reduce((a, b) => a + b), m[0].concat(m[1]), m.length, m[0].length)
+const a = [5, 1, 4]; a.sort(); console.log(a); a.sort(() => 0); console.log(a); console.log([10, 9, 1].sort(), ['10', '9', '1'].sort((a, b) => a - b), [undefined, 3, null, 1].sort())
+const people = [{ n: 'B', a: 30 }, { n: 'A', a: 25 }, { n: 'C', a: 30 }]; console.log(people.sort((x, y) => x.a - y.a || x.n.localeCompare(y.n)).map(p => p.n).join(''))
+console.log([1, 2, 3].join(), [1, null, undefined, 2].join('-'), [[1, 2], [3]].join(';'), [].join(), [{}].join(), [1, 2, 3].reverse().join(''), ['a'].concat('b').join('+'))
+console.log([1, 2, 3].includes('2'), [1, 2, 3].indexOf('2'), [[1]].includes([1]), ['a', 'b'].includes('a', 1), [1, 2, 3].at(-4), [1, 2, 3].slice(5), [].pop(), [].shift(), [].reduce((a, b) => a, 'init'))
+try { [].reduce((a, b) => a + b) } catch (e) { console.log(e.name + ': ' + e.message) }
+try { new Array(-1) } catch (e) { console.log(e.name + ': ' + e.message) }
+try { [1, 2].with(5, 1) } catch (e) { console.log(e.name + ': ' + e.message) }
+[1, 2, 3].forEach((x, i, arr) => console.log(x, i, arr.length)); console.log([1, 2].forEach(x => x))
+console.log([1, 2, 3].map((x, i, arr) => x + i + arr.length), ['1', '2', '3'].map(Number), ['1', '2', '3'].map(parseInt), ['a', 'b'].map((x, i) => x + i), [1, 2].map(String), [0, 1, ''].filter(Boolean))
+console.log([1, 2, 3, 4].reduce((acc, x) => { acc[x % 2 ? 'odd' : 'even'].push(x); return acc }, { odd: [], even: [] }), [[1, 'a'], [2, 'b']].reduce((o, [k, v]) => ({ ...o, [k]: v }), {}))
+console.log([3, 1, 2].reduceRight((a, x) => a + x, ''), [1, 2, 3].entries().next(), [...[7, 8].keys()], [...[7, 8].values()], [...[7, 8].entries()], typeof [][Symbol.iterator])
+const a = [1, 2, 3]; a.forEach((x, i) => { if (i === 0) a.push(9) }); console.log(a); const b = [1, 2, 3]; console.log(b.map((x, i) => { if (i === 0) b.pop(); return x }))
+console.log(Array.prototype.slice.call('abc'), Array.prototype.map.call('abc', c => c + c), Array.from({ 0: 'a', 1: 'b', length: 2 }), Array.prototype.join.call({ 0: 'x', 1: 'y', length: 2 }, '+'))
+console.log([1, 2, 3].find(x => x > 5), [1, 2, 3].filter(x => x > 5), [].every(x => false), [].some(x => true), [1, 2, 3].findLast(x => x > 1), Object.groupBy([1, 2, 3], x => x % 2 ? 'odd' : 'even'))
+const a = [1, 2, 3]; delete a[1]; console.log(a, a.length, a[1], 1 in a)
+const a = Object.freeze([1, 2]); try { 'use strict'; a.push(3) } catch (e) { console.log(e.name + ': ' + e.message) } console.log(a, Object.isFrozen(a))
+console.log([1, [2, 3]].toString(), [1, 2].toLocaleString(), [null] + '', [undefined] + '', [[]] + '', [[], []] + '', [{}] + '', typeof ([] + []))
+console.log([3, 2, 1].sort() === [3, 2, 1].sort(), [1, 2, 3].lastIndexOf(3, -2), [1, 2, 3].indexOf(1, -1), [1, 2, 3].fill(7, -1), [1, 2, 3].flat(0), [0, 1, 2].findLastIndex(x => x === 0))
+const stack = []; stack.push(1); stack.push(2); const top = stack.pop(); const queue = [1, 2]; const front = queue.shift(); console.log(top, stack, front, queue)
+const a = [1, 2, 3, 4, 5, 6]; const chunk = (arr, n) => arr.length ? [arr.slice(0, n), ...chunk(arr.slice(n), n)] : []; console.log(chunk(a, 4), [...new Set([3, 1, 3])].sort(), a.filter((x, i, s) => s.indexOf(x) === i).length)
+const a = [1, 2, 3]; console.log(a.entries().toString(), Object.prototype.toString.call(a), Object.prototype.toString.call(null), Object.prototype.toString.call(new Date(0)), Object.prototype.toString.call(/x/), Object.prototype.toString.call(1))
+
+## objects
+const o = { a: 1, 'b-c': 2, 3: 'three', [`d${1}`]: 4 }; console.log(o.a, o['b-c'], o[3], o['3'], o.d1, o.missing, Object.keys(o), 'a' in o, o.hasOwnProperty('a'), Object.hasOwn(o, 'z'))
+const o = { b: 1, a: 2, 2: 'x', 1: 'y' }; console.log(Object.keys(o), Object.values(o), Object.entries(o), JSON.stringify(o))
+const o = { a: 1 }; o.b = 2; o['c'] = 3; delete o.a; console.log(o, delete o.zzz, Object.keys(o).length, o.a)
+const a = 1, b = 2; const o = { a, b, sum() { return this.a + this.b }, get double() { return this.a * 2 }, set v(x) { this.a = x } }; o.v = 5; console.log(o.sum(), o.double, Object.keys(o))
+const o = { a: 1, n: { x: 1 } }; const c = { ...o, b: 2 }; c.n.x = 9; c.a = 5; console.log(o, c, { ...o, a: 7 }, { ...null, ...undefined, ...'ab', ...[9] })
+const o = Object.assign({}, { a: 1 }, { b: 2 }, null); const t = { z: 0 }; console.log(o, Object.assign(t, { z: 1 }) === t, t, Object.assign([1, 2], [3]))
+const o = { a: 1 }; const f = Object.freeze(o); f.a = 2; f.b = 3; delete f.a; console.log(o, f === o, Object.isFrozen(o), Object.isSealed(o), Object.isExtensible(o))
+const o = Object.seal({ a: 1 }); o.a = 2; o.b = 3; delete o.a; console.log(o, Object.isSealed(o), Object.isFrozen(o)); const p = Object.preventExtensions({ a: 1 }); p.b = 1; delete p.a; console.log(p, Object.isExtensible(p))
+const o = {}; Object.defineProperty(o, 'x', { value: 1 }); Object.defineProperty(o, 'y', { value: 2, enumerable: true, writable: true }); o.x = 9; o.y = 9; console.log(o.x, o.y, Object.keys(o), JSON.stringify(o), Object.getOwnPropertyNames(o))
+const o = {}; Object.defineProperty(o, 'g', { get() { return 42 }, enumerable: true }); Object.defineProperties(o, { a: { value: 1, enumerable: true }, b: { value: 2 } }); console.log(o.g, Object.keys(o), o.b, Object.getOwnPropertyDescriptor(o, 'a'), Object.getOwnPropertyDescriptor(o, 'g').get !== undefined)
+console.log(Object.getOwnPropertyDescriptor({ a: 1 }, 'a'), Object.getOwnPropertyDescriptor([1], 'length'), Object.getOwnPropertyDescriptor('abc', 0), Object.getOwnPropertyDescriptors({ x: 1 }), Object.getOwnPropertyDescriptor({}, 'nope'))
+const proto = { hi() { return 'hi ' + this.n } }; const o = Object.create(proto); o.n = 'A'; console.log(o.hi(), Object.getPrototypeOf(o) === proto, proto.isPrototypeOf(o), o.hasOwnProperty('hi'), 'hi' in o, Object.keys(o))
+const o = Object.create(null); o.x = 1; console.log(Object.keys(o), 'toString' in o, Object.getPrototypeOf(o), typeof o.hasOwnProperty); const p = Object.create({}, { v: { value: 5, enumerable: true } }); console.log(p.v, Object.keys(p))
+const a = {}; const b = Object.setPrototypeOf({ own: 1 }, { inh: 2 }); console.log(b.inh, Object.keys(b), a.__proto__ === Object.prototype, Object.getPrototypeOf([]) === Array.prototype, Object.getPrototypeOf(Object.prototype))
+console.log(Object.entries({ a: 1, b: 2 }).map(([k, v]) => k + v), Object.fromEntries([['a', 1], ['b', 2]]), Object.fromEntries(new Map([['k', 'v']])), Object.fromEntries(Object.entries({ a: 1, b: 2 }).filter(([, v]) => v > 1)))
+const o = { a: 1 }; const same = o; console.log(o === same, { a: 1 } === { a: 1 }, JSON.stringify({ a: 1 }) === JSON.stringify({ a: 1 }), Object.is(o, same), o == same)
+const user = { name: 'A', address: { city: 'X' } }; const { name, address: { city }, age = 20 } = user; const copy = structuredClone(user); copy.address.city = 'Y'; console.log(name, city, age, user.address.city, copy.address.city)
+const o = { a: 1, b: { c: 2 } }; console.log(o?.b?.c, o.x?.c, o.b.c ?? 'd', o.z ?? 'd', o['b']['c'], 'c' in o.b, Object.keys(o.b), typeof o.b, o.b.constructor === Object)
+const o = { toString() { return 'custom' } }; console.log(`${o}`, o + '', String(o), [o].join(), ({}).toString(), ({}) + '', Object.prototype.toString.call([]), ({}).valueOf() !== null)
+const k = { id: 1 }; const o = {}; o[k] = 'v'; o[1] = 'one'; o[true] = 't'; o[null] = 'n'; o[undefined] = 'u'; o[[1, 2]] = 'arr'; console.log(Object.keys(o), o['[object Object]'], o['1'], o['1,2'])
+const o = { get x() { return this._x ?? 0 }, set x(v) { this._x = v * 2 } }; o.x = 5; console.log(o.x, o._x, Object.keys(o), JSON.stringify(o)); o.x++; console.log(o.x)
+const o = { a: 1, b: 2, c: 3 }; const { a, ...rest } = o; const picked = (({ a, c }) => ({ a, c }))(o); console.log(rest, picked, Object.keys(o).filter(k => o[k] > 1), Object.entries(o).length)
+const o = { count: 0, inc() { this.count++; return this } }; console.log(o.inc().inc().inc().count)
+const o = { a: undefined, b: null, c() {}, d: Symbol('s'), e: NaN, f: new Date(0), g: /x/, h: [undefined, () => 1], i: Infinity }; console.log(JSON.stringify(o))
+console.log(JSON.stringify({ a: [1, { b: 2 }] }, null, 2), JSON.stringify([1, 2], null, '--'), JSON.stringify({ a: 1, b: 2 }, ['a']), JSON.stringify('s'), JSON.stringify(null), JSON.stringify(undefined), JSON.stringify(() => 1))
+console.log(JSON.stringify({ a: 1, b: 'x', c: [1] }, (k, v) => typeof v === 'number' ? v * 2 : v), JSON.parse('{"a":1,"b":[1,2]}', (k, v) => typeof v === 'number' ? v + 1 : v), JSON.stringify({ d: new Date(0) }), JSON.stringify({ n: 1n === 1n }))
+console.log(JSON.parse('{"a":[1,2,{"b":null}]}').a[2].b, JSON.parse('"s"'), JSON.parse('1'), JSON.parse('null'), JSON.parse('[true]'), JSON.parse(' {"x" : 1 } ').x, typeof JSON.parse('{}'))
+try { JSON.parse('{bad json}') } catch (e) { console.log(e.name, e.message) }
+try { JSON.parse('') } catch (e) { console.log(e.name, e.message) }
+try { JSON.parse(undefined) } catch (e) { console.log(e.name, e.message) }
+try { const a = {}; a.self = a; JSON.stringify(a) } catch (e) { console.log(e.name, e.message.split('\n')[0]) }
+try { JSON.stringify({ n: 1n }) } catch (e) { console.log(e.name, e.message) }
+const deep = JSON.parse(JSON.stringify({ a: { b: [1, 2] }, d: new Date(0), u: undefined })); console.log(deep, typeof deep.d)
+console.log(Object.keys('ab'), Object.keys([4, 5]), Object.values('ab'), Object.entries([7]), Object.keys(5), Object.getOwnPropertyNames('ab'), Object.getOwnPropertyNames([1]))
+try { Object.keys(null) } catch (e) { console.log(e.name + ': ' + e.message) }
+try { Object.entries(undefined) } catch (e) { console.log(e.name + ': ' + e.message) }
+'use strict'; try { Object.freeze({ a: 1 }).a = 2 } catch (e) { console.log(e.name + ': ' + e.message) }
+'use strict'; try { const o = {}; Object.defineProperty(o, 'x', { value: 1 }); o.x = 2 } catch (e) { console.log(e.name + ': ' + e.message) }
+'use strict'; try { delete Object.prototype } catch (e) { console.log(e.name + ': ' + e.message) }
+try { Object.defineProperty(Object.freeze({}), 'x', { value: 1 }) } catch (e) { console.log(e.name + ': ' + e.message) }
+const s1 = Symbol('a'), s2 = Symbol('a'); const o = { [s1]: 1, n: 2 }; console.log(s1 === s2, s1.toString(), s1.description, o[s1], Object.keys(o), Object.getOwnPropertySymbols(o).length, Symbol.for('k') === Symbol.for('k'), JSON.stringify(o), typeof Symbol.iterator)
+console.log(Reflect.ownKeys({ a: 1, [Symbol('s')]: 2 }).length, Reflect.has({ a: 1 }, 'a'), Reflect.get({ a: 5 }, 'a'), Reflect.getPrototypeOf([]) === Array.prototype, typeof Reflect.apply, Reflect.apply(Math.max, null, [1, 2]), Reflect.construct(Date, [0]).getTime())
+const o = { a: 1 }; Reflect.set(o, 'b', 2); Reflect.deleteProperty(o, 'a'); Reflect.defineProperty(o, 'c', { value: 3, enumerable: true }); console.log(o, Reflect.ownKeys(o), Reflect.isExtensible(o))
+const p = new Proxy({ a: 1 }, { get: (t, k) => k in t ? t[k] : 'default', set(t, k, v) { t[k] = v * 2; return true }, has: () => true }); p.b = 5; console.log(p.a, p.zzz, p.b, 'anything' in p)
+const log = []; const p = new Proxy({}, { get(t, k, r) { log.push('get ' + String(k)); return Reflect.get(t, k, r) }, deleteProperty(t, k) { log.push('del ' + k); return delete t[k] }, ownKeys: () => ['x'] }); p.q; delete p.q; console.log(log, Reflect.ownKeys(p))
+const wm = new WeakMap(); const k = {}; wm.set(k, 1); const ws = new WeakSet([k]); console.log(wm.get(k), wm.has({}), ws.has(k), wm.delete(k), wm.has(k), typeof WeakRef, new WeakRef(k).deref() === k)
+const o = { a: 1 }; console.log(o.propertyIsEnumerable('a'), o.toLocaleString(), typeof o.valueOf, o.constructor.name, Object.name, Object.length, o.toString === Object.prototype.toString)
+const o = {}; o.__proto__ = { inherited: 1 }; console.log(o.inherited, Object.keys(o), ({ __proto__: null }).toString, ({ ['__proto__']: 1 }).__proto__ === 1)
+console.log(Object.entries({ x: 1 }).flat(), Object.keys({}).length === 0, !!{}, Boolean([]), JSON.stringify({}) === '{}', Object.keys(Object('ab')), Object(1) instanceof Number, Object(null), Object({ a: 1 }).a)
+const objs = [{ id: 1, tags: ['a'] }, { id: 2, tags: ['b', 'a'] }]; console.log(objs.find(o => o.id === 2).tags, objs.map(({ id }) => id), objs.flatMap(o => o.tags), objs.some(o => o.tags.includes('b')), Object.fromEntries(objs.map(o => [o.id, o])))
+const cache = {}; const getOrSet = (k, f) => k in cache ? cache[k] : (cache[k] = f()); getOrSet('a', () => 1); console.log(getOrSet('a', () => 2), cache, Object.entries(cache))
+const inventory = { apples: 3 }; inventory.apples += 2; inventory.pears ??= 0; inventory.pears++; inventory['kiwis'] ||= 10; console.log(inventory, Object.values(inventory).reduce((a, b) => a + b))
+var o = { valueOf() { return 1 } }; var d = new Date(0); console.log(o + 1, o == 1, o === 1, d - 0, typeof (d + 1), d == d.toString(), +d, d > -1)
+console.log(Object.groupBy(['apple', 'avocado', 'banana'], s => s[0]), Map.groupBy([1, 2, 3], x => x % 2).get(1), Object.entries(Object.groupBy([1, 2, 3], x => x > 1)))
+
+## classes
+class A { constructor(x) { this.x = x } get double() { return this.x * 2 } set double(v) { this.x = v / 2 } static make() { return new A(1) } toString() { return `A(${this.x})` } } const a = A.make(); a.double = 10; console.log(a.x, a.double, `${a}`, a + '', String(a), typeof A, a instanceof A, Object.keys(a))
+class A { hi() { return 'A' } } class B extends A { hi() { return super.hi() + 'B' } } class C extends B { hi() { return super.hi() + 'C' } } const c = new C(); console.log(c.hi(), c instanceof A, C.name, Object.getPrototypeOf(C) === B, c.constructor === C, C.prototype instanceof A)
+class A { constructor(n) { this.n = n } } class B extends A { constructor(n, m) { super(n); this.m = m } } console.log(new B(1, 2), new B(1, 2).n, JSON.stringify(new B(1, 2)))
+class A { constructor() { this.type = new.target.name } } class B extends A {} console.log(new A().type, new B().type)
+class A { x = 1; y = this.x + 1; static count = 0; static inc() { return ++A.count } #secret = 5; getSecret() { return this.#secret } static #priv() { return 'p' } static callPriv() { return A.#priv() } } console.log(new A().y, A.inc(), A.inc(), A.count, new A().getSecret(), A.callPriv(), Object.keys(new A()))
+class A { static #count = 0; static create() { A.#count++; return new A() } static get count() { return A.#count } } A.create(); A.create(); console.log(A.count)
+class A { #x = 1; has(o) { return #x in o } equals(o) { return this.#x === o.#x } } console.log(new A().has(new A()), new A().has({}), new A().equals(new A()))
+class Temp { static fromF(f) { return new Temp((f - 32) / 1.8) } constructor(c) { this.c = c } get f() { return this.c * 1.8 + 32 } } console.log(Temp.fromF(212).c, new Temp(0).f, Object.getOwnPropertyNames(Temp.prototype), typeof Temp.prototype.constructor)
+class A { m() { return this } } const { m } = new A(); try { console.log(m()) } catch (e) { console.log(e.message) } const b = new A(); console.log(b.m.call(5), b.m.bind(7)())
+class A { handler = () => this.name; name = 'arrow' } const { handler } = new A(); console.log(handler())
+try { class A { constructor() { this.x } } class B extends A { constructor() { this.y = 1; super() } } new B() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { class A {} A() } catch (e) { console.log(e.name + ': ' + e.message) }
+try { const a = new A(); class A {} } catch (e) { console.log(e.name + ': ' + e.message) }
+try { class A { #p = 1; static get(o) { return o.#p } } A.get({}) } catch (e) { console.log(e.name + ': ' + e.message) }
+class MyErr extends Error { constructor(msg, code) { super(msg); this.name = 'MyErr'; this.code = code } } try { throw new MyErr('bad', 42) } catch (e) { console.log(e.name, e.message, e.code, e instanceof MyErr, e instanceof Error, String(e), e.toString(), Object.keys(e), typeof e.stack) }
+class ValidationError extends Error {} const e = new ValidationError('x'); console.log(e.name, e.constructor.name, e instanceof ValidationError, `${e}`, Object.prototype.toString.call(e))
+class Stack extends Array { peek() { return this[this.length - 1] } } const s = new Stack(); s.push(1, 2); console.log(s.peek(), s.length, s instanceof Array, Array.isArray(s), s.map(x => x * 2) instanceof Stack)
+class A { static x = 1; static y = A.x + 1; static { A.z = A.y + 1 } } console.log(A.x, A.y, A.z, Object.keys(A))
+const A = class Named { who() { return Named.name } }; console.log(new A().who(), A.name, typeof Named)
+class A { ['computed' + 1]() { return 1 } static [Symbol.hasInstance](x) { return x === 1 } get [Symbol.toStringTag]() { return 'Tagged' } } console.log(new A().computed1(), 1 instanceof A, Object.prototype.toString.call(new A()), String(new A()))
+class Animal { speak() { return `${this.name} makes a sound` } constructor(name) { this.name = name } } class Dog extends Animal { speak() { return `${super.speak()} - woof` } } const d = new Dog('Rex'); console.log(d.speak(), d.hasOwnProperty('name'), d.hasOwnProperty('speak'), Object.getPrototypeOf(d) === Dog.prototype)
+class A { *[Symbol.iterator]() { yield 1; yield 2 } } console.log([...new A()], Array.from(new A()), Math.max(...new A()))
+class A { static create() { return new this() } } class B extends A {} console.log(B.create() instanceof B, A.create() instanceof B)
+class Shape { area() { throw new Error('not implemented') } describe() { return `${this.constructor.name} area ${this.area()}` } } class Sq extends Shape { constructor(s) { super(); this.s = s } area() { return this.s ** 2 } } console.log(new Sq(3).describe()); try { new Shape().describe() } catch (e) { console.log(e.message) }
+function Old(n) { this.n = n } Old.prototype.get = function () { return this.n }; class New extends Old { get() { return super.get() + 1 } } console.log(new New(1).get(), Old.prototype.isPrototypeOf(new New(1)))
+class A { set x(v) { console.log('set', v) } } const a = new A(); a.x = 1; console.log(a.x, 'x' in a, a.hasOwnProperty('x'))
+class A { constructor() { return Object.create(null) } } console.log(new A() instanceof A)
+class Counter { #n = 0; inc() { this.#n++; return this } get value() { return this.#n } } console.log(new Counter().inc().inc().value, console.log.name, typeof class {}.prototype)
+const mixin = Base => class extends Base { fly() { return 'fly' } }; class Bird extends mixin(Object) {} console.log(new Bird().fly())
+class A { static s = 'static'; i = 'instance' } class B extends A {} console.log(B.s, new B().i, Object.hasOwn(B, 's'), A.prototype.i)
+
+## errors
+const e = new Error('boom'); console.log(e.message, e.name, String(e), e instanceof Error, typeof e.stack, e.stack.split('\n')[0], Object.keys(e), JSON.stringify(e))
+console.log(new TypeError('t').name, new RangeError('r') instanceof Error, new Error('x', { cause: 'c' }).cause, Error('no new').message, new Error().message === '', TypeError.prototype.name, new SyntaxError('s').toString())
+function f() { throw new RangeError('out') } try { f() } catch (e) { if (e instanceof RangeError) console.log('range', e.message); else throw e } finally { console.log('done') }
+try { try { throw new Error('a') } catch (e) { throw new Error('b', { cause: e }) } } catch (e) { console.log(e.message, e.cause.message) }
+const e = new AggregateError([new Error('a'), new Error('b')], 'multi'); console.log(e.name, e.message, e.errors.length, e.errors[1].message)
+try { x.y } catch (e) { console.log(e.name, e.message, e.constructor === ReferenceError) }
+try { (123)() } catch (e) { console.log(e.name, e.message) }
+try { let a = 1; a() } catch (e) { console.log(e.name, e.message) }
+try { ({}).x.y.z } catch (e) { console.log(e.name, e.message) }
+try { [].x.y } catch (e) { console.log(e.name, e.message) }
+try { null[Symbol.iterator] } catch (e) { console.log(e.name, e.message) }
+try { const [a] = null } catch (e) { console.log(e.name, e.message) }
+try { for (const x of 5) {} } catch (e) { console.log(e.name, e.message) }
+try { for (const x of { a: 1 }) {} } catch (e) { console.log(e.name, e.message) }
+try { [...undefined] } catch (e) { console.log(e.name, e.message) }
+try { new Map([1, 2]) } catch (e) { console.log(e.name, e.message) }
+try { 'x' in 'string' } catch (e) { console.log(e.name, e.message) }
+try { ({}) instanceof 5 } catch (e) { console.log(e.name, e.message) }
+try { Symbol() + '' } catch (e) { console.log(e.name, e.message) }
+try { BigInt(1.5) } catch (e) { console.log(e.name, e.message) }
+try { (1).toFixed(101) } catch (e) { console.log(e.name, e.message) }
+try { 'a'.repeat(Infinity) } catch (e) { console.log(e.name, e.message) }
+try { new Array(1.5) } catch (e) { console.log(e.name, e.message) }
+try { decodeURIComponent('%') } catch (e) { console.log(e.name, e.message) }
+try { null.foo = 1 } catch (e) { console.log(e.name, e.message) }
+try { undefined[0] = 1 } catch (e) { console.log(e.name, e.message) }
+try { let o = {}; o.a.b = 1 } catch (e) { console.log(e.name, e.message) }
+try { new Date().foo() } catch (e) { console.log(e.name, e.message) }
+try { Math.foo() } catch (e) { console.log(e.name, e.message) }
+try { console.nope() } catch (e) { console.log(e.name, e.message) }
+try { [1].nope() } catch (e) { console.log(e.name, e.message) }
+try { 'x'.nope() } catch (e) { console.log(e.name, e.message) }
+try { const f = 5; f.call() } catch (e) { console.log(e.name, e.message) }
+try { let arr = [1, 2]; arr.forEach(undefined) } catch (e) { console.log(e.name, e.message) }
+try { new Promise() } catch (e) { console.log(e.name, e.message) }
+try { new Set(5) } catch (e) { console.log(e.name, e.message) }
+try { structuredClone(() => 1) } catch (e) { console.log(e.name) }
+try { throw new Error('with props') } catch (e) { e.extra = 1; console.log(e.extra, 'message' in e, e.hasOwnProperty('message'), Object.getOwnPropertyNames(e).sort()) }
+const err = (() => { try { throw new TypeError('t') } catch (e) { return e } })(); console.log(err.name, err instanceof TypeError, err instanceof Error, Object.prototype.toString.call(err), Error.prototype.toString.call(err))
+function assert(c, m) { if (!c) throw new Error(m || 'Assertion failed') } try { assert(1 === 2, 'math') } catch ({ message }) { console.log(message) }
+function parse(s) { try { return JSON.parse(s) } catch { return null } } console.log(parse('{"a":1}'), parse('nope'))
+try { throw new Error('a') } catch (e) { try { throw new Error('b') } catch (e2) { console.log(e.message, e2.message) } }
+const r = (() => { try { return 1 } finally { console.log('f') } })(); console.log(r)
+console.log((() => { try { throw 1 } catch (e) { return e + 1 } finally { } })(), (() => { l: try { return 1 } finally { break l } return 2 })())
+throw new Error('uncaught at top')
+throw 'a string'
+throw { code: 500 }
+null.x
+undefinedFunction()
+const o = {}; o.go()
+let n = 5; n()
+class V extends Error { constructor(m) { super(m); this.name = 'V' } } throw new V('custom')
+
+## iteration and generators
+function* g() { const x = yield 1; console.log('got', x); yield x * 2; return 'end' } const it = g(); console.log(it.next(), it.next(5), it.next(), it.next())
+function* count(n) { for (let i = 0; i < n; i++) yield i } console.log([...count(3)], Array.from(count(2)), Math.max(...count(4))); for (const x of count(2)) console.log(x)
+function* inf() { let i = 0; while (true) yield i++ } const [a, b, c] = inf(); const it = inf(); it.next(); console.log(a, b, c, it.next().value, it.return(9), it.next())
+function* a() { yield 1; yield 2 } function* b() { yield 0; const r = yield* a(); yield* [3, 4]; yield* 'ab' } console.log([...b()])
+const it = { from: 1, to: 3, [Symbol.iterator]() { let c = this.from, t = this.to; return { next: () => c <= t ? { value: c++, done: false } : { value: undefined, done: true } } } }; console.log([...it], Array.from(it), Math.max(...it)); for (const x of it) console.log(x)
+const m = new Map([['a', 1], ['b', 2]]); for (const [k, v] of m) console.log(k, v); console.log([...m.keys()], [...m.values()], [...m.entries()], [...m].length); m.forEach((v, k) => console.log(k, v))
+const it = [1, 2, 3][Symbol.iterator](); console.log(it.next(), [...it], it.next(), typeof it[Symbol.iterator], it[Symbol.iterator]() === it)
+function* g() { try { yield 1; yield 2 } finally { console.log('cleanup') } } for (const x of g()) { console.log(x); break }
+function* g() { try { yield 1 } catch (e) { console.log('caught', e); yield 'recovered' } } const it = g(); it.next(); console.log(it.throw('err'), it.next())
+function* take(n, it) { for (const x of it) { if (n-- <= 0) return; yield x } } function* nat() { let i = 0; while (true) yield i++ } console.log([...take(3, nat())])
+console.log(typeof (function* () {})().next, Object.prototype.toString.call((function* () {})()), (function* () {}).constructor.name, [...(function* () { yield* [1, 2] })()])
+function* g() { yield 1; yield 2; yield 3 } console.log(g().map(x => x * 2).toArray(), g().filter(x => x > 1).toArray(), g().take(2).toArray(), g().drop(1).toArray(), g().reduce((a, b) => a + b), g().some(x => x > 2), g().find(x => x > 1))
+console.log([1, 2, 3].values().map(x => x * 2).toArray(), Iterator.from([1, 2]).toArray(), typeof Iterator, [1, 2, 3].values().flatMap(x => [x, x]).toArray(), new Set([1, 2]).values().every(x => x > 0))
+const s = new Set([1, 2, 2, 3]); console.log(s.size, s.has(2), [...s], s.add(4) === s, s.delete(1), s.delete(9), [...s].map(x => x * 2)); s.forEach(v => console.log(v)); s.clear(); console.log(s.size)
+const a = new Set([1, 2, 3]), b = new Set([2, 3, 4]); console.log([...a.union(b)], [...a.intersection(b)], [...a.difference(b)], [...a.symmetricDifference(b)], a.isSubsetOf(b), a.isSupersetOf(new Set([1])), a.isDisjointFrom(new Set([9])))
+const m = new Map(); m.set('a', 1).set(1, 'one').set(NaN, 'nan'); const k = {}; m.set(k, 'obj'); console.log(m.size, m.get('a'), m.get(1), m.get('1'), m.get(NaN), m.get(k), m.get({}), m.has('a'), m.delete('a'), m.size, [...m.keys()].length)
+const m = new Map(Object.entries({ a: 1, b: 2 })); console.log(Object.fromEntries(m), [...m].map(([k, v]) => k + v), new Map([...m].filter(([, v]) => v > 1)).size, new Map(m) !== m, [...new Map([[1, 'a']]).entries()][0])
+const counts = new Map(); for (const c of 'hello') counts.set(c, (counts.get(c) || 0) + 1); console.log([...counts], Math.max(...counts.values()), [...counts].sort((a, b) => b[1] - a[1])[0])
+const counts = {}; for (const w of ['a', 'b', 'a']) counts[w] = (counts[w] ?? 0) + 1; console.log(counts, Object.entries(counts).sort(([, a], [, b]) => b - a)[0][0])
+console.log(new Set('hello').size, [...new Set([3, 1, 3])], new Set([NaN, NaN]).size, new Set([{}, {}]).size, new Set([[1], [1]]).size, new Map([[1, 2]]).get(1), Array.from(new Set([1, 2]), x => x * 2))
+const entries = Object.entries({ a: 1 }); const it = entries[Symbol.iterator](); const first = it.next(); console.log(first.value, first.done, it.next().done)
+const o = { *[Symbol.iterator]() { yield* [1, 2, 3] } }; const [x, ...rest] = o; console.log(x, rest, [...o].length, Array.from(o, v => v * 2))
+console.log(Array.from({ length: 3 }).map((_, i) => i), [...Array(3).keys()], Array.from(Array(3).keys(), i => i + 1), Object.entries(['a', 'b']).map(([i, v]) => i + v), [...'ab'].entries().next().value)
+
+## async
+console.log(1); setTimeout(() => console.log(4), 0); Promise.resolve().then(() => console.log(3)); console.log(2)
+const wait = ms => new Promise(r => setTimeout(r, ms)); async function main() { console.log('a'); await wait(10); console.log('b'); return 'c' } main().then(console.log); console.log('sync')
+async function f() { throw new Error('async fail') } f().catch(e => console.log('caught', e.message)).finally(() => console.log('finally'))
+async function f() { try { await Promise.reject(new Error('r')) } catch (e) { console.log(e.message) } finally { console.log('fin') } return 1 } f().then(v => console.log(v))
+Promise.all([1, Promise.resolve(2), new Promise(r => setTimeout(() => r(3), 5))]).then(v => console.log(v)); Promise.race([new Promise(r => setTimeout(() => r('slow'), 10)), new Promise(r => setTimeout(() => r('fast'), 1))]).then(v => console.log(v))
+Promise.allSettled([Promise.resolve(1), Promise.reject(new Error('x'))]).then(r => console.log(r.map(x => x.status), r[1].reason.message)); Promise.any([Promise.reject(1), Promise.resolve(2)]).then(v => console.log(v))
+Promise.any([Promise.reject(new Error('a'))]).catch(e => console.log(e.name, e.errors.length, e.message))
+Promise.resolve(1).then(x => x + 1).then(x => { throw new Error('mid') }).then(() => console.log('skipped')).catch(e => { console.log(e.message); return 'recovered' }).then(v => console.log(v))
+const p = new Promise((res, rej) => { res(1); res(2); rej(3) }); p.then(v => console.log(v)); console.log(p instanceof Promise, typeof p.then, Object.prototype.toString.call(p))
+async function a() { return 1 } async function b() { const x = await a(); const y = await 2; return x + y } b().then(v => console.log(v, a() instanceof Promise))
+const results = []; async function run() { for (const n of [1, 2, 3]) { results.push(await Promise.resolve(n * 2)) } console.log(results) } run()
+async function run() { const rs = await Promise.all([1, 2, 3].map(async n => n * 2)); console.log(rs) } run()
+setTimeout(() => console.log('t1'), 10); setTimeout(() => console.log('t0'), 0); const id = setTimeout(() => console.log('never'), 5); clearTimeout(id); let n = 0; const iv = setInterval(() => { console.log('tick', ++n); if (n === 2) clearInterval(iv) }, 3)
+setTimeout((a, b) => console.log(a + b), 0, 1, 2); queueMicrotask(() => console.log('micro')); console.log(typeof setTimeout(() => {}, 0))
+async function* gen() { yield 1; await null; yield 2 } (async () => { for await (const x of gen()) console.log(x); const it = gen(); console.log(await it.next()) })()
+(async () => { for await (const x of [Promise.resolve(1), 2]) console.log(x) })()
+const sleep = (ms, v) => new Promise(r => setTimeout(() => r(v), ms)); (async () => { const t = await Promise.race([sleep(5, 'a'), sleep(1, 'b')]); const [x, y] = await Promise.all([sleep(2, 1), sleep(1, 2)]); console.log(t, x, y) })()
+const { promise, resolve } = Promise.withResolvers(); promise.then(v => console.log(v)); resolve('withResolvers')
+new Promise((_, rej) => rej(new Error('e'))).then(() => console.log('no'), e => console.log('second arg', e.message)); Promise.reject(1).catch(() => {}).then(() => console.log('after catch'))
+const thenable = { then(res) { res('thenable') } }; Promise.resolve(thenable).then(v => console.log(v)); (async () => console.log(await thenable))()
+async function f() { await null; console.log('f1'); await null; console.log('f2') } async function g() { await null; console.log('g1'); await null; console.log('g2') } f(); g(); console.log('main')
+const p = Promise.resolve(1); p.then(() => console.log('a')); p.then(() => console.log('b')); Promise.resolve().then(() => console.log('c')).then(() => console.log('e')); p.then(() => console.log('d'))
+class Api { async get() { return { ok: true } } static async make() { return new Api() } } (async () => { const api = await Api.make(); console.log((await api.get()).ok) })()
+const o = { async m() { return this.v }, v: 7, am: async () => 8 }; o.m().then(console.log); o.am().then(v => console.log(v))
+async function retry(fn, n) { for (let i = 0; i < n; i++) { try { return await fn(i) } catch (e) { console.log('retry', i) } } throw new Error('failed') } retry(async i => { if (i < 2) throw 1; return 'ok' }, 3).then(console.log)
+const delay = ms => new Promise(r => setTimeout(r, ms)); (async () => { console.log('start'); await delay(100); console.log('after 100'); await Promise.all([delay(50), delay(20)]); console.log('end') })()
+const x = await Promise.resolve(5); console.log(x)
+
+## dates
+const d = new Date(2024, 0, 15, 10, 30); console.log(d.getFullYear(), d.getMonth(), d.getDate(), d.getDay(), d.getHours(), d.getMinutes(), d.toISOString(), d.getTime())
+const d = new Date('2024-03-10T12:00:00Z'); console.log(d.toISOString(), d.getUTCDay(), d.toJSON(), JSON.stringify({ d }), d.valueOf(), +d, d.getTimezoneOffset(), typeof Date.now(), new Date(0).toISOString())
+const d = new Date(2024, 0, 31); d.setMonth(1); console.log(d.getMonth(), d.getDate()); d.setDate(d.getDate() + 30); console.log(d.toISOString().slice(0, 10)); d.setFullYear(2025); d.setHours(0, 0, 0, 0); console.log(d.getFullYear())
+const a = new Date(2024, 0, 1), b = new Date(2024, 0, 8); console.log((b - a) / 864e5, a < b, a.getTime() === new Date(a).getTime(), a === new Date(a), Math.round((b - a) / (1000 * 60 * 60 * 24)))
+console.log(new Date('nope').getTime(), isNaN(new Date('x')), String(new Date(NaN)), new Date(2024, 1, 30).getDate(), new Date(2024, 11, 31, 23, 59, 60).getFullYear(), Date.UTC(2024, 0, 1), Date.parse('2024-01-01T00:00:00Z'))
+const d = new Date(Date.UTC(2024, 4, 5, 6, 7, 8)); console.log(d.toLocaleDateString('en-US', { timeZone: 'UTC' }), d.toLocaleTimeString('en-US', { timeZone: 'UTC' }), d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }), d.toUTCString())
+const d = new Date(0); console.log(d.toString(), d.toDateString(), d.toTimeString().slice(0, 8), `${d}`.length > 10, d + 1 === d.toString() + '1', typeof (d - 1), new Intl.DateTimeFormat('en-US', { timeZone: 'UTC' }).format(d))
+
+## regex
+console.log(/a/.test('cat'), /^a/.test('cat'), /\d{3}-\d{4}/.exec('555-1234')[0], /(a)(b)?/.exec('ac'), 'a.b'.split('.'), /[aeiou]/gi.flags, /x/y.sticky, /a/.source, String(/a\/b/g), new RegExp('a+', 'g').test('caat'), new RegExp('\\d').source)
+const re = /o/g; console.log(re.test('foo'), re.lastIndex, re.test('foo'), re.lastIndex, re.test('foo'), re.lastIndex); let m; const r2 = /\d/g; while ((m = r2.exec('a1b2')) !== null) console.log(m[0], m.index)
+console.log('2024-03-10'.replace(/(\d+)-(\d+)-(\d+)/, '$3/$2/$1'), 'aBc'.replace(/[a-z]/g, c => c.toUpperCase()), 'x'.replace(/(?<l>x)/, '[$<l>]'), 'a b'.replace(/(\w) (\w)/, (m, p1, p2, off, str) => p2 + p1 + off + str.length), 'abc'.replace(/b/, '$&$&'), 'abc'.replace(/b/, "$`|$'"))
+const { groups: { year, month } } = /(?<year>\d{4})-(?<month>\d{2})/.exec('2024-03'); console.log(year, month, 'a1'.match(/(?<l>[a-z])(?<d>\d)/).groups.d, [...'a1b2'.matchAll(/([a-z])(\d)/g)].map(m => m[1] + m[2]))
+console.log(/^[\w.+-]+@\w+\.\w{2,}$/.test('a.b@c.io'), /^\s*$/.test('  '), /colou?r/.test('color'), /(?=.*\d)(?=.*[a-z]).{6,}/.test('abc123'), /\bcat\b/.test('a cat!'), /^(?!.*bad).*$/.test('good'), /\p{L}+/u.test('é'), /(?<=\$)\d+/.exec('$42')[0])
+console.log('a, b;c'.split(/[,;]\s*/), 'one  two'.split(/\s+/), 'CSV,line'.match(/[^,]+/g), 'aaa'.match(/a/g).length, 'abc'.match(/(?:a)(b)/).length, 'x'.match(/y/g), 'Hello'.search(/l/), 'a\nb'.match(/^b$/m)[0], /a.c/s.test('a\nc'))
+try { new RegExp('[') } catch (e) { console.log(e.name, e.message) }
+
+## console and misc
+console.log(); console.log(''); console.log(undefined, null, true, 1, 'str', [1, 'a', [2]], { a: 1, b: { c: [1] } }, () => 1, Symbol('s'), 10n, new Map([[1, 2]]), new Set([1]), new Date(0), /re/g, new Error('e').message, NaN, -0)
+console.info('info'); console.warn('warn'); console.error('error'); console.debug('debug')
+console.table([{ a: 1, b: 2 }, { a: 3, b: 4 }]); console.table(['x', 'y']); console.dir({ a: 1 })
+console.group('G'); console.log('inside'); console.groupEnd(); console.assert(1 === 2, 'assert failed'); console.assert(true, 'hidden'); console.count(); console.count('x'); console.count(); console.countReset(); console.count()
+console.time('t'); console.timeEnd('t'); console.trace === undefined; console.clear; console.log(typeof console.table, typeof console.group, typeof console.time, typeof console.assert)
+var result = eval('1 + 2'); console.log(result)
+const f = new Function('a', 'b', 'return a + b'); console.log(f(1, 2))
+with ({ x: 1 }) { console.log(x) }
+console.log(typeof window, typeof document, typeof process, typeof require, typeof module, typeof alert, typeof fetch, typeof localStorage, typeof navigator)
+console.log(typeof structuredClone, typeof queueMicrotask, typeof setTimeout, typeof TextEncoder, typeof URL, typeof atob, typeof performance, typeof crypto, typeof AbortController)
+console.log(btoa('hi'), atob('aGk='), new URL('https://a.com/p?q=1#h').searchParams.get('q'), new URLSearchParams({ a: 1 }).toString(), typeof performance.now())
+const u8 = new Uint8Array([1, 2, 300]); console.log(u8, u8.length, u8[2], Array.from(u8), new Float64Array(2), new Uint8Array(2).fill(7).join(), new ArrayBuffer(8).byteLength)
+console.log(Symbol.iterator.toString(), Symbol('d').description, Symbol.for('x').toString(), Symbol.keyFor(Symbol.for('x')), typeof Symbol.asyncIterator, Object(Symbol()) instanceof Symbol)
+debugger; console.log('after debugger'); ;;; {} ; console.log('empty statements')
+console.log(Number.MAX_SAFE_INTEGER + 2, 2 ** 1024, -(2 ** 1024), 1 / 3, 100 / 3, 0.1 + 0.2, 1e21 + 1, 123456789 * 987654321)
+// comment only
+/* block */ console.log('after comment') // trailing
+var a = 1; var a = 2; function a() {} console.log(a); var undefined = 5; console.log(undefined)
+console.log(typeof alert === 'undefined' ? 'no alert' : alert('hi'), typeof prompt, typeof confirm)
+const t = `a${1}${'b'}${[1, 2]}${{}}${null}${undefined}${true}${() => 1}`; console.log(t.slice(0, 30), `nested ${`inner ${1 + 1}`}`, `\${escaped}`, `a\tb`.length)
+function tag(s, ...v) { return s.raw.join('|') + v.join(',') } console.log(tag`a${1}b${2}c`, tag``, tag`\n`, String.raw`\n${1}`)
+console.log(isNaN, typeof isNaN, parseInt.name, Math.max.length, [].push.name, (() => {}).constructor === Function, typeof Function.prototype, Function.prototype.name === '')
+console.log([1, 2, 3].map(Math.sqrt).map(Math.round), ['a', 'b'].map(String.prototype.toUpperCase.call, String.prototype.toUpperCase), [' a '].map(Function.prototype.call, String.prototype.trim), [1.5].map(Math.floor))
+const { log } = console; log('destructured log'); const print = console.log; print('alias'); const bound = console.log.bind(console, 'prefix'); bound('x'); [1, 2].forEach(console.log)
+console.log(void 0 === undefined, null === undefined, typeof null, null instanceof Object, undefined?.x, null?.[0], (null ?? undefined) ?? 'both', [null, undefined].map(x => x ?? 'd'), [undefined].toString() === '')
+import x from 'y'; console.log(x)
+export const a = 1; console.log(a)
+console.log(new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' }).format(new Date(0)), new Intl.PluralRules('en-US').select(1), new Intl.ListFormat('en', { type: 'conjunction' }).format(['a', 'b', 'c']), new Intl.RelativeTimeFormat('en').format(-1, 'day'))
+console.log(Number('１'), 'a'.localeCompare('B', undefined, { sensitivity: 'base' }), ['b', 'a', 'C'].sort((x, y) => x.localeCompare(y)), ['é', 'e', 'z'].sort(new Intl.Collator('en').compare))
+
+## beginner programs
+function isPrime(n) { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true } console.log([...Array(20).keys()].filter(isPrime))
+for (let i = 1; i <= 15; i++) console.log(i % 15 === 0 ? 'FizzBuzz' : i % 3 === 0 ? 'Fizz' : i % 5 === 0 ? 'Buzz' : i)
+const isPal = s => { const c = s.toLowerCase().replace(/[^a-z0-9]/g, ''); return c === [...c].reverse().join('') }; console.log(isPal('A man, a plan, a canal: Panama'), isPal('nope'))
+function factorial(n) { return n <= 1 ? 1 : n * factorial(n - 1) } function gcd(a, b) { return b ? gcd(b, a % b) : a } console.log(factorial(10), gcd(48, 18), factorial(20), factorial(25))
+function bubble(a) { a = [...a]; for (let i = 0; i < a.length; i++) for (let j = 0; j < a.length - i - 1; j++) if (a[j] > a[j + 1]) [a[j], a[j + 1]] = [a[j + 1], a[j]]; return a } console.log(bubble([5, 2, 9, 1]))
+function bs(a, t) { let lo = 0, hi = a.length - 1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (a[mid] === t) return mid; a[mid] < t ? lo = mid + 1 : hi = mid - 1 } return -1 } console.log(bs([1, 3, 5, 7, 9], 7), bs([1, 3], 2))
+const words = 'the quick brown the lazy the'.split(' '); const freq = words.reduce((m, w) => (m[w] = (m[w] || 0) + 1, m), {}); console.log(freq, Object.keys(freq).sort((a, b) => freq[b] - freq[a])[0])
+const cart = [{ name: 'A', price: 10, qty: 2 }, { name: 'B', price: 5.5, qty: 1 }]; const total = cart.reduce((s, { price, qty }) => s + price * qty, 0); console.log(`Total: $${total.toFixed(2)}`, cart.map(i => `${i.name} x${i.qty}`).join(', '))
+const todos = []; const add = t => todos.push({ id: todos.length + 1, t, done: false }); add('a'); add('b'); todos.find(x => x.id === 1).done = true; console.log(todos.filter(x => !x.done).map(x => x.t), todos)
+function flatten(a) { return a.reduce((f, x) => Array.isArray(x) ? [...f, ...flatten(x)] : [...f, x], []) } function deepEqual(a, b) { return a === b || (typeof a === 'object' && typeof b === 'object' && a && b && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => deepEqual(a[k], b[k]))) } console.log(flatten([1, [2, [3]]]), deepEqual({ a: [1] }, { a: [1] }))
+const fibs = [0, 1]; while (fibs.length < 10) fibs.push(fibs.at(-1) + fibs.at(-2)); console.log(fibs, fibs.filter(x => x % 2 === 0).reduce((a, b) => a + b))
+let s = ''; for (let i = 1; i <= 3; i++) { s += ' '.repeat(3 - i) + '*'.repeat(2 * i - 1) + '\n' } console.log(s)
+const grades = { ana: [90, 80], bo: [70, 60] }; for (const [name, gs] of Object.entries(grades)) { const avg = gs.reduce((a, b) => a + b) / gs.length; console.log(`${name}: ${avg >= 80 ? 'pass' : 'fail'} (${avg})`) }
+const m = [[1, 2, 3], [4, 5, 6]]; const t = m[0].map((_, c) => m.map(r => r[c])); console.log(t, m.map(r => r.join(' ')).join('\n'))
+function range(a, b, step = 1) { const out = []; for (let i = a; step > 0 ? i < b : i > b; i += step) out.push(i); return out } console.log(range(0, 5), range(5, 0, -2), range(0, 1, 0.25))
+const account = { balance: 100, deposit(n) { if (n <= 0) throw new Error('Invalid amount'); this.balance += n; return this }, withdraw(n) { if (n > this.balance) throw new Error('Insufficient funds'); this.balance -= n; return this } }; try { account.deposit(50).withdraw(500) } catch (e) { console.log(e.message, account.balance) }
+function countdown(n) { if (n < 0) return; console.log(n); countdown(n - 1) } countdown(3); const sumTo = n => n === 0 ? 0 : n + sumTo(n - 1); console.log(sumTo(100)); const pow = (b, e) => e === 0 ? 1 : b * pow(b, e - 1); console.log(pow(2, 10))
+const vowels = [...'Programming is fun'].filter(c => 'aeiou'.includes(c.toLowerCase())).length; const rev = 'hello world'.split(' ').map(w => [...w].reverse().join('')).join(' '); const cap = 'hello world'.replace(/\b\w/g, c => c.toUpperCase()); console.log(vowels, rev, cap)
+const temp = 22; let msg; if (temp > 30) { msg = 'hot' } else if (temp > 20) { msg = 'warm' } else { msg = 'cold' } console.log(msg, temp > 20 && temp < 30, temp % 2 === 0 ? 'even' : 'odd')
+function hanoi(n, a, b, c) { return n === 0 ? 0 : hanoi(n - 1, a, c, b) + 1 + hanoi(n - 1, c, b, a) } function perms(s) { return s.length <= 1 ? [s] : [...s].flatMap((c, i) => perms(s.slice(0, i) + s.slice(i + 1)).map(p => c + p)) } console.log(hanoi(5, 'A', 'B', 'C'), perms('abc'))
+const anagrams = (a, b) => [...a].sort().join('') === [...b].sort().join(''); const uniq = a => [...new Set(a)]; const maxBy = (a, f) => a.reduce((m, x) => f(x) > f(m) ? x : m); console.log(anagrams('listen', 'silent'), uniq([1, 1, 2]), maxBy(['a', 'ccc', 'bb'], s => s.length))
+class Node { constructor(v) { this.v = v; this.next = null } } class List { constructor() { this.head = null; this.size = 0 } add(v) { const n = new Node(v); if (!this.head) this.head = n; else { let c = this.head; while (c.next) c = c.next; c.next = n } this.size++; return this } *[Symbol.iterator]() { let c = this.head; while (c) { yield c.v; c = c.next } } } console.log([...new List().add(1).add(2).add(3)])
+const tree = { v: 1, kids: [{ v: 2, kids: [{ v: 4, kids: [] }] }, { v: 3, kids: [] }] }; const sum = t => t.v + t.kids.reduce((s, k) => s + sum(k), 0); const depth = t => 1 + Math.max(0, ...t.kids.map(depth)); console.log(sum(tree), depth(tree))
+const debounced = []; function memoize(fn) { const cache = new Map(); return n => cache.has(n) ? cache.get(n) : (cache.set(n, fn(n)), cache.get(n)) } const sq = memoize(n => { debounced.push(n); return n * n }); sq(4); sq(4); console.log(sq(4), debounced)
+const str = 'a1b2c3'; let digits = 0, letters = ''; for (const ch of str) { if (ch >= '0' && ch <= '9') digits += Number(ch); else letters += ch } console.log(digits, letters, [...str].filter(c => !isNaN(c)).map(Number))
+const date = new Date(2024, 1, 29); const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; console.log(days[date.getDay()], `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`)

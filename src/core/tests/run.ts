@@ -291,7 +291,7 @@ const engineLogs = (steps: ExecStep[], failed: boolean): Plain[][] => {
 }
 
 // What the engine ends with.
-const engineOutcome = (code: string, names: string[] = []): Outcome => {
+export const engineOutcome = (code: string, names: string[] = []): Outcome => {
     const steps = runEngine(code)
     const last = steps[steps.length - 1]
     const failed = last.bubbleUp === 'throw'
@@ -327,11 +327,11 @@ type NodeTimer = {
 // each time code in the context is over, so promise jobs run in Node's own order. Timers wait on
 // a clock that jumps, like the engine's: the next one runs when nothing else is left, and two
 // with the same time run in the order they were set. A wait under 1 ms counts as 1 ms, as in Node.
-const nodeOutcome = (code: string, names: string[] = []): Outcome => {
+export const nodeOutcome = (code: string, names: string[] = []): Outcome => {
     const logs: Plain[][] = []
-    const console = Object.fromEntries(PRINTS.map(type => [type, (...values: unknown[]) => {
-        logs.push([type, ...values.map(value => nodeToPlain(value))])
-    }]))
+    const print = (type: string, values: unknown[]) => {
+        logs.push([type, ...[...values].map(value => nodeToPlain(value))])
+    }
     const timers: NodeTimer[] = []
     let clock = 0
     let lastId = 0
@@ -352,10 +352,18 @@ const nodeOutcome = (code: string, names: string[] = []): Outcome => {
         if (running && running.id === id) running.cleared = true
     }
     // structuredClone comes from the browser or Node, not from JavaScript itself: a new context lacks it.
-    const sandbox: Record<string, unknown> = { console, structuredClone, setTimeout: set(false), setInterval: set(true), clearTimeout: clear, clearInterval: clear }
+    const sandbox: Record<string, unknown> = { print, structuredClone, setTimeout: set(false), setInterval: set(true), clearTimeout: clear, clearInterval: clear }
     const context = vm.createContext(sandbox, { microtaskMode: 'afterEvaluate' })
     // queueMicrotask is Node's own, not the language's: a new context has none.
     vm.runInContext('globalThis.queueMicrotask = fn => { Promise.resolve().then(fn) }', context)
+    // The console's functions are made inside the context too. A promise job runs in the queue of
+    // the place its function was made in: `.then(console.log)` with a function from outside the
+    // context would print after everything else, or never.
+    vm.runInContext(`{
+        const print = globalThis.print
+        delete globalThis.print
+        globalThis.console = Object.fromEntries(${JSON.stringify(PRINTS)}.map(type => [type, (...values) => { print(type, values) }]))
+    }`, context)
     try {
         vm.runInContext(code, context, { timeout: 2000 })
         while (timers.length > 0) {
