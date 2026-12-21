@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.72.1 (2026-12-21)
+
+The code editor comes with the app instead of a CDN: no more editor errors on some loads, and it works where CDNs are blocked.
+
+### Fixes
+
+- **editor:** ship the editor with the app instead of loading it from a CDN (a47f78c)
+
 ## 2.72.0 (2026-12-21)
 
 Code with `export` runs: the declaration behind it works like any other line, and a sentence says what export is for. An `import` stops the run with a plain message and its line, since the simulator runs one file on its own. A line like `let a = 1, b = 2` now names the right variable at each step.
