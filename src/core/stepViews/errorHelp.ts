@@ -47,7 +47,7 @@ const readName = (memory: Memory, name: string): JSValue | undefined =>
     listScopes(memory).find(scope => hasOwn(scope.variables, name))?.variables[name].value
 
 // The names of JavaScript's own that beginners use most, for "did you mean".
-const KNOWN_GLOBALS = ['console', 'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date', 'Map', 'Set', 'Promise', 'Symbol', 'Error', 'parseInt', 'parseFloat', 'isNaN', 'setTimeout', 'setInterval', 'undefined', 'Infinity', 'NaN']
+const KNOWN_GLOBALS = ['console', 'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date', 'Map', 'Set', 'Promise', 'Symbol', 'Error', 'parseInt', 'parseFloat', 'isNaN', 'setTimeout', 'setInterval', 'alert', 'prompt', 'confirm', 'undefined', 'Infinity', 'NaN']
 
 const PROTOTYPES: Record<string, string> = { string: 'String.prototype', number: 'Number.prototype', boolean: 'Boolean.prototype', bigint: 'BigInt.prototype', symbol: 'Symbol.prototype' }
 const COLLECTIONS: Record<string, string> = { map: 'Map.prototype', set: 'Set.prototype', weakmap: 'WeakMap.prototype', weakset: 'WeakSet.prototype' }
@@ -246,6 +246,11 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
 
 /* The errors */
 
+// Names that a browser gives a page, and names that Node.js gives a program. JavaScript itself
+// does not have them, and neither does the simulator.
+const PAGE_NAMES = ['document', 'window', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage', 'fetch', 'XMLHttpRequest', 'requestAnimationFrame', 'addEventListener', 'Image', 'Audio']
+const NODE_NAMES = ['require', 'process', 'module', 'exports', '__dirname', '__filename', 'Buffer']
+
 type Help = { name: string, message: RegExp, say: (site: ErrorSite, match: RegExpMatchArray) => string | undefined }
 
 // The object of `a.b`, `a.b = 1`, `a.b++` or `a.b()`: the part that has to be an object.
@@ -324,6 +329,8 @@ const HELP: Help[] = [
         name: 'ReferenceError',
         message: /^(.+) is not defined$/,
         say: (site, [, name]) => {
+            if (PAGE_NAMES.includes(name)) return `${name} belongs to a web page in a browser. This simulator runs JavaScript on its own, with no page around it, so ${name} is not there.`
+            if (NODE_NAMES.includes(name)) return `${name} belongs to Node.js, a program that runs JavaScript outside the browser. This simulator does not have it.`
             const known = [...listScopes(site.memory).flatMap(scope => Object.keys(scope.variables)), ...KNOWN_GLOBALS]
             const close = findClose(name, known)
             if (!close) return `No variable is named ${name} here. Make it first with let or const, or check the spelling.`
