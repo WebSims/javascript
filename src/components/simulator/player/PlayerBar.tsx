@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { PlayIcon, PauseIcon, RotateCcwIcon, SkipBackIcon, SkipForwardIcon, RedoDotIcon, ArrowUpFromDotIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -6,7 +6,8 @@ import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Kbd } from '@/components/ui/kbd'
 import { isOnControl } from '@/lib/keyboard'
-import { isPlayerUsed, markPlayerUsed } from '@/lib/storage'
+import { isPlayerUsed, markPlayerUsed, readPlaySpeed, savePlaySpeed } from '@/lib/storage'
+import { getNextPlaySpeed, getPlaySpeed } from '@/configs/playSpeeds'
 import StepSlider from './StepSlider'
 import StepNote from './StepNote'
 
@@ -154,6 +155,8 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
         currentStep,
         totalSteps,
         isRunning,
+        speed,
+        setSpeed,
     } = useSimulatorStore()
 
     // Disable player controls when there's an AST error or no current step, and while a program runs
@@ -180,6 +183,22 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
         if (isFree && hasMoved) markPlayerUsed()
     }, [isFree, hasMoved])
     const hasHint = isNew && !isDisabled
+
+    // One button changes how fast Play goes: slow, normal, fast, and slow again. The choice is
+    // kept for the next visit. It is taken up here and not by the player itself, so that a
+    // speed is only ever in use where this button can change it. The new speed is said to a
+    // screen reader.
+    useLayoutEffect(() => {
+        setSpeed(getPlaySpeed(readPlaySpeed()).stepsASecond)
+    }, [setSpeed])
+    const playSpeed = getPlaySpeed(speed)
+    const nextSpeed = getNextPlaySpeed(speed)
+    const [saidSpeed, setSaidSpeed] = useState('')
+    const handleSpeed = () => {
+        setSpeed(nextSpeed.stepsASecond)
+        savePlaySpeed(nextSpeed.stepsASecond)
+        setSaidSpeed(`Speed: ${nextSpeed.name}`)
+    }
 
     // Space plays and pauses, like a video. A button or a link the keyboard is on keeps its Space.
     useHotkeys('space', event => {
@@ -231,6 +250,17 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
                 <PlayerButton label="Finish this call" caption="Finish call" hint={<>Finish this call <Kbd>Shift</Kbd><Kbd>↑</Kbd></>} isDisabled={isDisabled} onPress={stepOut}>
                     <ArrowUpFromDotIcon size={20} />
                 </PlayerButton>
+
+                <PlayerButton
+                    label={`Speed: ${playSpeed.name}`}
+                    caption="Speed"
+                    hint={<>Speed: {playSpeed.name}. Press for {nextSpeed.name.toLowerCase()}</>}
+                    isDisabled={isDisabled}
+                    onPress={handleSpeed}
+                >
+                    <span aria-hidden='true' className='flex h-5 w-8 items-center justify-center text-[13px] font-bold tabular-nums leading-none max-lg:text-sm'>{playSpeed.mark}</span>
+                </PlayerButton>
+                <span role='status' className='sr-only'>{saidSpeed}</span>
             </div>
 
             <div className='order-2 w-full short:order-1 px-1 lg:px-2'>

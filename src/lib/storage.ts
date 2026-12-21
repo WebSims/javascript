@@ -1,7 +1,9 @@
-// What the playground keeps on this device: the learner's code, and which first-visit notes are done.
+// What the playground keeps on this device: the learner's code, which first-visit notes are
+// done, and how fast Play goes.
 const FILES_KEY = 'simulatorFiles'
 const WELCOME_KEY = 'welcomeSeen'
 const PLAYER_KEY = 'playerUsed'
+const SPEED_KEY = 'playSpeed'
 
 // The browser can refuse its storage, in a private window for one. The page then works
 // without it.
@@ -47,3 +49,11 @@ export const markWelcomeSeen = () => write(WELCOME_KEY, '1')
 export const isPlayerUsed = () => read(PLAYER_KEY) !== null
 
 export const markPlayerUsed = () => write(PLAYER_KEY, '1')
+
+// The speed of Play that the learner chose, in steps a second, or null when none was chosen.
+export const readPlaySpeed = (): number | null => {
+    const saved = read(SPEED_KEY)
+    return saved === null ? null : Number(saved)
+}
+
+export const savePlaySpeed = (stepsASecond: number) => write(SPEED_KEY, String(stepsASecond))

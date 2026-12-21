@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { StepViews } from '@/core'
 import { getStepOut, getStepOver } from '@/core/runTree'
 import { ExecStep } from '@/core/types'
+import { NORMAL_SPEED } from '@/configs/playSpeeds'
 
 // how long the player waits after the voice lets it go, in milliseconds
 const AFTER_HOLD = 250
@@ -12,7 +13,8 @@ export const usePlayback = (steps: ExecStep[], stepViews: StepViews) => {
     // The step on screen, with the run it belongs to: a new run starts at its first step.
     const [shown, setShown] = useState({ steps, index: 0 })
     const [isPlaying, setIsPlaying] = useState(false)
-    const [speed, setSpeed] = useState(2)
+    // in steps a second
+    const [speed, setSpeed] = useState(NORMAL_SPEED.stepsASecond)
     const [stepLimit, setStepLimit] = useState<number | null>(null)
     const [limitHits, setLimitHits] = useState(0)
     const [isHeld, setIsHeld] = useState(false)
