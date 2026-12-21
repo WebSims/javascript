@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.68.0 (2026-12-21)
+
+On a phone the object a step uses comes into view, wires go around the variables of the second memory row, and call lines pass behind the objects.
+
+### New
+
+- **stage:** show the object a step uses on a phone, and keep wires and call lines off the things between (c094a3e)
+
 ## 2.67.0 (2026-12-21)
 
 A loop that never ends is no longer a dead end: the notice shows the line the computer was on and a button leads back to the code.
