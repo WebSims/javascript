@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.149.2 (2026-12-22)
+
+On a phone a card stays as big after its call is over as it was before the call.
+
+### Fixes
+
+- **run-view:** keep a card's size on a phone after its call is over (e342099)
+
 ## 2.149.1 (2026-12-22)
 
 Leaving a lesson with its X or "All lessons" opens the list at that lesson, not at the top.
