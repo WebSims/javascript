@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.169.1 (2026-12-22)
+
+The card of a function that a built-in calls says that the built-in waits for its answer, a do-while names its first round, and a join of one item says why the text between is missing.
+
+### New
+
+- **stage:** name the built-in that waits for a callback's answer (d27ebf4)
+
 ## 2.169.0 (2026-12-22)
 
 A call that never ends says why: "countDown calls itself every time it runs, and nothing stops it", or "sum(3) calls sum(3) again: the input never changes". A new value for an input says that it stays inside the function, a call with a value too many says which value is not used, a division by 0 says what it gives, and a run that only makes a function says that no line calls it.
