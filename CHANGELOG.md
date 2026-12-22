@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.139.0 (2026-12-22)
+
+The lines of a puzzle can be dragged into place, with a mouse or a finger.
+
+### New
+
+- **learn:** drag the lines of a puzzle into place (c4102ec)
+
 ## 2.138.1 (2026-12-22)
 
 A long program opens faster after Run. A loop of 100,000 rounds is ready about a tenth sooner, and a program with two loops inside each other about a quarter sooner.
