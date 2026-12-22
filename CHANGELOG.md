@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.118.0 (2026-12-22)
+
+On a phone, the step where an error is thrown opens its whole sentence, so the plain help shows without a tap.
+
+### New
+
+- **phone:** open the whole sentence at the step where an error is thrown (5644730)
+
 ## 2.117.0 (2026-12-22)
 
 The variable a line puts its value in has a dashed outline in memory and always stays in view, also on a phone.
