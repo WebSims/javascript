@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.163.0 (2026-12-22)
+
+The item that pop or shift takes out of an array keeps its row for one step and flies from it into the code.
+
+### New
+
+- **run-view:** keep the row of an item that pop or shift takes out for one step (8122965)
+
 ## 2.162.0 (2026-12-22)
 
 A loop that can never end stops after 1,000 rounds and says why: "Nothing inside the loop changes n, so n > 0 stays true forever", "i gets smaller in every round", or "count++ is not inside the loop: without { }, a loop repeats only the line right after it". It used to run a million steps first. Loops also get hints for an answer nothing keeps (i + 1), a read one place past the end, a return in every path, and an array compared with a number.
