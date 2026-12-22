@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.99.0 (2026-12-22)
+
+The run says why at mistakes in the flow of the code. A function that builds an object, called without `new`: "Careful: Person was called without new, so this is not a new object." A `case` without `break`: "No break ends case 2, so the code runs on into case 3." Also a `return` alone on its line, and a call that gives too few values. `break` inside `forEach` is explained in plain words.
+
+### New
+
+- **views:** say why at a mistake in the flow of the code (05cff63)
+
 ## 2.98.0 (2026-12-22)
 
 A card keeps a trace of what ran: a loop that is over shows its number of rounds, and the code an if or a try did not run stays faded with its true or false mark.
