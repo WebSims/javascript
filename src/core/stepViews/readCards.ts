@@ -6,7 +6,7 @@ import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
 import { describeLoopOut } from '@/core/stepViews/readLoops'
-import { Moment, PendingCall, Reader, Tools, nameOf, release } from '@/core/stepViews/reading'
+import { Moment, PendingCall, Reader, Tools, functionOf, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
 import { ItemCall, describeItemCall, describeItemEnd, readItemCall } from '@/core/stepViews/readItems'
@@ -31,11 +31,25 @@ export const readScriptStart: Reader = (tools, moment) => {
     note.sentence = 'The computer is ready to run this code, one small step at a time.'
 }
 
-// A scope opens: the card of a call, or a block inside a card.
+// Room is made for the names of a scope. A variable made in a loop or a block is gone when
+// that part of the code is done.
+const describeRoom = (all: string[], block: string | undefined) => {
+    // a function written in a block is set up twice under its one name
+    const names = [...new Set(all)]
+    const lives = names.length > 1 ? 'They live' : 'It lives'
+    return block
+        ? `Make room for ${listAll(names)}. ${lives} only inside ${block === 'block' ? 'this { } block' : `the ${block}`}.`
+        : `Make room for ${names.join(', ')} here.`
+}
+
+// A scope opens: the card of a call, or a block inside a card. A loop or a block makes room
+// for its names in the same step.
 export const readScopeOpening: Reader = (tools, moment) => {
     const { reading, frames, frame, step, node, heap, note } = moment
     const change = step.memoryChange
     if (change.type !== 'push_scope') return
+    const names = (change.declarations ?? []).map(declaration => declaration.variableName)
+    const room = names.length ? describeRoom(names, tools.blockOf(change.scope.id)) : ''
     if (change.kind === 'program') {
         note.sentence = 'The main program gets the first card, with its own memory.'
     } else if (change.kind === 'function' && reading.pendingCall) {
@@ -72,7 +86,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
         else if (isQueueCaller(call.calledBy)) note.sentence = `A new card opens for ${call.title}.`
         else note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
     } else if (change.kind === 'loop') {
-        note.sentence = 'Start the loop.'
+        note.sentence = names.length ? `Start the loop. ${room}` : 'Start the loop.'
     } else if (change.kind === 'catch') {
         // The error passes over what is left of the try, from the line that stopped on.
         const tried = tools.deciders.catches.get(node as ESTree.Node)
@@ -89,9 +103,10 @@ export const readScopeOpening: Reader = (tools, moment) => {
             ? 'Set up what the class keeps for itself: its static parts.'
             : 'Set up the fields of the new object.'
     } else if (node.type === 'StaticBlock') {
-        note.sentence = 'Go inside the static { } block. It runs once, now that the class is made.'
+        note.sentence = `Go inside the static { } block. It runs once, now that the class is made.${names.length ? ` ${room}` : ''}`
     } else {
-        note.sentence = node.type === 'SwitchStatement' ? 'Go inside the switch.' : 'Go inside the { } block.'
+        // A block opens a scope only when it has names: making room for them says that it starts.
+        note.sentence = names.length ? room : node.type === 'SwitchStatement' ? 'Go inside the switch.' : 'Go inside the { } block.'
     }
 }
 
@@ -161,11 +176,7 @@ export const readHoisting: Reader = (tools, moment) => {
             })
         })
     } else if (names.length) {
-        // A variable made in a loop or a block is gone when that part of the code is done.
-        const lives = names.length > 1 ? 'They live' : 'It lives'
-        note.sentence = block
-            ? `Make room for ${listAll(names)}. ${lives} only inside ${block === 'block' ? 'this { } block' : `the ${block}`}.`
-            : `Make room for ${names.join(', ')} here.`
+        note.sentence = describeRoom(names, block)
     } else {
         note.sentence = 'Nothing new to remember here.'
     }
@@ -193,6 +204,8 @@ const CONVERSION_ASKS: Record<string, string | undefined> = {
 
 // The longest code of an object that a sentence about `this` names it by.
 const MAX_HOLDER = 24
+// The longest code of an object that the title of a call starts with: `rex.play()`.
+const MAX_TITLE_HOLDER = 16
 // The "Done!" sentence lists what the variables hold, up to this many letters.
 const MAX_DONE_LIST = 110
 
@@ -274,6 +287,8 @@ export const readCall: Reader = (tools, moment) => {
         // A built-in like map calls the function once per item. Show only the values it takes.
         const fnArgument = argNodes[FUNCTION_SECOND.includes(calledBy) ? 1 : 0] as ESTree.Node | undefined
         if (!ownName && fnArgument?.type === 'Identifier') name = fnArgument.name
+        // `setTimeout(user.greet, 100)`: the method keeps its name, and loses its object.
+        else if (!ownName && fnArgument?.type === 'MemberExpression' && !fnArgument.computed && fnArgument.property.type === 'Identifier') name = fnArgument.property.name
         if (fnNode && !fnNode.params.some(param => param.type === 'RestElement')) args = args.slice(0, fnNode.params.length)
         argRanges = []
     } else if (callNode.type === 'NewExpression') {
@@ -293,11 +308,16 @@ export const readCall: Reader = (tools, moment) => {
             missing = []
         } else {
             name = method
-            const holder = callee.object.type === 'Super' ? '' : src(callee.object)
-            if (holder && holder.length <= MAX_HOLDER && fnObject?.type === 'function' && !fnObject.native) calledOn = holder
+            const isOwn = fnObject?.type === 'function' && !fnObject.native
+            const holder = src(callee.object)
+            if (callee.object.type === 'Super') calledOn = isOwn ? 'super' : undefined
+            else if (holder.length <= MAX_HOLDER && isOwn) calledOn = holder
+            // The card is named as the code calls it, so two methods with one name stay apart.
+            if (calledOn && holder.length <= MAX_TITLE_HOLDER && !/[\s(]/.test(holder)) name = `${holder}.${method}`
         }
     } else if (callee.type === 'MemberExpression' && (callee.property.type as string) === 'PrivateIdentifier') {
-        name = src(callee.property)
+        const holder = src(callee.object)
+        name = holder.length <= MAX_TITLE_HOLDER && !/[\s(]/.test(holder) ? `${holder}.${src(callee.property)}` : src(callee.property)
     }
     const title = `${name}(${args.join(', ')})`
 
@@ -406,7 +426,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         }
         release(caller)
         caller.endedBare = isBare && !finished.calledBy && !finished.made && !finished.accessor && !isPausable && !finished.isAsync
-            ? { name: finished.title.replace(/\(.*$/s, ''), missedNew: finished.missedNew }
+            ? { name: functionOf(finished.title), missedNew: finished.missedNew }
             : undefined
         const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? moment.valueText)
         if (finished.accessor === 'set') {

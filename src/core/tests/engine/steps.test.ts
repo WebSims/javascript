@@ -19,6 +19,13 @@ const PROGRAMS = {
 // object is one of them when it is written out in plain values.
 const ONE_STEP = ['Identifier', 'ThisExpression', 'MemberExpression', 'CallExpression', 'AssignmentExpression', 'UpdateExpression', 'FunctionExpression', 'ArrowFunctionExpression', 'ArrayExpression', 'ObjectExpression']
 
+// The parts that take one step when they are the first part of a line, or of a part that has
+// just started: the step before has said that the work starts here.
+const FIRST_PARTS = ['BinaryExpression', 'LogicalExpression', 'UnaryExpression', 'ConditionalExpression', 'SequenceExpression', 'TemplateLiteral', 'Literal', 'ClassExpression', 'MetaProperty']
+
+// The parts whose first step says more than that they start. They have it wherever they stand.
+const SAY_THEIR_START = ['CallExpression', 'NewExpression', 'TaggedTemplateExpression', 'AwaitExpression', 'YieldExpression']
+
 // The one value a statement is about: it starts with the step of the statement.
 const VALUES_OF: Record<string, (node: never) => (ESTree.Node | null | undefined)[]> = {
     VariableDeclaration: (node: ESTree.VariableDeclaration) => node.declarations.map(item => item.init),
@@ -69,7 +76,15 @@ describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
         steps.forEach((step, index) => {
             if (step.type === 'hoisting') expect(steps[index - 1].type).toBe('push_scope')
             if (step.memoryChange.type !== 'push_scope' || step.memoryChange.kind === 'program') return
-            const { id } = step.memoryChange.scope
+            const { kind, scope: { id }, declarations } = step.memoryChange
+            // a loop or a block makes room for its names in the step that opens it
+            if (kind === 'loop' || kind === 'block') {
+                const opened = step.memorySnapshot.scopes.find(scope => scope.id === id)
+                expect(Object.keys(opened?.variables ?? {}).sort()).toEqual([...new Set((declarations ?? []).map(item => item.variableName))].sort())
+                expect(steps[index + 1].type).not.toBe('hoisting')
+                return
+            }
+            expect(declarations).toBeUndefined()
             const opened = steps[index + 1].memorySnapshot.scopes.find(scope => scope.id === id)
             const hasNames = Object.keys(opened?.variables ?? {}).length > 0
             expect(steps[index + 1].type === 'hoisting').toBe(hasNames)
@@ -93,7 +108,7 @@ describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
                 // value a statement is about, and the variable of a for...of loop.
                 const isValue = started.has(step.node)
                 const isLoopVariable = step.type === 'executed' && step.node.type === 'VariableDeclaration' && !(step.node as ESTree.VariableDeclaration).declarations[0].init
-                if (!isValue && !isLoopVariable) expect(ONE_STEP).toContain(step.node.type)
+                if (!isValue && !isLoopVariable) expect([...ONE_STEP, ...FIRST_PARTS]).toContain(step.node.type)
                 continue
             }
             // An error stops a part with an 'executed' step, even an expression.
@@ -102,6 +117,14 @@ describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
             open.length = at
         }
         expect(open).toEqual([])
+    })
+
+    it('start a part with a step only in the middle of a line', () => {
+        // The test of a loop or a case starts with a step wherever it stands, and so does a
+        // written value or a name that is a test.
+        const isTest = (step: ExecStep) => ['Literal', 'Identifier'].includes(step.node.type) || ['WhileStatement', 'ForStatement', 'SwitchStatement'].includes(steps[step.index - 1].node.type)
+        const starts = steps.filter(step => step.type === 'evaluating' && !SAY_THEIR_START.includes(step.node.type) && !isTest(step))
+        for (const step of starts) expect(['executing', 'evaluating']).not.toContain(steps[step.index - 1].type)
     })
 
     it('keep each step\'s memory as it was then', () => {
@@ -132,7 +155,8 @@ describe('steps that would show nothing', () => {
 
     it('starts an array or an object with a step when a part of it must be worked out', () => {
         const shape = shapeOf('const n = 2\nconst lists = [[n], { n }, { [n]: 1 }, [...[1]], { get a() { return 1 } }]')
-        expect(shape.filter(step => step === 'evaluating ArrayExpression')).toHaveLength(2)
+        // `[n]` is the first part of the line: the step of the line says that it starts
+        expect(shape.filter(step => step === 'evaluating ArrayExpression')).toHaveLength(1)
         expect(shape.filter(step => step === 'evaluating ObjectExpression')).toHaveLength(3)
     })
 
@@ -157,11 +181,10 @@ describe('steps that would show nothing', () => {
         expect(shapeOf('const a = 1\nconsole.log(a + 2)').slice(2)).toEqual(['executing ExpressionStatement', 'evaluated Identifier', 'evaluated BinaryExpression', 'evaluated CallExpression'])
         expect(shapeOf('const a = 1\nconsole.log("Sum:", a + 2)')).not.toContain('evaluating BinaryExpression')
         expect(shapeOf('let a = 1\na += a * 2').slice(2)).toEqual(['executing ExpressionStatement', 'evaluated Identifier', 'evaluated BinaryExpression', 'evaluated AssignmentExpression'])
-        // two values to work out: each one starts with its step, so the order shows
-        expect(shapeOf('const a = 1\nconsole.log(a + 2, a * 2)').filter(step => step === 'evaluating BinaryExpression')).toHaveLength(2)
-        // a call in there says why it runs first, and `a ||= b` may skip its right side
+        // two values to work out: the second one starts with its step, so the order shows
+        expect(shapeOf('const a = 1\nconsole.log(a + 2, a * 2)').filter(step => step === 'evaluating BinaryExpression')).toHaveLength(1)
+        // a call in there says why it runs first
         expect(shapeOf('function two() { return 2 }\nconsole.log(two())')).toContain('evaluating CallExpression')
-        expect(shapeOf('let a = 0\na ||= a + 2')).toContain('evaluating BinaryExpression')
     })
 
     it('still works a minus out when it is not in front of a number', () => {
@@ -169,8 +192,27 @@ describe('steps that would show nothing', () => {
         expect(lastOf(runEngine('let a = -"2" + -3 - -4n.toString().length')).memorySnapshot.scopes[0].variables.a.value).toEqual({ type: 'primitive', value: -4 })
     })
 
-    it('makes a regular expression in two steps', () => {
-        expect(shapeOf('let a = /x/')).toEqual(['executing VariableDeclaration', 'evaluating Literal', 'evaluated Literal', 'executed VariableDeclaration'])
+    it('makes a regular expression in one step at the start of a line, and in two after another part', () => {
+        expect(shapeOf('let a = /x/')).toEqual(['executing VariableDeclaration', 'evaluated Literal', 'executed VariableDeclaration'])
+        expect(shapeOf('let a = 1\nlet b = [a, /x/]').filter(step => step.endsWith('Literal'))).toEqual(['evaluating Literal', 'evaluated Literal'])
+    })
+
+    it('starts the first part of a line, and of a part that has just started, without a step of its own', () => {
+        // (a + 1) is the first part of the line, a * 2 comes after it
+        expect(shapeOf('const a = 1\nconst b = (a + 1) * (a * 2)').slice(2)).toEqual([
+            'executing VariableDeclaration', 'evaluated Identifier', 'evaluated BinaryExpression',
+            'evaluating BinaryExpression', 'evaluated Identifier', 'evaluated BinaryExpression',
+            'evaluated BinaryExpression', 'executed VariableDeclaration',
+        ])
+        // list[a] is the first part of a + ..., which starts in the middle of the line
+        const shape = shapeOf('const a = 1\nconst list = [1, 2]\nconsole.log(a * 2, list[a] + 1)')
+        expect(shape.filter(step => step.startsWith('evaluating'))).toEqual(['evaluating BinaryExpression'])
+        // the one value of a line starts with the step of the line, wherever it stands in it
+        expect(shapeOf('const a = 1\nconst list = [1, 2]\nconsole.log(a, list[a] + 1)').filter(step => step.startsWith('evaluating'))).toEqual([])
+        // the test of a loop starts with a step in every round
+        expect(shapeOf('let n = 0\nwhile (n < 1) n++').filter(step => step === 'evaluating BinaryExpression')).toHaveLength(2)
+        // a call of the program's own function says why it runs first
+        expect(shapeOf('function two() { return 2 }\nconst list = [two()]')).toContain('evaluating CallExpression')
     })
 
     it('shows a written value that is a test or the answer of an arrow function', () => {
@@ -189,8 +231,8 @@ describe('steps that would show nothing', () => {
             'executing ExpressionStatement', 'evaluated Identifier', 'evaluated CallExpression',
         ])
         // not when it is a part of a line
-        expect(shapeOf('let a = 1\nlet b = a++')).toContain('evaluating UpdateExpression')
-        expect(shapeOf('let a = 1\na = a++ + 1')).toContain('evaluating UpdateExpression')
+        expect(shapeOf('let a = 1\nlet b = a + a++')).toContain('evaluating UpdateExpression')
+        expect(shapeOf('let a = 1\na = a + a++')).toContain('evaluating UpdateExpression')
     })
 
     it('ends a chain of else if with one step, of the first if', () => {
@@ -217,7 +259,7 @@ describe('steps that would show nothing', () => {
         const code = 'const user = { name: "Ana", tags: [] }\n'
         expect(shapeOf(`${code}let a = user.name`).slice(-3, -1)).toEqual(['evaluated Identifier', 'evaluated MemberExpression'])
         // a name that has to be worked out starts with a step
-        expect(shapeOf(`${code}let a = [user["na" + "me"]]`).slice(-7, -2)).toEqual(['evaluating MemberExpression', 'evaluated Identifier', 'evaluating BinaryExpression', 'evaluated BinaryExpression', 'evaluated MemberExpression'])
+        expect(shapeOf(`${code}let a = [user, user["na" + "me"]]`).slice(-7, -2)).toEqual(['evaluating MemberExpression', 'evaluated Identifier', 'evaluating BinaryExpression', 'evaluated BinaryExpression', 'evaluated MemberExpression'])
         // a built-in function that is about to be called takes no step
         expect(shapeOf(`${code}user.tags.push(1)`).slice(-4)).toEqual(['executing ExpressionStatement', 'evaluated Identifier', 'evaluated MemberExpression', 'evaluated CallExpression'])
         // a function of the program does
@@ -346,7 +388,11 @@ describe('loops in the steps', () => {
     it('opens no scope for a block that declares no names', () => {
         const steps = runEngine('var a = 0\nfor (let i = 0; i < 3; i++) { a += i }\nif (a) { var b = a } else { a = 1 }\n{ a++ }')
         expect(scopeKinds(steps)).toEqual(['program', 'loop'])
-        expect(steps.filter(step => step.type === 'hoisting').map(step => step.node.type)).toEqual(['Program', 'ForStatement'])
+        // the loop makes room for i in the step that opens it
+        expect(steps.filter(step => step.type === 'hoisting').map(step => step.node.type)).toEqual(['Program'])
+        const opening = steps.find(step => step.type === 'push_scope' && step.node.type === 'ForStatement')
+        expect(opening?.memoryChange).toMatchObject({ type: 'push_scope', kind: 'loop', declarations: [{ variableName: 'i' }] })
+        expect(Object.keys(opening?.memorySnapshot.scopes[1].variables ?? {})).toEqual(['i'])
     })
 
     it('marks break and continue on their steps', () => {

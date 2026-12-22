@@ -19,7 +19,10 @@ export type ReachableMemory = {
 
 // The ids of the ended scopes that can still be reached: from the scopes that run, from the
 // values being worked on, and from `others`, through every object and function on the way.
-export const findKeptScopes = ({ scopes, ended, paused, heap, memval, queues }: ReachableMemory, others: JSValue[] = []): Set<number> => {
+export const findKeptScopes = (memory: ReachableMemory, others: JSValue[] = []): Set<number> => findReachable(memory, others).scopes
+
+// What the program can still reach: the ended scopes by id, and the objects by ref.
+export const findReachable = ({ scopes, ended, paused, heap, memval, queues }: ReachableMemory, others: JSValue[] = []): { scopes: Set<number>, refs: Set<number> } => {
     const kept = new Set<number>()
     const seen = new Set<number>()
     const refs: number[] = []
@@ -78,10 +81,14 @@ export const findKeptScopes = ({ scopes, ended, paused, heap, memval, queues }: 
         }
         if (typeof object.proto === 'number') visitRef(object.proto)
         object.holds?.forEach(visitValue)
+        // the value a promise got, and the function a formatter gives
+        if (object.promise && object.promise.status !== 'pending') visitValue(object.promise.value)
+        if (object.intl?.bound !== undefined) visitRef(object.intl.bound)
         if (object.type === 'array') object.elements.forEach(visitValue)
         if (object.type === 'function') {
             visitEnded(object.scopeId)
             if (object.homeObject !== undefined) visitRef(object.homeObject)
+            if (object.memberOf !== undefined) visitRef(object.memberOf)
             // the #private methods a class gives to each object it makes
             for (const member of object.members ?? []) if (member.kind !== 'field') visitRef(member.fn)
             if (object.bound) {
@@ -91,5 +98,5 @@ export const findKeptScopes = ({ scopes, ended, paused, heap, memval, queues }: 
             }
         }
     }
-    return kept
+    return { scopes: kept, refs: seen }
 }

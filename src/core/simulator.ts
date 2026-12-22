@@ -235,6 +235,10 @@ const VALUE_STARTS = [
     'TemplateLiteral', 'TaggedTemplateExpression', 'MemberExpression',
 ]
 
+// The expressions whose first step says more than that they start: why a call runs first, what
+// an await or a yield is about to do. They keep that step as the first part of a line too.
+const SAYS_ITS_START = ['CallExpression', 'NewExpression', 'TaggedTemplateExpression', 'AwaitExpression', 'YieldExpression']
+
 // The ways to declare a variable that make it a property of the global object, in the main program.
 const GLOBAL_KINDS: DeclarationType[] = [DECLARATION_TYPE.VAR, DECLARATION_TYPE.FUNCTION, DECLARATION_TYPE.GLOBAL]
 
@@ -337,6 +341,10 @@ class Simulator {
     private stepMemvalChanges: MemvalChange[]
     // what the next step also tells the views
     private lineStart: ESTree.BaseNode | undefined
+    // the expression that starts with a step wherever it stands: see traverseShown
+    private loudStart: ESTree.BaseNode | undefined
+    // how many steps there were when the one value of a line started without a step: see addEvaluatingStep
+    private startedAt = -1
     private host: Host
     private questionsLeft: number
     // the program has an import or an export: it is a module, which is always strict
@@ -774,14 +782,18 @@ class Simulator {
         this.stepExtra = { ...this.stepExtra, ...extra }
     }
 
-    addPushScopeStep(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, thisValue?: JSValue) {
+    private openScope(kind: ScopeKind, parentId: number | null, thisValue?: JSValue): Scope {
         const type: ScopeType = kind === SCOPE_KIND.PROGRAM ? "global" : kind === SCOPE_KIND.FUNCTION ? "function" : "block"
         const scope = this.newScope(type, parentId)
         if (thisValue) {
             scope.thisValue = thisValue
             this.touchScope(scope)
         }
-        this.stepMemoryChange = { type: "push_scope", kind, scope }
+        return scope
+    }
+
+    addPushScopeStep(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, thisValue?: JSValue) {
+        this.stepMemoryChange = { type: "push_scope", kind, scope: this.openScope(kind, parentId, thisValue) }
         this.addStep(astNode, EXEC_STEP_TYPE.PUSH_SCOPE)
     }
 
@@ -801,12 +813,21 @@ class Simulator {
 
     // False when the step of a line already says that this expression starts: then it gets no step.
     // `isQuiet`: the expression has nothing to work out first, so its end step says it all.
+    // The first part of a line, or of a part that has just started, gets no step either: the
+    // step before has said that the work starts here. So "Work out b * c." is said in the
+    // middle of a line only, where it shows which part comes next.
     addEvaluatingStep(astNode: ESTree.BaseNode, isQuiet = false): boolean {
+        const isLoud = astNode === this.loudStart
+        if (isLoud) this.loudStart = undefined
         if (astNode === this.lineStart) {
             this.lineStart = undefined
+            this.startedAt = this.steps.length
             return false
         }
         if (isQuiet) return false
+        const last = this.steps[this.steps.length - 1]
+        const isFirst = last?.type === EXEC_STEP_TYPE.EXECUTING || last?.type === EXEC_STEP_TYPE.EVALUATING || this.startedAt === this.steps.length
+        if (isFirst && !isLoud && !SAYS_ITS_START.includes(astNode.type)) return false
         this.addStep(astNode, EXEC_STEP_TYPE.EVALUATING)
         return true
     }
@@ -903,14 +924,25 @@ class Simulator {
     // leaves early (return, break, an error). The main program's scope stays open.
     // `hoist` and `run` are given this simulator as `this`. Each can be a plain function, or a
     // generator when it runs code that can pause.
+    // A loop or a block opens and sets up its names in ONE step: its names are only made room
+    // for, which takes no code of their own. A call, the main program and a catch take two steps:
+    // the second one shows the values that come in (the inputs, the functions, the error).
     *runInScope(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, hoist: (this: Simulator) => Run | void, run: (this: Simulator) => Run | void, thisValue?: JSValue): Run {
         this.lastScopeIndex++
-        this.addPushScopeStep(astNode, kind, parentId, thisValue)
+        const isOneStep = kind === SCOPE_KIND.LOOP || kind === SCOPE_KIND.BLOCK
+        const scope = isOneStep ? this.openScope(kind, parentId, thisValue) : null
+        if (!scope) this.addPushScopeStep(astNode, kind, parentId, thisValue)
         try {
             const hoisting = hoist.call(this)
             if (hoisting) yield* hoisting
-            // A scope with no names of its own has nothing to set up: no step for that.
-            if (kind === SCOPE_KIND.PROGRAM || this.declarations.length) this.addHoistingStep(astNode)
+            if (scope) {
+                this.stepMemoryChange = { type: "push_scope", kind, scope, ...(this.declarations.length ? { declarations: this.declarations } : null) }
+                this.addStep(astNode, EXEC_STEP_TYPE.PUSH_SCOPE)
+                this.declarations = []
+            } else if (kind === SCOPE_KIND.PROGRAM || this.declarations.length) {
+                // A scope with no names of its own has nothing to set up: no step for that.
+                this.addHoistingStep(astNode)
+            }
             const running = run.call(this)
             if (running) yield* running
         } catch (bubbleUp) {
@@ -2046,8 +2078,10 @@ class Simulator {
     // The run of code whose value must be seen even when reading it takes no step: the test of
     // an if, a loop, a `? :` or a case, which decides what runs next, and the answer of an arrow
     // function without { }. Such code gets its two steps there, unlike anywhere else.
-    *traverseShown(astNode: ESTree.Node, options: TraverseASTOptions): Run {
+    *traverseShown(astNode: ESTree.Node, options: TraverseASTOptions, isLoud = false): Run {
         const isSilent = this.takesNoStep(astNode)
+        // The test of a loop starts with a step in every round: it says that the round is checked.
+        if (isLoud) this.loudStart = astNode
         if (isSilent) this.addStep(astNode, EXEC_STEP_TYPE.EVALUATING)
         yield* this.traverseExec(astNode, options)
         if (isSilent) this.addEvaluatedStep(astNode)

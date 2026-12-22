@@ -14,6 +14,62 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.148.0 (2026-12-22)
+
+Text and array lookups say what their answer means: which places slice takes, what -1 from indexOf means, that replace changes only the first one.
+
+### New
+
+- **run-view:** say what the answer of a text or array lookup means (1153079)
+
+## 2.147.0 (2026-12-22)
+
+A loop or a block now opens in one step, not two: "Start the loop. Make room for i. It lives only inside the for loop." Each round of a loop whose body makes a variable is one step shorter.
+
+### New
+
+- **core:** open a loop or a block in one step (bfaea99)
+
+## 2.146.0 (2026-12-22)
+
+A method call is named as the code calls it (rex.play(), super.play()), and a method taken off its object gets a warning about this.
+
+### New
+
+- **run-view:** name a method call with its object and warn when a method loses it (b3f0238)
+
+## 2.145.0 (2026-12-22)
+
+The menu of examples has a fifth group, "Code that waits", for promises, async, await and the event loop, and each group is a column on a laptop.
+
+### New
+
+- **examples:** give the examples about waiting a group of their own (6d5c6fd)
+
+## 2.144.0 (2026-12-22)
+
+"Work out …" is now said only in the middle of a line, where it shows which part comes next. A line no longer starts with up to three such steps in a row. A key that comes from a variable is named by the place it leads to: "grid[row][col] is grid[1][0] here: 3." and "counts.the now holds 2."
+
+### New
+
+- **core:** start a part with a step only in the middle of a line (0451922)
+
+## 2.143.0 (2026-12-22)
+
+An object that nothing links to any more fades with the note "no link left" and then leaves the stage, as JavaScript throws it away.
+
+### New
+
+- **run-view:** let an object go when nothing links to it any more (08c5f66)
+
+## 2.142.0 (2026-12-22)
+
+The phone menu shows the examples one group at a time, with the four groups as a map on top.
+
+### New
+
+- **phone:** show the examples of the menu one group at a time (d6367d6)
+
 ## 2.141.0 (2026-12-22)
 
 A new lesson, Objects that do things: your own methods and the word this.

@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Check, ChevronsRight, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, Telescope, X } from 'lucide-react'
+import { Check, ChevronsRight, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, Telescope, Unlink, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
 import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
@@ -21,6 +21,9 @@ type ObjectsShelfProps = {
     // objects stand on a plate, and the lines pass behind it.
     hasPlate?: boolean
 }
+
+// How much of a card is left to see when nothing links to its object any more.
+const LOOSE_OPACITY = 0.5
 
 // What the object's card says when the program has closed the object for changes.
 const LOCKED_WORDS = { frozen: 'frozen', sealed: 'sealed', closed: 'no new properties' } as const
@@ -226,13 +229,32 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
         )
     })
 
+    // Nothing links to the object any more: once the step's values have landed, its card
+    // fades. At the next step it is gone.
+    useFilmParts(film => {
+        if (!object.isLoose || before === null) return
+        film.add(cardRef.current, [{ opacity: 1, filter: 'grayscale(0)' }, { opacity: LOOSE_OPACITY, filter: 'grayscale(1)' }], { at: TIMING.flight, duration: TIMING.morph, easing: 'ease-in' })
+    })
+
     return (
-        <div ref={cardRef} data-object={object.ref} className='rounded-xl border-2 bg-white px-2 pb-2 shadow-lg' style={{ borderColor: color }}>
+        <div
+            ref={cardRef}
+            data-object={object.ref}
+            data-loose={object.isLoose || undefined}
+            className={cn('rounded-xl border-2 bg-white px-2 pb-2 shadow-lg', object.isLoose && 'border-dashed grayscale')}
+            style={{ borderColor: color, opacity: object.isLoose ? LOOSE_OPACITY : undefined }}
+        >
             <div data-object-title='' className='flex items-center gap-1.5 text-sm font-bold text-slate-800' style={{ height: SHELF.title }}>
                 <ObjectBadge objectRef={object.ref} className='h-4 w-4' />
                 {object.type}
                 {object.from && <span className='min-w-0 truncate font-code text-[11px] font-medium text-slate-500' title={object.from}>{object.from}</span>}
-                {object.locked && (
+                {object.isLoose && (
+                    <span className='ml-auto flex items-center gap-1 whitespace-nowrap rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700'>
+                        <Unlink aria-hidden='true' className='h-3 w-3' />
+                        no link left
+                    </span>
+                )}
+                {object.locked && !object.isLoose && (
                     <span className='ml-auto flex items-center gap-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800'>
                         <Snowflake aria-hidden='true' className='h-3 w-3' />
                         {LOCKED_WORDS[object.locked]}

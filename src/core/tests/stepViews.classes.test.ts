@@ -60,7 +60,7 @@ describe('the sentences of a class', () => {
 
     it('says once what this is in a method: the object it was called on', () => {
         expect(sentences).toContain('this is rex here: the object that learn was called on.')
-        expect(sentences).toContain('this is the same object as in learn(): eat was called on it.')
+        expect(sentences).toContain('this is the same object as in rex.learn(): eat was called on it.')
         const all = sentencesOf('const user = { name: "Ana", hi() { return this.name + this.name } }\nuser.hi()')
         expect(all.filter(sentence => sentence.startsWith('this is'))).toEqual([
             'this is user here: the object that hi was called on.',
@@ -87,7 +87,7 @@ describe('an object in a sentence', () => {
     const sentences = () => sentencesOf('const list = [1]\nlist.push(7)\nconst user = { hi() { return 1 } }\nconst one = user.hi()')
 
     it('takes the word for the object when its code is long', () => {
-        expect(sentencesOf('const has = [100, 200, 300, 400, 500, 600].includes(3)')).toContain('array.includes(3) is false.')
+        expect(sentencesOf('const has = [100, 200, 300, 400, 500, 600].includes(3)')).toContain('array.includes(3) is false: 3 is not in the array.')
     })
 })
 

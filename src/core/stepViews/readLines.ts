@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatSaid, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, listRowKeys, readDialog } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
+import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash, findCallGiven, usesThis } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces, sayPromise } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
@@ -373,6 +373,27 @@ const warnOfNoCall = ({ src }: Tools, { frame, node }: Moment) => {
     return written.length > MAX_QUOTE / 2 ? ' Without ( ) it is not called.' : ` Without ( ) it is not called: write ${written}().`
 }
 
+// The longest code of an object that the note on a method taken off it names.
+const MAX_TAKEN_HOLDER = 24
+
+// A method that works with `this`, taken off the object `holder`: undefined when it is none.
+const takenOff = (taken: ESTree.Node | null | undefined, value: JSValue | undefined, heap: Heap, src: Tools['src']): string | undefined => {
+    const method = value?.type === 'reference' ? heap[value.ref] : undefined
+    if (taken?.type !== 'MemberExpression' || taken.object.type === 'Super' || method?.type !== 'function' || !method.node || !usesThis(method.node)) return undefined
+    const holder = src(taken.object)
+    return holder.length > MAX_TAKEN_HOLDER ? undefined : holder === 'this' ? 'this object' : holder
+}
+
+// `setTimeout(user.greet, 100)` hands the method over without its object.
+const warnOfLostThis = ({ src }: Tools, { frame, node, value, memory, isShown }: Moment) => {
+    if (!isShown || !frame.root) return ''
+    const holder = takenOff(node, value, memory.heap, src)
+    const call = holder ? findCallGiven(frame.root, node) : undefined
+    if (!call || !holder) return ''
+    const getter = call.type === 'CallExpression' && src(call.callee).length <= MAX_TAKEN_HOLDER ? src(call.callee) : 'The call'
+    return ` Careful: ${getter} gets the function alone. When it runs, this is not ${holder}.`
+}
+
 // A value as a hint about an operator needs it: its type and, for an object, which one.
 const sideOfValue = (value: JSValue, heap: Heap): Side => {
     if (value.type === 'reference') return { type: heap[value.ref]?.type ?? 'object', ref: value.ref }
@@ -446,12 +467,42 @@ const MATH_SHORTHANDS = ['+=', '-=', '*=', '/=', '%=', '**=']
 
 const isNumber = (value: JSValue | undefined) => value?.type === 'primitive' && (typeof value.value === 'number' || typeof value.value === 'bigint')
 
-// `count++`, `count += 2` and the like: the step takes the old value, works the new one out and
-// puts it back, all at once. The sentence spells that out, and the new value flies to its place.
-// Returns false when the step is not such a change.
+// The place a key leads to, written after the object: `.name`, `[2]`, `["first name"]`.
+const sayPlace = (key: string) => /^\d+$/.test(key) ? `[${key}]` : /^[A-Za-z_$][\w$]*$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`
+
+// `counts[word]`: the key comes from a value, not from the code.
+const hasValueKey = (member: ESTree.MemberExpression) => member.computed && member.property.type !== 'Literal'
+
+// The name of the property a part like `user.name` or `list[0]` reads, or null when the code
+// does not say it in a way that names a row.
+const getMemberKey = (expression: ESTree.MemberExpression, frame: FrameState): string | null => {
+    const property = expression.property
+    if (!expression.computed) return property.type === 'Identifier' ? property.name : null
+    if (property.type === 'Literal') return String(property.value)
+    const sub = frame.subs.get(rangeKey((property as RangedNode).range))
+    if (sub?.type === 'number') return sub.text
+    if (sub?.type !== 'string') return null
+    try {
+        return String(JSON.parse(sub.text))
+    } catch {
+        return null
+    }
+}
+
+// The object of `grid[row][col]` as a sentence names it: grid[0], with each key that comes from
+// a value filled in, as long as the line still shows that value.
+const sayHolder = (object: ESTree.Expression | ESTree.Super, frame: FrameState, src: Tools['src']): string => {
+    if (object.type !== 'MemberExpression' || !hasValueKey(object)) return src(object)
+    const key = getMemberKey(object, frame)
+    return key === null ? src(object) : `${sayHolder(object.object, frame, src)}${sayPlace(key)}`
+}
+
 // A right side of these kinds needs ( ) when `a += right` is written out as `a = a + right`.
 const WHOLES: ESTree.Node['type'][] = ['BinaryExpression', 'LogicalExpression', 'ConditionalExpression', 'AssignmentExpression', 'ArrowFunctionExpression', 'YieldExpression', 'SequenceExpression']
 
+// `count++`, `count += 2` and the like: the step takes the old value, works the new one out and
+// puts it back, all at once. The sentence spells that out, and the new value flies to its place.
+// Returns false when the step is not such a change.
 const readChange = (tools: Tools, moment: Moment): boolean => {
     const { code, src, show, findOwner, keptPlace } = tools
     const { reading, frames, step, before, frame, node, memory, heap, note } = moment
@@ -476,7 +527,14 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const where = change.type !== 'write_variable' || ownerId === undefined ? ''
             : change.scopeIndex < 0 ? `, in ${keptPlace(ownerId, reading)}`
                 : owner && owner !== frame ? `, in ${nameOf(owner)}'s memory` : ''
-        const holds = `${name} now holds ${newText}${where}.`
+        // `counts[word] += 1`: the place the key leads to this time, like counts.the
+    let place = name
+    if (change.type === 'write_property' && target.type === 'MemberExpression' && src(target.object).length <= MAX_QUOTE / 2) {
+        const holder = sayHolder(target.object, frame, src)
+        if (hasValueKey(target)) place = `${holder}${sayPlace(String(change.property))}`
+        else if (name.startsWith(src(target.object))) place = `${holder}${name.slice(src(target.object).length)}`
+    }
+    const holds = `${place} now holds ${newText}${where}.`
 
         if (isUpdate) {
             const isUp = expression.operator === '++'
@@ -595,22 +653,6 @@ const readMade = (tools: Tools, moment: Moment): boolean => {
     return true
 }
 
-// The name of the property a part like `user.name` or `list[0]` reads, or null when the code
-// does not say it in a way that names a row.
-const getMemberKey = (expression: ESTree.MemberExpression, frame: FrameState): string | null => {
-    const property = expression.property
-    if (!expression.computed) return property.type === 'Identifier' ? property.name : null
-    if (property.type === 'Literal') return String(property.value)
-    const sub = frame.subs.get(rangeKey((property as RangedNode).range))
-    if (sub?.type === 'number') return sub.text
-    if (sub?.type !== 'string') return null
-    try {
-        return String(JSON.parse(sub.text))
-    } catch {
-        return null
-    }
-}
-
 // `user.name`: the value is read from the object the link points to, and flies from its row
 // into the code. The sentence names the part as the code writes it.
 // `cuont = 5` where no variable is named cuont makes a new variable, without a word. Said
@@ -647,9 +689,8 @@ const readMember = (tools: Tools, moment: Moment) => {
     const target = frame.subs.get(rangeKey((expression.object as RangedNode).range))
     const key = getMemberKey(expression, frame)
     // `cat[key]`: which property that is this time.
-    if (isShown && expression.computed && expression.property.type !== 'Literal' && key !== null && text.length <= MAX_QUOTE / 2) {
-        const place = /^\d+$/.test(key) ? `[${key}]` : /^[A-Za-z_$][\w$]*$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`
-        note.sentence = `${text} is ${src(expression.object)}${place} here: ${formatHeld(value, heap)}.`
+    if (isShown && hasValueKey(expression) && key !== null && text.length <= MAX_QUOTE / 2) {
+        note.sentence = `${text} is ${sayHolder(expression.object, frame, src)}${sayPlace(key)} here: ${formatHeld(value, heap)}.`
     }
     // `word.length` and `word[0]`: what the number counts, and that a text has places too.
     const count = key === 'length' && value?.type === 'primitive' && typeof value.value === 'number' ? value.value : null
@@ -683,9 +724,12 @@ const readMember = (tools: Tools, moment: Moment) => {
         note.flights.push({ kind: 'read', ...show(value, memory), from: row, to: { layerId: frame.id, place: 'code', range: node.range } })
     } else if (isMissing && (target.type === 'object' || target.type === 'array')) {
         // A name that is one or two letters off a name the object does have is most likely a typing mistake.
+        // A key that comes from a value is data, not a name someone typed: it is said in quotes
+        // ("the object has no the" reads badly), and no other name is offered for it.
         note.sentence = target.type === 'array' && /^\d+$/.test(key)
             ? `${text} is undefined: the array has no item ${key}.`
-            : `${text} is undefined: the ${target.type} has no ${key}.${warnOfNamedKey(tools, moment, expression, target.ref) || suggestKey(memory, { type: 'reference', ref: target.ref }, key)}`
+            : hasValueKey(expression) ? `${text} is undefined: the ${target.type} has no property named ${JSON.stringify(key)}.`
+                : `${text} is undefined: the ${target.type} has no ${key}.${warnOfNamedKey(tools, moment, expression, target.ref) || suggestKey(memory, { type: 'reference', ref: target.ref }, key)}`
     }
 }
 
@@ -718,7 +762,10 @@ const readAnswer = ({ src }: Tools, { step, frame, value, heap, node }: Moment, 
     const first = call.arguments[0] as ESTree.Node | undefined
     const sub = first && frame.subs.get(rangeKey((first as RangedNode).range))
     const given = first && (sub?.text ?? (first.type === 'Literal' ? src(first) : undefined))
-    return { name: step.nativeCall as string, call, holder, given, givenList: sub?.type === 'array', value, heap, isAlone: isOnItsOwn(frame, node.range) }
+    // -2 is written as a minus before a number
+    const isPlain = (part: ESTree.Node) => part.type === 'Literal' || (part.type === 'UnaryExpression' && part.operator === '-' && part.argument.type === 'Literal')
+    const givens = call.arguments.map(part => frame.subs.get(rangeKey((part as RangedNode).range))?.text ?? (isPlain(part) ? src(part) : undefined))
+    return { name: step.nativeCall as string, call, holder, given, givenList: sub?.type === 'array', givens, value, heap, isAlone: isOnItsOwn(frame, node.range) }
 }
 
 const describeSkipped = (expression: ESTree.Node, { frame, heap }: Moment): string => {
@@ -847,6 +894,11 @@ export const readEvaluated: Reader = (tools, moment) => {
     // A name or a property is read in one step, so the head of a loop can start here.
     goToHead(tools, moment)
     readValue(tools, moment)
+    // The list a for...of or for...in loop goes through: the loop holds it until it is over.
+    if (moment.value?.type === 'reference' && frame.loops) {
+        const loop = frame.loops.find(item => (item.node.type === 'ForOfStatement' || item.node.type === 'ForInStatement') && (item.node.right as ESTree.Node) === (moment.step.node as ESTree.Node))
+        if (loop) loop.source = moment.value.ref
+    }
     readLeftSide(tools, moment)
     readCase(tools, moment)
     readChoice(tools, moment)
@@ -867,9 +919,13 @@ const describePropertyWrite = (tools: Tools, moment: Moment, left: ESTree.Member
     const was = before?.memorySnapshot.heap[change.ref]
     const isNew = !!was && was.type === 'object' && !was.kind && left.object.type !== 'Super'
         && !Object.prototype.hasOwnProperty.call(was.properties, String(change.property))
+    // `counts[word] = 1`: the sentence names the place the key leads to this time.
+    const isByValue = hasValueKey(left) && src(left.object).length <= MAX_QUOTE / 2
+    const name = isByValue && !/^\d+$/.test(String(change.property)) ? JSON.stringify(String(change.property)) : keyLabel(String(change.property))
+    const holder = left.object.type === 'Super' ? path : sayHolder(left.object, moment.frame, src)
     const holds = isNew
-        ? `${src(left.object)} gets a new property, ${keyLabel(String(change.property))}: ${same ?? `it holds ${formatHeld(value, heap)}`}.`
-        : `${path} now holds ${same ?? formatHeld(value, heap)}.`
+        ? `${src(left.object)} gets a new property, ${name}: ${same ?? `it holds ${formatHeld(value, heap)}`}.`
+        : `${isByValue ? `${holder}${sayPlace(String(change.property))}` : path.startsWith(src(left.object)) ? `${holder}${path.slice(src(left.object).length)}` : path} now holds ${same ?? formatHeld(value, heap)}.`
     const shared = left.object.type === 'Super' ? '' : describeSharedChange(change.ref, memory, left.object, src)
     return `${holds}${same ? ' Nothing is copied.' : ''}${shared}`
 }
@@ -1126,7 +1182,7 @@ const readValue: Reader = (tools, moment) => {
         const isMade = expression.type === 'ArrowFunctionExpression' || expression.type === 'FunctionExpression'
         note.sentence = isLong ? 'This function is made. Its code does not run yet.'
             : isMade ? `A new function is made: ${before}. Its code does not run yet.`
-                : `${before} is a function.${expression.type === 'MemberExpression' ? warnOfNoCall(tools, moment) || describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
+                : `${before} is a function.${expression.type === 'MemberExpression' ? warnOfNoCall(tools, moment) || warnOfLostThis(tools, moment) || describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
     } else if (thisWords !== undefined) {
         note.sentence = thisWords
     } else if (expression.type === 'MemberExpression') {
@@ -1247,6 +1303,10 @@ export const readExecuted: Reader = (tools, moment) => {
     } else if (statement.type === 'VariableDeclaration' && step.memoryChange.type === 'write_variable') {
         const { variableName, value: written, scopeIndex, scopeId } = step.memoryChange
         note.sentence = describeHeld(variableName, written, memory)
+        // `const hello = tom.hello` takes the method without its object.
+        const taken = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)?.init
+        const holder = takenOff(taken, written, heap, tools.src)
+        if (holder) note.sentence += ` Careful: in a call like ${variableName}(), this is not ${holder}.`
         const declarator = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)
         const ownerId = findOwner(frames, step, scopeIndex, scopeId)
         if (declarator?.init && ownerId !== undefined && !isFunctionValue(written, heap)) {

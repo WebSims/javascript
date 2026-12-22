@@ -239,9 +239,10 @@ describe('step views of loops, jumps and errors', () => {
         expect(read?.flights[0]).toMatchObject({ kind: 'read', text: '1', from: { layerId: 0, place: 'memory', name: 'x' } })
     })
 
-    it('names a method call after the method', () => {
+    it('names a method call as the code calls it, with its object', () => {
         const sentences = sentencesOf('const counter = { add(n) { return n + 1 } }\nlet r = counter.add(1)')
-        expect(sentences).toContain('Call add(1). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('Call counter.add(1). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('The counter.add(1) card is finished. Its answer, 2, goes back to the main program.')
     })
 })
 
@@ -507,7 +508,9 @@ describe('step views of regular expressions and dates', () => {
 
     it('says what they are in the sentences', () => {
         const sentences = views.map(view => view.sentence)
-        expect(sentences).toContain('Read the value /\\d+/g.')
+        // at the start of a line the step of the line says it; after another part it has its own step
+        expect(sentences).not.toContain('Read the value /\\d+/g.')
+        expect(viewsOf('const text = "a1"\nconst both = [text, /\\d+/g]').map(view => view.sentence)).toContain('Read the value /\\d+/g.')
         expect(sentences).toContain('digits now holds /\\d+/g.')
         expect(sentences).toContain('day now holds Date 2024-03-10.')
         expect(sentences).toContain('replace calls function("b"). The main program waits until replace is done.')
@@ -546,9 +549,12 @@ describe('step views of a tagged template', () => {
 
     it('keeps the pieces of a built-in tag off the stage', () => {
         const last = views[views.length - 1]
+        const called = views.find(view => view.sentence.startsWith('tag(array, "Ana") gets its own memory'))
         // tag's pieces are the program's to see. Their raw form and String.raw's pieces are not.
-        expect(last.objects).toHaveLength(1)
-        expect(last.objects[0].entries.map(entry => entry.text)).toEqual(['"Hi "', '""'])
+        expect(called?.objects).toHaveLength(1)
+        expect(called?.objects[0].entries.map(entry => entry.text)).toEqual(['"Hi "', '""'])
+        // Once nothing links to the pieces, they leave the stage.
+        expect(last.objects).toHaveLength(0)
         expect(sentences[sentences.length - 1]).toBe('Done! who is "Ana", a is "Hi Ana", b is "a\\\\nAna".')
     })
 })

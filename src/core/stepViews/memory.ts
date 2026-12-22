@@ -36,9 +36,10 @@ export const getChangedCells = (step: ExecStep) => {
     const changed = new Set<string>()
     const change = step.memoryChange
     if (change.type === 'write_variable') changed.add(`${change.scopeId}:${change.variableName}`)
-    if (change.type === 'declaration') {
+    // a scope sets up its names: in a step of its own, or as a loop or a block opens
+    if (change.type === 'declaration' || change.type === 'push_scope') {
         const { scopes } = step.memorySnapshot
-        change.declarations.forEach(declaration => changed.add(`${scopes[declaration.scopeIndex]?.id}:${declaration.variableName}`))
+        change.declarations?.forEach(declaration => changed.add(`${scopes[declaration.scopeIndex]?.id}:${declaration.variableName}`))
     }
     return changed
 }
@@ -265,9 +266,10 @@ const toGapCard = (gap: RowGap): HeapItem => ({ ref: -1 - gap.from, type: 'objec
 
 // `needed` holds, for an object by its ref, the keys of the rows the step works with.
 // `wanted` lists the objects a run with very many of them draws besides the first and last.
-export const collectObjects = (step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers, src: (node: ESTree.Node) => string, needed?: Map<number, Set<string>>, wanted: number[] = []): HeapItem[] => {
+// `gone` are the objects nothing links to any more: they have left the stage.
+export const collectObjects = (step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers, src: (node: ESTree.Node) => string, needed?: Map<number, Set<string>>, wanted: number[] = [], gone?: Set<number>): HeapItem[] => {
     const { heap } = step.memorySnapshot
-    const drawn = Object.entries(heap).filter(([, object]) => object.type !== 'function' && !object.builtin && !writtenObject(object) && !object.made)
+    const drawn = Object.entries(heap).filter(([refText, object]) => object.type !== 'function' && !object.builtin && !writtenObject(object) && !object.made && !gone?.has(Number(refText)))
     const places = new Map<number, number>()
     for (const ref of wanted) if (!places.has(ref)) places.set(ref, drawn.findIndex(([refText]) => Number(refText) === ref))
     // A long object draws its edges, a row that counts the others, and the rows the step works

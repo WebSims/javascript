@@ -310,11 +310,11 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
         return fitCamera(uniteRects([own, { ...shelfRect, height: last.y + last.height }]), stage, margins, maxZoom)
     }
 
-    // On a narrow screen they stand under it. The ones this step made, changed or reads come
-    // into view, and so does as much of the others as there is room for.
+    // On a narrow screen they stand under it. The ones this step made, changed, reads or cuts
+    // loose come into view, and so does as much of the others as there is room for.
     const before = new Set((views.at(index - 1)?.objects ?? []).map(object => object.ref))
     const used = getUsedObjects(view)
-    const isWritten = (position: number) => !before.has(view.objects[position].ref) || view.objects[position].entries.some(entry => entry.changed)
+    const isWritten = (position: number) => !before.has(view.objects[position].ref) || !!view.objects[position].isCut || view.objects[position].entries.some(entry => entry.changed)
     const onCanvas = (rect: Rect) => ({ ...rect, x: rect.x + shelfPlace.x, y: rect.y + shelfPlace.y })
     const touched = objects.filter((_, position) => isWritten(position) || used.has(view.objects[position].ref)).map(onCanvas)
     const bottom = shelfRect.y + shelfRect.height

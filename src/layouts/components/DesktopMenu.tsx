@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/navigation-menu'
 import { type ExampleCategory, type ExampleConfig, getExampleById, getExampleGroups, getExamplePath } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
-import { BlocksIcon, BoxesIcon, GraduationCapIcon, RocketIcon, SquarePenIcon, type LucideIcon, ZapIcon } from 'lucide-react'
+import { BlocksIcon, BoxesIcon, GraduationCapIcon, HourglassIcon, RocketIcon, SquarePenIcon, type LucideIcon, ZapIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const CATEGORY_ICONS: Record<ExampleCategory, LucideIcon> = {
@@ -19,6 +19,7 @@ const CATEGORY_ICONS: Record<ExampleCategory, LucideIcon> = {
     functions: ZapIcon,
     classes: BoxesIcon,
     advanced: RocketIcon,
+    async: HourglassIcon,
 }
 
 const EXAMPLE_GROUPS = getExampleGroups()
@@ -107,7 +108,8 @@ const DesktopMenu: React.FC = () => {
                         {currentExample ? <span className='max-w-64 truncate'>Example: {currentExample.title}</span> : 'Examples'}
                     </NavigationMenuTrigger>
                     <NavigationMenuContent>
-                        <div className="grid max-h-[calc(100dvh-5rem)] w-[720px] grid-cols-2 gap-x-4 gap-y-6 overflow-y-auto p-4 xl:w-[1040px] xl:grid-cols-4">
+                        {/* A column for each group where the window has the width: all of the menu then shows on most laptops without a scroll. */}
+                        <div className="grid max-h-[calc(100dvh-5rem)] w-[820px] grid-cols-3 gap-x-3 gap-y-6 overflow-y-auto p-4 xl:w-[1080px] xl:grid-cols-5">
                             {EXAMPLE_GROUPS.map(({ category, title, examples }) => {
                                 const Icon = CATEGORY_ICONS[category]
                                 return (

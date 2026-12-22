@@ -425,7 +425,7 @@ execHandlers["ForStatement"] = function* (astNode, options) {
             while (true) {
                 this.startRound(astNode, watch)
                 if (astNode.test) {
-                    yield* this.traverseShown(astNode.test, inner)
+                    yield* this.traverseShown(astNode.test, inner, true)
                     if (!this.toBoolean(this.popMemval())) break
                 }
                 if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
@@ -452,7 +452,7 @@ execHandlers["WhileStatement"] = function* (astNode, options) {
     try {
         while (true) {
             this.startRound(astNode, watch)
-            yield* this.traverseShown(astNode.test, inner)
+            yield* this.traverseShown(astNode.test, inner, true)
             if (!this.toBoolean(this.popMemval())) break
             if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
         }
@@ -472,7 +472,7 @@ execHandlers["DoWhileStatement"] = function* (astNode, options) {
         while (true) {
             this.startRound(astNode, watch)
             if ((yield* runLoopBody.call(this, astNode.body, inner, labels)) === 'break') break
-            yield* this.traverseShown(astNode.test, inner)
+            yield* this.traverseShown(astNode.test, inner, true)
             if (!this.toBoolean(this.popMemval())) break
         }
     } catch (signal) {
@@ -721,7 +721,7 @@ execHandlers["SwitchStatement"] = function* (astNode, options) {
         let start = -1
         for (const [index, item] of astNode.cases.entries()) {
             if (!item.test) continue
-            yield* this.traverseShown(item.test, inner)
+            yield* this.traverseShown(item.test, inner, true)
             if (this.binaryOperatorHandler('===', value, this.popMemval()).value === true) {
                 start = index
                 break
@@ -932,7 +932,8 @@ execHandlers["UpdateExpression"] = function* (astNode, options) {
 const LOGICAL_ASSIGNMENTS = ['||=', '&&=', '??=']
 
 execHandlers["AssignmentExpression"] = function* (astNode, options) {
-    const isLine = !this.addEvaluatingStep(astNode)
+    const isLine = this.startsLine(astNode)
+    this.addEvaluatingStep(astNode)
     const left = astNode.left
     const isPlain = astNode.operator === '='
     // `a ||= b`, `a &&= b` and `a ??= b` change nothing when they skip the right side.

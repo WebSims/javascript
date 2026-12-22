@@ -39,6 +39,46 @@ export type LoopNode = ESTree.WhileStatement | ESTree.DoWhileStatement | ESTree.
 
 const FUNCTIONS = ['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration', 'ClassExpression', 'ClassDeclaration']
 
+// Whether the code of a function works with `this`: an arrow function inside counts, since it
+// uses the `this` of the code around it. Never for an arrow function itself.
+export const usesThis = (fn: ESTree.Node): boolean => {
+    if (fn.type === 'ArrowFunctionExpression') return false
+    const visit = (node: unknown, isTop = false): boolean => {
+        if (!node || typeof node !== 'object') return false
+        if (Array.isArray(node)) return node.some(item => visit(item))
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return false
+        if (item.type === 'ThisExpression' || item.type === 'Super') return true
+        if (!isTop && FUNCTIONS.includes(item.type) && item.type !== 'ArrowFunctionExpression') return false
+        return Object.entries(item).some(([key, value]) => key !== 'parent' && key !== 'loc' && key !== 'range' && visit(value))
+    }
+    return visit(fn, true)
+}
+
+// The call inside `root` that gets `part` as one of its inputs, like the setTimeout of
+// `setTimeout(user.greet, 100)` for `user.greet`.
+export const findCallGiven = (root: ESTree.Node, part: ESTree.Node): ESTree.CallExpression | ESTree.NewExpression | undefined => {
+    let found: ESTree.CallExpression | ESTree.NewExpression | undefined
+    const visit = (node: unknown) => {
+        if (found || !node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(visit)
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        if ((item.type === 'CallExpression' || item.type === 'NewExpression') && item.arguments.includes(part as ESTree.Expression)) {
+            found = item
+            return
+        }
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+        }
+    }
+    visit(root)
+    return found
+}
+
 // The parts of a statement's head, like the test of a while loop, each with the statement it belongs to.
 // When the computer works on one of them again, that statement is the line it is on.
 export const findHeads = (program: ESTree.Node) => {
