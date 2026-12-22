@@ -1,3 +1,6 @@
+import { Place, findOpenBracket, isClosed } from '@/lib/codeBrackets'
+import { findSlip, readInside } from '@/lib/codeSlips'
+
 // What the parser says about a mistake in the code, read into parts a beginner can use.
 // The parser writes "message (line:column)", then the line with a mark under the place, and
 // sometimes a note with a second place, like where a bracket was opened.
@@ -22,12 +25,27 @@ const PLAIN: Plain[] = [
     [/^non-terminated string/, () => 'A text is missing its closing quote.'],
     [/^non-terminated template literal/, () => 'A text is missing its closing backtick.'],
     [/^':' expected in property/, () => 'Inside { }, a name and its value need a : between them.'],
+    [/^';' (or 'in' )?expected (inside 'for'|after 'for\()/, () => 'The three parts of a for loop need a ; between them: for (start; test; step).'],
     [/^';' expected/, () => 'The computer did not expect this here. Something may be missing just before it.'],
     [/^invalid expression/, () => 'The computer expected a value here.'],
     [/^Identifier '(.+)' is already declared/, match => `The name ${match[1]} is already taken. Change it without let, or pick another name.`],
     [/^'return' not in a function/, () => 'return only works inside a function.'],
     [/^missing initializer in const/, () => 'A const needs its value on the same line.'],
     [/^'identifier' expected/, () => 'A name is missing here, or this word cannot be used as a name.'],
+    [/^'\(' expected after '(if|while)'/, match => `After ${match[1]}, the test needs ( ) around it.`],
+    [/^'\(' expected after 'switch'/, () => 'After switch, the value needs ( ) around it.'],
+    [/^'\(' expected after 'do-while'/, () => 'After while, the test needs ( ) around it.'],
+    [/^'\(' expected after 'for'/, () => 'After for, the parts of the loop go inside ( ).'],
+    [/^invalid assignment left-hand side/, () => 'Only a name can stand left of =. To compare two values, write ===.'],
+    [/^invalid numeric literal/, () => 'A number cannot have letters right after it, and a name cannot start with a number.'],
+    [/^'\{' expected in function/, () => 'The code of a function goes inside { }.'],
+    [/^'\(' expected at start of function parameter list/, () => 'A function needs ( ) after its name, even when it takes nothing.'],
+    [/^':' expected in conditional expression/, () => 'After ? come two values with a : between them: test ? a : b.'],
+    [/^'catch' or 'finally' expected/, () => 'A try needs a catch right after it: try { } catch (error) { }.'],
+    [/^unrecognized Unicode character \\u201[89cd]/, () => 'This is a curly quote. JavaScript needs a straight one: " or \'.'],
+    [/^unrecognized Unicode character/, () => 'The computer cannot read this sign in code.'],
+    [/^unexpected token after (assignment|yield)/, () => 'Two values stand side by side here. A sign like + may be missing between them.'],
+    [/^the private name "(#[\w$]+)" was not declared/, match => `The class has no private field ${match[1]}. Check its spelling.`],
 ]
 
 // A bracket that is opened and never closed: what the parser expected, and the bracket.
@@ -35,61 +53,6 @@ const OPEN_BRACKETS: Record<string, string> = { ')': '(', '}': '{', ']': '[' }
 const CLOSER = /^'([)}\]])' expected/
 
 const PLACE = /^(.*?)\s*\((\d+):(\d+)\)$/
-
-type Place = { line: number, column: number }
-
-// The bracket that is still open where the parser stopped, found by reading the code up to
-// that place. Texts and comments are skipped: a bracket in them opens nothing. It is used when
-// the parser does not say where the bracket is.
-const findOpenBracket = (code: string, open: string, stop: Place): Place | null => {
-    const stack: { char: string, place: Place }[] = []
-    let line = 1
-    let column = 1
-    for (let i = 0; i < code.length; i++) {
-        if (line > stop.line || (line === stop.line && column >= stop.column)) break
-        const char = code[i]
-        const place = { line, column }
-        const skipTo = (end: number) => {
-            for (; i < end; i++) {
-                if (code[i] === '\n') {
-                    line++
-                    column = 1
-                } else {
-                    column++
-                }
-            }
-            i--
-        }
-        if (char === '"' || char === "'" || char === '`') {
-            let end = i + 1
-            while (end < code.length && code[end] !== char && (char === '`' || code[end] !== '\n')) end += code[end] === '\\' ? 2 : 1
-            skipTo(Math.min(end + 1, code.length))
-            continue
-        }
-        if (char === '/' && code[i + 1] === '/') {
-            const end = code.indexOf('\n', i)
-            skipTo(end === -1 ? code.length : end)
-            continue
-        }
-        if (char === '/' && code[i + 1] === '*') {
-            const end = code.indexOf('*/', i + 2)
-            skipTo(end === -1 ? code.length : end + 2)
-            continue
-        }
-        if (char === '(' || char === '{' || char === '[') stack.push({ char, place })
-        else if (char === ')' || char === '}' || char === ']') stack.pop()
-        if (char === '\n') {
-            line++
-            column = 1
-        } else {
-            column++
-        }
-    }
-    for (let i = stack.length - 1; i >= 0; i--) {
-        if (stack[i].char === open) return stack[i].place
-    }
-    return null
-}
 
 // `break` or `continue` outside every loop. Most often it stands in the function given to
 // forEach: that function is not the loop, so nothing there can leave it.
@@ -118,21 +81,31 @@ export const readCodeError = (error: string, code?: string): CodeError => {
 
     const note = lines.find(text => text.startsWith('note:'))?.match(PLACE)
 
+    const stop = line !== null && column !== null ? { line, column } : null
+    const leaver = raw.match(LEAVER)?.[1]
+    if (leaver) return { message: sayLeaver(leaver, code, stop), raw, line, column, noticedLine: null }
+
+    // A slip of the hand that is read from the code around the place.
+    const slip = code !== undefined && stop ? findSlip(raw, code, stop) : null
+    if (slip) return { message: slip.message, raw, line: slip.place?.line ?? line, column: slip.place?.column ?? column, noticedLine: null }
+
     // The parser also says where the bracket was opened. That is the place to look at.
     const closer = raw.match(CLOSER)?.[1]
     if (closer) {
         const open = OPEN_BRACKETS[closer]
         const place = note
             ? { line: Number(note[2]), column: Number(note[3]) + 1 }
-            : code !== undefined && line !== null && column !== null ? findOpenBracket(code, open, { line, column }) : null
+            : code !== undefined && stop ? findOpenBracket(code, open, stop) : null
+        // The bracket does get closed further down: the mistake is what stands inside.
+        if (place && code !== undefined && stop && isClosed(code, place)) {
+            const inside = readInside(raw, code, stop, open, closer)
+            return { message: inside.message, raw, line: inside.place?.line ?? line, column: inside.place?.column ?? column, noticedLine: inside.place ? line : null }
+        }
         if (place) {
             return { message: `This ${open} is missing its ${closer}.`, raw, line: place.line, column: place.column, noticedLine: line !== place.line ? line : null }
         }
         return { message: `A ${open} is missing its ${closer}.`, raw, line, column, noticedLine: null }
     }
-
-    const leaver = raw.match(LEAVER)?.[1]
-    if (leaver) return { message: sayLeaver(leaver, code, line !== null && column !== null ? { line, column } : null), raw, line, column, noticedLine: null }
 
     let message = raw
     for (const [pattern, say] of PLAIN) {

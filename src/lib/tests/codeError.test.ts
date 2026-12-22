@@ -22,7 +22,7 @@ describe('readCodeError', () => {
         ['let fruit = (1 + 2\n\nfunction double(amount) {\n  return amount * 2\n}', 1, 'This ( is missing its ).'],
         ['a = {x: 1, y 2}', 1, 'Inside { }, a name and its value need a : between them.'],
         ['let x = 3 3', 1, 'The computer did not expect this here. Something may be missing just before it.'],
-        ['let a = = 5', 1, 'The computer expected a value here.'],
+        ['let a = 5 +', 1, 'The computer expected a value here.'],
         ['let a = 1;\nlet a = 2', 2, 'The name a is already taken. Change it without let, or pick another name.'],
         ['return 5', 1, 'return only works inside a function.'],
         ['const a', 1, 'A const needs its value on the same line.'],
@@ -37,6 +37,26 @@ describe('readCodeError', () => {
         expect(error.message).toBe(message)
         expect(error.raw).not.toBe('')
         expect(error.raw).not.toMatch(/\(\d+:\d+\)/)
+    })
+
+    it.each([
+        ['if x > 5 {\n}', 'After if, the test needs ( ) around it.'],
+        ['while x < 5 {\n}', 'After while, the test needs ( ) around it.'],
+        ['do {\n} while x', 'After while, the test needs ( ) around it.'],
+        ['switch x {\n}', 'After switch, the value needs ( ) around it.'],
+        ['for let i = 0; i < 3; i++ {\n}', 'After for, the parts of the loop go inside ( ).'],
+        ['for (let i = 0, i < 3, i++) {}', 'The three parts of a for loop need a ; between them: for (start; test; step).'],
+        ['for (let i = 0; i < 3) {}', 'The three parts of a for loop need a ; between them: for (start; test; step).'],
+        ['5 = x', 'Only a name can stand left of =. To compare two values, write ===.'],
+        ['let 1abc = 5', 'A number cannot have letters right after it, and a name cannot start with a number.'],
+        ['function f() {\n}\nfunction g()\nlet a = 1', 'The code of a function goes inside { }.'],
+        ['function greet {\n}', 'A function needs ( ) after its name, even when it takes nothing.'],
+        ['x === 5 ? "a" "b"', 'After ? come two values with a : between them: test ? a : b.'],
+        ['try {\n}\n', 'A try needs a catch right after it: try { } catch (error) { }.'],
+        ['console.log(\u201chi\u201d)', 'This is a curly quote. JavaScript needs a straight one: " or \'.'],
+        ['let total = 1\ntotal = total 2', 'Two values stand side by side here. A sign like + may be missing between them.'],
+    ])('puts the parser\'s words for %j in plain ones', (code, message) => {
+        expect(readCodeError(errorOf(code), code).message).toBe(message)
     })
 
     it('counts the column from 1', () => {
