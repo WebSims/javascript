@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.142.0 (2026-12-22)
+
+The phone menu shows the examples one group at a time, with the four groups as a map on top.
+
+### New
+
+- **phone:** show the examples of the menu one group at a time (d6367d6)
+
 ## 2.141.0 (2026-12-22)
 
 A new lesson, Objects that do things: your own methods and the word this.
