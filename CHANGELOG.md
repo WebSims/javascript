@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.107.0 (2026-12-22)
+
+On a phone, code mode opens on the editor, remembers its tab, and says a mistake in words with a tap.
+
+### New
+
+- **phone:** open code mode on the editor and say a mistake in words there (eed106b)
+
 ## 2.106.0 (2026-12-22)
 
 Array methods say what they do: "scores.push(92) adds 92 to the end of scores", the line stays as code and the new value flies into the array.
