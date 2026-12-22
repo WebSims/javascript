@@ -306,7 +306,7 @@ describe('a call that gives too few values', () => {
     it('names the inputs that get no value', () => {
         const sentences = sentencesOf('function add(a, b, c) {\n  return a + b\n}\nadd(2)\nconst o = { m(x) {} }\no.m()\n')
         expect(sentences).toContain('add(2) gets its own memory: a = 2, b = undefined and c = undefined. The call gives no value for b and c.')
-        expect(sentences).toContain('m() gets its own memory: x = undefined. The call gives no value for x.')
+        expect(sentences).toContain('o.m() gets its own memory: x = undefined. The call gives no value for x.')
     })
 
     it('says nothing new for an input with a default, the rest, a spread list, or a call by a built-in', () => {

@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatSaid, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, listRowKeys, readDialog } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
+import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash, findCallGiven, usesThis } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces, sayPromise } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
@@ -371,6 +371,27 @@ const warnOfNoCall = ({ src }: Tools, { frame, node }: Moment) => {
     if (!isOnItsOwn(frame, node.range) || (frame.root as ESTree.Node).type !== 'ExpressionStatement') return ''
     const written = src(node)
     return written.length > MAX_QUOTE / 2 ? ' Without ( ) it is not called.' : ` Without ( ) it is not called: write ${written}().`
+}
+
+// The longest code of an object that the note on a method taken off it names.
+const MAX_TAKEN_HOLDER = 24
+
+// A method that works with `this`, taken off the object `holder`: undefined when it is none.
+const takenOff = (taken: ESTree.Node | null | undefined, value: JSValue | undefined, heap: Heap, src: Tools['src']): string | undefined => {
+    const method = value?.type === 'reference' ? heap[value.ref] : undefined
+    if (taken?.type !== 'MemberExpression' || taken.object.type === 'Super' || method?.type !== 'function' || !method.node || !usesThis(method.node)) return undefined
+    const holder = src(taken.object)
+    return holder.length > MAX_TAKEN_HOLDER ? undefined : holder === 'this' ? 'this object' : holder
+}
+
+// `setTimeout(user.greet, 100)` hands the method over without its object.
+const warnOfLostThis = ({ src }: Tools, { frame, node, value, memory, isShown }: Moment) => {
+    if (!isShown || !frame.root) return ''
+    const holder = takenOff(node, value, memory.heap, src)
+    const call = holder ? findCallGiven(frame.root, node) : undefined
+    if (!call || !holder) return ''
+    const getter = call.type === 'CallExpression' && src(call.callee).length <= MAX_TAKEN_HOLDER ? src(call.callee) : 'The call'
+    return ` Careful: ${getter} gets the function alone. When it runs, this is not ${holder}.`
 }
 
 // A value as a hint about an operator needs it: its type and, for an object, which one.
@@ -1158,7 +1179,7 @@ const readValue: Reader = (tools, moment) => {
         const isMade = expression.type === 'ArrowFunctionExpression' || expression.type === 'FunctionExpression'
         note.sentence = isLong ? 'This function is made. Its code does not run yet.'
             : isMade ? `A new function is made: ${before}. Its code does not run yet.`
-                : `${before} is a function.${expression.type === 'MemberExpression' ? warnOfNoCall(tools, moment) || describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
+                : `${before} is a function.${expression.type === 'MemberExpression' ? warnOfNoCall(tools, moment) || warnOfLostThis(tools, moment) || describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
     } else if (thisWords !== undefined) {
         note.sentence = thisWords
     } else if (expression.type === 'MemberExpression') {
@@ -1279,6 +1300,10 @@ export const readExecuted: Reader = (tools, moment) => {
     } else if (statement.type === 'VariableDeclaration' && step.memoryChange.type === 'write_variable') {
         const { variableName, value: written, scopeIndex, scopeId } = step.memoryChange
         note.sentence = describeHeld(variableName, written, memory)
+        // `const hello = tom.hello` takes the method without its object.
+        const taken = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)?.init
+        const holder = takenOff(taken, written, heap, tools.src)
+        if (holder) note.sentence += ` Careful: in a call like ${variableName}(), this is not ${holder}.`
         const declarator = statement.declarations.find(item => item.id.type === 'Identifier' && item.id.name === variableName)
         const ownerId = findOwner(frames, step, scopeIndex, scopeId)
         if (declarator?.init && ownerId !== undefined && !isFunctionValue(written, heap)) {

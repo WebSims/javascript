@@ -60,7 +60,7 @@ describe('the sentences of a class', () => {
 
     it('says once what this is in a method: the object it was called on', () => {
         expect(sentences).toContain('this is rex here: the object that learn was called on.')
-        expect(sentences).toContain('this is the same object as in learn(): eat was called on it.')
+        expect(sentences).toContain('this is the same object as in rex.learn(): eat was called on it.')
         const all = sentencesOf('const user = { name: "Ana", hi() { return this.name + this.name } }\nuser.hi()')
         expect(all.filter(sentence => sentence.startsWith('this is'))).toEqual([
             'this is user here: the object that hi was called on.',

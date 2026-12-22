@@ -239,9 +239,10 @@ describe('step views of loops, jumps and errors', () => {
         expect(read?.flights[0]).toMatchObject({ kind: 'read', text: '1', from: { layerId: 0, place: 'memory', name: 'x' } })
     })
 
-    it('names a method call after the method', () => {
+    it('names a method call as the code calls it, with its object', () => {
         const sentences = sentencesOf('const counter = { add(n) { return n + 1 } }\nlet r = counter.add(1)')
-        expect(sentences).toContain('Call add(1). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('Call counter.add(1). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('The counter.add(1) card is finished. Its answer, 2, goes back to the main program.')
     })
 })
 

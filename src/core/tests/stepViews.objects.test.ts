@@ -139,8 +139,8 @@ describe('step views of private and static parts of a class', () => {
         expect(sentences).not.toContain('Set up the fields of the new object.')
     })
 
-    it('names a call of a private method after the method', () => {
-        expect(sentences).toContain('Call #log("has "). report() pauses here and waits for the answer.')
+    it('names a call of a private method as the code calls it', () => {
+        expect(sentences).toContain('Call this.#log("has "). account.report() pauses here and waits for the answer.')
     })
 
     it('shows a private field as a marked row, and leaves the private method out', () => {

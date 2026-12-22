@@ -293,6 +293,9 @@ export type Tools = {
 // Reads one kind of step: moves the reading on by it, and notes what the step does.
 export type Reader = (tools: Tools, moment: Moment) => void
 
+// The name of the function a card runs, from its title: `play` for `rex.play(2)`.
+export const functionOf = (title: string) => title.replace(/\(.*$/s, '').split('.').pop() as string
+
 export const nameOf = (frame: FrameState | undefined, atStart = false) => {
     if (!frame) return ''
     if (frame.id === 0) return atStart ? 'The main program' : 'the main program'

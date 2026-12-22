@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
 import { Heap, HeapObject, JSValue } from '@/core/types'
 import { classOf, nameClassHome } from '@/core/stepViews/values'
-import { FrameState, nameOf } from '@/core/stepViews/reading'
+import { FrameState, functionOf, nameOf } from '@/core/stepViews/reading'
 import { listNames } from '@/core/stepViews/words'
 
 // Words about classes: what a class is, what `new` does, what `this` is inside a constructor
@@ -50,7 +50,8 @@ export const describeThis = (frame: FrameState, caller: FrameState | undefined, 
     if (frame.made) return valueText === '{}' ? 'this is the new object, still empty.' : `this is the new object: ${valueText}.`
     if (!frame.calledOn || frame.saidThis) return undefined
     frame.saidThis = true
-    const method = frame.title.slice(0, frame.title.indexOf('('))
+    const method = functionOf(frame.title)
+    if (frame.calledOn === 'super') return `this is the same object as in ${nameOf(caller)}: super.${method} works on it too.`
     if (frame.calledOn === 'this') return `this is the same object as in ${nameOf(caller)}: ${method} was called on it.`
     // `rex.eat(2).learn("sit")`: the object is the answer of a call, and has no name.
     if (frame.calledOn.includes('(')) return `this is the object that ${frame.calledOn.length <= 24 ? frame.calledOn : 'the call before it'} gave back: ${method} was called on it.`
