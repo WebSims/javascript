@@ -1,7 +1,7 @@
 import type { Place } from '@/lib/codeBrackets'
 
-// A newcomer brings the code they have: the file of a web page, a Python lesson, a style
-// sheet. The parser then stops at some sign in the middle and says something true and
+// A newcomer brings what they have: the file of a web page, a Python lesson, a style sheet,
+// or the plain words they want to see on the screen. The parser then stops at some sign in the middle and says something true and
 // useless about it. When the code as a whole is another language, saying so is the help.
 // Only code that does not parse is read here, so JavaScript that works is never called
 // another language.
@@ -31,6 +31,12 @@ const C = /^\s*#\s*include\b|^\s*using\s+namespace\b|^\s*int\s+main\s*\(/
 const CSS_OPEN = /^\s*(@media\b.*|(?!(else|do|try|finally)\b)[.#*]?[\w-]+([\s,>+~:.#]+[\w-]+)*)\s*\{\s*$/
 const CSS_RULE = /^\s*(color|background(-color)?|margin(-\w+)?|padding(-\w+)?|font(-\w+)?|display|width|height|border(-\w+)?|text-align)\s*:\s*[^;{}]+;?\s*$/
 
+// A sentence: words with spaces between them, and none of the signs code is made of.
+const WORDS = /^\s*[A-Za-z][A-Za-z']*([ ,]+[A-Za-z0-9']+)+[.!?]*\s*$/
+// A line that starts with one of these is JavaScript with something left out: it has words
+// of its own (codeSlips.ts).
+const STARTS = /^\s*(let|const|var|function|class|return|if|else|for|while|do|switch|case|new|typeof|throw|await|async|import|export|delete|void|yield|print|def|int|float|double|string|bool|boolean|char)\b/
+
 const findLine = (lines: string[], test: (line: string, index: number) => boolean): Place | null => {
     const index = lines.findIndex(test)
     if (index === -1) return null
@@ -54,6 +60,17 @@ export const findOtherLanguage = (code: string): OtherLanguage | null => {
                 ? `This looks like the file of a web page (HTML). ${ONLY} Keep the lines between <script> and </script>, and take the rest out.`
                 : `This looks like HTML, the language that builds a web page. ${ONLY}`,
             place: page,
+        }
+    }
+
+    // Plain words on every line: the first thing many newcomers type is what they want to see.
+    const written = lines.filter(line => line.trim() !== '')
+    if (written.every(line => WORDS.test(line) && !STARTS.test(line))) {
+        const words = lines[first].trim()
+        const shown = words.length <= 40 ? words : 'Hello'
+        return {
+            message: `This reads as plain words, not as code. To show a text, put it in quotes inside console.log: console.log("${shown}")`,
+            place: { line: first + 1, column: lines[first].length - lines[first].trimStart().length + 1 },
         }
     }
 

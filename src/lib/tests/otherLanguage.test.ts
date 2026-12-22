@@ -37,6 +37,13 @@ const samples: [name: string, code: string, says: RegExp, line: number][] = [
     ['a style sheet with a class', '.card, #top {\n  padding: 4px;\n}\n', /looks like CSS/, 1],
 ]
 
+const plain: [code: string, shown: string][] = [
+    ['Hello world\n', 'console.log("Hello world")'],
+    ['hello, world!\n', 'console.log("hello, world!")'],
+    ['My name is Sam\nI am 12\n', 'console.log("My name is Sam")'],
+    ['this is a very long sentence that a newcomer typed to see what the computer does with it\n', 'console.log("Hello")'],
+]
+
 // JavaScript with a mistake in it: the slips of the hand keep their own words.
 const ours = [
     'let a = \n',
@@ -50,6 +57,11 @@ const ours = [
     'class Dog xtends Animal {}\n',
     'let total = 1 <\n',
     // a slip with words of its own (codeSlips.ts)
+    'let apples pears\n',
+    'function greet name\n',
+    'print hello world\n',
+    'if age is 18\n',
+    'Hello world\nlet a = \n',
     'int x = 5\n',
     'def greet(name) {\n  return name\n}\n',
 ]
@@ -65,6 +77,13 @@ describe('code in another language', () => {
         expect(found?.message).toMatch(says)
         expect(found?.message).toContain('The playground runs JavaScript only.')
         expect(found?.place.line).toBe(line)
+    })
+
+    it.each(plain)('tells plain words in %j', (code, shown) => {
+        const found = findOtherLanguage(code)
+        expect(found?.message).toContain('This reads as plain words, not as code.')
+        expect(found?.message).toContain(shown)
+        expect(found?.place).toEqual({ line: 1, column: 1 })
     })
 
     it.each(ours)('leaves JavaScript with a mistake alone: %j', code => {
