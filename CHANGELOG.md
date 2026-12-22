@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.155.1 (2026-12-22)
+
+A window exactly 1024 px wide, like a tablet on its side, has its menu again: the header had neither the menu button nor the links there.
+
+### Fixes
+
+- **layout:** give a 1024 px wide window its menu again (2a85230)
+
 ## 2.155.0 (2026-12-22)
 
 A ?. that finds no value says where it stopped and why, loops inside loops say which loop a round belongs to, and a return inside a loop says that it ends the loop.

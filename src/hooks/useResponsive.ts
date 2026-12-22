@@ -1,7 +1,13 @@
 import { useState, useEffect } from 'react'
 
 const MOBILE_BREAKPOINT = 1024 // Standard breakpoint for tablets
-const MOBILE_WIDTH_BREAKPOINT = 1024 // Width breakpoint for mobile detection
+// From this width on, the layout is the desktop one. It is the same line as the `lg:` styles
+// draw (`min-width: 1024px`): at 1024 itself both must say desktop. When the code said phone
+// there, a tablet on its side had neither the menu button nor the links in its header.
+const MOBILE_WIDTH_BREAKPOINT = 1024
+
+// Whether a window this wide gets the phone layout.
+export const isPhoneWidth = (width: number, from = MOBILE_WIDTH_BREAKPOINT) => width < from
 
 interface DeviceDetection {
     isMobile: boolean
@@ -28,7 +34,7 @@ const useResponsive = (options: UseResponsiveOptions = {}): DeviceDetection => {
         if (typeof window === 'undefined') return { isMobile: false, isMobileDevice: false, isMobileWidth: false }
 
         const windowWidth = window.innerWidth
-        const isMobileByWidth = windowWidth <= mobileWidthBreakpoint
+        const isMobileByWidth = isPhoneWidth(windowWidth, mobileWidthBreakpoint)
 
         let isMobileByUserAgent = false
         if (includeUserAgent) {
@@ -62,7 +68,7 @@ const useResponsive = (options: UseResponsiveOptions = {}): DeviceDetection => {
 
         const handleResize = () => {
             const windowWidth = window.innerWidth
-            const isMobileByWidth = windowWidth <= mobileWidthBreakpoint
+            const isMobileByWidth = isPhoneWidth(windowWidth, mobileWidthBreakpoint)
             const isMobileByUserAgent = checkMobileDevice()
 
             setIsMobileWidth(isMobileByWidth)
