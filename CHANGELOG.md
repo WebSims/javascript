@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.102.1 (2026-12-22)
+
+The head of a finished loop or if turns back into code beside its mark, and a name that a line reads twice says "here too" the second time.
+
+### New
+
+- **run-view:** turn the head of a finished loop or if back into code (25dde07)
+
 ## 2.102.0 (2026-12-22)
 
 The line an error stopped gets a mark that stays while the catch runs, and the code after an error that ends a card stays faded: it never runs.
