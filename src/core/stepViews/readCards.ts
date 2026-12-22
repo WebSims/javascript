@@ -1,14 +1,16 @@
 import * as ESTree from 'estree'
 import type { JSValue, RunStop, Scope } from '@/core/types'
 import type { Anchor, Layer } from '@/core/stepViews/types'
-import { Memory, formatError, formatShort, formatSaid, isEmptyScope, isFunctionValue, isSameValue, isTdz } from '@/core/stepViews/values'
+import { isHole } from '@/core/types'
+import { Memory, formatError, formatShort, formatSaid, isEmptyScope, isFunctionValue, isSameValue, isTaken, isTdz } from '@/core/stepViews/values'
 import { RangedNode, lineStart, rangeKey } from '@/core/stepViews/code'
 import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
 import { describeLoopOut, nameLoop } from '@/core/stepViews/readLoops'
-import { Moment, PendingCall, Reader, Tools, functionOf, nameOf, release } from '@/core/stepViews/reading'
+import { FrameState, Moment, PendingCall, Reader, Tools, functionOf, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
+import { BUILDERS, addBuilt, refOfBuilt, startBuilding } from '@/core/stepViews/building'
 import { CompareCall, ItemCall, describeCompareCall, describeCompareEnd, describeItemCall, describeItemEnd, readCompareCall, readItemCall } from '@/core/stepViews/readItems'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
@@ -368,6 +370,13 @@ export const readCall: Reader = (tools, moment) => {
         // The answer of a call JavaScript makes for `a += b` or `a++` has no code of its own to stand in.
         keepsCode: calledBy === ASKS_ITSELF && (node.type === 'AssignmentExpression' || node.type === 'UpdateExpression'),
     }
+    // The new array of a map or a filter is on the stage from the first call on.
+    if (itemCall?.index === 0 && BUILDERS.includes(itemCall.method)) {
+        // Not for an array with empty places, and not for an async function, which answers with a promise.
+        const source = heap[itemCall.ref]
+        const isPlain = source?.type === 'array' && !source.elements.some(isHole) && !fnNode?.async && !fnNode?.generator
+        frame.building = isPlain ? startBuilding(itemCall.method, step.index) : undefined
+    }
     if (isQueueCaller(calledBy)) {
         note.sentence = `The event loop calls ${title}.`
     } else if (calledBy === 'new Promise') {
@@ -413,6 +422,30 @@ const findComparedRow = (call: CompareCall | undefined, position: number, value:
     return findRow(memory, spot.ref, spot.index)
 }
 
+// The call of a map or a filter for one item is over: the new array gets its answer, or the
+// item it keeps. The value flies to its row. An answer that does not go into the array as it
+// is (an error, a promise of an async function, an array with empty places) ends the showing.
+const addToBuilt = ({ built, show }: Tools, { step, value, memory, heap, note }: Moment, finished: FrameState, caller: FrameState) => {
+    const building = caller.building
+    const call = finished.itemCall
+    if (!building || !call) return
+    const source = heap[call.ref]
+    const item = source?.type === 'array' ? source.elements[call.index] as JSValue | undefined : undefined
+    if (step.bubbleUp === 'throw' || finished.isAsync || !value || !item || (building.method === 'map' && call.index !== building.length)) {
+        caller.building = undefined
+        return
+    }
+    if (building.method === 'filter' && !isTaken(value)) return
+    const added = addBuilt(building, building.method === 'map' ? value : item)
+    caller.building = added
+    note.added = added
+    const to: Anchor = { layerId: -1, place: 'object', ref: refOfBuilt(built, added), key: String(added.length - 1) }
+    // map: the answer flies from the card. filter: the item flies from its row in the old array.
+    const from: Anchor | null = building.method === 'filter' ? findRow(memory, call.ref, call.index)
+        : finished.resultRange ? { layerId: finished.id, place: 'code', range: finished.resultRange } : { layerId: finished.id, place: 'result' }
+    if (from && !isFunctionValue(added.values[added.length - 1], heap)) note.flights.push({ kind: 'write', ...show(added.values[added.length - 1], memory), from, to })
+}
+
 // The built-ins that work with the answer of the function they call for each item.
 const USES_ANSWER = ['map', 'filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some', 'every', 'reduce', 'reduceRight', 'flatMap', 'sort', 'toSorted', 'Array.from']
 
@@ -446,6 +479,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         frames.pop()
         note.itemSpot = finished.itemCall
         note.compared = finished.compare?.spots
+        if (finished.itemCall && caller.building?.method === finished.itemCall.method) addToBuilt(tools, moment, finished, caller)
         note.focusOverride = caller.waitingAt
         // A generator's last answer goes back inside { value, done }, in the next step.
         // An async function's answer goes into its promise.

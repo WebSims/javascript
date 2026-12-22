@@ -941,6 +941,13 @@ export const readEvaluated: Reader = (tools, moment) => {
     if ((node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') && frame.choices) frame.choices = frame.choices.filter(choice => choice.node !== (moment.step.node as ESTree.Node))
     // A name or a property is read in one step, so the head of a loop can start here.
     goToHead(tools, moment)
+    // The map or the filter this card waited for is done: its new array is in memory now. The
+    // stage showed it under that number all along.
+    if (frame.building && moment.step.nativeCall) {
+        const change = moment.step.memoryChange
+        if (change.type === 'create_heap_object') tools.built.set(frame.building.start, change.ref)
+        frame.building = undefined
+    }
     readValue(tools, moment)
     // The list a for...of or for...in loop goes through: the loop holds it until it is over.
     if (moment.value?.type === 'reference' && frame.loops) {

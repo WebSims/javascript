@@ -5,6 +5,7 @@ import { Memory, formatSaid } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, LoopNode, LoopPlace, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
 import type { CompareCall, ItemCall, ItemSpot } from '@/core/stepViews/readItems'
+import type { Building } from '@/core/stepViews/building'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
 // steps in order: `Reading` is what it knows so far, `StepNote` is what it says about one step.
@@ -32,6 +33,8 @@ export type FrameState = {
     itemCall?: ItemCall
     // The two items this call compares, when a sort made it.
     compare?: CompareCall
+    // The array that a map or a filter this card waits for has made so far.
+    building?: Building
     // A getter or a setter: the code never calls it by name, a read or a write of a property does.
     accessor?: 'get' | 'set'
     // The answer does not take the place of the code that made the call (a setter, a read with no place of its own).
@@ -188,6 +191,8 @@ export type StepNote = {
     itemSpot?: ItemSpot
     // the two items that the call which closes in this step compared for a sort
     compared?: ItemSpot[]
+    // the array of a map or a filter that got an item in this step
+    added?: Building
     flights: Flight[]
     leaving: Layer | null
     focusOverride: [number, number] | null
@@ -273,6 +278,8 @@ export type Tools = {
     tests: Map<ESTree.Node, ChoiceNode>
     // the loop or the switch that each `break` and each `continue` leaves
     jumps: Map<ESTree.Node, ESTree.Node>
+    // the arrays map and filter made, by the step of their first call: the number each has in memory
+    built: Map<number, number>
     // the loops written inside each other: which one is the outer, the middle, the inner one
     nests: Map<ESTree.Node, LoopPlace>
     // the left sides of `&&`, `||`, `??` and the values of the cases of every switch
