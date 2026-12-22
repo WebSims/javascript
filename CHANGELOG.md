@@ -14,6 +14,12 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.137.2 (2026-12-22)
+
+A long program opens faster after Run. A loop of 100,000 rounds is ready about a tenth sooner, and a program with two loops inside each other about a quarter sooner.
+
+No new features or fixes.
+
 ## 2.137.1 (2026-12-22)
 
 Typing in the editor stays quick on a phone: the letter shows first, and the parts of the code follow.
