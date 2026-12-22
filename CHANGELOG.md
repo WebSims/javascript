@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.132.0 (2026-12-22)
+
+More mistakes get their reason. `name` in a method of a class: "name is a property of the object, not a variable. Inside a method, write this.name." `user.key` where key is a variable: "write user[key]." `let total` and then `total += 5`: "total has no value yet. Give it one to start from, like total = 0." `nums.push(3).push(4)`: "nums.push(3) is 3, a number, and has no method push." `nums.includes("2")`, `user.length` of an object and a call that gives no value to `function show({ name })` say why too.
+
+### New
+
+- **core:** help at a property without this and a value used by its name (9f4c741)
+
 ## 2.131.0 (2026-12-22)
 
 The run view says why an input holds the value after its =, why a call inside a call runs first, that each call of a function that calls itself has its own memory, and that a function that is made does not run yet.
