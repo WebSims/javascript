@@ -91,6 +91,21 @@ const findOpenBracket = (code: string, open: string, stop: Place): Place | null 
     return null
 }
 
+// `break` or `continue` outside every loop. Most often it stands in the function given to
+// forEach: that function is not the loop, so nothing there can leave it.
+const LEAVER = /^'(break|continue)' not within a loop/
+
+const sayLeaver = (word: string, code: string | undefined, stop: Place | null) => {
+    const plain = word === 'break' ? 'break only works inside a loop or a switch.' : 'continue only works inside a loop.'
+    const open = code !== undefined && stop ? findOpenBracket(code, '(', stop) : null
+    if (code === undefined || !open) return plain
+    const before = code.split('\n')[open.line - 1].slice(0, open.column - 1)
+    if (!/\.forEach\s*$/.test(before)) return plain
+    return word === 'break'
+        ? 'break cannot stop forEach: it only works in a loop or a switch. A for...of loop can stop early.'
+        : 'continue only works in a loop. In the function of forEach, return goes on to the next item.'
+}
+
 // `code` is the code the parser read. With it, a bracket the parser gives no place for is found.
 export const readCodeError = (error: string, code?: string): CodeError => {
     const lines = error.split('\n')
@@ -115,6 +130,9 @@ export const readCodeError = (error: string, code?: string): CodeError => {
         }
         return { message: `A ${open} is missing its ${closer}.`, raw, line, column, noticedLine: null }
     }
+
+    const leaver = raw.match(LEAVER)?.[1]
+    if (leaver) return { message: sayLeaver(leaver, code, line !== null && column !== null ? { line, column } : null), raw, line, column, noticedLine: null }
 
     let message = raw
     for (const [pattern, say] of PLAIN) {

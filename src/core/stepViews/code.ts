@@ -74,9 +74,49 @@ export type Deciders = {
     finals: Map<ESTree.Node, ESTree.TryStatement>
     // the one expression of each arrow function written without { }: its value is the answer
     shorts: Set<ESTree.Node>
+    // a `return` with no value that has a line of code right under it: that line, which never runs
+    dead: Map<ESTree.Node, ESTree.Node>
+    // The first statement of a case that the case above runs on into, since that one does not
+    // end with a break: both cases.
+    falls: Map<ESTree.Node, { from: ESTree.SwitchCase, to: ESTree.SwitchCase }>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map() })
+
+// The statements that leave a case: the code does not run on into the next one.
+const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
+
+// The first statement that runs of some statements: the first one inside, for a { } block.
+const firstOf = (statements: ESTree.Statement[]): ESTree.Node | undefined => {
+    const [first] = statements
+    return first?.type === 'BlockStatement' ? firstOf(first.body) ?? first : first
+}
+
+const lastOf = (statements: ESTree.Statement[]): ESTree.Node | undefined => {
+    const last = statements[statements.length - 1] as ESTree.Statement | undefined
+    return last?.type === 'BlockStatement' ? lastOf(last.body) ?? last : last
+}
+
+// Notes the two mistakes a list of statements can show: a line under a `return` that stands
+// alone, and a case that runs on into the next one.
+const findSlips = (item: ESTree.Node, deciders: Deciders) => {
+    const lists = item.type === 'Program' || item.type === 'BlockStatement' ? [item.body] : item.type === 'SwitchStatement' ? item.cases.map(part => part.consequent) : []
+    for (const list of lists) {
+        list.forEach((statement, index) => {
+            const next = list[index + 1] as ESTree.Node | undefined
+            if (statement.type === 'ReturnStatement' && !statement.argument && next?.type === 'ExpressionStatement') deciders.dead.set(statement, next)
+        })
+    }
+    if (item.type !== 'SwitchStatement') return
+    let from: ESTree.SwitchCase | undefined
+    for (const part of item.cases) {
+        const first = firstOf(part.consequent)
+        if (!first) continue
+        if (from) deciders.falls.set(first, { from, to: part })
+        const last = lastOf(part.consequent)
+        from = last && LEAVES.includes(last.type) ? undefined : part
+    }
+}
 
 export const findDeciders = (program: ESTree.Node): Deciders => {
     const deciders = makeDeciders()
@@ -93,6 +133,7 @@ export const findDeciders = (program: ESTree.Node): Deciders => {
         if (item.type === 'SwitchStatement') item.cases.forEach(part => { if (part.test) deciders.cases.set(part.test, { statement: item, case: part }) })
         if (guard) deciders.guards.set(item, guard)
         if (item.type === 'ArrowFunctionExpression' && item.body.type !== 'BlockStatement') deciders.shorts.add(item.body)
+        findSlips(item, deciders)
         if (item.type === 'TryStatement') {
             if (item.handler) deciders.catches.set(item.handler, item).set(item.handler.body, item)
             if (item.finalizer?.body.length) deciders.finals.set(item.finalizer.body[0], item)

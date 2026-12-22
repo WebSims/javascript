@@ -27,6 +27,10 @@ describe('readCodeError', () => {
         ['return 5', 1, 'return only works inside a function.'],
         ['const a', 1, 'A const needs its value on the same line.'],
         ['let class = 1', 1, 'A name is missing here, or this word cannot be used as a name.'],
+        ['const list = [1, 2]\nlist.forEach(n => {\n  if (n === 2) break\n})', 3, 'break cannot stop forEach: it only works in a loop or a switch. A for...of loop can stop early.'],
+        ['[1, 2].forEach(function (n) {\n  if (n === 2) continue\n  console.log(n)\n})', 2, 'continue only works in a loop. In the function of forEach, return goes on to the next item.'],
+        ['if (true) {\n  break\n}', 2, 'break only works inside a loop or a switch.'],
+        ['const twice = [1].map(n => {\n  continue\n})', 2, 'continue only works inside a loop.'],
     ])('says in plain words what is wrong with %j', (code, line, message) => {
         const error = readCodeError(errorOf(code), code)
         expect(error.line).toBe(line)

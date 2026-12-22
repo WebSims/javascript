@@ -246,3 +246,71 @@ describe('a write that does nothing', () => {
         expect(sentences).toContain('Nothing changes: a text cannot be changed, so JavaScript skips word[0] = "b".')
     })
 })
+
+describe('a function that builds an object, called without new', () => {
+    const code = 'function Person(name) {\n  this.name = name\n  this.age = 1\n}\nconst ana = Person("Ana")\n'
+
+    it('warns at the first this, and says how to call it', () => {
+        const sentences = sentencesOf(code)
+        expect(sentences).toContain('Careful: Person was called without new, so this is not a new object. Write new Person("Ana").')
+        expect(sentences.filter(sentence => sentence.startsWith('Careful'))).toHaveLength(1)
+    })
+
+    it('says why the call gives undefined', () => {
+        expect(sentencesOf(code)).toContain('Person("Ana") gives undefined: without new, no object is made.')
+    })
+
+    it('says nothing new with new, or for a function that only reads this', () => {
+        const sentences = sentencesOf('function Person(name) {\n  this.name = name\n}\nconst ana = new Person("Ana")\nfunction Which() {\n  return this\n}\nconst w = Which()\nfunction tag() {\n  this.done = true\n}\ntag()\n')
+        expect(sentences.join(' ')).not.toContain('without new')
+    })
+})
+
+describe('a return alone on its line', () => {
+    it('warns that the line under it never runs', () => {
+        const sentences = sentencesOf('function total(a, b) {\n  return\n    a + b\n}\nconst t = total(1, 2)\n')
+        expect(sentences).toContain('Careful: return is alone on its line, so it gives back nothing. a + b never runs.')
+    })
+
+    it('says nothing new for a return that ends a function early', () => {
+        const sentences = sentencesOf('function f(x) {\n  if (x) return\n  console.log("more")\n}\nf(true)\nfunction g() {\n  return\n}\ng()\n')
+        expect(sentences.filter(sentence => sentence === 'Next: stop and give back nothing.')).toHaveLength(2)
+        expect(sentences.join(' ')).not.toContain('never runs')
+    })
+})
+
+describe('a case without a break', () => {
+    it('says that the code runs on into the next case', () => {
+        const sentences = sentencesOf('const day = 2\nswitch (day) {\n  case 2:\n    console.log("two")\n  case 3:\n    console.log("three")\n    break\n  default:\n    console.log("other")\n}\n')
+        expect(sentences).toContain('No break ends case 2, so the code runs on into case 3. Next: run console.log("three").')
+        expect(sentences.join(' ')).not.toContain('into default')
+    })
+
+    it('names default, and looks inside the { } of a case', () => {
+        const sentences = sentencesOf('switch (1) {\n  case 1: {\n    const a = "one"\n  }\n  default: {\n    const b = "many"\n  }\n}\n')
+        expect(sentences).toContain('No break ends case 1, so the code runs on into default. Next: put "many" in b.')
+    })
+
+    it('says nothing new for a case that matches itself, or for cases that share their code', () => {
+        const sentences = sentencesOf('for (const n of [1, 3]) {\n  switch (n) {\n    case 1:\n    case 2:\n      console.log("low")\n      break\n    case 3:\n      console.log("three")\n  }\n}\n')
+        expect(sentences.join(' ')).not.toContain('No break')
+    })
+
+    it('says nothing new when the case that has no break did not run', () => {
+        const sentences = sentencesOf('switch (2) {\n  case 1:\n    console.log("one")\n  case 2:\n    console.log("two")\n}\n')
+        expect(sentences).toContain('Next: run console.log("two").')
+    })
+})
+
+describe('a call that gives too few values', () => {
+    it('names the inputs that get no value', () => {
+        const sentences = sentencesOf('function add(a, b, c) {\n  return a + b\n}\nadd(2)\nconst o = { m(x) {} }\no.m()\n')
+        expect(sentences).toContain('add(2) gets its own memory: a = 2, b = undefined and c = undefined. The call gives no value for b and c.')
+        expect(sentences).toContain('m() gets its own memory: x = undefined. The call gives no value for x.')
+    })
+
+    it('says nothing new for an input with a default, the rest, a spread list, or a call by a built-in', () => {
+        const sentences = sentencesOf('function add(a, b = 1, ...rest) {\n  return a + b\n}\nadd(1)\nconst pair = [1, 2]\nfunction two(a, b) {}\ntwo(...pair)\nfunction three(a, b, c, d) {}\n;[1].forEach(three)\ntwo(undefined, 1)\n')
+        expect(sentences.join(' ')).not.toContain('gives no value')
+    })
+})

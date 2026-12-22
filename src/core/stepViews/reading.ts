@@ -45,7 +45,12 @@ export type FrameState = {
     awaitsLoop?: boolean
     // The function this card called last, when that call ended without a return: its answer is
     // undefined, and the step that reads the answer says why. Gone after that step.
-    endedBare?: string
+    // `missedNew`: the function builds an object on `this`, and was called without `new`.
+    endedBare?: { name: string, missedNew?: boolean }
+    // The inputs of this call that the call gave no value for: they are undefined.
+    missing?: string[]
+    // Set once this call has used `this` to build an object, though it was called without `new`.
+    missedNew?: boolean
     // `let a = 1, b = 2` makes its variables one after the other: the statement, and which
     // of its variables is being made now.
     declaring?: { node: ESTree.Node, index: number }
@@ -115,6 +120,7 @@ export type PendingCall = {
     isAsyncGenerator?: boolean
     made?: 'new' | 'super'
     calledOn?: string
+    missing?: string[]
 }
 
 // What the reader knows after a step, and needs to read the next one.

@@ -47,6 +47,7 @@ export const readExecuting: Reader = (tools, moment) => {
     const { code, src } = tools
     const { node, frame, note } = moment
     const statement = node as ESTree.Statement
+    const lineBefore = frame.root
     // A loop the code has left without finishing it, by an error, is over.
     if (frame.loops) frame.loops = frame.loops.filter(loop => isInside(node.range, (loop.node as RangedNode).range))
     // This code starts again: what it left behind the last time goes.
@@ -86,7 +87,10 @@ export const readExecuting: Reader = (tools, moment) => {
         const warning = warnOfAssignment(statement.test, src)
         note.sentence = `Next: check the ${isElseIf ? 'else if' : 'if'}.${warning ? ` ${warning}` : askTest(statement.test, src)}`
     } else if (statement.type === 'ReturnStatement') {
-        note.sentence = statement.argument ? `Next: give back ${describeGiven(statement.argument, src)}.` : 'Next: stop and give back nothing.'
+        const lost = tools.deciders.dead.get(statement)
+        note.sentence = statement.argument ? `Next: give back ${describeGiven(statement.argument, src)}.`
+            : lost ? `Careful: return is alone on its line, so it gives back nothing. ${nameLost(lost, src)} never runs.`
+                : 'Next: stop and give back nothing.'
     } else if (statement.type === 'ExpressionStatement') {
         note.sentence = `Next: run ${src(statement.expression)}.`
     } else if (statement.type === 'ForStatement') {
@@ -124,9 +128,26 @@ export const readExecuting: Reader = (tools, moment) => {
     } else {
         note.sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
     }
+    // The first line of a case that the code runs into from the case above: that one has no break.
+    const fall = tools.deciders.falls.get(statement)
+    if (fall && lineBefore && isInside(lineBefore.range, (fall.from as unknown as RangedNode).range)) {
+        note.sentence = `No break ends ${nameCase(fall.from, src)}, so the code runs on into ${nameCase(fall.to, src)}. ${note.sentence}`
+    }
     // The first line of a finally. It runs after the try and its catch, whatever happened.
     const ended = tools.deciders.finals.get(statement)
     if (ended) note.sentence = passCatch(frame, ended) ? 'No error, so the catch is skipped. The finally block always runs.' : `The finally block always runs. ${note.sentence}`
+}
+
+// A case of a switch as a sentence names it: "case 2", "default".
+const nameCase = (part: ESTree.SwitchCase, src: Tools['src']) => {
+    const written = part.test ? src(part.test) : ''
+    return !part.test ? 'default' : written.length > MAX_QUOTE / 2 ? 'this case' : `case ${written}`
+}
+
+// The line under a `return` that stands alone, as a sentence names it.
+const nameLost = (lost: ESTree.Node, src: Tools['src']) => {
+    const written = src(lost).replace(/;$/, '')
+    return written.length > MAX_QUOTE / 2 ? 'The line under it' : written
 }
 
 // A try has run its block without an error: its catch is passed over. False when the try
@@ -717,6 +738,14 @@ const readValue: Reader = (tools, moment) => {
                 : isArrow ? 'an arrow function uses the this of the code around it, and that code works on no object'
                     : `${nameOf(frame)} was called on its own, not as a method of an object`
             note.sentence = `this is the global object here, globalThis: ${why}.`
+            // A function with a capital letter that writes to `this` is meant to build an object.
+            const name = frame.title.replace(/\(.*$/s, '')
+            const builds = /^[A-Z]/.test(name) && /^\s*\.\s*[\w$]+\s*=(?!=)/.test(code.slice(node.range[1]))
+            if (frame.id !== 0 && !isArrow && builds && !frame.missedNew) {
+                frame.missedNew = true
+                const fix = frame.title.length > MAX_QUOTE / 2 ? '' : ` Write new ${frame.title}.`
+                note.sentence = `Careful: ${name} was called without new, so this is not a new object.${fix}`
+            }
         }
     } else if (builtIn) {
         const what = isFunction ? 'a function built into JavaScript' : 'built into JavaScript'
@@ -753,7 +782,8 @@ const readValue: Reader = (tools, moment) => {
         // The function has no return. Where the line needs the answer, that is most likely a mistake.
         note.sentence = isOnItsOwn(frame, node.range)
             ? `Back in ${nameOf(frame)}: ${before} is done. It gives nothing back.`
-            : `${before} gives undefined, because ${bare} has no return.`
+            : bare.missedNew ? `${before} gives undefined: without new, no object is made.`
+                : `${before} gives undefined, because ${bare.name} has no return.`
     } else if (isCall || gotten) {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
     } else if (wasSet) {
