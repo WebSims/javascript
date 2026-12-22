@@ -1123,6 +1123,97 @@ ___
     },
 }
 
+const HELPERS: Lesson = {
+    id: 'helpers',
+    title: 'Functions that call functions',
+    summary: 'Build one function from another, and watch the calls pile up.',
+    words: ['call', 'return'],
+    code: `function addTip(bill) {
+  return bill + 2
+}
+function share(bill) {
+  let part = bill / 2
+  return addTip(part)
+}
+let each = share(10)
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'A function can call another function. That way, small functions become the building blocks of bigger ones. Here `share` uses `addTip` to do a part of its work.',
+        },
+        {
+            at: { on: 'let each = share(10)' },
+            say: 'Both functions are saved in memory. Nothing inside them has run yet. This is the first line that does something.',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: 'The line needs the answer of `share(10)` first. So the computer jumps into `share`, with 10 in `bill`. The main program waits.',
+            },
+        },
+        {
+            at: { on: 'return addTip(part)' },
+            say: 'The card of `share` is open: `bill` holds 10 and `part` holds 5. Now `share` calls `addTip` and hands over `part`. A second card will open, with a `bill` of its own.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `bill` hold in the card of `addTip`?',
+                choices: ['10', '5', '7'],
+                answer: '5',
+                why: 'Every call has its own boxes. `share` hands over the value of `part`, and that is 5. So the `bill` of `addTip` holds 5, while the `bill` of `share` still holds 10. One name, two boxes.',
+            },
+        },
+        {
+            at: { on: 'return bill + 2' },
+            say: 'Three cards are in a pile now. The main program waits for `share`, and `share` waits for `addTip`. Only the top card runs. It will give back 5 + 2, and that is 7.',
+            question: {
+                kind: 'choice',
+                ask: 'Where does the 7 go?',
+                choices: ['To the main program, into each', 'Back to share, which waits for it', 'Into the box part'],
+                inWords: true,
+                answer: 'Back to share, which waits for it',
+                why: 'A call gives its answer to the one who called it. `addTip` was called by `share`, so the 7 goes back to `share`. Then `share` gives it back to the main program.',
+            },
+        },
+        {
+            at: { on: 'return addTip(part)', step: 'executed' },
+            say: 'The cards close in the opposite order: the last one that opened is the first one done. `share` got its 7 and now hands it on.',
+            question: {
+                kind: 'choice',
+                ask: 'What would `share(20)` give back?',
+                choices: ['12', '11', '22'],
+                answer: '12',
+                why: '`part` would be 10, and `addTip` adds 2 to it: that makes 12. The halving comes first, because `share` does it before it calls `addTip`.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'The pile of waiting cards has a name: the **call stack**. Every program runs on one, however big it is.',
+        },
+    ],
+    learned: [
+        'A function can call another function.',
+        'The caller waits in the middle of its line until the answer comes back.',
+        'Each call has its own boxes, even when the names are the same.',
+        'The last call that started is the first one that finishes.',
+    ],
+    challenge: {
+        task: 'Finish `dinner`: the bill with the tip, plus the drinks. Make `pay` end as 16.',
+        hint: 'Do not add the tip yourself: `addTip(bill)` gives the bill with the tip. The drinks still have to be added to that.',
+        goal: { variable: 'pay', equals: '16' },
+        template: `function addTip(bill) {
+  return bill + 2
+}
+function dinner(bill) {
+  let drinks = 4
+  return ___
+}
+let pay = dinner(10)
+`,
+        tiles: ['drinks', 'addTip(bill)', 'bill', '+', '2'],
+        answer: ['addTip(bill)', '+', 'drinks'],
+    },
+}
+
 const LISTS: Lesson = {
     id: 'lists',
     title: 'Lists of things',
@@ -2324,7 +2415,7 @@ export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], reading: VALUES_READING, puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
     { id: 'choices', title: 'Decisions', summary: 'Code that picks a way.', lessons: [DECISIONS, LOGIC, CHAINS], reading: CHOICES_READING, puzzle: CHOICES_PUZZLE, bug: CHOICES_BUG, project: CHOICES_PROJECT },
     { id: 'flow', title: 'Loops', summary: 'Code that repeats.', lessons: [LOOPS, REMAINDER, WHILE, BREAK], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
-    { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
+    { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE, HELPERS], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and text', summary: 'Many values under one name, and what text can do.', lessons: [LISTS, EACH, STRINGS], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'objects', title: 'Objects', summary: 'Things with details, and things that can do something.', lessons: [OBJECTS, RECORDS, METHODS, NOTHING], reading: OBJECTS_READING, puzzle: OBJECTS_PUZZLE, bug: OBJECTS_BUG, project: OBJECTS_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },

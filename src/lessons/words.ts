@@ -74,6 +74,11 @@ export const WORDS: Record<string, Word[]> = {
         { name: 'parameter', means: 'The box in the brackets of a function, like `n`. Each call fills it.' },
         { name: 'argument', means: 'The value a call hands over, like the `4` in `double(4)`.' },
     ],
+    helpers: [
+        { name: 'caller', means: 'The code that called a function. The answer goes back to it.' },
+        { name: 'helper function', means: 'A small function that other functions call for a part of their work.' },
+        { name: 'stack frame', means: 'The card of one call: its boxes, and the place where it waits.' },
+    ],
     scope: [
         { name: 'return value', means: 'The answer a call gives back with `return`.' },
         { name: 'local variable', means: 'A variable made inside a function. It belongs to one call.' },
