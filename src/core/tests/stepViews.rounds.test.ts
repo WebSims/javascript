@@ -58,7 +58,7 @@ describe('the round a loop is in', () => {
 
     it('starts again for a loop inside a loop', () => {
         const code = 'for (let i = 0; i < 2; i++) {\n  for (let j = 0; j < 2; j++) {\n    j\n  }\n}\n'
-        const inner = roundsOf(code).filter(step => step.rounds.length === 2 && /Round \d+ starts/.test(step.sentence)).map(step => step.rounds)
+        const inner = roundsOf(code).filter(step => step.rounds.length === 2 && /Round \d+ of the inner loop starts/.test(step.sentence)).map(step => step.rounds)
         expect(inner).toEqual([[1, 1], [1, 2], [2, 1], [2, 2]])
     })
 

@@ -112,9 +112,9 @@ function* evaluateMember(this: Simulator, node: ESTree.MemberExpression, options
     yield* this.traverseExec(node.object, options)
     const object = this.readMemval()
     if (node.optional && isNullish(object)) {
+        // no step here: the step of the whole chain says where it stopped
         this.popMemval()
         this.pushMemval(JS_VALUE_UNDEFINED)
-        this.addEvaluatedStep(node)
         throw SHORT_CIRCUIT
     }
     const key = yield* evaluateKey.call(this, node, options)
@@ -1199,7 +1199,6 @@ execHandlers["CallExpression"] = function* (astNode, options) {
     if (astNode.optional && isNullish(this.readMemval())) {
         this.popMemval()
         this.pushMemval(JS_VALUE_UNDEFINED)
-        this.addEvaluatedStep(astNode)
         throw SHORT_CIRCUIT
     }
 

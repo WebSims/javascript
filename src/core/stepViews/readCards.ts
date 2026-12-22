@@ -5,7 +5,7 @@ import { Memory, formatError, formatShort, formatSaid, isEmptyScope, isFunctionV
 import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
-import { describeLoopOut } from '@/core/stepViews/readLoops'
+import { describeLoopOut, nameLoop } from '@/core/stepViews/readLoops'
 import { Moment, PendingCall, Reader, Tools, functionOf, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
@@ -106,7 +106,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
         else if (isQueueCaller(call.calledBy)) note.sentence = `A new card opens for ${call.title}.`
         else note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
     } else if (change.kind === 'loop') {
-        note.sentence = names.length ? `Start the loop. ${room}` : 'Start the loop.'
+        note.sentence = names.length ? `Start ${nameLoop(tools, node)}. ${room}` : `Start ${nameLoop(tools, node)}.`
     } else if (change.kind === 'catch') {
         // The error passes over what is left of the try, from the line that stopped on.
         const tried = tools.deciders.catches.get(node as ESTree.Node)
@@ -493,7 +493,11 @@ export const readScopeClosing: Reader = (tools, moment) => {
         const own = isKept ? [] : names
         // A loop over items ends when none is left, unless a break ended it: the step before.
         const out = step.bubbleUp || !before || before.bubbleUp === 'break' ? null : describeLoopOut(node, before.memorySnapshot, tools.src)
-        const finished = out ? `${out}, so the loop is finished.` : 'The loop is finished.'
+        const named = nameLoop(tools, node)
+        // A return or an error inside the loop: the loop did not run to its end.
+        const finished = step.bubbleUp === 'return' ? `The return ends ${named} too.`
+            : step.bubbleUp === 'throw' ? `The error ends ${named} too.`
+                : out ? `${out}, so ${named} is finished.` : `${named.replace('t', 'T')} is finished.`
         note.sentence = own.length > 0
             ? `${finished} ${listNames(own)} ${own.length > 1 ? 'are' : 'is'} gone from memory: ${own.length > 1 ? 'they' : 'it'} lived only inside the loop.`
             : finished

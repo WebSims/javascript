@@ -16,7 +16,7 @@ import { NativeAnswer, adviseSecondTest, explainComparison, explainJoinOrder, ex
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
 import { describeTaken, findPlace, followPlace } from '@/core/stepViews/readPatterns'
-import { describeJump, describeJumped, describeLoopSource, nameLoopItems } from '@/core/stepViews/readLoops'
+import { describeJump, describeJumped, describeLoopSource, nameLoop, nameLoopItems, ofLoop } from '@/core/stepViews/readLoops'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -246,13 +246,13 @@ const describeLoopPart = (tools: Tools, moment: Moment): string | null => {
     if ((loop.type === 'ForStatement' || loop.type === 'WhileStatement') && loop.test === (step.node as ESTree.Node)) {
         if (rounds === 0) return `Before each round, the loop checks its test.${asks}`
         // the last part of a for has said that the round is over
-        return loop.type === 'ForStatement' && loop.update ? `Then the loop checks its test again.${asks}` : `Round ${rounds} is over. The loop checks its test again.${asks}`
+        return loop.type === 'ForStatement' && loop.update ? `Then the loop checks its test again.${asks}` : `Round ${rounds}${ofLoop(tools, loop)} is over. The loop checks its test again.${asks}`
     }
     if (loop.type === 'DoWhileStatement' && loop.test === (step.node as ESTree.Node)) {
-        return rounds <= 1 ? `After each round, the loop checks its test.${asks}` : `Round ${rounds} is over. The loop checks its test again.${asks}`
+        return rounds <= 1 ? `After each round, the loop checks its test.${asks}` : `Round ${rounds}${ofLoop(tools, loop)} is over. The loop checks its test again.${asks}`
     }
     if (loop.type === 'ForStatement' && loop.update === (step.node as ESTree.Node)) {
-        return `Round ${rounds} is over. The for loop runs its last part${written.length > MAX_QUOTE ? '' : `, ${written}`}.`
+        return `Round ${rounds}${ofLoop(tools, loop)} is over. The for loop runs its last part${written.length > MAX_QUOTE ? '' : `, ${written}`}.`
     }
     return null
 }
@@ -392,6 +392,31 @@ const warnOfLostThis = ({ src }: Tools, { frame, node, value, memory, isShown }:
     if (!call || !holder) return ''
     const getter = call.type === 'CallExpression' && src(call.callee).length <= MAX_TAKEN_HOLDER ? src(call.callee) : 'The call'
     return ` Careful: ${getter} gets the function alone. When it runs, this is not ${holder}.`
+}
+
+// `user.pet?.name` where user.pet is null: the `?.` stops there, and the whole chain is
+// undefined. The sentence names the part that is missing and says what the `?.` left out.
+const describeChainStop = ({ src, deciders }: Tools, { frame, step }: Moment, chain: ESTree.ChainExpression) => {
+    // the parts with a ?., the first one that runs first
+    const asked: (ESTree.MemberExpression | ESTree.CallExpression)[] = []
+    for (let part: ESTree.Node = chain.expression; part.type === 'MemberExpression' || part.type === 'CallExpression';) {
+        if (part.optional) asked.unshift(part)
+        part = part.type === 'MemberExpression' ? part.object : part.callee
+    }
+    const headOf = (part: ESTree.MemberExpression | ESTree.CallExpression) => part.type === 'MemberExpression' ? part.object : part.callee
+    const isMissing = (part: ESTree.MemberExpression | ESTree.CallExpression) => ['null', 'undefined'].includes(sideOf(frame, headOf(part))?.type ?? '')
+    const stop = asked.find(isMissing) ?? (asked.length === 1 ? asked[0] : undefined)
+    const whole = src(chain).length <= MAX_QUOTE ? src(chain) : 'the answer'
+    // `?? 0` comes next and says what happens to the undefined: this sentence stays short
+    const end = deciders.lefts.has(step.node as ESTree.Node) ? '.' : ', not an error.'
+    if (!stop) return `A ?. found no value and stopped: ${whole} is undefined${end}`
+    const head = headOf(stop)
+    const nothing = sideOf(frame, head)?.type === 'null' ? 'null' : 'undefined'
+    const named = src(head).length <= MAX_QUOTE / 2 ? src(head) : 'The part before the ?.'
+    const skips = stop !== chain.expression ? 'skips the rest'
+        : stop.type === 'CallExpression' ? 'calls nothing'
+            : !stop.computed && stop.property.type === 'Identifier' ? `does not look for ${stop.property.name}` : 'does not look inside'
+    return `${named} is ${nothing}, so the ?. ${skips}: ${whole} is undefined${end}`
 }
 
 // A value as a hint about an operator needs it: its type and, for an object, which one.
@@ -902,9 +927,10 @@ const readLoopTest = (tools: Tools, moment: Moment) => {
     if (isYes) {
         entry.rounds++
         forgetTraces(frame, (entry.node as RangedNode).range)
-        note.sentence += `${counts} Round ${entry.rounds} starts.`
+        note.sentence += `${counts} Round ${entry.rounds}${ofLoop(tools, loop)} starts.`
     } else {
-        note.sentence += `${counts} ${entry.rounds === 0 ? 'The loop never runs' : `The loop ends after ${entry.rounds} ${entry.rounds === 1 ? 'round' : 'rounds'}`}.`
+        const named = nameLoop(tools, loop).replace('t', 'T')
+        note.sentence += `${counts} ${entry.rounds === 0 ? `${named} never runs` : `${named} ends after ${entry.rounds} ${entry.rounds === 1 ? 'round' : 'rounds'}`}.`
     }
 }
 
@@ -1055,6 +1081,9 @@ const readValue: Reader = (tools, moment) => {
         if (changed.type === 'write_property' && callee?.type === 'MemberExpression' && callee.object.type !== 'Super') {
             note.sentence += describeSharedChange(changed.ref, memory, callee.object, src)
         }
+    } else if (expression.type === 'ChainExpression') {
+        // The only step of a `?.` chain as a whole: it stopped early.
+        note.sentence = describeChainStop(tools, moment, expression)
     } else if (isGlobalObject(value, heap) && (expression.type === 'ThisExpression' || expression.type === 'Identifier')) {
         // `this` with no object to work on, or globalThis by its name.
         if (expression.type !== 'ThisExpression') {

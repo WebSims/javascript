@@ -262,7 +262,11 @@ export const findDeciders = (program: ESTree.Node, code?: string): Deciders => {
         }
         const item = node as ESTree.Node
         if (typeof item.type !== 'string') return
-        if (item.type === 'LogicalExpression') deciders.lefts.set(item.left, item)
+        if (item.type === 'LogicalExpression') {
+            deciders.lefts.set(item.left, item)
+            // `user.tags?.length ?? 0`: a chain that goes through has its last step on the part inside
+            if (item.left.type === 'ChainExpression') deciders.lefts.set(item.left.expression, item)
+        }
         if (item.type === 'SwitchStatement') item.cases.forEach(part => { if (part.test) deciders.cases.set(part.test, { statement: item, case: part }) })
         if (guard) deciders.guards.set(item, guard)
         if (isTried) deciders.tried.add(item)
@@ -331,6 +335,8 @@ export const nameJumpTarget = (node: ESTree.Node): string | undefined => node.ty
 // statement its label names.
 export const findJumps = (program: ESTree.Node) => {
     const jumps = new Map<ESTree.Node, ESTree.Node>()
+    // how many loops are around each loop, and how many levels of loops are inside it
+    const levels = new Map<ESTree.Node, { around: number, inside: number }>()
     // around: the loops and switches around the node in the same function, the nearest last
     const visit = (node: unknown, around: ESTree.Node[], labels: Map<string, ESTree.Node>) => {
         if (!node || typeof node !== 'object') return
@@ -349,13 +355,29 @@ export const findJumps = (program: ESTree.Node) => {
         const isFunction = FUNCTIONS.includes(item.type)
         const named = item.type === 'LabeledStatement' ? new Map(labels).set(item.label.name, item.body) : labels
         const inside = LOOPS.includes(item.type) || item.type === 'SwitchStatement' ? [...around, item] : around
+        if (LOOPS.includes(item.type)) {
+            const loops = around.filter(part => LOOPS.includes(part.type))
+            levels.set(item, { around: loops.length, inside: 0 })
+            loops.forEach((loop, index) => {
+                const level = levels.get(loop)
+                if (level) level.inside = Math.max(level.inside, loops.length - index)
+            })
+        }
         for (const [key, value] of Object.entries(item)) {
             if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, isFunction ? [] : inside, isFunction ? new Map() : named)
         }
     }
     visit(program, [], new Map())
-    return jumps
+    // A loop in a loop: each one has a word, so a sentence can say which loop it is about.
+    const nests = new Map<ESTree.Node, LoopPlace>()
+    for (const [loop, { around, inside }] of levels) {
+        if (around + inside > 0) nests.set(loop, around === 0 ? 'outer' : inside === 0 ? 'inner' : 'middle')
+    }
+    return { jumps, nests }
 }
+
+// Where a loop is among the loops written inside each other, in the same function.
+export type LoopPlace = 'outer' | 'middle' | 'inner'
 
 // The parts of the code that have variables of their own, each with what it is in a word or
 // two: a loop, the { } of an if, a catch. A { } block that stands alone is not listed.
