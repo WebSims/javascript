@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.145.0 (2026-12-22)
+
+The menu of examples has a fifth group, "Code that waits", for promises, async, await and the event loop, and each group is a column on a laptop.
+
+### New
+
+- **examples:** give the examples about waiting a group of their own (6d5c6fd)
+
 ## 2.144.0 (2026-12-22)
 
 "Work out …" is now said only in the middle of a line, where it shows which part comes next. A line no longer starts with up to three such steps in a row. A key that comes from a variable is named by the place it leads to: "grid[row][col] is grid[1][0] here: 3." and "counts.the now holds 2."
