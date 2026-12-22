@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.161.0 (2026-12-22)
+
+A new lesson, More than one input: the order of the values in a call counts. Long answers no longer break inside their button on small phones.
+
+### New
+
+- **learn:** add a lesson on functions with more than one input (c5c0c9d)
+
 ## 2.160.0 (2026-12-22)
 
 After the first run, a "Your turn" note asks a newcomer for one small change to the starter program and a guess, shows where to make it, and then says to press Run.
