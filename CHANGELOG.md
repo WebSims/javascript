@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.152.0 (2026-12-22)
+
+A copy made with three dots now says which property gets a new value after the copy: "Then price gets its new value, 8." A property written before the dots gets a warning, since the copy takes its place. An arrow function without { } starts its work one step sooner.
+
+### New
+
+- **core:** a copy with three dots says what gets a new value (313fe16)
+
 ## 2.151.0 (2026-12-22)
 
 Code in the run view stays big enough to read on a phone: at least 10 pixels, with the view on the line that runs or on the object the step changes.
