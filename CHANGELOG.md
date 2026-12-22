@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.108.0 (2026-12-22)
+
+Every unit has a reading now: the learner says what a small program is for, then watches it run.
+
+### New
+
+- **learn:** add a reading to every unit (e35c0c5)
+- **learn:** record the voice of the readings (812b2ce)
+
 ## 2.107.0 (2026-12-22)
 
 On a phone, code mode opens on the editor, remembers its tab, and says a mistake in words with a tap.
