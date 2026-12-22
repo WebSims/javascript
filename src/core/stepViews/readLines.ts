@@ -769,9 +769,14 @@ const readValue: Reader = (tools, moment) => {
             })
         }
         const kind = isClassValue(value, heap) ? 'class' : 'function'
+        // `n * n`: the line has read this name already, and its value is the same.
+        const shown = show(value, memory).text
+        const isAgain = [...frame.subs.values()].some(sub => rangeKey(sub.range) !== rangeKey(node.range) && !!frame.root && isInside(sub.range, frame.root.range)
+            && code.slice(...sub.range) === expression.name && sub.text === shown)
         note.sentence = isFunction
             ? `${expression.name} is a ${kind}${where || ' in memory'}.${kind === 'function' ? warnOfNoCall(tools, moment) : ''}`
-            : `${expression.name} is ${formatHeld(value, heap)}${where}.`
+            : isAgain ? `${expression.name} is ${formatHeld(value, heap)} here too.`
+                : `${expression.name} is ${formatHeld(value, heap)}${where}.`
     } else if (expression.type === 'Literal') {
         note.sentence = `It is ${valueText}.`
     } else if (expression.type === 'BinaryExpression') {
@@ -886,6 +891,11 @@ export const readExecuted: Reader = (tools, moment) => {
             frame.traces = [...(frame.traces ?? []), { range: node.range, skipped, rounds: loop.rounds }]
         }
         frame.loops = frame.loops?.filter(item => item !== loop)
+    }
+    // An if, a loop or a switch is over: its head turns back into code. The marks beside it
+    // say what its test came to, and how many rounds it ran.
+    if (HEADED.includes(statement.type) && !step.bubbleUp) {
+        for (const [key, sub] of frame.subs) if (isInside(sub.range, node.range)) frame.subs.delete(key)
     }
     // A try that ends without an error, and has no finally, passes over its catch only now.
     const isCalm = statement.type === 'TryStatement' && !step.bubbleUp && passCatch(frame, statement)

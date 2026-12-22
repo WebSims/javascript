@@ -169,3 +169,25 @@ describe('the code after an error that ends a card', () => {
         expect(last(steps).passed.map(text => text.trim())).toEqual(['n = 2'])
     })
 })
+
+describe('the head of an if or a loop that is over', () => {
+    // the values that stand in the code of the card on top at each step
+    const tilesOf = (code: string) => buildStepViews(runEngine(code), code).map(view => ({
+        sentence: view.sentence,
+        tiles: (view.layers[view.layers.length - 1]?.subs ?? []).map(sub => sub.text),
+    }))
+
+    it('turns back into code when the loop ends', () => {
+        const steps = tilesOf('let t = 0\nfor (let i = 0; i < 2; i++) {\n  t += i\n}\n')
+        expect(steps.find(step => step.sentence.includes('The loop ends after 2 rounds'))?.tiles).toEqual(['false'])
+        expect(last(steps).tiles).toEqual([])
+    })
+
+    it('turns back into code when the if ends, so its mark shows', () => {
+        const code = 'let n = 1\nif (n > 3) {\n  n = 0\n}\n'
+        const views = buildStepViews(runEngine(code), code)
+        const end = views.find(view => view.sentence.startsWith('The if is finished'))
+        expect(end?.layers[0]?.subs).toEqual([])
+        expect(end?.layers[0]?.answers).toEqual([{ at: code.indexOf(')'), isYes: false }])
+    })
+})
