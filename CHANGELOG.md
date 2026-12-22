@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.165.0 (2026-12-22)
+
+A return with no value now says that the function stops and gives nothing back, and its card shows no answer.
+
+### New
+
+- **stage:** a return with no value gives nothing back (40a934a)
+
 ## 2.164.0 (2026-12-22)
 
 Pasted code in another language (HTML, Python, Java, C, CSS) is called by its name, with what to do, in place of a remark about one sign.
