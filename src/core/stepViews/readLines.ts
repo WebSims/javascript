@@ -2,7 +2,7 @@ import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
-import { Side, describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
+import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
@@ -12,6 +12,7 @@ import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
 import { explainError, suggestKey } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
+import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -261,6 +262,13 @@ const isOnItsOwn = (frame: FrameState, range: [number, number]) => {
     return false
 }
 
+// A function named on a line of its own, like `greet` or `name.trim`: without ( ) nothing runs.
+const warnOfNoCall = ({ src }: Tools, { frame, node }: Moment) => {
+    if (!isOnItsOwn(frame, node.range) || (frame.root as ESTree.Node).type !== 'ExpressionStatement') return ''
+    const written = src(node)
+    return written.length > MAX_QUOTE / 2 ? ' Without ( ) it is not called.' : ` Without ( ) it is not called: write ${written}().`
+}
+
 // A value as a hint about an operator needs it: its type and, for an object, which one.
 const sideOfValue = (value: JSValue, heap: Heap): Side => {
     if (value.type === 'reference') return { type: heap[value.ref]?.type ?? 'object', ref: value.ref }
@@ -412,6 +420,9 @@ const readMember = (tools: Tools, moment: Moment) => {
     if (target?.type === 'string' && isMissing && key !== null && !/^\d+$/.test(key)) {
         note.sentence = `${text} is undefined: a text has no ${key}.${suggestKey(memory, { type: 'primitive', value: '' }, key)}`
     }
+    if ((target?.type === 'number' || target?.type === 'boolean') && isMissing && key !== null) {
+        note.sentence = `${text} is undefined: ${target.text} is ${TYPE_WORDS[target.type]}, and has no ${key}.`
+    }
     if (target?.ref === undefined || key === null) return
     const row = findRow(memory, target.ref, key)
     const held = heap[target.ref]
@@ -456,6 +467,14 @@ const SKIPS_EMPTY = ['forEach', 'map', 'filter', 'reduce', 'reduceRight', 'some'
 
 // A note for a call like `list.forEach(…)` on an array with empty places: the method passes
 // over them. '' for any other call.
+// The call of a built-in that has just given its answer, as a hint about that answer needs it.
+const readAnswer = ({ src }: Tools, { step, frame, value, heap, node }: Moment, call: ESTree.CallExpression): NativeAnswer => {
+    const holder = call.callee.type === 'MemberExpression' ? frame.subs.get(rangeKey((call.callee.object as RangedNode).range)) : undefined
+    const first = call.arguments[0] as ESTree.Node | undefined
+    const given = first && (frame.subs.get(rangeKey((first as RangedNode).range))?.text ?? (first.type === 'Literal' ? src(first) : undefined))
+    return { name: step.nativeCall as string, call, holder, given, value, heap, isAlone: isOnItsOwn(frame, node.range) }
+}
+
 const describeSkipped = (expression: ESTree.Node, { frame, heap }: Moment): string => {
     if (expression.type !== 'CallExpression' || expression.callee.type !== 'MemberExpression') return ''
     const { object, property, computed } = expression.callee
@@ -667,7 +686,13 @@ const readValue: Reader = (tools, moment) => {
         const made = step.memoryChange.type === 'create_heap_object' && value?.type === 'reference' ? heap[value.ref] : undefined
         const isError = made?.type === 'object' && errorName(made, heap) !== undefined
         if (isError) note.sentence = `A new error object is made: ${valueText}.`
-        else if (!readNative(tools, moment, before)) note.sentence = describeNative(step.nativeCall, before, valueText) ?? describeAnswer(expression, before, valueText, src)
+        else if (!readNative(tools, moment, before)) {
+            const said = describeNative(step.nativeCall, before, valueText)
+            note.sentence = said ?? describeAnswer(expression, before, valueText, src)
+            // A plain "… is …" can say why the answer is not what the code seems to ask for.
+            const hint = said === null && expression.type === 'CallExpression' ? explainNative(readAnswer(tools, moment, expression)) : ''
+            if (hint) note.sentence = note.sentence.replace(/\.$/, hint)
+        }
         note.sentence += describeSkipped(expression, moment)
         // A built-in like push changed an object that another name leads to as well.
         const changed = step.memoryChange
@@ -689,7 +714,7 @@ const readValue: Reader = (tools, moment) => {
         }
     } else if (builtIn) {
         const what = isFunction ? 'a function built into JavaScript' : 'built into JavaScript'
-        note.sentence = `${src(expression)} is ${what}.`
+        note.sentence = `${src(expression)} is ${what}.${isFunction ? warnOfNoCall(tools, moment) : ''}`
     } else if (expression.type === 'ClassExpression') {
         note.sentence = 'The class is ready.'
     } else if (expression.type === 'Identifier') {
@@ -710,7 +735,7 @@ const readValue: Reader = (tools, moment) => {
         }
         const kind = isClassValue(value, heap) ? 'class' : 'function'
         note.sentence = isFunction
-            ? `${expression.name} is a ${kind}${where || ' in memory'}.`
+            ? `${expression.name} is a ${kind}${where || ' in memory'}.${kind === 'function' ? warnOfNoCall(tools, moment) : ''}`
             : `${expression.name} is ${formatHeld(value, heap)}${where}.`
     } else if (expression.type === 'Literal') {
         note.sentence = `It is ${valueText}.`
@@ -735,7 +760,8 @@ const readValue: Reader = (tools, moment) => {
         // The write did nothing: the object is frozen, or the property is read-only.
         const target = frame.subs.get(rangeKey((expression.left.object as RangedNode).range))
         const locked = target?.ref !== undefined ? heap[target.ref]?.locked : undefined
-        const why = locked === 'frozen' ? 'the object is frozen' : locked ? 'the object takes no new properties' : 'this property cannot be changed'
+        const why = locked === 'frozen' ? 'the object is frozen' : locked ? 'the object takes no new properties'
+            : target?.type === 'string' ? 'a text cannot be changed' : 'this property cannot be changed'
         note.sentence = `Nothing changes: ${why}, so JavaScript skips ${src(expression)}.`
     } else if (expression.type === 'AssignmentExpression') {
         const held = formatHeld(value, heap)
@@ -791,7 +817,7 @@ const readValue: Reader = (tools, moment) => {
         const holder = expression.type === 'MemberExpression' ? frame.subs.get(rangeKey((expression.object as RangedNode).range))?.ref : undefined
         // The code of a long function is on the line that runs: it is not quoted.
         const isLong = before.length > MAX_QUOTE && (expression.type === 'ArrowFunctionExpression' || expression.type === 'FunctionExpression')
-        note.sentence = isLong ? 'This function is made. Its code does not run yet.' : `${before} is a function.${expression.type === 'MemberExpression' ? describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
+        note.sentence = isLong ? 'This function is made. Its code does not run yet.' : `${before} is a function.${expression.type === 'MemberExpression' ? warnOfNoCall(tools, moment) || describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
     } else if (thisWords !== undefined) {
         note.sentence = thisWords
     } else if (expression.type === 'MemberExpression') {
