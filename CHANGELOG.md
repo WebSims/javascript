@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.96.0 (2026-12-22)
+
+A new lesson, When the program stops: read an error message and fix the mistake.
+
+### New
+
+- **learn:** add a lesson on reading an error message (58cda8d)
+
 ## 2.95.0 (2026-12-22)
 
 The run says why at mistakes that throw no error. A function without `return`: "add(2, 3) gives undefined, because add has no return." A misspelled property: "Did you mean length?" One `=` in a test, `===` between a text and a number, `+` that joins "3" as text, a sum that is NaN, and two arrays that look the same each get their reason. A method name from another language gets the JavaScript one: "nums has no method contains. In JavaScript that is includes."
