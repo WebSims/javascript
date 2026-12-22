@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.138.0 (2026-12-22)
+
+A new lesson, Stop the loop early: break leaves the whole loop at once.
+
+### New
+
+- **learn:** add a lesson on leaving a loop with break (27be2a3)
+
 ## 2.137.1 (2026-12-22)
 
 Typing in the editor stays quick on a phone: the letter shows first, and the parts of the code follow.
