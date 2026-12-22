@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.139.1 (2026-12-22)
+
+The programs under "Watch these next" open in the run view, as the list says.
+
+### Fixes
+
+- **learn:** open the programs under watch these next in the run view (9c7a651)
+
 ## 2.139.0 (2026-12-22)
 
 The lines of a puzzle can be dragged into place, with a mouse or a finger.
