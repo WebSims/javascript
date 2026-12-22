@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.121.0 (2026-12-22)
+
+A line like `const { name, age } = user` now says where each value comes from, and the value flies out of its row.
+
+### New
+
+- **run-view:** say where the values of a pattern come from (9552c6f)
+
 ## 2.120.0 (2026-12-22)
 
 Programs can use `Intl`. `new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(1999)` gives "$1,999.00", and dates, lists, plural words and "3 days ago" work the same way. A formatter shows as one value, like `NumberFormat en-US`. Seven typical mistakes get plain help, like "The style "currency" needs to know which money." New example: "Prices and Dates, Written Nicely".
