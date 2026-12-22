@@ -208,8 +208,9 @@ describe('step views where features meet', () => {
     it('shows a Map that is filled in a loop over a Set', () => {
         const code = 'const names = new Set(["Ana", "Sam"])\nconst sizes = new Map()\nfor (const name of names) sizes.set(name, name.length)'
         const objects = lastOf(code).objects
-        expect(objects.map(item => item.type)).toEqual(['array', 'set', 'map'])
-        expect(objects[2].entries.map(entry => [entry.key, entry.text])).toEqual([['"Ana"', '3'], ['"Sam"', '3']])
+        // the array the Set was made from is gone: nothing links to it
+        expect(objects.map(item => item.type)).toEqual(['set', 'map'])
+        expect(objects[1].entries.map(entry => [entry.key, entry.text])).toEqual([['"Ana"', '3'], ['"Sam"', '3']])
     })
 
     it('shows the texts of a tagged template as a frozen list', () => {

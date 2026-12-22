@@ -64,7 +64,8 @@ export type FrameState = {
     declaring?: { node: ESTree.Node, index: number }
     // The loops it is in, the inner one last: for each, how many rounds it has started.
     // `item` is set while a for...of loop works on an item of an array: where that item is.
-    loops?: { node: LoopNode, rounds: number, item?: ItemSpot }[]
+    // `source`: the object a for...of or for...in loop goes through, by its ref.
+    loops?: { node: LoopNode, rounds: number, item?: ItemSpot, source?: number }[]
     // The ifs and the `? :` whose test has its value while the code they decide is still running.
     choices?: Choice[]
     // What the ifs, switches, tries and loops that are over left behind (see Trace).

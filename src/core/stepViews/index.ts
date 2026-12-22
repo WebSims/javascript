@@ -13,6 +13,7 @@ import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/co
 import { readJob, readSettle, viewQueues } from '@/core/stepViews/readQueues'
 import { readPause, readResume } from '@/core/stepViews/readPauses'
 import { findCurrentItems, markCurrentItems } from '@/core/stepViews/readItems'
+import { LastUses, describeLetGo, findCut, findLoose, keepLinked, noteShown, noteUses } from '@/core/stepViews/loose'
 
 // Turns the engine's steps into what the stage shows at each step:
 // one layer per running part of the code (the main program, then one per function call),
@@ -34,6 +35,8 @@ const KEYFRAME_GAP = 256
 const KEYFRAME_GAP_PER_LAYER = 16
 // How many views, and how many finished calls, are kept ready after they were asked for.
 const KEPT_VIEWS = 128
+// how many steps keep their list of objects that nothing links to
+const KEPT_LOOSE = 8
 const KEPT_CALLS = 4096
 
 // Keeps the last `size` things it was given, by number.
@@ -368,18 +371,52 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
         const spots = findCurrentItems(reading, note)
         const layers = reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null))
+        // An object nothing links to any more is on the stage for one last step, and then gone.
+        // Not while the stage itself still shows a link to it, as in memory that is kept.
+        const shownLayers = [...layers, ...paused.values(), ...(note.leaving ? [note.leaving] : [])]
+        const loose = keepLinked(step, looseAt(step.index), [
+            ...shownLayers.flatMap(layer => [...layer.memory, ...layer.subs, ...(layer.result ? [layer.result] : [])]),
+            ...[...kept.values()].flatMap(memory => memory.cells),
+        ])
+        const before = step.index > 0 ? looseAt(step.index - 1) : loose
+        const gone = loose === looseAt(step.index) ? before : new Set([...before].filter(ref => loose.has(ref)))
+        const objects = collectObjects(step, steps[step.index - 1], numbers, src, findNeededRows(note.flights, spots), findNeededObjects(step, note.flights, spots, layers), gone)
+        // the object whose last link this very step took away: the sentence says so
+        const taken = findCut(step, steps[step.index - 1])
+        let cut: number | undefined
+        for (const object of objects) {
+            if (object.more !== undefined || !loose.has(object.ref)) continue
+            object.isLoose = true
+            if (object.ref !== taken) continue
+            object.isCut = true
+            cut = taken
+        }
         return {
             index: step.index,
-            sentence: note.sentence,
+            sentence: note.sentence + describeLetGo(step, cut),
             layers,
             leaving: note.leaving,
             flights: note.flights,
-            objects: markCurrentItems(collectObjects(step, steps[step.index - 1], numbers, src, findNeededRows(note.flights, spots), findNeededObjects(step, note.flights, spots, layers)), spots),
+            objects: markCurrentItems(objects, spots),
             output,
             kept,
             paused,
             queues: usesQueues ? viewQueues(tools, step, steps[step.index - 1], reading) : null,
         }
+    }
+
+    // The objects nothing links to at a step. The last few answers are remembered: the view of
+    // a step asks for its own step and for the one before.
+    const lastUses: LastUses = new Map()
+    const lastShown: LastUses = new Map()
+    const looseSets = new Map<number, Set<number>>()
+    const looseAt = (index: number) => {
+        const known = looseSets.get(index)
+        if (known) return known
+        const loose = findLoose(steps[index], lastUses, lastShown)
+        if (looseSets.size >= KEPT_LOOSE) looseSets.delete(looseSets.keys().next().value as number)
+        looseSets.set(index, loose)
+        return loose
     }
 
     /* The first reading: what belongs to the whole run */
@@ -501,6 +538,8 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
 
         const note = read(reading, step, before, false)
+        noteUses(lastUses, step)
+        noteShown(lastShown, reading.frames[reading.frames.length - 1], note.flights, step, before)
         const { frames } = reading
         note.flights.forEach(flight => types.add(flight.type))
         for (const entry of step.consoleAdded ?? []) printed.push(formatEntry(entry, heap))

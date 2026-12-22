@@ -172,6 +172,11 @@ export type HeapItem = {
     // This card stands for objects that are not drawn, because the run has very many: how many.
     // It has no entries, and its ref is below zero.
     more?: number
+    // Nothing links to the object any more: JavaScript throws it away. This is its last step
+    // on the stage.
+    isLoose?: boolean
+    // The step itself took its last link away, and the sentence says so.
+    isCut?: boolean
 }
 
 // Something that waits to run later, as the stage lists it.

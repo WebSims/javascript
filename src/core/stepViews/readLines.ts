@@ -847,6 +847,11 @@ export const readEvaluated: Reader = (tools, moment) => {
     // A name or a property is read in one step, so the head of a loop can start here.
     goToHead(tools, moment)
     readValue(tools, moment)
+    // The list a for...of or for...in loop goes through: the loop holds it until it is over.
+    if (moment.value?.type === 'reference' && frame.loops) {
+        const loop = frame.loops.find(item => (item.node.type === 'ForOfStatement' || item.node.type === 'ForInStatement') && (item.node.right as ESTree.Node) === (moment.step.node as ESTree.Node))
+        if (loop) loop.source = moment.value.ref
+    }
     readLeftSide(tools, moment)
     readCase(tools, moment)
     readChoice(tools, moment)

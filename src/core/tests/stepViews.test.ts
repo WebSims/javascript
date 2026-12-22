@@ -546,9 +546,12 @@ describe('step views of a tagged template', () => {
 
     it('keeps the pieces of a built-in tag off the stage', () => {
         const last = views[views.length - 1]
+        const called = views.find(view => view.sentence.startsWith('tag(array, "Ana") gets its own memory'))
         // tag's pieces are the program's to see. Their raw form and String.raw's pieces are not.
-        expect(last.objects).toHaveLength(1)
-        expect(last.objects[0].entries.map(entry => entry.text)).toEqual(['"Hi "', '""'])
+        expect(called?.objects).toHaveLength(1)
+        expect(called?.objects[0].entries.map(entry => entry.text)).toEqual(['"Hi "', '""'])
+        // Once nothing links to the pieces, they leave the stage.
+        expect(last.objects).toHaveLength(0)
         expect(sentences[sentences.length - 1]).toBe('Done! who is "Ana", a is "Hi Ana", b is "a\\\\nAna".')
     })
 })
