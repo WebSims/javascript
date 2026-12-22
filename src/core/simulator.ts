@@ -571,9 +571,12 @@ class Simulator {
             runEventLoop.call(this)
             if (this.loop.stoppedAfter !== null) this.noteExtra({ timersStopped: this.loop.stoppedAfter })
         } catch (error) {
+            // No run is kept for these two, so the error says which line the run was on.
+            const line = this.steps[this.steps.length - 1]?.node.loc?.start.line ?? null
             if (isHostOverflow(error)) {
-                throw new LimitError('depth', 'This code calls functions inside other functions, deeper than the simulator can follow, so it was stopped. Is there a function that calls itself without end?')
+                throw new LimitError('depth', 'This code calls functions inside other functions, deeper than the simulator can follow, so it was stopped. Is there a function that calls itself without end?', line)
             }
+            if (error instanceof LimitError) error.line ??= line
             // The simulator stopped the program in the middle: the steps end there.
             if (error === RUN_STOPPED) return this.steps
             if (error !== BUBBLE_UP_TYPE.THROW) throw error

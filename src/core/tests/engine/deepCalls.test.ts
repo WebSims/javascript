@@ -90,6 +90,7 @@ describe('calls that never come back', () => {
             error = caught
             expect(error).toBeInstanceOf(LimitError)
             expect((error as LimitError).limit).toBe('depth')
+            expect((error as LimitError).line).toBe(1)
         }
     })
 })
