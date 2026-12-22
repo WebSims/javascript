@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.158.0 (2026-12-22)
+
+A sort with a function says which two items it compares and what the answer means for their order, and marks both items in the array.
+
+### New
+
+- **run-view:** say which two items a sort compares and what the answer means (21cf5be)
+- **run-view:** mark the two items a sort compares and fly them from their rows (a30b05f)
+
 ## 2.157.1 (2026-12-22)
 
 On the list of lessons, the card of lesson 1 comes in with the first screen: it showed about three seconds late.
