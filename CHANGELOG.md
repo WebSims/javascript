@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.127.0 (2026-12-22)
+
+A run takes about 6% fewer steps: a step that only repeated the step before it is gone. After "Next: put the value of a + b in total." the run goes straight to a, without "Work out a + b." The same holds for the value of a `return`, a `throw`, the test of an `if` and the right side of `total = total + n`. A `for...of` round starts with "n now holds 7, the next item of list.", without "Next: create n." before it.
+
+### New
+
+- **core:** start the value of a line without a step of its own (5d2d486)
+
 ## 2.126.0 (2026-12-22)
 
 A new lesson, What text can do: a text method never changes the text, it gives back a new one.
