@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.121.2 (2026-12-22)
+
+Code that cannot run, like an array with a billion places, shows the line it stopped on again.
+
+### Fixes
+
+- **engine:** say which line the run was on when the simulator has to stop it (26d0487)
+
 ## 2.121.1 (2026-12-22)
 
 A run with thousands of objects opens faster. The engine now notes which objects each step changed, so the first read no longer looks at every object at every step. A loop that makes 2,400 objects is read in 0.4 s (1.5 s before).
