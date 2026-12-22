@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.144.0 (2026-12-22)
+
+"Work out …" is now said only in the middle of a line, where it shows which part comes next. A line no longer starts with up to three such steps in a row. A key that comes from a variable is named by the place it leads to: "grid[row][col] is grid[1][0] here: 3." and "counts.the now holds 2."
+
+### New
+
+- **core:** start a part with a step only in the middle of a line (0451922)
+
 ## 2.143.0 (2026-12-22)
 
 An object that nothing links to any more fades with the note "no link left" and then leaves the stage, as JavaScript throws it away.
