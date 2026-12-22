@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.126.0 (2026-12-22)
+
+A new lesson, What text can do: a text method never changes the text, it gives back a new one.
+
+### New
+
+- **learn:** add a lesson on text methods (0895fd8)
+
 ## 2.125.0 (2026-12-22)
 
 A run with many objects draws the objects a step needs and counts the rest, so the code stays readable and a 3,000 object run opens its last step in a quarter of a second.
