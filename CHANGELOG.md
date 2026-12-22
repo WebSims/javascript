@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.109.0 (2026-12-22)
+
+map, filter, find, reduce and forEach say which item each call is for and what they do with its answer: "Its answer is false, so filter leaves 5 out."
+
+### New
+
+- **run-view:** say what map, filter and reduce do with each item (e506b25)
+
 ## 2.108.0 (2026-12-22)
 
 Every unit has a reading now: the learner says what a small program is for, then watches it run.
