@@ -304,6 +304,9 @@ export const readCall: Reader = (tools, moment) => {
     }
 }
 
+// The built-ins that work with the answer of the function they call for each item.
+const USES_ANSWER = ['map', 'filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some', 'every', 'reduce', 'reduceRight', 'flatMap', 'sort', 'toSorted', 'Array.from']
+
 // A scope closes: the card of a call that is over, or a block.
 export const readScopeClosing: Reader = (tools, moment) => {
     const { numbers, show, setSub, findKept, toLayer } = tools
@@ -318,6 +321,8 @@ export const readScopeClosing: Reader = (tools, moment) => {
         // answer (readShortAnswer). It goes back like the answer of a return.
         const isShort = (node as ESTree.Node).type !== 'BlockStatement' && !step.bubbleUp && !(value?.type === 'primitive' && value.value === undefined)
         const gaveBack = step.bubbleUp === 'return' || isShort
+        // The code between { } ran to its end and met no return: the answer is undefined.
+        const isBare = !gaveBack && step.bubbleUp !== 'throw' && (node as ESTree.Node).type === 'BlockStatement'
         // The card that closes, as the step before left it.
         if (wantsLeaving && before) {
             const leaving: Layer = { ...toLayer(finished, frames.length - 1, true, before, groupScopesByLayer(before.memorySnapshot.scopes), getReadScope(before), null), status: 'returning', focus: null }
@@ -348,6 +353,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
             }
         }
         release(caller)
+        caller.endedBare = isBare && !finished.calledBy && !finished.made && !finished.accessor && !isPausable && !finished.isAsync ? finished.title.replace(/\(.*$/s, '') : undefined
         const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? valueText)
         if (finished.accessor === 'set') {
             note.sentence = `The ${finished.title} card is finished. A setter gives no answer back.`
@@ -369,7 +375,10 @@ export const readScopeClosing: Reader = (tools, moment) => {
                 ? `The ${finished.title} card is finished. JavaScript uses its answer, ${answer}, ${finished.title.startsWith(HAS_INSTANCE) ? 'to answer instanceof' : 'in place of the object'}.`
                 : `The ${finished.title} card is finished.`
         } else if (finished.calledBy) {
-            note.sentence = `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
+            // map, filter and the like work with the answer: without a return they get undefined.
+            note.sentence = isBare && USES_ANSWER.includes(finished.calledBy)
+                ? `The ${finished.title} card is finished. It has no return, so ${finished.calledBy} gets undefined.`
+                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
         } else {
             note.sentence = gaveBack
                 ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
