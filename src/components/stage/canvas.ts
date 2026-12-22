@@ -389,7 +389,10 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
 
     const { metrics } = canvas
     const widest = getFreeWidth(stage, margins) / (size.width * place.scale)
-    const zoom = Math.min(margins.minFont / (metrics.font * place.scale), widest)
+    // The whole view can hold something beside the card, like memory that is kept: then the
+    // card is not in the middle, and it still has to fit from side to side.
+    const reach = Math.max(whole.x - place.x, place.x + size.width * place.scale - whole.x)
+    const zoom = Math.min(margins.minFont / (metrics.font * place.scale), widest, getFreeWidth(stage, margins) / (2 * reach))
     if (whole.zoom >= zoom) return whole
 
     // What the whole view shows, from top to bottom, and how much of that fits when it is readable.

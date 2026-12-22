@@ -129,3 +129,22 @@ describe('the camera on a phone, with a short program', () => {
         }
     })
 })
+
+describe('the camera on a phone, with memory that is kept beside the card', () => {
+    const closure = 'function makeCounter() {\n  let count = 0\n  return function () {\n    count = count + 1\n    return count\n  }\n}\nconst counter = makeCounter()\ncounter()\ncounter()\n'
+    const closureViews = createStepViews(runEngine(closure), closure)
+    const closureCanvas = layoutCanvas(closureViews, closure, true)
+
+    it('never cuts the card that runs at its sides', () => {
+        for (let index = 1; index < closureViews.length; index++) {
+            const view = closureViews.at(index)!
+            const layer = view.layers[view.layers.length - 1]
+            const place = closureCanvas.places.get(layer.id)!.card
+            const size = closureCanvas.sizes.get(layer.id)!
+            const camera = getCameraAt(closureCanvas, index, stage, margins)
+            const half = stage.width / 2 / camera.zoom
+            expect(camera.x - half, `left side at step ${index}`).toBeLessThanOrEqual(place.x + 0.5)
+            expect(camera.x + half, `right side at step ${index}`).toBeGreaterThanOrEqual(place.x + size.width * place.scale - 0.5)
+        }
+    })
+})
