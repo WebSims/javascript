@@ -36,7 +36,7 @@ type PracticePanelProps = {
 }
 
 // One question of practice beside the canvas: the coach asks a question of an earlier lesson
-// again, with the run standing where it was asked. The learner picks and checks, hears how it
+// or reading again, with the run standing where it was asked. The learner picks and checks, hears how it
 // went, and can watch the computer show the answer before the next question.
 const PracticePanel: React.FC<PracticePanelProps> = ({ round, position, total, results, combo, xp, earnedXp, isCompact, onNext }) => {
     const { item, question, asked, answer, isReady, isPlaying, hasWatched, isTipShown } = round
@@ -46,6 +46,9 @@ const PracticePanel: React.FC<PracticePanelProps> = ({ round, position, total, r
     const isLast = position === total - 1
     // On a narrow screen the tip takes the place of the question, like in a lesson.
     const isOnTip = isCompact && isTipShown && !answer
+    // On a narrow screen a program of a reading needs the room, as in the reading: until it is
+    // answered, the question stands in the top row and the answers have no frame.
+    const isBare = isCompact && item.kind === 'read' && !answer
     // After a wrong answer the run is the thing to see. After a right one, the next question.
     const isWatchFirst = !!answer && !answer.isRight && !hasWatched
 
@@ -111,7 +114,7 @@ const PracticePanel: React.FC<PracticePanelProps> = ({ round, position, total, r
     }
 
     const feedback = answer && asked && (
-        <Feedback answer={answer} truthText={asked.truthText} why={question.why} combo={combo} isCompact={isCompact} xp={xp} />
+        <Feedback answer={answer} truthText={asked.truthText} isInWords={question.kind === 'choice' && question.inWords} why={question.why} combo={combo} isCompact={isCompact} xp={xp} />
     )
 
     const talk = (
@@ -134,7 +137,7 @@ const PracticePanel: React.FC<PracticePanelProps> = ({ round, position, total, r
 
     const source = (
         <p className='text-xs text-slate-500'>
-            From lesson {getLessonNumber(item.lesson.id)}: <span className='font-semibold text-slate-700'>{item.lesson.title}</span>
+            {item.kind === 'read' ? 'From the reading' : `From lesson ${getLessonNumber(item.lesson.id)}`}: <span className='font-semibold text-slate-700'>{(item.kind === 'read' ? item.reading : item.lesson).title}</span>
         </p>
     )
 
@@ -146,15 +149,16 @@ const PracticePanel: React.FC<PracticePanelProps> = ({ round, position, total, r
             answer={answer}
             nudges={round.nudges}
             isCompact={isCompact}
+            isBare={isBare}
             onPick={round.changePick}
             onSkip={round.skip}
-            onBack={round.toggleTip}
+            onBack={round.hasTip ? round.toggleTip : undefined}
             backLabel={isTipShown ? 'Hide the tip' : 'Give me a tip'}
         />
     )
 
     const marks = (
-        <ol aria-label={`Question ${position + 1} of ${total}`} className='flex w-full items-center gap-1'>
+        <ol aria-label={`Question ${position + 1} of ${total}`} className={cn('flex items-center gap-1', isBare ? 'w-16 shrink-0' : 'w-full')}>
             {Array.from({ length: total }, (_, index) => (
                 <li
                     key={index}
@@ -184,11 +188,12 @@ const PracticePanel: React.FC<PracticePanelProps> = ({ round, position, total, r
                     <Link to='/learn' aria-label='Leave practice: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />
                     </Link>
+                    {isBare && <p className='min-w-0 flex-1 truncate text-sm font-semibold text-slate-900'>What is it for?</p>}
                     {marks}
                     {points}
                 </div>
                 <div className='min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-2 pt-1'>
-                    {feedback || (isOnTip ? talk : <>{source}{card}</>)}
+                    {feedback || (isOnTip ? talk : <>{!isBare && source}{card}</>)}
                 </div>
                 <div className='px-3 pb-2'>{getButtons()}</div>
             </section>

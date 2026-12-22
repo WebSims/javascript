@@ -13,8 +13,6 @@ import { throwConfetti } from '@/components/learn/confetti'
 import { SimulatorProvider } from '@/contexts/SimulatorContext'
 import { useResponsive } from '@/hooks/useResponsive'
 import { usePracticeRound } from '@/containers/learn/usePracticeRound'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
-import { getBeatSteps } from '@/lessons/beats'
 import { Progress, XP, getDay, getStreak, useProgress } from '@/lessons/progress'
 import { ReviewItem, countReady, gradeAnswer, isReady, pickSession, readReview } from '@/lessons/review'
 
@@ -42,17 +40,18 @@ const allLessons = (
 // One question with its run: the same room as a lesson, with the practice card in it.
 const PracticeRoom: React.FC<RoomProps> = ({ item, combo, onAnswer, ...panel }) => {
     const { isDesktop } = useResponsive()
-    const { steps, stepsCode } = useSimulatorStore()
     const round = usePracticeRound(item, combo, onAnswer)
     // Where the question is asked, the coach speaks: the voice does not read that step out.
-    const from = getBeatSteps(item.lesson, steps, stepsCode)?.[item.beatIndex]
-    const quietSteps = from === undefined ? undefined : [from]
+    const quietSteps = round.from === undefined ? undefined : [round.from]
     const card = <PracticePanel round={round} combo={combo} isCompact={!isDesktop} {...panel} />
 
     if (!isDesktop) {
+        // A program of a reading is asked before it runs. Until the answer, the player stays
+        // away: the whole program has to fit above the question on a small phone.
+        const isReading = item.kind === 'read' && !round.answer
         return (
             <div className='h-dvh'>
-                <RunMode quietSteps={quietSteps} player={<LessonPlayer />} isTight>{card}</RunMode>
+                <RunMode quietSteps={quietSteps} player={isReading ? <></> : <LessonPlayer />} isTight>{card}</RunMode>
             </div>
         )
     }
@@ -135,8 +134,8 @@ const startSession = (progress: Progress) => {
     return { review, items: pickSession(review, progress, getDay()) }
 }
 
-// Practice: a few questions of earlier lessons, the ones that went wrong or wait longest first.
-// Every question gets a simulator of its own, with the program of its lesson.
+// Practice: a few questions of earlier lessons and readings, the ones that went wrong or wait
+// longest first. Every question gets a simulator of its own, with the program it is about.
 const PracticePage: React.FC = () => {
     const { progress, stats, earnXp } = useProgress()
     const [session, setSession] = useState(() => startSession(progress))

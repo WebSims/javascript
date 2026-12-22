@@ -12,6 +12,8 @@ type FeedbackProps = {
     answer: Answer
     // the right answer in words, and why it is right
     truthText: string
+    // the right answer is a plain sentence, not code
+    isInWords?: boolean
     why: string
     // right answers in a row, this one counted
     combo: number
@@ -22,7 +24,7 @@ type FeedbackProps = {
 
 // What the learner hears back after a check: right or not, the right answer when they missed
 // it, and why. It slides up from the bottom, above the button that goes on.
-const Feedback: React.FC<FeedbackProps> = ({ answer, truthText, why, combo, isCompact, xp = XP.answer }) => {
+const Feedback: React.FC<FeedbackProps> = ({ answer, truthText, isInWords = false, why, combo, isCompact, xp = XP.answer }) => {
     const rootRef = useRef<HTMLDivElement>(null)
     const wasSkipped = answer.picked === null
     const { isRight } = answer
@@ -66,7 +68,7 @@ const Feedback: React.FC<FeedbackProps> = ({ answer, truthText, why, combo, isCo
             </div>
             {!isRight && (
                 <p className='mt-1 text-sm font-semibold'>
-                    Right answer: <code className='rounded-md bg-white/70 px-1.5 py-0.5 font-code text-[0.92em]'>{truthText}</code>
+                    Right answer: {isInWords ? <span className='font-bold'>{truthText}</span> : <code className='rounded-md bg-white/70 px-1.5 py-0.5 font-code text-[0.92em]'>{truthText}</code>}
                 </p>
             )}
             <p className={cn('mt-1 text-sm', isCompact ? 'leading-normal' : 'leading-relaxed')}><RichText text={why} /></p>

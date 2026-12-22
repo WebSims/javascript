@@ -22,6 +22,9 @@ type QuestionCardProps = {
     nudges: number
     // on a narrow screen the card is low: no label, and no keys are shown
     isCompact: boolean
+    // only the answers, with no frame and no question: for where the question stands elsewhere
+    // and every bit of room counts
+    isBare?: boolean
     onPick: (pick: Picked) => void
     onSkip: () => void
     // where the coach's words are not on the card with the question: the way back to them
@@ -39,7 +42,7 @@ const KINDS: Record<Question['kind'], { label: string, icon: LucideIcon }> = {
 
 // The learner says what the code will do before the computer does it: they pick, then they
 // check. One try. Then the card marks what was right, and the run goes on to prove it.
-const QuestionCard: React.FC<QuestionCardProps> = ({ question, asked, pick, answer, nudges, isCompact, onPick, onSkip, onBack, backLabel = 'Read the tip again' }) => {
+const QuestionCard: React.FC<QuestionCardProps> = ({ question, asked, pick, answer, nudges, isCompact, isBare = false, onPick, onSkip, onBack, backLabel = 'Read the tip again' }) => {
     const rootRef = useRef<HTMLDivElement>(null)
     const isOpen = answer === undefined
     const shown = isOpen ? pick : answer.picked ?? undefined
@@ -67,14 +70,14 @@ const QuestionCard: React.FC<QuestionCardProps> = ({ question, asked, pick, answ
     }, [isOpen])
 
     return (
-        <div ref={rootRef} className={cn('rounded-2xl border-2 border-blue-200 bg-blue-50/70', isCompact ? 'p-2.5' : 'p-4')}>
-            {!isCompact && (
+        <div ref={rootRef} className={cn(!isBare && 'rounded-2xl border-2 border-blue-200 bg-blue-50/70', !isBare && (isCompact ? 'p-2.5' : 'p-4'))}>
+            {!isCompact && !isBare && (
                 <p className='mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-blue-700'>
                     <Icon aria-hidden='true' className='size-4' />
                     {label}
                 </p>
             )}
-            <p className={cn('font-semibold text-slate-900', isCompact ? 'mb-2 text-sm' : 'mb-3')}><RichText text={question.ask} /></p>
+            {!isBare && <p className={cn('font-semibold text-slate-900', isCompact ? 'mb-2 text-sm' : 'mb-3')}><RichText text={question.ask} /></p>}
 
             <div data-exercise=''>
             {question.kind === 'choice' && (

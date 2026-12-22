@@ -1,9 +1,9 @@
-import { LESSONS } from '@/lessons/lessons'
+import { UNITS } from '@/lessons/lessons'
 import { Progress, getDay, save } from '@/lessons/progress'
-import { Anchor, Lesson } from '@/lessons/types'
+import { Anchor, Lesson, Reading } from '@/lessons/types'
 
-// Practice: the questions of the lessons come back later, so that what was learned stays.
-// Every question the learner has answered sits in a box. A right answer moves it up a box,
+// Practice: the questions of the lessons and the programs of the readings come back later, so
+// that what was learned stays. Every question the learner has answered sits in a box. A right answer moves it up a box,
 // and a higher box waits longer before the question is due again. A wrong answer puts it back
 // in the first box, where it is due at once. (Spaced practice, after Leitner.)
 
@@ -16,13 +16,25 @@ export type Card = {
 // The card of every question that was answered, by the key of the question.
 export type Review = Record<string, Card>
 
-// A question that can be asked in practice.
-export type ReviewItem = {
+// A question of a lesson that can be asked in practice.
+export type QuestionItem = {
+    kind: 'question'
     key: string
     lesson: Lesson
     // the part of the lesson that asks it
     beatIndex: number
 }
+
+// A program of a reading that can be asked in practice: what is it for?
+export type ReadItem = {
+    kind: 'read'
+    key: string
+    reading: Reading
+    // the place of the program in the reading
+    cardIndex: number
+}
+
+export type ReviewItem = QuestionItem | ReadItem
 
 // How many days a question waits in each box.
 export const WAITS = [0, 1, 3, 7, 16, 35]
@@ -36,9 +48,21 @@ const STORAGE_KEY = 'learnReview'
 export const getQuestionKey = (lessonId: string, at: Anchor) =>
     `${lessonId}/${typeof at === 'string' ? at : `${at.on}/${at.step ?? 'executing'}/${at.visit ?? 1}`}`
 
-// Every question of the path, in its order.
-export const REVIEW_ITEMS: ReviewItem[] = LESSONS.flatMap(lesson =>
-    lesson.beats.flatMap((beat, beatIndex) => beat.question ? [{ key: getQuestionKey(lesson.id, beat.at), lesson, beatIndex }] : []))
+export const getReadKey = (readingId: string, cardIndex: number) => `${readingId}/${cardIndex}`
+
+const getQuestionItems = (lesson: Lesson): QuestionItem[] => lesson.beats.flatMap((beat, beatIndex) =>
+    beat.question ? [{ kind: 'question', key: getQuestionKey(lesson.id, beat.at), lesson, beatIndex }] : [])
+
+const getReadItems = (reading: Reading): ReadItem[] =>
+    reading.cards.map((_, cardIndex) => ({ kind: 'read', key: getReadKey(reading.id, cardIndex), reading, cardIndex }))
+
+// Everything practice can ask, in the order of the path: the questions of a unit's lessons, then
+// the programs of its reading.
+export const REVIEW_ITEMS: ReviewItem[] = UNITS.flatMap(unit => [...unit.lessons.flatMap(getQuestionItems), ...(unit.reading ? getReadItems(unit.reading) : [])])
+
+// The step of the path an item is from, and its place in that step.
+const getSource = (item: ReviewItem) => item.kind === 'read' ? item.reading.id : item.lesson.id
+const getPlace = (item: ReviewItem) => item.kind === 'read' ? item.cardIndex : item.beatIndex
 
 export const addDays = (day: string, days: number) => {
     const [year, month, date] = day.split('-').map(Number)
@@ -57,15 +81,15 @@ export const grade = (review: Review, key: string, isRight: boolean, today: stri
 }
 
 // The questions to practice, best first: the ones that are due, lowest box and oldest first.
-// Then the ones of finished lessons that were never answered here, one of every lesson before
-// the second of any. `later` are the ones that are not due yet, soonest first.
+// Then the ones of finished lessons and readings that were never answered here, one of every
+// lesson or reading before the second of any. `later` are the ones that are not due yet, soonest first.
 const sortItems = (review: Review, progress: Progress, today: string) => {
     const due = REVIEW_ITEMS
         .filter(item => review[item.key] && isDue(review[item.key], today))
         .sort((a, b) => review[a.key].box - review[b.key].box || review[a.key].due.localeCompare(review[b.key].due))
     const fresh = REVIEW_ITEMS
-        .filter(item => !review[item.key] && progress[item.lesson.id]?.done)
-        .sort((a, b) => a.beatIndex - b.beatIndex)
+        .filter(item => !review[item.key] && progress[getSource(item)]?.done)
+        .sort((a, b) => getPlace(a) - getPlace(b))
     const later = REVIEW_ITEMS
         .filter(item => review[item.key] && !isDue(review[item.key], today))
         .sort((a, b) => review[a.key].due.localeCompare(review[b.key].due))
@@ -98,7 +122,7 @@ export const readReview = (): Review => {
     }
 }
 
-// Keeps how an answer went, in a lesson or in practice.
+// Keeps how an answer went, in a lesson, a reading or practice.
 export const gradeAnswer = (key: string, isRight: boolean) => {
     save(STORAGE_KEY, grade(readReview(), key, isRight, getDay()))
 }

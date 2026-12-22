@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { LESSONS } from '@/lessons/lessons'
+import { getReadQuestion } from '@/lessons/lines'
+import { shuffle } from '@/lessons/beats'
+import { LESSONS, UNITS } from '@/lessons/lessons'
 import { Progress } from '@/lessons/progress'
-import { REVIEW_ITEMS, Review, SESSION_SIZE, WAITS, addDays, countReady, getQuestionKey, grade, isReady, pickSession } from '@/lessons/review'
+import { REVIEW_ITEMS, Review, ReviewItem, SESSION_SIZE, WAITS, addDays, countReady, getQuestionKey, getReadKey, grade, isReady, pickSession } from '@/lessons/review'
 
 const TODAY = '2026-12-21'
 const DONE = { done: true, sharp: false, turn: false }
 
 const [first, second, third] = REVIEW_ITEMS
 
+// the lesson or the reading an item is from
+const getSource = (item: ReviewItem) => item.kind === 'read' ? item.reading.id : item.lesson.id
+
 describe('practice', () => {
     it('knows every question of the path by a key of its own', () => {
         const questions = LESSONS.flatMap(lesson => lesson.beats.filter(beat => beat.question))
-        expect(REVIEW_ITEMS).toHaveLength(questions.length)
+        const programs = UNITS.flatMap(unit => unit.reading?.cards ?? [])
+        expect(REVIEW_ITEMS).toHaveLength(questions.length + programs.length)
         expect(new Set(REVIEW_ITEMS.map(item => item.key)).size).toBe(REVIEW_ITEMS.length)
         expect(getQuestionKey('loops', 'end')).toBe('loops/end')
         expect(getQuestionKey('loops', { on: 'total = total + 1' })).toBe('loops/total = total + 1/executing/1')
@@ -66,11 +72,41 @@ describe('practice', () => {
 
     it('asks the questions of finished lessons that were never answered, one of every lesson first', () => {
         const progress: Progress = { variables: DONE, math: DONE }
-        const ready = REVIEW_ITEMS.filter(item => item.lesson.id === 'variables' || item.lesson.id === 'math')
+        const ready = REVIEW_ITEMS.filter(item => getSource(item) === 'variables' || getSource(item) === 'math')
         expect(countReady({}, progress, TODAY)).toBe(ready.length)
         const session = pickSession({}, progress, TODAY)
         expect(session).toHaveLength(Math.min(SESSION_SIZE, ready.length))
-        expect(session.slice(0, 2).map(item => item.lesson.id)).toEqual(['variables', 'math'])
+        expect(session.slice(0, 2).map(getSource)).toEqual(['variables', 'math'])
+    })
+
+    it('asks the programs of a reading after the questions of its unit', () => {
+        const sources = [...new Set(REVIEW_ITEMS.map(getSource))]
+        const [unit] = UNITS
+        expect(sources.slice(0, unit.lessons.length + 2)).toEqual([...unit.lessons.map(lesson => lesson.id), 'read-values', UNITS[1].lessons[0].id])
+        expect(getReadKey('read-values', 1)).toBe('read-values/1')
+        expect(REVIEW_ITEMS.filter(item => item.kind === 'read').map(item => item.key)).toContain('read-values/1')
+    })
+
+    it('brings a program that was read wrong back at once, and one of a finished reading later', () => {
+        const key = getReadKey('read-flow', 2)
+        const missed = grade({}, key, false, TODAY)
+        expect(pickSession(missed, {}, TODAY).map(item => item.key)).toEqual([key])
+        const known = grade({}, key, true, TODAY)
+        expect(countReady(known, {}, TODAY)).toBe(0)
+        expect(countReady(known, {}, addDays(TODAY, 1))).toBe(1)
+        // a reading that was finished before its programs were kept: all of them are new
+        expect(pickSession({}, { 'read-flow': DONE }, TODAY).map(item => item.key)).toEqual([0, 1, 2].map(index => getReadKey('read-flow', index)))
+    })
+
+    it('asks a program of a reading with its answers in another order than the reading', () => {
+        for (const card of UNITS.flatMap(unit => unit.reading?.cards ?? [])) {
+            const question = getReadQuestion(card)
+            expect([...question.choices].sort()).toEqual([card.answer, ...card.wrong].sort())
+            // useReadRun shows a program for the first time in this order
+            expect(question.choices).not.toEqual(shuffle([card.answer, ...card.wrong], card.code.length))
+            expect(question.answer).toBe(card.answer)
+            expect(question.why).toBe(card.why)
+        }
     })
 
     it('asks only what is ready, and the next ones to come due when nothing is', () => {

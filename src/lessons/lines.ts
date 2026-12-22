@@ -1,11 +1,11 @@
 import { createStepViews, parseCode, runProgram } from '@/core'
 import { VERDICTS, getVerdict } from '@/components/learn/verdict'
 import { Answer } from '@/containers/learn/useLessonRun'
-import { Asked, TryState, askQuestion, buildCode, getBeatSteps, getTryState } from '@/lessons/beats'
+import { Asked, TryState, askQuestion, buildCode, getBeatSteps, getTryState, shuffle } from '@/lessons/beats'
 import { fixProgram, getBugLines } from '@/lessons/bugs'
 import { getHalfLine, getMissingLine } from '@/lessons/projects'
 import { buildProgram, getStartOrder, moveLine } from '@/lessons/puzzles'
-import { BugHunt, Goal, Lesson, Project, Puzzle, Question, ReadCard, Reading } from '@/lessons/types'
+import { BugHunt, ChoiceQuestion, Goal, Lesson, Project, Puzzle, Question, ReadCard, Reading } from '@/lessons/types'
 
 // What the coach says that is not written in a lesson, and everything a lesson, a reading, a
 // puzzle or a bug hunt can say at all. Their voice is recorded ahead (see scripts/voice.mjs), so every line
@@ -58,6 +58,13 @@ export const getReadLead = (turn: number, isAgain: boolean) => isAgain ? READ_AG
 
 // What the learner hears back about their answer, before the run shows it.
 export const getReadVerdict = (card: ReadCard, isRight: boolean) => `${isRight ? READ_RIGHT : READ_MISSED} ${card.why} Watch it run.`
+
+// A program of a reading as a question of practice. The answers stand in another order than in
+// the reading, so the learner reads them and does not go by their place.
+export const getReadQuestion = (card: ReadCard): ChoiceQuestion => {
+    const [first, ...rest] = shuffle([card.answer, ...card.wrong], card.code.length)
+    return { kind: 'choice', ask: READ_QUESTION, choices: [...rest, first], inWords: true, answer: card.answer, why: card.why }
+}
 
 // ---- puzzles and bug hunts ----
 
@@ -148,10 +155,16 @@ export const getBugTexts = (bug: BugHunt): string[] => {
 }
 
 // Every text that can be heard in a reading: what it asks, what it says about each answer, its
-// ending, and the steps of each of its programs.
+// ending, and the steps of each of its programs. In practice a program that was read wrong is
+// told its right answer.
 export const getReadTexts = (reading: Reading): string[] => {
     const texts = [READ_QUESTION, READ_FIRST_LINE, READ_NEXT_LINE, READ_AGAIN_LINE, SOLVED_LINE, reading.learned]
-    for (const card of reading.cards) texts.push(getReadVerdict(card, true), getReadVerdict(card, false), ...getSentences(card.code).sentences)
+    for (const card of reading.cards) {
+        const question = getReadQuestion(card)
+        const asked = askQuestion(question, [], card.code, 0)
+        texts.push(getReadVerdict(card, true), getReadVerdict(card, false), ...getSentences(card.code).sentences)
+        if (asked) texts.push(getTruthLine(question, asked))
+    }
     return texts
 }
 

@@ -2,19 +2,21 @@ import { useEffect, useInsertionEffect, useMemo, useRef, useState } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { Answer } from '@/containers/learn/useLessonRun'
 import { Asked, askQuestion, getAnchorStep, getBeatSteps, isPickComplete, isPickRight } from '@/lessons/beats'
-import { REVIEW_LINE, getAnswerLine } from '@/lessons/lines'
+import { REVIEW_LINE, getAnswerLine, getReadQuestion } from '@/lessons/lines'
 import { ReviewItem } from '@/lessons/review'
-import { Beat, Picked, Question } from '@/lessons/types'
+import { ExecStep } from '@/core/types'
+import { Picked, Question } from '@/lessons/types'
 import { playSound } from '@/components/learn/sounds'
 import { useVoice } from '@/voice/useVoice'
 import { voice } from '@/voice/voice'
 
 export type PracticeRound = {
     item: ReviewItem
-    beat: Beat
     question: Question
-    // false until the lesson's program has run and stands where the question is asked
+    // false until the program has run and stands where the question is asked
     isReady: boolean
+    // the step where the question is asked, once the program has run
+    from: number | undefined
     // the question as it is asked in this run, with the answer the engine gives
     asked: Asked | undefined
     pick: Picked | undefined
@@ -28,6 +30,8 @@ export type PracticeRound = {
     nudges: number
     // what the coach says: a word to start with, or what it said in the lesson
     said: string
+    // a question of a lesson has the coach's words of that lesson as a tip
+    hasTip: boolean
     isTipShown: boolean
     isTalking: boolean
     replay: () => void
@@ -41,39 +45,57 @@ export type PracticeRound = {
 
 const MAIN_FILE = 'src/main.js'
 
-// One question of practice, on top of the simulator: runs the program of its lesson, stands
-// where the question is asked, checks the answer against the engine, and can then play the
-// run on to where the computer shows the answer.
+// What an item asks: its program, the question, and the coach's words that led up to it in the
+// lesson. A program of a reading is asked before it runs, and has no words of the coach.
+const readItem = (item: ReviewItem) => {
+    if (item.kind === 'read') {
+        const card = item.reading.cards[item.cardIndex]
+        return { code: card.code, question: getReadQuestion(card) as Question, tip: undefined }
+    }
+    const beat = item.lesson.beats[item.beatIndex]
+    return { code: item.lesson.code, question: beat.question as Question, tip: beat.say }
+}
+
+// The steps the question stands between: where it is asked, and where the next part of the
+// lesson starts. For a program of a reading that is its whole run. null when the steps are
+// not the run of this item's program.
+const getSpan = (item: ReviewItem, steps: ExecStep[], code: string) => {
+    if (item.kind === 'read') return steps.length > 0 && code === item.reading.cards[item.cardIndex].code ? { from: 0, next: steps.length - 1 } : null
+    const beatSteps = getBeatSteps(item.lesson, steps, code)
+    return beatSteps && { from: beatSteps[item.beatIndex] ?? 0, next: beatSteps[item.beatIndex + 1] ?? steps.length - 1 }
+}
+
+// One question of practice, on top of the simulator: runs the program of its lesson or its
+// reading, stands where the question is asked, checks the answer against the engine, and can
+// then play the run on to where the computer shows the answer.
 export const usePracticeRound = (item: ReviewItem, combo: number, onAnswer: (isRight: boolean) => void): PracticeRound => {
     const {
         steps, stepsCode, currentStep, isPlaying, isRunning, limitHits,
         initializeFiles, changeStep, togglePlaying, setStepLimit,
     } = useSimulatorStore()
     const { isOn: canSpeak, speaker } = useVoice()
-    const { lesson, beatIndex } = item
-    const beat = lesson.beats[beatIndex]
-    const question = beat.question as Question
+    const { code, question, tip } = useMemo(() => readItem(item), [item])
     const [pick, setPick] = useState<Picked | undefined>(undefined)
     const [answer, setAnswer] = useState<Answer | undefined>(undefined)
     const [isTipShown, setIsTipShown] = useState(false)
     const index = currentStep?.index ?? 0
 
     useEffect(() => {
-        initializeFiles({ [MAIN_FILE]: lesson.code })
+        initializeFiles({ [MAIN_FILE]: code })
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
-    const beatSteps = useMemo(() => getBeatSteps(lesson, steps, stepsCode), [lesson, steps, stepsCode])
-    const hasRun = beatSteps !== null && !isRunning
-    const from = beatSteps?.[beatIndex] ?? 0
+    const span = useMemo(() => getSpan(item, steps, stepsCode), [item, steps, stepsCode])
+    const hasRun = span !== null && !isRunning
+    const from = span?.from ?? 0
     // Where the run has shown the answer: the next part of the lesson, or later when the
     // question is about what memory holds further on.
     const until = useMemo(() => {
-        if (!beatSteps) return 0
+        if (!span) return 0
         const at = question.kind === 'boxes' ? question.at ?? 'end' : question.kind === 'choice' ? question.proof?.at : undefined
         const proof = at ? getAnchorStep(at, steps, stepsCode) : -1
-        return Math.max(beatSteps[beatIndex + 1] ?? steps.length - 1, proof)
-    }, [beatSteps, beatIndex, question, steps, stepsCode])
+        return Math.max(span.next, proof)
+    }, [span, question, steps, stepsCode])
 
     // The run goes to where the question is asked, and is held there until the answer. Then it
     // can go on as far as the proof.
@@ -88,15 +110,15 @@ export const usePracticeRound = (item: ReviewItem, combo: number, onAnswer: (isR
     }, [isReady, answer, from, until])
 
     const asked = useMemo(
-        () => beatSteps ? askQuestion(question, steps, stepsCode, from) : undefined,
-        [beatSteps, question, steps, stepsCode, from],
+        () => span ? askQuestion(question, steps, stepsCode, from) : undefined,
+        [span, question, steps, stepsCode, from],
     )
     const isOpen = isReady && !answer
     const canCheck = isOpen && !!asked && isPickComplete(question, pick)
-    const said = isTipShown ? beat.say : REVIEW_LINE
+    const said = isTipShown && tip ? tip : REVIEW_LINE
 
     // The coach asks the question out loud, when the voice is on. A lesson's lines are recorded.
-    const line = isTipShown ? beat.say : `${REVIEW_LINE} ${question.ask}`
+    const line = isTipShown && tip ? tip : `${REVIEW_LINE} ${question.ask}`
     const live = useRef({ line })
     useInsertionEffect(() => {
         live.current = { line }
@@ -134,9 +156,9 @@ export const usePracticeRound = (item: ReviewItem, combo: number, onAnswer: (isR
 
     return {
         item,
-        beat,
         question,
         isReady,
+        from: span?.from,
         asked,
         pick,
         canCheck,
@@ -145,10 +167,11 @@ export const usePracticeRound = (item: ReviewItem, combo: number, onAnswer: (isR
         hasWatched: !!answer && index >= until,
         nudges: limitHits,
         said,
+        hasTip: tip !== undefined,
         isTipShown,
         isTalking: speaker === 'coach',
         replay: () => void voice.say(live.current.line, 'coach'),
-        toggleTip: () => setIsTipShown(now => !now),
+        toggleTip: () => setIsTipShown(now => !!tip && !now),
         changePick: picked => {
             if (isOpen) setPick(picked)
         },

@@ -3,6 +3,7 @@ import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { shuffle } from '@/lessons/beats'
 import { XP, useProgress } from '@/lessons/progress'
 import { moveOn } from '@/lessons/reads'
+import { getReadKey, gradeAnswer } from '@/lessons/review'
 import { ReadCard, Reading } from '@/lessons/types'
 import { playSound } from '@/components/learn/sounds'
 
@@ -103,6 +104,9 @@ export const useReadRun = (reading: Reading): ReadRun => {
             if (phase !== 'ask' || pick === undefined) return
             playSound(pick === card.answer ? 'right' : 'wrong')
             setChecked(pick)
+            // The program comes back in practice: soon when it was read wrong. Its second
+            // showing here does not count, because the answer was just told.
+            if (!missed.includes(cardIndex)) gradeAnswer(getReadKey(reading.id, cardIndex), pick === card.answer)
             // the run is the proof: it plays from the first step
             changeStep(0)
             togglePlaying(true)

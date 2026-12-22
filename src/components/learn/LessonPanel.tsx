@@ -123,6 +123,7 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
             key={beatIndex}
             answer={answer}
             truthText={asked.truthText}
+            isInWords={beat.question.kind === 'choice' && beat.question.inWords}
             why={beat.question.why}
             combo={run.combo}
             isCompact={isCompact}
