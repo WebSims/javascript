@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { XIcon, BookOpenIcon, GraduationCapIcon, SquarePenIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,8 @@ import { getExampleById, getExampleGroups } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
 
 const EXAMPLE_GROUPS = getExampleGroups()
+// the example a newcomer is pointed to, as in the menu of wide screens
+const FIRST_EXAMPLE = EXAMPLE_GROUPS[0]?.examples[0]?.id
 
 // The playground and the lessons look the same. Blue marks the place that is open, as it does
 // for the open example below and in the menu of wide screens.
@@ -86,6 +88,22 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
     }, [isOpen, onClose])
 
     const currentExample = exampleId ? getExampleById(exampleId) : null
+
+    // One group of examples shows at a time: all of them made a list of 40 screens' worth of
+    // scrolling, and only the first group could be found. The menu opens on the group of the
+    // open example, or on the first.
+    const [pickedGroup, setPickedGroup] = useState<string | null>(null)
+    const [wasOpen, setWasOpen] = useState(isOpen)
+    if (wasOpen !== isOpen) {
+        setWasOpen(isOpen)
+        if (isOpen) setPickedGroup(null)
+    }
+    const shownGroup = EXAMPLE_GROUPS.find(group => group.category === (pickedGroup ?? currentExample?.category)) ?? EXAMPLE_GROUPS[0]
+
+    const handleGroupPick = (category: string) => {
+        setPickedGroup(category)
+        listRef.current?.scrollTo({ top: 0 })
+    }
 
     return (
         <>
@@ -169,38 +187,54 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                                 <span className="font-medium text-sm">Examples</span>
                             </div>
 
-                            {EXAMPLE_GROUPS.map(({ category, title, examples }) => (
-                                <div key={category} className="mb-4">
-                                    <h3 className="text-sm font-medium text-muted-foreground mb-2 uppercase tracking-wide">
+                            {/* The groups, as a map of what there is. The one that is open is pressed. */}
+                            <div role="group" aria-label="Groups of examples" className="mb-3 grid grid-cols-2 gap-1.5">
+                                {EXAMPLE_GROUPS.map(({ category, title, examples }) => (
+                                    <button
+                                        key={category}
+                                        type="button"
+                                        data-group={category}
+                                        aria-pressed={category === shownGroup.category}
+                                        onClick={() => handleGroupPick(category)}
+                                        className="group flex min-h-10 items-center justify-between gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-semibold leading-tight text-slate-700 transition-colors hover:bg-slate-50 aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white"
+                                    >
                                         {title}
-                                    </h3>
-                                    <div className="space-y-1">
-                                        {examples.map((example) => (
-                                            <button
-                                                key={example.id}
-                                                data-example={example.id}
-                                                onClick={() => handleExampleSelect(example.id)}
-                                                disabled={!example.active}
-                                                className={`
-                                                    w-full text-left px-3 py-2 rounded-md text-sm transition-colors
-                                                    ${example.id === currentExample?.id
-                                                        ? 'bg-blue-100 text-blue-900 border border-blue-200'
-                                                        : 'hover:bg-accent hover:text-accent-foreground'
-                                                    }
-                                                    ${!example.active ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
-                                                `}
-                                                aria-label={`Load ${example.title} example`}
-                                                aria-current={example.id === currentExample?.id ? 'page' : undefined}
-                                            >
-                                                <div className="font-medium">{example.title}</div>
-                                                <div className="text-xs text-muted-foreground mt-1">
-                                                    {example.description}
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
+                                        <span className="shrink-0 font-medium text-slate-500 group-aria-pressed:text-slate-300" aria-label={`${examples.length} examples`}>{examples.length}</span>
+                                    </button>
+                                ))}
+                            </div>
+
+                            <h3 className="sr-only">{shownGroup.title}</h3>
+                            <div className="space-y-1">
+                                {shownGroup.examples.map((example) => (
+                                    <button
+                                        key={example.id}
+                                        data-example={example.id}
+                                        onClick={() => handleExampleSelect(example.id)}
+                                        disabled={!example.active}
+                                        className={`
+                                            w-full text-left px-3 py-2 rounded-md text-sm transition-colors
+                                            ${example.id === currentExample?.id
+                                                ? 'bg-blue-100 text-blue-900 border border-blue-200'
+                                                : 'hover:bg-accent hover:text-accent-foreground'
+                                            }
+                                            ${!example.active ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
+                                        `}
+                                        aria-label={`Load ${example.title} example`}
+                                        aria-current={example.id === currentExample?.id ? 'page' : undefined}
+                                    >
+                                        <div className="flex items-center gap-2 font-medium">
+                                            {example.title}
+                                            {example.id === FIRST_EXAMPLE && example.id !== currentExample?.id && (
+                                                <span className="shrink-0 whitespace-nowrap rounded-full bg-green-100 px-1.5 text-[11px] font-semibold leading-4 text-green-800">Start here</span>
+                                            )}
+                                        </div>
+                                        <div className={`mt-1 text-xs ${example.id === currentExample?.id ? 'text-blue-800' : 'text-muted-foreground'}`}>
+                                            {example.description}
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
                 </div>
