@@ -187,8 +187,8 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                                 <span className="font-medium text-sm">Examples</span>
                             </div>
 
-                            {/* The groups, as a map of what there is. The one that is open is pressed. */}
-                            <div role="group" aria-label="Groups of examples" className="mb-3 grid grid-cols-2 gap-1.5">
+                            {/* The groups, as a map of what there is. The one that is open is pressed. A last group alone in its row takes the whole row. */}
+                            <div role="group" aria-label="Groups of examples" className="mb-3 grid grid-cols-2 gap-1.5 [&>button:last-child:nth-child(odd)]:col-span-2">
                                 {EXAMPLE_GROUPS.map(({ category, title, examples }) => (
                                     <button
                                         key={category}

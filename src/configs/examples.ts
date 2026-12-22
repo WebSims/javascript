@@ -5,7 +5,8 @@ export const examplesCategories = [
     'basics',
     'functions',
     'classes',
-    'advanced'
+    'advanced',
+    'async',
 ] as const
 
 export type ExampleCategory = (typeof examplesCategories)[number]
@@ -16,6 +17,7 @@ export const CATEGORY_TITLES: Record<ExampleCategory, string> = {
     functions: 'Functions',
     classes: 'Objects and classes',
     advanced: 'Going further',
+    async: 'Code that waits',
 }
 
 export interface ExampleConfig {
@@ -259,52 +261,52 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'json-text',
+        title: 'JSON: Object to Text and Back',
+        description: 'A function that leaves a secret out of the text, and one that turns a date back into a date',
+        category: 'advanced',
+        active: true
+    },
+    {
         id: 'promise',
         title: 'Promise: a Value That Comes Later',
         description: 'A promise that gets its value after two seconds, and the functions that wait for it',
-        category: 'advanced',
+        category: 'async',
         active: true
     },
     {
         id: 'async-await',
         title: 'Async and Await: Making Tea',
         description: 'A function that pauses at await until a promise has its value, while the other code goes on',
-        category: 'advanced',
+        category: 'async',
         active: true
     },
     {
         id: 'await-main',
         title: 'await in the Main Program',
         description: 'The main program itself pauses at an await, and a timer runs while it waits',
-        category: 'advanced',
+        category: 'async',
         active: true
     },
     {
         id: 'for-await',
         title: 'for await: Orders That Come Later',
         description: 'A loop that waits for each promise of an array in turn, also when a later one is ready first',
-        category: 'advanced',
+        category: 'async',
         active: true
     },
     {
         id: 'async-generator',
         title: 'Async Generator: Pages That Load One by One',
         description: 'A function that waits, hands over a page, and waits again, while a for await loop takes each page',
-        category: 'advanced',
+        category: 'async',
         active: true
     },
     {
         id: 'event-loop',
         title: 'Event Loop: What Runs First',
         description: 'Plain lines, a promise and a timer: see the order they run in, and the queues they wait in',
-        category: 'advanced',
-        active: true
-    },
-    {
-        id: 'json-text',
-        title: 'JSON: Object to Text and Back',
-        description: 'A function that leaves a secret out of the text, and one that turns a date back into a date',
-        category: 'advanced',
+        category: 'async',
         active: true
     }
 ]
