@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.102.0 (2026-12-22)
+
+The line an error stopped gets a mark that stays while the catch runs, and the code after an error that ends a card stays faded: it never runs.
+
+### New
+
+- **run-view:** mark the line an error stopped and fade the code that never runs after it (a921747)
+
 ## 2.101.0 (2026-12-22)
 
 The code editor is now CodeMirror: it works with a touch keyboard, opens about a second sooner and halves what the playground downloads.
