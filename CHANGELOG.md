@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.130.0 (2026-12-22)
+
+The run names more mistakes in a test. `if (x > 5); {`: "the ; after the ) ends this if. The { } block under it is not part of it and always runs." `result === NaN`: "NaN is never equal to anything, not even to NaN." `typeof x === undefined`, `18 < age < 25`, `role === "admin" || "owner"`, `name.toLowerCase === "ana"` and `score =+ 2` each get their reason and what to write. A `;` on its own takes no step.
+
+### New
+
+- **core:** name the slips in a test and a stray semicolon (3c843d5)
+
 ## 2.129.0 (2026-12-22)
 
 A new lesson, Catch the error: try and catch let a program go on after an error. On small phones, Your turn shows its pieces and the line list follows the current line.
