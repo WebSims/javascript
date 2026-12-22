@@ -9,7 +9,7 @@ import { describeLoopOut, nameLoop } from '@/core/stepViews/readLoops'
 import { Moment, PendingCall, Reader, Tools, functionOf, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
-import { ItemCall, describeItemCall, describeItemEnd, readItemCall } from '@/core/stepViews/readItems'
+import { ItemCall, describeCompareCall, describeCompareEnd, describeItemCall, describeItemEnd, readCompareCall, readItemCall } from '@/core/stepViews/readItems'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -91,6 +91,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
             argRanges: call.argRanges,
             calledBy: call.calledBy,
             itemCall: call.itemCall,
+            compare: call.compare,
             accessor: call.accessor,
             keepsCode: call.keepsCode,
             isAsync: call.isAsync,
@@ -340,10 +341,12 @@ export const readCall: Reader = (tools, moment) => {
         name = holder.length <= MAX_TITLE_HOLDER && !/[\s(]/.test(holder) ? `${holder}.${src(callee.property)}` : src(callee.property)
     }
     const title = `${name}(${args.join(', ')})`
+    const params = fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : []
+    const compare = calledAs ? null : readCompareCall(calledBy, given, params, heap)
 
     reading.pendingCall = {
         title,
-        params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
+        params,
         args,
         argRanges,
         // A callback starts where its function starts, a method (like a toString() JavaScript calls) at its name.
@@ -352,6 +355,7 @@ export const readCall: Reader = (tools, moment) => {
         callRange: node.range,
         calledBy,
         itemCall: itemCall ?? undefined,
+        compare: compare ?? undefined,
         isAsync: Boolean(fnNode?.async && !fnNode.generator),
         isAsyncGenerator: Boolean(fnNode?.async && fnNode.generator),
         made,
@@ -376,7 +380,9 @@ export const readCall: Reader = (tools, moment) => {
         note.sentence = describeSuper(title, fnObject, frame)
     } else {
         const waits = `${nameOf(frame, true)} waits until ${calledBy} is done.`
-        const forItem = itemCall ? describeItemCall(itemCall, title, args, writtenArgs.length > 1, waits) : ''
+        // The first call of a sort comes after the code of the line, a later one after a card that closed.
+        const forItem = itemCall ? describeItemCall(itemCall, title, args, writtenArgs.length > 1, waits)
+            : compare ? describeCompareCall(compare, title, waits, moment.before?.type !== 'pop_scope') : ''
         note.sentence = forItem || (calledBy
             ? `${calledBy} calls ${title}. ${waits}`
             : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`)
@@ -475,7 +481,8 @@ export const readScopeClosing: Reader = (tools, moment) => {
                 ? `The ${finished.title} card is finished. It has no return, so ${finished.calledBy} gets undefined.`
                 : finished.itemCall && step.bubbleUp !== 'throw'
                     ? describeItemEnd(finished.itemCall, finished.title, value, finished.result ?? moment.valueText, step.bubbleUp === 'return' && !isShort)
-                    : `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${finished.calledBy}.`
+                    : (finished.compare && step.bubbleUp !== 'throw' ? describeCompareEnd(finished.compare, finished.title, value, finished.result ?? moment.valueText) : null)
+                        ?? `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${finished.calledBy}.`
         } else {
             note.sentence = gaveBack
                 ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${nameOf(caller)}.`

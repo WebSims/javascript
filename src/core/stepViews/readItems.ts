@@ -101,6 +101,55 @@ export const describeItemEnd = ({ method, item = 'this item' }: Pick<ItemCall, '
     }
 }
 
+// sort and toSorted hand the function two items and read only the sign of its answer.
+const SORTS = ['sort', 'toSorted']
+
+// Two values are named in a sentence when each is this short.
+const MAX_COMPARED = 12
+
+// The call of a function that compares two items for a sort.
+export type CompareCall = {
+    method: string
+    // the two items as a sentence says them. Undefined for objects and for long values.
+    pair?: [string, string]
+    // what a sentence calls the two: the values when they are short, else the names the
+    // function gives them, like a and b
+    names: [string, string]
+}
+
+// `values` is everything the built-in hands to the function, `params` the names the function
+// gives them. null when it is not a sort.
+export const readCompareCall = (calledBy: string | undefined, values: JSValue[], params: string[], heap: Heap): CompareCall | null => {
+    if (!calledBy || !SORTS.includes(calledBy) || values.length !== 2) return null
+    const texts = values.map(value => formatSaid(value, heap))
+    const isShort = values.every(value => value.type === 'primitive') && texts.every(text => text.length <= MAX_COMPARED)
+    const pair: [string, string] | undefined = isShort ? [texts[0], texts[1]] : undefined
+    const isNamed = params.length >= 2 && params.slice(0, 2).every(name => /^[\w$]+$/.test(name))
+    return { method: calledBy, pair, names: pair ?? (isNamed ? [params[0], params[1]] : ['the first item', 'the second item']) }
+}
+
+// The step that makes such a call. `isFirst`: the first call of this sort, `waits` is the
+// sentence about the card that waits.
+export const describeCompareCall = ({ method, pair }: CompareCall, title: string, waits: string, isFirst: boolean): string =>
+    `${method} asks which ${pair ? `comes first, ${pair[0]} or ${pair[1]}` : 'of two items comes first'}: it calls ${title}.${isFirst ? ` ${waits}` : ''}`
+
+// The card of such a call closes: what the sign of the answer means for the two items. null
+// when the answer is not one a sort can read, which has its own words.
+export const describeCompareEnd = ({ method, names: [first, second] }: CompareCall, title: string, value: JSValue | undefined, answer: string): string | null => {
+    const done = `The ${title} card is finished.`
+    if (value?.type !== 'primitive') return null
+    // `(a, b) => a > b` gives true or false: never less than 0, so the order comes out wrong.
+    if (typeof value.value === 'boolean') {
+        return `${done} Careful: its answer is ${answer}, but ${method} needs a number: less than 0 when ${first} comes first, more than 0 when ${second} comes first.`
+    }
+    if (typeof value.value !== 'number' || Number.isNaN(value.value)) return null
+    // short: a phone shows two lines, and the order is the point
+    if (value.value === 0) return `${done} 0 means no difference: ${first} and ${second} keep their order.`
+    return value.value > 0
+        ? `${done} ${answer} is more than 0, so ${second} comes before ${first}.`
+        : `${done} ${answer} is less than 0, so ${first} comes before ${second}.`
+}
+
 // The built-in is done: what it made of the answers. `name` is its full name, like
 // 'Array.prototype.map'. null when it is not one of these.
 export const describeItemsAnswer = (name: string, value: JSValue | undefined, valueText: string, heap: Heap): string | null => {
