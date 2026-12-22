@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.141.0 (2026-12-22)
+
+A new lesson, Objects that do things: your own methods and the word this.
+
+### New
+
+- **learn:** add a lesson on objects with their own methods (d0c6cc7)
+
 ## 2.140.0 (2026-12-22)
 
 A chain like text.trim().split(" ").join("-") now reads from left to right, one call after the other. The steps show the array each call works on, and say what split and join do: "["hello", "world"].join(" ") is "hello world": the items joined into one text, with a space between them." A text in quotes keeps its spaces in a sentence.
