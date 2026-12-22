@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.162.0 (2026-12-22)
+
+A loop that can never end stops after 1,000 rounds and says why: "Nothing inside the loop changes n, so n > 0 stays true forever", "i gets smaller in every round", or "count++ is not inside the loop: without { }, a loop repeats only the line right after it". It used to run a million steps first. Loops also get hints for an answer nothing keeps (i + 1), a read one place past the end, a return in every path, and an array compared with a number.
+
+### New
+
+- **engine:** stop a loop that can never end after 1,000 rounds and say why (037556e)
+- **engine:** hints for an answer nothing keeps, a read past the end and a return in every path (dc0eac9)
+
 ## 2.161.0 (2026-12-22)
 
 A new lesson, More than one input: the order of the values in a call counts. Long answers no longer break inside their button on small phones.
