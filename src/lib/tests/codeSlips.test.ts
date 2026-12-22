@@ -136,7 +136,99 @@ describe('a place where a value should stand', () => {
         ['catch (e) {}', 'catch needs a try { } right before it.'],
         ['const f = (a, b) = > a + b', 'An arrow is written => with no space inside.'],
         ['x = = 5', 'Two = with a space between them. Write = to give a value, or === to compare.'],
+        ['const add = (a, b) -> a + b', 'An arrow is written =>, not ->.'],
+        ['if (a <> b) {}', 'Not equal is written !==.'],
+        ['add(1,, 2)', 'Two commas stand side by side. Take one out, or put a value between them.'],
+        ['add(, 2)', 'A value is missing before this comma.'],
+        ['if (x == 5):\n  y = 1', 'JavaScript has no : here. The code of the if goes inside { }.'],
+        ['if (x) {\n} else:\n  y = 1', 'JavaScript has no : here. The code of the else goes inside { }.'],
+        ['let x = 5 %% 2', 'Two signs stand side by side: % and %. Take one out, or put a value between them.'],
+        ['let x = if (y) 1 else 2', 'if cannot stand in the middle of a line. For a choice inside a line, JavaScript writes test ? a : b.'],
     ])('says what stands there in %j', (code, message) => {
         expect(read(code).message).toBe(message)
+    })
+
+    it('leaves a list with an empty place alone', () => {
+        expect(() => read('let [a,, b] = [1,, 3]')).toThrow('the code has no mistake')
+    })
+})
+
+describe('a word in a place where it does not work', () => {
+    it.each([
+        ['function load() {\n  const data = await get()\n}', 'await only works inside a function marked async. Write async in front of the function this line is in.'],
+        ['[1, 2].forEach(n => { await save(n) })', 'await only works inside a function marked async. Write async in front of the function this line is in.'],
+        ['function count() {\n  yield 1\n}', 'yield only works inside a generator: a function written function*.'],
+        ['let new = 1', 'new is a word of JavaScript, so it cannot be a name. Pick another name.'],
+        ['let let = 1', 'let is a word of JavaScript, so it cannot be a name. Pick another name.'],
+        ['function return() {}', 'return is a word of JavaScript, so it cannot be a name. Pick another name.'],
+        ['let "name" = "Ana"', 'A name is written without quotes.'],
+        ["const 'age' = 3", 'A name is written without quotes.'],
+        ['let x = 1.2.3', 'A number can have only one point.'],
+        ['if (n =< 5) {}', 'Less than or equal is written <=, with the = last.'],
+        ['const add = function (a, b) => a + b', 'A function is written with the word function or with the arrow =>, not with both.'],
+        ['x = 5 if y else 3', 'if cannot stand in the middle of a line. For a choice inside a line, JavaScript writes test ? a : b.'],
+        ['if (x > 5) then {\n}', 'JavaScript has no then after the test of an if. The code comes right after the ( ), inside { }.'],
+    ])('says where the word does work in %j', (code, message) => {
+        expect(read(code).message).toBe(message)
+    })
+
+    it.each([
+        ['class A {\n  function hi() {}\n}', 'In a class, a method is written without the word function: hi() { }.'],
+        ['class A {\n  let x = 1\n}', 'In a class, a property is written without let: x = a value.'],
+        ['class A {\n  this.x = 1\n}', 'In a class, write x = a value here, without this. Or put this line inside the constructor.'],
+    ])('says how the body of a class is written in %j', (code, message) => {
+        expect(read(code).message).toBe(message)
+    })
+
+    it.each([
+        ['let x = 0\nwhile (x < 3) do {\n  x++\n}', 'A while loop has no do: write while (test) { }.'],
+        ['let x = 0\ndo {\n  x++\n}', 'A do { } loop needs while (test) after its }.'],
+    ])('says how the loop is written in %j', (code, message) => {
+        expect(read(code).message).toBe(message)
+    })
+
+    it('marks the word, not the place where the parser stopped', () => {
+        expect(read('function load() {\n  const data = await get()\n}')).toMatchObject({ line: 2, column: 16 })
+        expect(read('class A {\n  let x = 1\n}')).toMatchObject({ line: 2, column: 3 })
+    })
+
+    it('blames the { of a class, not a function that starts at the left edge after it', () => {
+        expect(read('class Dog {\n  bark() {}\n\nfunction walk() {}')).toMatchObject({ message: 'This { is missing its }.', line: 1 })
+    })
+
+    it('marks the comma that keeps a let going', () => {
+        expect(read('let a = 1,\nlet b = 2')).toMatchObject({
+            message: 'This line ends with a comma, so the next one cannot start with let. Take the comma out.',
+            line: 1,
+            column: 10,
+        })
+    })
+
+    it.each([
+        ['class Dog extends {\n}', 'After extends comes the name of the class to build on, then { }.'],
+        ['class Dog\n  bark() {}\n', 'After the name of a class comes its code inside { }, or extends and the class to build on.'],
+        ['let x = 1\n/ the total', 'A comment starts with two slashes: //.'],
+        ['const copy = { ..user }', 'To copy what an object holds, write three dots: ...name.'],
+    ])('says what is written there in %j', (code, message) => {
+        expect(read(code).message).toBe(message)
+    })
+
+    it('blames the { of a class when the line after it starts at the left edge', () => {
+        expect(read('class Dog {\n  bark() {}\n\nconst rex = new Dog()')).toMatchObject({ message: 'This { is missing its }.', line: 1, column: 11 })
+    })
+
+    it.each([
+        ['const ms = 5\nawait wait(ms)\nlet y = 3 3', 3, 'The computer did not expect this here. Something may be missing just before it.'],
+        ['await wait(5)\ncosnt x = 5', 2, 'JavaScript does not know the word cosnt. Did you mean const?'],
+        ['await wait(5)\nconsole.log("a"', 2, 'This ( is missing its ).'],
+        ['await wait(5)\n}', 2, 'This } has no { that opens it. Take it out, or add the {.'],
+        ['await wait(5)\nreturn 5', 2, 'return only works inside a function.'],
+        ['await wait(5)\nfunction f() {\n  await wait(1)\n}', 3, 'await only works inside a function marked async. Write async in front of the function this line is in.'],
+    ])('tells the real mistake of code that also has an await at its top level: %j', (code, line, message) => {
+        expect(read(code)).toMatchObject({ line, message })
+    })
+
+    it('lets a number call a method after its point', () => {
+        expect(() => read('let t = 1.5.toFixed(1)')).toThrow('the code has no mistake')
     })
 })

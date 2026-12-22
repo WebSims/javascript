@@ -58,6 +58,7 @@ const OTHER_WORDS: Record<string, OtherWord> = {
     and: sign('&&'),
     or: sign('||'),
     not: sign('!'),
+    then: [/^\s*(\{|$)/, () => 'JavaScript has no then after the test of an if. The code comes right after the ( ), inside { }.'],
 }
 
 // `and` and `or` stand between two values. Elsewhere they are something else typed wrong.
@@ -170,16 +171,103 @@ const readLineEnd = ({ raw, before, at }: Stop): Slip | null => {
 const readNoValue = ({ raw, before, at }: Stop): Slip | null => {
     if (!raw.startsWith('invalid expression')) return null
     if (/^else\b/.test(at)) return { message: 'else needs an if with its code right before it.' }
+    if (/^if\b/.test(at) && /=\s*$/.test(before)) return { message: IF_INSIDE }
     const inSwitch = /^(case|default)\b/.exec(at)?.[1]
     if (inSwitch) return { message: `${inSwitch} only works inside the { } of a switch.` }
     const afterTry = /^(catch|finally)\b/.exec(at)?.[1]
     if (afterTry) return { message: `${afterTry} needs a try { } right before it.` }
     if (at.startsWith('>') && /=\s+$/.test(before)) return { message: 'An arrow is written => with no space inside.' }
+    if (at.startsWith('>') && before.endsWith('-')) return { message: 'An arrow is written =>, not ->.' }
+    if (at.startsWith('>') && before.endsWith('<')) return { message: 'Not equal is written !==.' }
+    // `add(1,, 2)` and `add(, 2)`
+    if (at.startsWith(',')) return { message: /,\s*$/.test(before) ? 'Two commas stand side by side. Take one out, or put a value between them.' : 'A value is missing before this comma.' }
+    // `if (x == 5):` as another language writes it
+    const head = /^\s*(?:\}\s*)?(if|while|for|else if|else|function)\b/.exec(before)?.[1]
+    if (at.startsWith(':') && head && /(\)|else)\s*$/.test(before)) return { message: `JavaScript has no : here. The code of the ${head === 'function' ? 'function' : head.startsWith('else') ? 'else' : head} goes inside { }.` }
+    // `5 %% 2`, `a +* 2`
+    const signs = [/([+\-*/%])\s*$/.exec(before)?.[1], /^[*/%]/.exec(at)?.[0]]
+    if (signs[0] && signs[1]) return { message: `Two signs stand side by side: ${signs[0]} and ${signs[1]}. Take one out, or put a value between them.` }
     if (at.startsWith('=') && /=\s+$/.test(before)) return { message: 'Two = with a space between them. Write = to give a value, or === to compare.' }
     return null
 }
 
-const READERS = [readWord, readStray, readLineEnd, readNoValue]
+const ONE_SLASH = 'A comment starts with two slashes: //.'
+const IF_INSIDE = 'if cannot stand in the middle of a line. For a choice inside a line, JavaScript writes test ? a : b.'
+
+// Words of JavaScript that cannot be the name of a variable, a function or a class.
+const RESERVED = ['break', 'case', 'catch', 'class', 'const', 'continue', 'default', 'delete', 'do', 'else', 'enum', 'export', 'extends', 'false', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'null', 'return', 'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'var', 'void', 'while', 'with']
+
+// A word that only works in one kind of place, used somewhere else: `await` in a function
+// that is not async, a word of JavaScript as a name, `function` or `let` in the body of a class.
+const readWrongPlace = ({ raw, code, place, before, at }: Stop): Slip | null => {
+    const line = (before + at).trim()
+    if (raw.startsWith("';' expected after class property")) {
+        // A line that starts at the left edge is not meant to be in the class: its } is missing.
+        const open = /^\S/.test(before) ? findOpenBracket(code, '{', place) : null
+        if (open) return { message: 'This { is missing its }.', place: open }
+        // the word that does not belong there starts the line
+        const first = { line: place.line, column: before.length - before.trimStart().length + 1 }
+        const method = /^function\s+([\w$]+)/.exec(line)?.[1]
+        if (method) return { message: `In a class, a method is written without the word function: ${method}() { }.`, place: first }
+        const kept = /^(let|const|var)\s+([\w$]+)/.exec(line)
+        if (kept) return { message: `In a class, a property is written without ${kept[1]}: ${kept[2]} = a value.`, place: first }
+        const own = /^this\.([\w$]+)/.exec(line)?.[1]
+        if (own) return { message: `In a class, write ${own} = a value here, without this. Or put this line inside the constructor.`, place: first }
+    }
+    if (raw.startsWith("';' expected")) {
+        const word = /(?:^|[^\w$.])(await|yield)\s+$/.exec(before)?.[1]
+        // At the top level an await works: the mistake is something else.
+        if (word === 'await' && !findOpenBracket(code, '{', place)) return null
+        const where = { line: place.line, column: before.trimEnd().length - 4 }
+        if (word === 'await') return { message: 'await only works inside a function marked async. Write async in front of the function this line is in.', place: where }
+        if (word === 'yield') return { message: 'yield only works inside a generator: a function written function*.', place: where }
+        if (/\d\.\d+$/.test(before) && /^\.\d/.test(at)) return { message: 'A number can have only one point.' }
+        // A line that starts with one / goes on from the line above, as a division.
+        if (/^\/\s*[A-Za-z]/.test(line)) return { message: ONE_SLASH }
+        if (/\b(let|const|var)\s+$/.test(before) && /^["'`]/.test(at)) return { message: 'A name is written without quotes.' }
+        // `let a = 1,` and then `let b = 2`: the comma says that the same let goes on
+        const starter = /^\s*(let|const|var)\s+$/.exec(before)?.[1]
+        const above = code.split('\n').slice(0, place.line - 1).join('\n').trimEnd()
+        if (starter && above.endsWith(',')) {
+            const rows = above.split('\n')
+            return { message: `This line ends with a comma, so the next one cannot start with ${starter}. Take the comma out.`, place: { line: rows.length, column: rows[rows.length - 1].length } }
+        }
+    }
+    if (raw.startsWith("'identifier' expected") || raw.startsWith("'let' is disallowed")) {
+        const word = /^[a-z]+/.exec(at)?.[0]
+        if (word && RESERVED.includes(word) && /(?:^|[^\w$.])(let|const|var|function|class)\s+$/.test(before)) {
+            return { message: `${word} is a word of JavaScript, so it cannot be a name. Pick another name.` }
+        }
+        if (/=<\s*$/.test(before)) return { message: 'Less than or equal is written <=, with the = last.' }
+        if (/\b(let|const|var)\s+$/.test(before) && /^["'`]/.test(at)) return { message: 'A name is written without quotes.' }
+    }
+    if (raw.startsWith("'{' expected in class definition")) {
+        // `extends {` reads the { } as the class to build on
+        const read = [...code.split('\n').slice(0, place.line - 1), before].join('\n')
+        return /\bextends\s*(\{\s*\})?\s*$/.test(read)
+            ? { message: 'After extends comes the name of the class to build on, then { }.' }
+            : { message: 'After the name of a class comes its code inside { }, or extends and the class to build on.' }
+    }
+    if (raw.startsWith('non-terminated regular expression') && line.startsWith('/')) return { message: ONE_SLASH }
+    if (raw.startsWith('invalid property name') && at.startsWith('..')) return { message: 'To copy what an object holds, write three dots: ...name.' }
+    if (raw.startsWith("'{' expected in function") && at.startsWith('=>')) {
+        return { message: 'A function is written with the word function or with the arrow =>, not with both.' }
+    }
+    if (raw.startsWith('unexpected token after assignment') && /^if\b/.test(at)) {
+        return { message: IF_INSIDE }
+    }
+    return null
+}
+
+// `while (x < 3) do {`: the word do of another language, which starts a do-while loop here.
+const readDo = ({ raw, code }: Stop): Slip | null => {
+    if (!raw.startsWith("'while' expected at end of 'do-while'")) return null
+    return /\bwhile\s*\(.*\)\s*do\b/.test(code)
+        ? { message: 'A while loop has no do: write while (test) { }.' }
+        : { message: 'A do { } loop needs while (test) after its }.' }
+}
+
+const READERS = [readWord, readStray, readWrongPlace, readLineEnd, readNoValue, readDo]
 
 // The slip at the place where the parser stopped, when it is one of the known ones.
 export const findSlip = (raw: string, code: string, place: Place): Slip | null => {
