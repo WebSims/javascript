@@ -12,6 +12,7 @@ import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
 import { explainError, readThis, suggestBuiltinKey, suggestKey, suggestName } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
+import { endsInOneRound } from '@/core/stuck'
 import { NativeAnswer, adviseSecondTest, explainComparison, explainJoinOrder, explainNative, warnOfCounting, warnOfJsonText, warnOfOtherKey } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
@@ -366,6 +367,28 @@ const isOnItsOwn = (frame: FrameState, range: [number, number]) => {
     return false
 }
 
+const SUM_SIGNS = ['+', '-', '*', '/', '%', '**']
+// the value of a name is said again in a hint when it is at most this long
+const MAX_STILL = 20
+
+// `i + 1` on a line of its own, or as the last part of a for loop: the answer goes nowhere.
+// `held` is the value of the left side, as the sentence says it.
+const warnOfDropped = ({ src, code, deciders }: Tools, { frame, node }: Moment, sum: ESTree.BinaryExpression, held: string) => {
+    if (!isOnItsOwn(frame, node.range)) return ''
+    const written = src(sum)
+    // The last line of a function that has no return: the answer was meant to go back.
+    const isLast = frame.id !== 0 && frame.root?.type === 'ExpressionStatement' && code.slice(frame.root.range[1], frame.codeRange[1]).trim() === '}'
+    if (isLast && !deciders.returns.has(frame.codeRange[1])) {
+        return ` Careful: nothing keeps this answer.${written.length <= MAX_QUOTE / 2 ? ` To give it back, write return ${written}.` : ''}`
+    }
+    const target = sum.left.type === 'Identifier' || sum.left.type === 'MemberExpression' ? src(sum.left) : null
+    // `2 + 3` or `a === b` on a line of its own is someone trying a thing out, not a mistake.
+    if (!target || !SUM_SIGNS.includes(sum.operator)) return ''
+    const advice = `${target} ${sum.operator}= ${src(sum.right)}`
+    const still = sum.left.type === 'Identifier' && held.length <= MAX_STILL ? `, so ${target} is still ${held}` : ''
+    return ` Careful: nothing keeps this answer${still}.${advice.length <= MAX_QUOTE / 2 ? ` To change ${target}, write ${advice}.` : ''}`
+}
+
 // A function named on a line of its own, like `greet` or `name.trim`: without ( ) nothing runs.
 const warnOfNoCall = ({ src }: Tools, { frame, node }: Moment) => {
     if (!isOnItsOwn(frame, node.range) || (frame.root as ESTree.Node).type !== 'ExpressionStatement') return ''
@@ -715,6 +738,19 @@ const warnOfNamedKey = ({ src }: Tools, { memory, heap }: Moment, expression: ES
     return ''
 }
 
+// Where the items of an array or the characters of a text are: said when the code reads past them.
+const sayPlaces = (count: number, item: string) => count === 1 ? ` Its 1 ${item} is at place 0.` : ` Its ${count} ${item}s are at places 0 to ${count - 1}.`
+
+// The text behind the way a sentence writes it ("hey"), when it is written in full.
+const readText = (written: string): string | undefined => {
+    try {
+        const text: unknown = JSON.parse(written)
+        return typeof text === 'string' ? text : undefined
+    } catch {
+        return undefined
+    }
+}
+
 const readMember = (tools: Tools, moment: Moment) => {
     const { src, show } = tools
     const { frame, node, memory, heap, value, note, isShown } = moment
@@ -738,6 +774,11 @@ const readMember = (tools: Tools, moment: Moment) => {
         note.sentence = note.sentence.replace(/\.$/, `, the character at place ${key} of the text.`)
     }
     const isMissing = value?.type === 'primitive' && value.value === undefined
+    // `word[word.length]`: one place past the last character
+    const letters = target?.type === 'string' ? readText(target.text) : undefined
+    if (isShown && isMissing && letters !== undefined && key !== null && /^\d+$/.test(key)) {
+        note.sentence = letters.length === 0 ? `${text} is undefined: the text is empty.` : `${text} is undefined: the text has no character at place ${key}.${sayPlaces(letters.length, 'character')}`
+    }
     // `list[-1]`: other languages count from the end this way, JavaScript does not.
     const isBefore = isMissing && key !== null && /^-\d+$/.test(key) && (target?.type === 'array' || target?.type === 'string')
     if (isBefore) {
@@ -769,8 +810,9 @@ const readMember = (tools: Tools, moment: Moment) => {
         // A key that comes from a value is data, not a name someone typed: it is said in quotes
         // ("the object has no the" reads badly), and no other name is offered for it.
         const hidden = warnOfOtherKey(heap[target.ref], key, src(expression.object))
+        const length = held?.type === 'array' ? held.elements.length : 0
         note.sentence = hidden ? `${text} is undefined: ${hidden}` : target.type === 'array' && /^\d+$/.test(key)
-            ? `${text} is undefined: the array has no item ${key}.`
+            ? length === 0 ? `${text} is undefined: the array is empty.` : `${text} is undefined: the array has no item ${key}.${sayPlaces(length, 'item')}`
             : hasValueKey(expression) ? `${text} is undefined: the ${target.type} has no property named ${JSON.stringify(key)}.`
                 : `${text} is undefined: the ${target.type} has no ${key}.${warnOfNamedKey(tools, moment, expression, target.ref) || suggestKey(memory, { type: 'reference', ref: target.ref }, key)}`
     }
@@ -1154,7 +1196,7 @@ const readValue: Reader = (tools, moment) => {
         const reason = expression.left.type === 'PrivateIdentifier' ? '' : warnOfPromiseSide(tools, moment, expression.operator, expression.left, expression.right)
         const inner = expression.left.type === 'BinaryExpression' && code.slice(node.range[0], (expression.left as RangedNode).range[0]).trim() === '' ? sideOf(frame, expression.left.right) : undefined
         const why = reason || explainComparison(expression, sides, [left, right], src) || explainJoinOrder(expression, sides, inner, left, src)
-        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, sides, why)
+        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, sides, why) + warnOfDropped(tools, moment, expression, left)
         // Two texts joined into a long one: each side is said short, and the answer by its length.
         const joined = value?.type === 'primitive' && typeof value.value === 'string' ? value.value : undefined
         if (expression.operator === '+' && joined !== undefined && joined.length > MAX_QUOTE && !reason && sides.every(side => side?.type === 'string' || side?.type === 'number')) {
@@ -1366,6 +1408,9 @@ export const readExecuted: Reader = (tools, moment) => {
         noteType(frame.resultShown.type)
         frame.resultRange = statement.argument ? (statement.argument as RangedNode).range : undefined
         note.sentence = frame.id === 0 ? `Give back ${moment.valueText}.` : `${frame.title} is done. It gives back ${moment.valueText}.`
+        // `else { return false }` inside a loop: no round but the first ever runs
+        const around = frame.loops?.[frame.loops.length - 1]
+        if (around && endsInOneRound(around.node)) note.sentence += ' Careful: every path through the loop ends with a return, so it never gets to a second round.'
         if (frame.resultRange && frame.id !== 0) {
             note.flights.push({
                 kind: 'answer',

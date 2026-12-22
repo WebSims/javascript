@@ -87,7 +87,7 @@ describe('values that travel to and from the rows of an object', () => {
         expect(property.sentence).toBe('user.email is undefined: the object has no email.')
         expect(property.flights).toEqual([])
         const item = findView(views, 'tags[5] is')
-        expect(item.sentence).toBe('tags[5] is undefined: the array has no item 5.')
+        expect(item.sentence).toBe('tags[5] is undefined: the array has no item 5. Its 2 items are at places 0 to 1.')
         expect(item.flights).toEqual([])
     })
 

@@ -70,7 +70,7 @@ describe('a property the value does not have', () => {
         const sentences = sentencesOf('const user = { name: "Ana" }\nconst text = "hello"\nconsole.log(user.email, text.size, text[9])\n')
         expect(sentences).toContain('user.email is undefined: the object has no email.')
         expect(sentences).toContain('text.size is undefined: a text has no size.')
-        expect(sentences).toContain('text[9] is undefined.')
+        expect(sentences).toContain('text[9] is undefined: the text has no character at place 9. Its 5 characters are at places 0 to 4.')
     })
 })
 
@@ -698,5 +698,53 @@ describe('an arrow where greater or equal is meant', () => {
     it('leaves a function that a test calls alone', () => {
         const sentences = sentencesOf('const nums = [1, 5]\nif (nums.some(n => n > 3)) {\n  console.log("big")\n}\n')
         expect(sentences.filter(sentence => sentence.includes('Careful'))).toEqual([])
+    })
+})
+
+describe('a loop with a mistake in it', () => {
+    it('says where the items are when the code reads one place past the last', () => {
+        const sentences = sentencesOf('const list = [4, 8, 15]\nfor (let i = 0; i <= list.length; i++) {\n  console.log(list[i])\n}\nconst none = []\nconst word = "hey"\nconst blank = ""\nconsole.log(none[0], word[3], blank[0])\n')
+        expect(sentences).toContain('list[i] is undefined: the array has no item 3. Its 3 items are at places 0 to 2.')
+        expect(sentences).toContain('none[0] is undefined: the array is empty.')
+        expect(sentences).toContain('word[3] is undefined: the text has no character at place 3. Its 3 characters are at places 0 to 2.')
+        expect(sentences).toContain('blank[0] is undefined: the text is empty.')
+    })
+
+    it('says that nothing keeps the answer of a sum on a line of its own', () => {
+        const sentences = sentencesOf('let text = ""\nconst nums = [3]\nfor (let i = 0; i < 1; i++) {\n  text + i\n  nums[i] * 2\n}\n')
+        expect(sentences).toContain('"" + 0 is "0". Careful: nothing keeps this answer, so text is still "". To change text, write text += i.')
+        expect(sentences).toContain('3 * 2 is 6. Careful: nothing keeps this answer. To change nums[i], write nums[i] *= 2.')
+    })
+
+    it('says so for the last part of a for loop', () => {
+        const sentences = sentencesOf('for (let i = 0; i < 1; i + 1) {\n  break\n}\nfor (let j = 0; j < 1; j++) {\n  j + 1\n  continue\n}\n')
+        expect(sentences.filter(sentence => sentence.includes('nothing keeps'))).toEqual(['0 + 1 is 1. Careful: nothing keeps this answer, so j is still 0. To change j, write j += 1.'])
+        const stuck = sentencesOf('let n = 0\nfor (let i = 0; i < 2; i + 1) {\n  n++\n  if (n > 1) break\n}\n')
+        expect(stuck).toContain('0 + 1 is 1. Careful: nothing keeps this answer, so i is still 0. To change i, write i += 1.')
+    })
+
+    it('offers return for the last line of a function that has none', () => {
+        const sentences = sentencesOf('function add(a, b) {\n  a + b\n}\nadd(2, 3)\n')
+        expect(sentences).toContain('2 + 3 is 5. Careful: nothing keeps this answer. To give it back, write return a + b.')
+    })
+
+    it('takes a line that only tries a thing out for no mistake', () => {
+        const sentences = sentencesOf('2 + 3\n"5" + 1\nconst a = 1\na === 1\n')
+        expect(sentences.filter(sentence => sentence.includes('Careful'))).toEqual([])
+    })
+
+    it('says that an array is not its number of items', () => {
+        const sentences = sentencesOf('const nums = [1, 2, 3]\nfor (let i = 0; i < nums; i++) {\n  console.log(i)\n}\n')
+        expect(sentences).toContain('Is 0 less than nums? No: an array is not a number. For how many items it has, write nums.length. The loop never runs.')
+    })
+
+    it('says that a loop whose every path returns has one round only', () => {
+        const sentences = sentencesOf('function hasBig(nums) {\n  for (const n of nums) {\n    if (n > 10) {\n      return true\n    } else {\n      return false\n    }\n  }\n}\nhasBig([1, 50])\n')
+        expect(sentences).toContain('hasBig(array) is done. It gives back false. Careful: every path through the loop ends with a return, so it never gets to a second round.')
+    })
+
+    it('leaves a return in an if alone, and a loop that is one return', () => {
+        const find = sentencesOf('function first(nums) {\n  for (const n of nums) {\n    if (n > 10) return n\n  }\n  return -1\n}\nfirst([50])\nfunction isEmpty(o) {\n  for (const key in o) return false\n  return true\n}\nisEmpty({ a: 1 })\n')
+        expect(find.filter(sentence => sentence.includes('Careful'))).toEqual([])
     })
 })

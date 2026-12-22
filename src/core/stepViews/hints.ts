@@ -238,6 +238,13 @@ export const explainComparison = (test: ESTree.BinaryExpression, [a, b]: [Side, 
         const advice = both.length <= MAX_ADVICE ? `write ${both}` : 'join two tests with &&'
         return `${src(test.left)} is ${left} by now, and ${left} counts as ${left === 'true' ? 1 : 0}. To check both, ${advice}.`
     }
+    // `i < nums`: the array, where the number of its items is meant
+    const lists: [ESTree.Node, Side, Side][] = [[test.left, a, b], [test.right, b, a]]
+    for (const [side, own, other] of lists) {
+        if (!ORDERS.includes(operator) || own?.type !== 'array' || other?.type !== 'number' || (side.type !== 'Identifier' && side.type !== 'MemberExpression')) continue
+        const written = src(side)
+        return `an array is not a number. ${written.length <= MAX_ADVICE ? `For how many items it has, write ${written}.length.` : 'For how many items it has, use .length.'}`
+    }
     if (!EQUALITIES.includes(operator)) return ''
     // `result === NaN`
     if (left === 'NaN' || right === 'NaN') {
