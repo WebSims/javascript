@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.123.0 (2026-12-22)
+
+Practice now brings back the programs of the readings too: one that was read wrong is asked again at once.
+
+### New
+
+- **learn:** bring the programs of readings back in practice (bd7820a)
+
 ## 2.122.0 (2026-12-22)
 
 A missing `await` is named. When code uses a promise as if it were the value, the step says so: "user.name is undefined: user is a promise, not the value in it. To take the value out, write await getUser()." The same goes for sums, comparisons, texts with holes, loops and array methods on a promise.
