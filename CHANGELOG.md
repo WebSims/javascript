@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.156.0 (2026-12-22)
+
+A new lesson, Functions that call functions: a pile of waiting calls, and where an answer goes.
+
+### New
+
+- **learn:** add a lesson on functions that call functions (cb2c554)
+
 ## 2.155.1 (2026-12-22)
 
 A window exactly 1024 px wide, like a tablet on its side, has its menu again: the header had neither the menu button nor the links there.
