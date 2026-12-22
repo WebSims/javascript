@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.148.0 (2026-12-22)
+
+Text and array lookups say what their answer means: which places slice takes, what -1 from indexOf means, that replace changes only the first one.
+
+### New
+
+- **run-view:** say what the answer of a text or array lookup means (1153079)
+
 ## 2.147.0 (2026-12-22)
 
 A loop or a block now opens in one step, not two: "Start the loop. Make room for i. It lives only inside the for loop." Each round of a loop whose body makes a variable is one step shorter.
