@@ -6,6 +6,7 @@ import { ChoiceNode, Deciders, LoopNode, LoopPlace, Member, RangedNode, isInside
 import { groupScopesByLayer } from '@/core/stepViews/memory'
 import type { CompareCall, ItemCall, ItemSpot } from '@/core/stepViews/readItems'
 import type { Building } from '@/core/stepViews/building'
+import type { Taken } from '@/core/stepViews/taken'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
 // steps in order: `Reading` is what it knows so far, `StepNote` is what it says about one step.
@@ -193,6 +194,8 @@ export type StepNote = {
     compared?: ItemSpot[]
     // the array of a map or a filter that got an item in this step
     added?: Building
+    // the item that a pop or a shift takes out of an array in this step
+    taken?: Taken
     flights: Flight[]
     leaving: Layer | null
     focusOverride: [number, number] | null

@@ -325,12 +325,13 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     // On a narrow screen they stand under it. The ones this step made, changed, reads or cuts
     // loose come into view, and so does as much of the others as there is room for.
     // how many rows each object had one step earlier: a row that is gone is a change too
-    const before = new Map((views.at(index - 1)?.objects ?? []).map(object => [object.ref, object.entries.length]))
+    // (a row that was leaving then is not one of them: the step before was the one that took it)
+    const before = new Map((views.at(index - 1)?.objects ?? []).map(object => [object.ref, object.entries.filter(entry => !entry.isLeaving).length]))
     const used = getUsedObjects(view)
     const isWritten = (position: number) => {
         const object = view.objects[position]
         const rows = before.get(object.ref)
-        return rows === undefined || rows > object.entries.length || !!object.isCut || object.entries.some(entry => entry.changed)
+        return rows === undefined || rows > object.entries.length || !!object.isCut || object.entries.some(entry => entry.changed || entry.isLeaving)
     }
     const onCanvas = (rect: Rect) => ({ ...rect, x: rect.x + shelfPlace.x, y: rect.y + shelfPlace.y })
     const touched = objects.filter((_, position) => isWritten(position) || used.has(view.objects[position].ref)).map(onCanvas)

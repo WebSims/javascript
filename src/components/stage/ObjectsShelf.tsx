@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Check, ChevronsRight, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, Telescope, Unlink, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronsRight, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, Telescope, Unlink, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
 import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
@@ -45,7 +45,7 @@ type EntryProps = {
 // The room beside an entry's value for the value it held before, in pixels.
 const getWasRoom = (entry: ObjectEntry, text: string) => {
     const row = SHELF.width - 2 * 10 - 12
-    const marks = (entry.isPrivate ? 16 : 0) + (entry.isReadonly ? 16 : 0) + (entry.isCurrent ? 14 : 0)
+    const marks = (entry.isPrivate ? 16 : 0) + (entry.isReadonly ? 16 : 0) + (entry.isCurrent ? 14 : 0) + (entry.isLeaving ? 14 : 0)
     const name = Math.min(entry.key.length, MAX_KEY_LENGTH) * 7.2 + marks
     const held = text.length * (text.length > 5 || entry.ref !== undefined ? 7.2 : 8.4) + 18 + (entry.ref !== undefined ? 16 : 0)
     return row - name - held - 10
@@ -87,8 +87,12 @@ const MoreRows: React.FC<{ count: number, word: [string, string] }> = ({ count, 
     </li>
 )
 
+// How much of a row shows when its item is taken out of the array in this step.
+const LEAVING_OPACITY = 0.55
+
 // One entry of an object: a slot with its name on it, like a variable in memory.
 const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
+    const rowRef = useRef<HTMLLIElement>(null)
     const valueRef = useRef<HTMLSpanElement>(null)
     const oldRef = useRef<HTMLSpanElement>(null)
     const { film } = useStageMotion()
@@ -102,6 +106,8 @@ const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
     const old = film && landing > 0 && isFresh ? before : undefined
 
     useFilmParts(parts => {
+        // An item that pop or shift takes out lets go of its row: the row pales as the value leaves.
+        if (entry.isLeaving) parts.add(rowRef.current, [{ opacity: 1 }, { opacity: LEAVING_OPACITY }], { duration: TIMING.pop, easing: 'ease-out' })
         if (!isFresh) return
         parts.add(
             valueRef.current,
@@ -113,14 +119,18 @@ const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
 
     return (
         <li
+            ref={rowRef}
             className={cn(
                 'flex items-center justify-between gap-2 rounded-lg pl-2 pr-1',
-                entry.changed ? 'bg-amber-100 ring-2 ring-amber-400' : entry.isCurrent ? 'bg-sky-100 ring-2 ring-sky-400' : entry.isEmpty ? 'border border-dashed border-slate-300' : 'bg-slate-100',
+                entry.isLeaving ? 'border-2 border-dashed border-slate-400 bg-white'
+                    : entry.changed ? 'bg-amber-100 ring-2 ring-amber-400' : entry.isCurrent ? 'bg-sky-100 ring-2 ring-sky-400' : entry.isEmpty ? 'border border-dashed border-slate-300' : 'bg-slate-100',
             )}
-            style={{ height: SHELF.row - 6 }}
+            style={{ height: SHELF.row - 6, opacity: entry.isLeaving ? LEAVING_OPACITY : undefined }}
             data-current={entry.isCurrent || undefined}
+            data-leaving={entry.isLeaving || undefined}
         >
             <span className='flex shrink-0 items-center gap-1 font-code text-xs font-semibold text-slate-600'>
+                {entry.isLeaving && <ArrowUpRight aria-label='this item is taken out' className='-ml-1 h-3.5 w-3.5 text-slate-500' />}
                 {entry.isCurrent && <ChevronsRight aria-label='the loop is at this item' className='-ml-1 h-3.5 w-3.5 text-sky-600' />}
                 {entry.isPrivate && <EyeOff aria-label='private' className='h-3 w-3 text-slate-400' />}
                 {entry.isReadonly && <Lock aria-label='cannot change' className='h-3 w-3 text-slate-400' />}

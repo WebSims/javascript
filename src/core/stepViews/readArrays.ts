@@ -3,7 +3,7 @@ import { JSValue } from '@/core/types'
 import { MAX_QUOTE, RangedNode, rangeKey } from '@/core/stepViews/code'
 import { findRow } from '@/core/stepViews/memory'
 import { Moment, Tools } from '@/core/stepViews/reading'
-import { formatHeld, isFunctionValue } from '@/core/stepViews/values'
+import { formatHeld, isFunctionValue, isSameValue } from '@/core/stepViews/values'
 import { listAll, namePlaces } from '@/core/stepViews/words'
 
 // A method that changes the array it is called on, like push, pop or sort. "list.push(4) is 3."
@@ -87,6 +87,15 @@ export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallE
             }
             if (now !== was - 1) return false
             const isShort = valueText.length <= MAX_ITEMS_TEXT
+            // The row of the item stays on the stage for this step, and the item flies from it
+            // into the code that uses it.
+            const index = method === 'pop' ? now : 0
+            if (value && isSameValue(old.elements[index] as JSValue | undefined, value)) {
+                note.taken = { ref, index, value }
+                if (!isAlone && !isFunctionValue(value, heap)) {
+                    note.flights.push({ kind: 'read', ...show(value, memory), from: { layerId: -1, place: 'object', ref, key: String(index) }, to: { layerId: frame.id, place: 'code', range: moment.node.range } })
+                }
+            }
             if (!isAlone) {
                 note.sentence = `${does} takes the ${side} item out of ${owner} and gives it back${isShort ? `: ${valueText}` : ''}.`
                 return true

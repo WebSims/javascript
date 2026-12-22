@@ -149,6 +149,8 @@ export type ObjectEntry = Shown & {
     isEmpty?: boolean
     // a for...of loop, or a built-in like map, is at this item of the array right now
     isCurrent?: boolean
+    // pop or shift takes this item out in this step: its row shows for the last time
+    isLeaving?: boolean
     // This row stands for rows of a long object that are not drawn: how many. It has no value.
     more?: number
 }

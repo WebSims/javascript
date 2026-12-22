@@ -14,6 +14,7 @@ import { readJob, readSettle, viewQueues } from '@/core/stepViews/readQueues'
 import { readPause, readResume } from '@/core/stepViews/readPauses'
 import { findCurrentItems, markCurrentItems } from '@/core/stepViews/readItems'
 import { refOfBuilt, withBuilt } from '@/core/stepViews/building'
+import { withTaken } from '@/core/stepViews/taken'
 import { LastUses, describeLetGo, findCut, findLoose, keepLinked, noteShown, noteUses } from '@/core/stepViews/loose'
 
 // Turns the engine's steps into what the stage shows at each step:
@@ -384,12 +385,15 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const gone = loose === looseAt(step.index) ? before : new Set([...before].filter(ref => loose.has(ref)))
         // The new array of a map or a filter that runs shows while it grows.
         const buildings = reading.frames.flatMap(frame => frame.building ? [frame.building] : [])
-        const shown = withBuilt(step, buildings, built, note.added)
+        // The item a pop or a shift takes out shows for this one step more.
+        const shown = withTaken(withBuilt(step, buildings, built, note.added), note.taken)
         const objects = collectObjects(shown, steps[step.index - 1], numbers, src, findNeededRows(note.flights, spots), findNeededObjects(shown, note.flights, spots, layers), gone)
         for (const building of buildings) {
             const object = objects.find(item => item.ref === refOfBuilt(built, building) && item.more === undefined)
             if (object) object.from = `${building.method} builds it`
         }
+        const leaving = note.taken && objects.find(item => item.ref === note.taken?.ref && item.more === undefined)?.entries.find(entry => entry.key === String(note.taken?.index) && entry.more === undefined)
+        if (leaving) leaving.isLeaving = true
         // the object whose last link this very step took away: the sentence says so
         const taken = findCut(step, steps[step.index - 1])
         let cut: number | undefined

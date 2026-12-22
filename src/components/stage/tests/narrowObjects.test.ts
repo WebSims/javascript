@@ -114,3 +114,46 @@ const n = 1
         expect(getCameraAt(farCanvas, plain, tall, around)).toEqual(getCameraAt(farCanvas, next, tall, around))
     })
 })
+
+// pop takes an item out: its row is still there, leaving. The view goes to the array at that
+// step, and not again one step later, when the row is gone.
+describe('an item that is taken out of an array under the code', () => {
+    const POP = `const cat = { name: "Tom", age: 3 }
+const dog = { name: "Rex", age: 5, color: "brown" }
+const bird = { name: "Pip", age: 1, color: "blue" }
+const nums = [1, 9, 10]
+const last = nums.pop()
+const more = last + 1
+`
+    const phone: Size = { width: 390, height: 660 }
+    const phoneMargins = { x: 12, top: 100, bottom: 140 }
+    const popViews = createStepViews(runEngine(POP), POP)
+    const popCanvas = layoutCanvas(popViews, POP, true)
+    const find = (start: string) => {
+        for (let index = 0; index < popViews.length; index++) if (popViews.at(index)?.sentence.startsWith(start)) return index
+        throw new Error(`no step says "${start}"`)
+    }
+    const arrayRect = (index: number): Rect => {
+        const view = popViews.at(index)
+        const position = view?.objects.findIndex(object => object.type === 'array') ?? -1
+        if (!view || position < 0) throw new Error(`no array at step ${index}`)
+        const rect = layoutShelf(view.objects)[position]
+        return { ...rect, x: rect.x + popCanvas.shelfPlace.x, y: rect.y + popCanvas.shelfPlace.y }
+    }
+    const bottomOf = (camera: Camera) => camera.y + (phone.height / 2 - phoneMargins.bottom) / camera.zoom
+
+    it('shows the row that leaves at the step of the pop', () => {
+        const pop = find('nums.pop() takes the last item out')
+        const rect = arrayRect(pop)
+        expect(bottomOf(getCameraAt(popCanvas, pop, phone, phoneMargins))).toBeGreaterThanOrEqual(rect.y + rect.height - 1)
+    })
+
+    it('does not go to the array again when the row is gone', () => {
+        const pop = find('nums.pop() takes the last item out')
+        const held = find('last now holds 10')
+        expect(held).toBe(pop + 1)
+        const rect = arrayRect(held)
+        expect(bottomOf(getCameraAt(popCanvas, held, phone, phoneMargins))).toBeLessThan(rect.y + rect.height)
+    })
+})
+
