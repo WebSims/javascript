@@ -1,4 +1,5 @@
 import * as ESTree from 'estree'
+import { sayPromise } from '@/core/stepViews/words'
 import { JSValue, Scope, isHole } from '@/core/types'
 import { Memory, formatShort } from '@/core/stepViews/values'
 import { isSpecialKey } from '@/core/keys'
@@ -21,6 +22,8 @@ export type ErrorSite = {
     inits?: Map<string, ESTree.Expression | null>
     // the signs that stand before and after the node in the code: '\n' or '' at the end of a line
     around?: [string, string]
+    // the code runs in a function that is not async: await does not work there
+    needsAsync?: boolean
 }
 
 // The values the options of a formatter that beginners use most can take.
@@ -381,6 +384,9 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
     const holder = resolve(site, node.object)
     const key = keyOf(site, node)
     const holderCode = site.src(node.object)
+    // `user.address` where user is a promise: the property is on the value in it.
+    const promise = warnOfPromise(site, node.object)
+    if (promise) return `${plain}: ${promise}`
     // `list[i]` where i is undefined or NaN: the place itself is the mistake.
     const place = node.computed && node.property.type !== 'Literal' ? resolve(site, node.property) : undefined
     if (place?.type === 'primitive' && (place.value === undefined || Number.isNaN(place.value))) {
@@ -467,6 +473,36 @@ const sayOtherWord = (site: ErrorSite, name: string): string | undefined => {
 type Help = { name: string, message: RegExp, say: (site: ErrorSite, match: RegExpMatchArray) => string | undefined }
 
 // The object of `a.b`, `a.b = 1`, `a.b++` or `a.b()`: the part that has to be an object.
+// A promise where the value in it is meant, like `items` in `items.map(...)` after `const items =
+// load()`: the words that say so. '' when `node` gives no promise.
+const warnOfPromise = (site: ErrorSite, node: ESTree.Node, code = site.src(node)): string => {
+    const { needsAsync } = site
+    if (node.type === 'CallExpression') {
+        // The call is over, so memory has no promise to show: an async function always gives one.
+        // So do then, catch and finally, and Promise.all and its kind.
+        const called = node.callee.type === 'Super' ? undefined : resolve(site, node.callee)
+        const made = called?.type === 'reference' ? site.memory.heap[called.ref] : undefined
+        const isAsync = made?.type === 'function' && (made.builtin ? /^Promise\./.test(made.builtin) : !!made.node?.async && !made.node.generator)
+        return isAsync ? sayPromise(code, code, { gave: true, needsAsync }) : ''
+    }
+    const value = resolve(site, node)
+    const object = value?.type === 'reference' ? site.memory.heap[value.ref] : undefined
+    if (!object?.promise || object.builtin) return ''
+    const init = node.type === 'Identifier' ? site.inits?.get(node.name) : undefined
+    return sayPromise(code, init?.type === 'CallExpression' ? site.src(init) : code, { needsAsync })
+}
+
+// The same for what a message of JavaScript names: `items`, `load(...)` or `[object Promise]`.
+const warnOfPromiseNamed = (site: ErrorSite, subject: string): string => {
+    if (subject === '[object Promise]') return 'This is a promise, not the value in it. To take the value out, write await in front of it.'
+    const [, name, call] = /^([\w$]+)(\(\.\.\.\))?$/.exec(subject) ?? []
+    if (!name) return ''
+    const named: ESTree.Identifier = { type: 'Identifier', name }
+    return call
+        ? warnOfPromise(site, { type: 'CallExpression', callee: named, arguments: [], optional: false }, `${name}()`)
+        : warnOfPromise(site, named, name)
+}
+
 const findHolder = (node: ESTree.Node): ESTree.Node | undefined => {
     if (node.type === 'MemberExpression') return node.object.type === 'Super' ? undefined : node.object
     if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression') return findHolder(node.left)
@@ -513,10 +549,15 @@ const HELP: Help[] = [
             if (value?.type === 'reference' && site.memory.heap[value.ref]?.type === 'function') {
                 return `${site.src(callee)} needs a function to call, and got ${subject.replace(/^(number|string|boolean) /, '')}.`
             }
+            // `load().map(...)` where load is async: the array is in the promise it gave.
+            const promise = callee.type === 'MemberExpression' && callee.object.type !== 'Super' && !value ? warnOfPromise(site, callee.object) : ''
+            if (promise) return `${promise} A promise has no method ${callee.type === 'MemberExpression' ? keyOf(site, callee) ?? 'like that' : ''}.`
             if (callee.type === 'MemberExpression' && callee.object.type !== 'Super' && isUndefined(value)) {
                 const holder = resolve(site, callee.object)
                 const key = keyOf(site, callee)
                 const keys = holder ? listKeys(site.memory, holder) : []
+                const waits = warnOfPromise(site, callee.object)
+                if (waits && key !== undefined && !keys.includes(key)) return `${waits} A promise has no method ${key}.`
                 if (holder && key !== undefined && !keys.includes(key)) {
                     const who = holder.type === 'primitive' ? `${describe(site, callee.object, holder)}, and` : site.src(callee.object)
                     const code = site.src(callee.object)
@@ -583,7 +624,8 @@ const HELP: Help[] = [
     {
         name: 'TypeError',
         message: /^(.+) is not iterable/,
-        say: () => 'Only a list of items can be gone through one by one: an array, a text, a Map or a Set. For the properties of an object, use Object.keys(object).',
+        // JavaScript names what is not a list: a variable can be looked up.
+        say: (site, [, subject]) => warnOfPromiseNamed(site, subject) || 'Only a list of items can be gone through one by one: an array, a text, a Map or a Set. For the properties of an object, use Object.keys(object).',
     },
     {
         name: 'TypeError',

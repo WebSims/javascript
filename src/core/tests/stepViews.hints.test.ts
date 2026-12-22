@@ -367,3 +367,51 @@ describe('an array given to Math.max', () => {
         expect(sentencesOf('const best = Math.max([4])\n')).toContain('Math.max([4]) is 4.')
     })
 })
+
+describe('a promise used where its value is meant', () => {
+    const GET_USER = 'async function getUser() { return { name: "Ana" } }\n'
+    const GET_PRICE = 'async function getPrice() { return 5 }\n'
+    const AWAIT_PRICE = 'To take the value out, write await getPrice().'
+
+    it('says why a property of it is undefined, and names the call to wait for', () => {
+        const sentences = sentencesOf(`${GET_USER}const user = getUser()\nconsole.log(user.name)\n`)
+        expect(sentences).toContain('user.name is undefined: user is a promise, not the value in it. To take the value out, write await getUser().')
+    })
+
+    it('says so for a call that is read right away', () => {
+        const sentences = sentencesOf(`${GET_USER}const name = getUser().name\n`)
+        expect(sentences).toContain('getUser().name is undefined: getUser() gave a promise, not the value in it. To take the value out, write await getUser().')
+    })
+
+    it('says that await needs an async function, inside a function that is not', () => {
+        const sentences = sentencesOf(`${GET_USER}function show() {\n  const user = getUser()\n  return user.name\n}\nshow()\n`)
+        expect(sentences).toContain('user.name is undefined: user is a promise, not the value in it. To take the value out, write await getUser(), and mark this function async.')
+    })
+
+    it('says why a sum with it is a text, or NaN', () => {
+        const sentences = sentencesOf(`${GET_PRICE}const price = getPrice()\nconst total = getPrice() + 1\nconst twice = price * 2\n`)
+        expect(sentences).toContain(`getPrice() + 1 is "[object Promise]1": getPrice() gave a promise, not the value in it. ${AWAIT_PRICE}`)
+        expect(sentences).toContain(`price * 2 is NaN: price is a promise, not the value in it. ${AWAIT_PRICE}`)
+    })
+
+    it('says why a comparison with it is false', () => {
+        const sentences = sentencesOf(`${GET_PRICE}const price = getPrice()\nconst isBig = price > 3\nconst isFive = price === 5\n`)
+        expect(sentences).toContain(`Is price greater than 3? No: price is a promise, not the value in it. ${AWAIT_PRICE}`)
+        expect(sentences).toContain(`Is price equal to 5? No: price is a promise, not the value in it. ${AWAIT_PRICE}`)
+    })
+
+    it('says so for += and for a text with a hole', () => {
+        const sentences = sentencesOf(`${GET_PRICE}const price = getPrice()\nlet total = 1\ntotal += price\nconst label = \`costs \${price}\`\n`)
+        expect(sentences).toContain(`1 + price is "1[object Promise]": price is a promise, not the value in it. ${AWAIT_PRICE} total now holds "1[object Promise]".`)
+        expect(sentences).toContain(`The hole is filled: the text is "costs [object Promise]". price is a promise, not the value in it. ${AWAIT_PRICE}`)
+    })
+
+    it('leaves a promise alone where the code means the promise', () => {
+        const sentences = sentencesOf(`${GET_PRICE}const price = getPrice()\nconst other = getPrice()\nconst none = price === undefined\nconst same = price === other\nconst then = price.then\nconst value = await price\nconst twice = value * 2\n`)
+        expect(sentences).toContain('Is price equal to undefined? No, so it is false.')
+        expect(sentences).toContain('Is price equal to other? No: two different objects, even if they look the same.')
+        expect(sentences).toContain('price.then is a function built into JavaScript.')
+        expect(sentences).toContain('5 * 2 is 10.')
+        expect(sentences.filter(sentence => sentence.includes('not the value in it'))).toEqual([])
+    })
+})

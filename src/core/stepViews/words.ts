@@ -80,8 +80,20 @@ const sumExactly = (operator: string, left: string, right: string): string | nul
     return `${isNegative ? '-' : ''}${text}`
 }
 
+// A promise where the value in it is meant, like `user` in `user.name` after `const user =
+// getUser()`: what it is, and what to write. `made` is the code that gave the promise. `gave`
+// is set for a call, which gave the promise then and there. `needsAsync`: the code is in a
+// function that is not async, where await does not work.
+export const sayPromise = (code: string, made: string, { gave = false, needsAsync = false } = {}) =>
+    `${code} ${gave ? 'gave' : 'is'} a promise, not the value in it. To take the value out, write await ${made}${needsAsync ? ', and mark this function async' : ''}.`
+
 // `sides` are given where the values of both sides are known: then the sentence can say why.
-export const describeBinary = (operator: string, left: string, right: string, value: string, sides?: [Side, Side]) => {
+// `reason` is a why the caller knows already. It ends the sentence itself.
+export const describeBinary = (operator: string, left: string, right: string, value: string, sides?: [Side, Side], reason?: string) => {
+    if (reason) {
+        const answer = value === 'true' ? 'Yes' : 'No'
+        return COMPARISON_WORDS[operator] ? `Is ${left} ${COMPARISON_WORDS[operator]} ${right}? ${answer}: ${reason}` : `${left} ${operator} ${right} is ${value}: ${reason}`
+    }
     const why = sides ? explainBinary(operator, left, right, value, sides) : null
     const exact = sides?.every(side => side?.type === 'number') ? sumExactly(operator, left, right) : null
     if (exact !== null && Number(exact) !== Number(value) && value.length > exact.length) {

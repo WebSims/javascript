@@ -2,7 +2,7 @@ import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
-import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces } from '@/core/stepViews/words'
+import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces, sayPromise } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/stepViews/reading'
@@ -333,6 +333,33 @@ const sideOf = (frame: FrameState, part: ESTree.Node): Side => {
     return undefined
 }
 
+// A promise that stands where the value in it is meant: the words that say so. '' when `part`
+// holds no promise. A name says which call made it: `const user = getUser()`.
+const warnOfPromise = ({ src, deciders }: Tools, { frame, frames }: Moment, part: ESTree.Node): string => {
+    if (frame.subs.get(rangeKey((part as RangedNode).range))?.type !== 'promise') return ''
+    const init = part.type === 'Identifier' ? deciders.inits.get(part.name) : undefined
+    const made = init?.type === 'CallExpression' ? src(init) : src(part)
+    return sayPromise(src(part), made.length > MAX_QUOTE / 2 ? 'in front of it' : made, {
+        gave: part.type === 'CallExpression',
+        // await works in the main program and in an async function.
+        needsAsync: frame !== frames[0] && !frame.isAsync,
+    })
+}
+
+// The operators that work on the value in a promise, never on the promise itself.
+const VALUE_OPERATORS = ['+', '-', '*', '/', '%', '**', '<', '<=', '>', '>=', '==', '===', '!=', '!==']
+
+// `getPrice() + 1` where getPrice() gave a promise: the reason for the odd answer. '' when no
+// side is a promise, when both are, and for a check against null or undefined.
+const warnOfPromiseSide = (tools: Tools, moment: Moment, operator: string, left: ESTree.Node | null, right: ESTree.Node): string => {
+    if (!VALUE_OPERATORS.includes(operator)) return ''
+    const warnings = [left ? warnOfPromise(tools, moment, left) : '', warnOfPromise(tools, moment, right)]
+    if (warnings.every(Boolean)) return ''
+    const other = warnings[0] ? right : left
+    const side = other ? sideOf(moment.frame, other) : undefined
+    return side?.type === 'null' || side?.type === 'undefined' ? '' : warnings[0] || warnings[1]
+}
+
 // The shorthands that work a new value out from the old one: `+=` and the like.
 const MATH_SHORTHANDS = ['+=', '-=', '*=', '/=', '%=', '**=']
 
@@ -381,7 +408,7 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const written = src(expression)
         const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${src(expression.right)}. `
         const plain = describeBinary(operator, oldText, right, newText)
-        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)])
+        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right))
         // An answer that needs a why, like "03" for 0 + '3', gets the room of the first sentence.
         note.sentence = told === plain ? `${meaning}${plain.slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}` : `${told} ${holds}`
     }
@@ -477,6 +504,10 @@ const readMember = (tools: Tools, moment: Moment) => {
     }
     if ((target?.type === 'number' || target?.type === 'boolean') && isMissing && key !== null) {
         note.sentence = `${text} is undefined: ${target.text} is ${TYPE_WORDS[target.type]}, and has no ${key}.`
+    }
+    // `user.name` where user is a promise: the property is on the value in it.
+    if (target?.type === 'promise' && isMissing && key !== null) {
+        note.sentence = `${text} is undefined: ${warnOfPromise(tools, moment, expression.object)}`
     }
     // `Math.pi`: an object of JavaScript's own, read under a name it does not have.
     const missed = !target && isMissing && key !== null && expression.object.type === 'Identifier' ? suggestBuiltinKey(memory, expression.object.name, key) : undefined
@@ -815,7 +846,8 @@ const readValue: Reader = (tools, moment) => {
     } else if (expression.type === 'BinaryExpression') {
         const left = renderInWords(code, (expression.left as RangedNode).range, frame.subs.values())
         const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
-        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, [sideOf(frame, expression.left), sideOf(frame, expression.right)])
+        const reason = expression.left.type === 'PrivateIdentifier' ? '' : warnOfPromiseSide(tools, moment, expression.operator, expression.left, expression.right)
+        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, [sideOf(frame, expression.left), sideOf(frame, expression.right)], reason)
     } else if (isCall && bare !== undefined && value?.type === 'primitive' && value.value === undefined) {
         // The function has no return. Where the line needs the answer, that is most likely a mistake.
         note.sentence = isOnItsOwn(frame, node.range)
@@ -904,6 +936,9 @@ const readValue: Reader = (tools, moment) => {
     } else if (expression.type === 'TemplateLiteral' && expression.expressions.length > 0) {
         // `Hi ${"Ada"}` reads like its own answer: said is what became of the text.
         note.sentence = `The ${expression.expressions.length === 1 ? 'hole is' : 'holes are'} filled: the text is ${moment.valueText}.`
+        // `${user}` where user is a promise writes "[object Promise]".
+        const warning = expression.expressions.map(part => warnOfPromise(tools, moment, part)).find(Boolean)
+        if (warning) note.sentence += ` ${warning}`
     } else {
         note.sentence = `${before} is ${moment.valueText}.`
     }
@@ -1055,7 +1090,7 @@ export const readExecuted: Reader = (tools, moment) => {
             const message = String(error.properties.message.value)
             const [from, to] = (node as RangedNode).range
             const around: [string, string] = [tools.code.slice(0, from).trimEnd().slice(-1), tools.code.slice(to).replace(/^[ \t]+/, '').charAt(0)]
-            const help = explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around })
+            const help = explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, needsAsync: frame !== frames[0] && !frame.isAsync })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
             // The error comes from a call this line made, or from inside this statement.
