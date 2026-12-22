@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.151.0 (2026-12-22)
+
+Code in the run view stays big enough to read on a phone: at least 10 pixels, with the view on the line that runs or on the object the step changes.
+
+### New
+
+- **run-view:** keep the code big enough to read on a phone (5d5f859)
+
 ## 2.150.0 (2026-12-22)
 
 Ten more typical mistakes get a word of help at the step where they show: a return inside forEach, "false" or an empty array in an if, indexOf in an if, list[-1], "Age: " + age + 1, a case of another type, a variable in a block that hides one outside, for...in over an array.
