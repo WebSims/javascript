@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.160.0 (2026-12-22)
+
+After the first run, a "Your turn" note asks a newcomer for one small change to the starter program and a guess, shows where to make it, and then says to press Run.
+
+### New
+
+- **playground:** ask a newcomer for a first change after the first run (e2246c5)
+
 ## 2.159.0 (2026-12-22)
 
 The new array of a map or a filter is on the stage from the first call on and grows with each answer.
