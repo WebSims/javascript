@@ -11,6 +11,17 @@ function double(amount) {
 let jam = double(fruit)
 `
 
+// The first change the playground asks a newcomer to make, after they watched the program run
+// as it came: one number on the first line. `name` is the variable the note asks about.
+const FIRST_LINE = STARTER_CODE.split('\n')[0]
+export const STARTER_CHANGE = {
+    from: '3',
+    to: '10',
+    line: 1,
+    column: FIRST_LINE.indexOf('3') + 1,
+    name: 'jam',
+}
+
 export const STARTER_FILE = 'src/main.js'
 
 export const getStarterFiles = (): Record<string, string> => ({ [STARTER_FILE]: STARTER_CODE })

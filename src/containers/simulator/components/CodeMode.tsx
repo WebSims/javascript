@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 
 import {
   ResizableHandle,
@@ -11,7 +11,7 @@ import CodeArea from '@/components/simulator/code-area/CodeArea'
 import CheatSheetAccordion from './CheatSheetAccordion'
 import { useResponsive } from '@/hooks/useResponsive'
 import CodeEditor, { CodeEditorRef } from '@/components/code-editor/CodeEditor'
-import { askEditorJump, hasEditorJump, type EditorPlace } from '@/lib/editorJump'
+import { askEditorJump, hasEditorJump, onJumpAsked, type EditorPlace } from '@/lib/editorJump'
 
 type PhoneTab = 'EDITOR' | 'PARSED'
 
@@ -36,6 +36,13 @@ const CodeMode: React.FC = () => {
   const [isSheetOpenIn, setIsSheetOpenIn] = useState<Record<PhoneTab, boolean>>({ EDITOR: false, PARSED: true })
   const isPhoneSheetOpen = isSheetOpenIn[tab]
   const setIsPhoneSheetOpen = (isOpen: boolean) => setIsSheetOpenIn(current => ({ ...current, [tab]: isOpen }))
+
+  // A place asked for from outside code mode, like from the note above the code: on a phone
+  // the editor opens.
+  useEffect(() => onJumpAsked(() => {
+    lastTab = 'EDITOR'
+    setShownTab('EDITOR')
+  }), [])
 
   // The parts point at a place, like a mistake: the editor goes there. On a phone it opens first.
   const handleShowPlace = (place: EditorPlace) => {

@@ -3,6 +3,7 @@
 const FILES_KEY = 'simulatorFiles'
 const WELCOME_KEY = 'welcomeSeen'
 const PLAYER_KEY = 'playerUsed'
+const TRY_KEY = 'tryChange'
 const SPEED_KEY = 'playSpeed'
 const EARLIER_KEY = 'simulatorFilesEarlier'
 
@@ -54,6 +55,17 @@ export const saveFiles = (files: Record<string, string>) => write(FILES_KEY, JSO
 export const isWelcomeSeen = () => read(WELCOME_KEY) !== null
 
 export const markWelcomeSeen = () => write(WELCOME_KEY, '1')
+
+// The "Your turn" note of the playground: 'ready' once the starter program was run as it
+// came, 'done' once the learner ran a change of their own or closed the note. null before.
+export type TryChange = 'ready' | 'done'
+
+export const readTryChange = (): TryChange | null => {
+    const saved = read(TRY_KEY)
+    return saved === 'ready' || saved === 'done' ? saved : null
+}
+
+export const markTryChange = (state: TryChange) => write(TRY_KEY, state)
 
 // The player says how to start until the learner has played or stepped once.
 export const isPlayerUsed = () => read(PLAYER_KEY) !== null

@@ -13,6 +13,7 @@ import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/co
 import { readJob, readSettle, viewQueues } from '@/core/stepViews/readQueues'
 import { readPause, readResume } from '@/core/stepViews/readPauses'
 import { findCurrentItems, markCurrentItems } from '@/core/stepViews/readItems'
+import { refOfBuilt, withBuilt } from '@/core/stepViews/building'
 import { LastUses, describeLetGo, findCut, findLoose, keepLinked, noteShown, noteUses } from '@/core/stepViews/loose'
 
 // Turns the engine's steps into what the stage shows at each step:
@@ -82,6 +83,7 @@ const READERS: Record<ExecStepType, Reader> = {
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
     const tests = steps.length ? findTests(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ChoiceNode>()
+    const built = new Map<number, number>()
     const { jumps, nests } = steps.length ? findJumps(steps[0].node as ESTree.Node) : { jumps: new Map<ESTree.Node, ESTree.Node>(), nests: new Map<ESTree.Node, LoopPlace>() }
     const deciders: Deciders = steps.length ? findDeciders(steps[0].node as ESTree.Node, code) : makeDeciders()
     const members = steps.length ? findMembers(steps[0].node as ESTree.Node, code) : new Map<ESTree.Node, Member>()
@@ -289,7 +291,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     }
 
     const blockOf = (scopeId: number | undefined) => scopeId === undefined ? undefined : blocks.get(scopeId)
-    const tools: Tools = { code, heads, tests, jumps, nests, deciders, members, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, blockOf, toLayer }
+    const tools: Tools = { code, heads, tests, jumps, nests, built, deciders, members, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, blockOf, toLayer }
 
     // Reads one step: moves `reading` on by it, and says what the step does. `before` is the
     // step before it. The card of a call that closes is only built when `wantsLeaving`.
@@ -380,7 +382,14 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         ])
         const before = step.index > 0 ? looseAt(step.index - 1) : loose
         const gone = loose === looseAt(step.index) ? before : new Set([...before].filter(ref => loose.has(ref)))
-        const objects = collectObjects(step, steps[step.index - 1], numbers, src, findNeededRows(note.flights, spots), findNeededObjects(step, note.flights, spots, layers), gone)
+        // The new array of a map or a filter that runs shows while it grows.
+        const buildings = reading.frames.flatMap(frame => frame.building ? [frame.building] : [])
+        const shown = withBuilt(step, buildings, built, note.added)
+        const objects = collectObjects(shown, steps[step.index - 1], numbers, src, findNeededRows(note.flights, spots), findNeededObjects(shown, note.flights, spots, layers), gone)
+        for (const building of buildings) {
+            const object = objects.find(item => item.ref === refOfBuilt(built, building) && item.more === undefined)
+            if (object) object.from = `${building.method} builds it`
+        }
         // the object whose last link this very step took away: the sentence says so
         const taken = findCut(step, steps[step.index - 1])
         let cut: number | undefined
