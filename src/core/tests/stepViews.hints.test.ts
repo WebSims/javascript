@@ -621,3 +621,12 @@ describe('a place or a name that is not the one meant', () => {
         expect(sentences).toContain('key now holds "a", the first property name of user.')
     })
 })
+
+describe('an answer that reads like its own question', () => {
+    it('says the code of a minus before a name, not "-2 is -2"', () => {
+        const sentences = sentencesOf('let x = 5\nlet y = -x\nlet z = -(-x)\n')
+        expect(sentences).toContain('-x is -5.')
+        expect(sentences).toContain('-(-5) is 5.')
+        expect(sentences).not.toContain('-5 is -5.')
+    })
+})

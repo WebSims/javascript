@@ -2,6 +2,8 @@ import * as ESTree from 'estree'
 import { JSValue } from '@/core/types'
 import { Memory, formatHeld, listRowKeys } from '@/core/stepViews/values'
 import { keyLabel } from '@/core/keys'
+import { findScopeIndexOf } from '@/core/stepViews/memory'
+import { listAll } from '@/core/stepViews/words'
 
 // Words about an object that more than one name leads to. A variable holds a link, not the
 // object: `const same = user` copies the link, so a change made through one name shows
@@ -79,6 +81,29 @@ export const describeSharedChange = (ref: number, memory: Memory, own: ESTree.No
     return other ? ` ${other} links to the same ${kind}, so it changes too.` : ''
 }
 
+// `{ ...book, price: 8 }`: a property written after the dots takes the place of the copied
+// one. Written before the dots, the copy takes its place: most likely a slip.
+const describeReplaced = (expression: ESTree.ObjectExpression, spread: ESTree.SpreadElement, from: string, ref: number, memory: Memory): string => {
+    const made = memory.heap[ref]
+    const name = spread.argument.type === 'Identifier' ? spread.argument.name : ''
+    const held = memory.scopes[findScopeIndexOf(memory.scopes, name)]?.variables[name]?.value
+    const source = held?.type === 'reference' ? memory.heap[held.ref] : undefined
+    if (!made || !source || source.type !== 'object' || source.kind) return ''
+    const at = expression.properties.indexOf(spread)
+    const keyOf = (part: ESTree.Property | ESTree.SpreadElement) => part.type !== 'Property' || part.computed ? null
+        : part.key.type === 'Identifier' ? part.key.name : part.key.type === 'Literal' ? String(part.key.value) : null
+    const isCopied = (key: string | null): key is string => key !== null && Object.prototype.hasOwnProperty.call(source.properties, key)
+    const before = expression.properties.slice(0, at).map(keyOf).filter(isCopied)
+    const after = expression.properties.slice(at + 1).map(keyOf).filter(isCopied)
+    if (before.length) return ` Careful: ${before[0]} stands before the ..., so the ${before[0]} of ${from} takes its place. To keep it, write it after ...${from}.`
+    if (after.length !== 1) return after.length ? ` Then ${listAll(after)} get their new values.` : ''
+    const value = formatHeld(made.properties[after[0]], memory.heap)
+    return ` Then ${after[0]} gets its new value${value.length <= MAX_VALUE ? `, ${value}` : ''}.`
+}
+
+// The longest value such a sentence writes out.
+const MAX_VALUE = 30
+
 // `{ ...user }` or `[...list]`: what the three dots copy, and what the copy still shares.
 export const describeSpread = (expression: ESTree.ObjectExpression | ESTree.ArrayExpression, ref: number, memory: Memory, src: (node: ESTree.Node) => string): string => {
     const parts: (ESTree.Node | null)[] = expression.type === 'ArrayExpression' ? expression.elements : expression.properties
@@ -87,7 +112,8 @@ export const describeSpread = (expression: ESTree.ObjectExpression | ESTree.Arra
     const made = memory.heap[ref]
     const from = src(spreads[0].argument)
     const isArray = made?.type === 'array'
-    const copies = ` The ... copies each ${isArray ? 'item' : 'property'} of ${from}.`
+    const replaced = expression.type === 'ObjectExpression' ? describeReplaced(expression, spreads[0], from, ref, memory) : ''
+    const copies = ` The ... copies each ${isArray ? 'item' : 'property'} of ${from}.${replaced}`
     // the first value that is a link: the copy and the first one share what it leads to
     const held: [string, JSValue | undefined][] = isArray
         ? made.elements.map((item, position) => [`Item ${position}`, item])

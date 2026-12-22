@@ -1213,7 +1213,10 @@ const readValue: Reader = (tools, moment) => {
         // `role === "admin" || "owner"`: the mistake shows when the lone value is the answer.
         note.sentence = `Careful: the right side is only ${src(expression.right)}, not a comparison, so the answer is ${moment.valueText}. To compare both, ${adviseSecondTest(expression, src)}.`
     } else {
-        note.sentence = `${before} is ${moment.valueText}.${explainPlain(tools, moment)}`.replace(/\.:/, ':')
+        // `-n` with 2 in place of n reads "-2 is -2": then the code itself says more.
+        const written = src(expression)
+        const said = before === moment.valueText && written !== before && written.length <= MAX_QUOTE / 2 ? written : before
+        note.sentence = `${said} is ${moment.valueText}.${explainPlain(tools, moment)}`.replace(/\.:/, ':')
     }
 }
 

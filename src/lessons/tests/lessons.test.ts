@@ -152,7 +152,7 @@ describe('parts and steps', () => {
         const run = runEngine(code)
         const call = getAnchorStep({ on: 'let nine = triple(3)' }, run, code)
         expect(getNextLine(run, code, call)).toBe(0)
-        const inside = getAnchorStep({ on: 'n * 3', step: 'evaluating' }, run, code)
+        const inside = getAnchorStep({ on: 'n * 3', step: 'hoisting' }, run, code)
         expect(getNextLine(run, code, inside)).toBe(3)
     })
 

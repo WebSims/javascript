@@ -1933,7 +1933,7 @@ let second = triple(4)
             },
         },
         {
-            at: { on: 'n * 3', step: 'evaluating' },
+            at: { on: 'n * 3', step: 'hoisting' },
             say: 'Here is the card of `triple(4)`, with `n` in its own memory. An arrow function without braces gives back what its code works out.',
             question: {
                 kind: 'choice',

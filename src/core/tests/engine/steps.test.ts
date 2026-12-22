@@ -153,6 +153,19 @@ describe('steps that would show nothing', () => {
         expect(shapeOf('const cart = [{ name: "pen", qty: -3 }, {}]').filter(step => step.includes('Expression'))).toEqual(['evaluated ObjectExpression', 'evaluated ObjectExpression', 'evaluated ArrayExpression'])
     })
 
+    it('starts the code of an arrow function without { } with no step: its card has just opened', () => {
+        const inCall = (code: string) => {
+            const shape = shapeOf(code)
+            return shape.slice(shape.indexOf('hoisting BinaryExpression') + 1, shape.findIndex(step => step.startsWith('pop_scope')))
+        }
+        expect(inCall('const triple = n => n * 3\ntriple(2)')).toEqual(['evaluated Identifier', 'evaluated BinaryExpression'])
+        expect(inCall('[1].map(n => n > 0)')).toEqual(['evaluated Identifier', 'evaluated BinaryExpression'])
+        // a written value alone is the answer: it keeps its two steps, so that the answer is seen
+        expect(shapeOf('const two = () => 2\ntwo()').filter(step => step.includes('Literal'))).toEqual(['push_scope Literal', 'evaluating Literal', 'evaluated Literal', 'pop_scope Literal'])
+        // a `? :` says what it is about to do
+        expect(shapeOf('const pick = flag => flag ? 1 : 2\npick(true)')).toContain('evaluating ConditionalExpression')
+    })
+
     it('starts an array or an object with a step when a part of it must be worked out', () => {
         const shape = shapeOf('const n = 2\nconst lists = [[n], { n }, { [n]: 1 }, [...[1]], { get a() { return 1 } }]')
         // `[n]` is the first part of the line: the step of the line says that it starts
