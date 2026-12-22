@@ -12,7 +12,7 @@ import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
 import { explainError, suggestBuiltinKey, suggestKey, suggestName } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
-import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
+import { NativeAnswer, adviseSecondTest, explainComparison, explainNative } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
 import { describeTaken, findPlace, followPlace } from '@/core/stepViews/readPatterns'
@@ -79,6 +79,7 @@ const startStatement = ({ node, frame }: Moment) => {
     if (LINE_ROOTS.includes(statement.type) || HEADED.includes(statement.type)) {
         frame.root = node
         frame.subs.clear()
+        frame.functions = undefined
     }
 }
 
@@ -156,6 +157,12 @@ export const readExecuting: Reader = (tools, moment) => {
     // Two lines that JavaScript reads as one, since no ; stands between them.
     const joined = findJoined(tools, node.range)
     if (joined) note.sentence = `Careful: ${joined}`
+    // `if (x > 5); { ... }`: the ; is all the if decides about.
+    if (tools.deciders.emptied.has(statement)) {
+        note.sentence = statement.type === 'IfStatement'
+            ? 'Careful: the ; after the ) ends this if. The { } block under it is not part of it and always runs.'
+            : 'Careful: the ; after the ) is the whole body of this loop. The { } block under it runs once, after the loop.'
+    }
     // The first line of a case that the code runs into from the case above: that one has no break.
     const fall = tools.deciders.falls.get(statement)
     if (fall && lineBefore && isInside(lineBefore.range, (fall.from as unknown as RangedNode).range)) {
@@ -202,6 +209,7 @@ const goToHead = (tools: Tools, moment: Moment) => {
     if (head && frame.root !== head) {
         frame.root = head as RangedNode
         frame.subs.clear()
+        frame.functions = undefined
     }
 }
 
@@ -335,6 +343,7 @@ const sideOfValue = (value: JSValue, heap: Heap): Side => {
 const sideOf = (frame: FrameState, part: ESTree.Node): Side => {
     const shown = frame.subs.get(rangeKey((part as RangedNode).range))
     if (shown) return shown
+    if (frame.functions?.has(rangeKey((part as RangedNode).range))) return { type: 'function' }
     if (part.type === 'Literal' && !('regex' in part)) return sideOfValue({ type: 'primitive', value: part.value as PrimitiveValue }, {})
     if (part.type === 'TemplateLiteral') return { type: 'string' }
     if (part.type === 'Identifier' && part.name === 'undefined') return { type: 'undefined' }
@@ -378,6 +387,16 @@ const warnOfPromiseSide = (tools: Tools, moment: Moment, operator: string, left:
     const other = warnings[0] ? right : left
     const side = other ? sideOf(moment.frame, other) : undefined
     return side?.type === 'null' || side?.type === 'undefined' ? '' : warnings[0] || warnings[1]
+}
+
+// `score =+ 2`: the = and the + stand the wrong way round, so the line is `score = +2`.
+const warnOfSwapped = ({ code, src }: Tools, expression: ESTree.AssignmentExpression): string => {
+    const { left, right } = expression
+    if (expression.operator !== '=' || right.type !== 'UnaryExpression' || (right.operator !== '+' && right.operator !== '-')) return ''
+    const between = code.slice((left as RangedNode).range[1], (right.argument as RangedNode).range[0])
+    if (!/^\s*=[+-]\s+$/.test(between)) return ''
+    const sign = right.operator
+    return ` Careful: =${sign} is not ${sign}=. To ${sign === '+' ? 'add' : 'take away'} ${src(right.argument)}, write ${src(left)} ${sign}= ${src(right.argument)}.`
 }
 
 // The shorthands that work a new value out from the old one: `+=` and the like.
@@ -772,6 +791,8 @@ const readValue: Reader = (tools, moment) => {
         || (isChanger && isOnItsOwn(frame, node.range))
     if (!staysAsCode && ((!isFunction && !builtIn) || isCall || expression.type === 'NewExpression')) {
         setSub(frame, node.range, show(value, memory))
+    } else if ((isFunction || builtIn) && !staysAsCode) {
+        (frame.functions ??= new Set()).add(rangeKey(node.range))
     }
 
     // What `this` is in a constructor or a method, when there is something to say about it.
@@ -866,8 +887,9 @@ const readValue: Reader = (tools, moment) => {
     } else if (expression.type === 'BinaryExpression') {
         const left = renderInWords(code, (expression.left as RangedNode).range, frame.subs.values())
         const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
+        const sides: [Side, Side] = [sideOf(frame, expression.left), sideOf(frame, expression.right)]
         const reason = expression.left.type === 'PrivateIdentifier' ? '' : warnOfPromiseSide(tools, moment, expression.operator, expression.left, expression.right)
-        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, [sideOf(frame, expression.left), sideOf(frame, expression.right)], reason)
+        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, sides, reason || explainComparison(expression, sides, [left, right], src))
     } else if (isCall && bare !== undefined && value?.type === 'primitive' && value.value === undefined) {
         // The function has no return. Where the line needs the answer, that is most likely a mistake.
         note.sentence = isOnItsOwn(frame, node.range)
@@ -899,7 +921,7 @@ const readValue: Reader = (tools, moment) => {
             note.sentence = `${listAll(taken.map(name => `${name} now holds ${formatHeld(memory.scopes[findScopeIndexOf(memory.scopes, name)]?.variables[name]?.value, heap)}`))}.`
         }
         if (expression.operator === '=' && expression.left.type === 'Identifier' && change.type === 'write_variable') {
-            note.sentence = warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)
+            note.sentence = (warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)) + warnOfSwapped(tools, expression)
         } else if (expression.operator === '=' && expression.left.type === 'MemberExpression' && change.type === 'write_property') {
             note.sentence = describePropertyWrite(tools, moment, expression.left) + describeResize(change, moment)
         }
@@ -959,6 +981,9 @@ const readValue: Reader = (tools, moment) => {
         // `${user}` where user is a promise writes "[object Promise]".
         const warning = expression.expressions.map(part => warnOfPromise(tools, moment, part)).find(Boolean)
         if (warning) note.sentence += ` ${warning}`
+    } else if (expression.type === 'LogicalExpression' && expression.right.type === 'Literal' && value?.type === 'primitive' && value.value === expression.right.value && adviseSecondTest(expression, src)) {
+        // `role === "admin" || "owner"`: the mistake shows when the lone value is the answer.
+        note.sentence = `Careful: the right side is only ${src(expression.right)}, not a comparison, so the answer is ${moment.valueText}. To compare both, ${adviseSecondTest(expression, src)}.`
     } else {
         note.sentence = `${before} is ${moment.valueText}.`
     }

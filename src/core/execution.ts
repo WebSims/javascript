@@ -279,9 +279,8 @@ execHandlers["ImportExpression"] = function* (astNode) {
     throwNoImport(astNode, astNode.source.type === 'Literal' ? astNode.source.value : null)
 }
 
-execHandlers["EmptyStatement"] = function* (astNode) {
-    this.addExecutingStep(astNode)
-    this.addExecutedStep(astNode)
+execHandlers["EmptyStatement"] = function* () {
+    // A `;` on its own does nothing, so it takes no step.
 }
 
 execHandlers["DebuggerStatement"] = function* () {

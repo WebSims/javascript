@@ -1,6 +1,7 @@
 import * as ESTree from 'estree'
 import { Heap, JSValue } from '@/core/types'
 import type { Sub } from '@/core/stepViews/types'
+import type { Side } from '@/core/stepViews/words'
 
 // Hints at the answer of a built-in function, where that answer is most likely not what a
 // beginner expects. The step is the moment the mistake shows, so its sentence says the rule.
@@ -70,4 +71,63 @@ export const explainNative = ({ name, call, holder, given, givenList, value, hea
         if (name === 'parseInt' || name === 'parseFloat') return `: ${given} does not start with a number.`
     }
     return ''
+}
+
+const EQUALITIES = ['===', '!==', '==', '!=']
+const ORDERS = ['<', '<=', '>', '>=']
+const PLAIN = ['string', 'number', 'boolean']
+
+// The longest code a hint writes out as what to write in its place.
+const MAX_ADVICE = 48
+
+type Src = (node: ESTree.Node) => string
+
+// Why a comparison gave an answer a beginner may not expect, from the way it is written. The
+// reason ends the sentence itself. `left` and `right` are the two sides as the sentence says
+// them. '' when the comparison needs no word.
+export const explainComparison = (test: ESTree.BinaryExpression, [a, b]: [Side, Side], [left, right]: [string, string], src: Src): string => {
+    const { operator } = test
+    if (test.left.type === 'PrivateIdentifier' || !(EQUALITIES.includes(operator) || ORDERS.includes(operator))) return ''
+    // `18 < age < 25`: the first comparison is a true or false by now.
+    if (ORDERS.includes(operator) && test.left.type === 'BinaryExpression' && ORDERS.includes(test.left.operator) && a?.type === 'boolean') {
+        const both = `${src(test.left)} && ${src(test.left.right)} ${operator} ${src(test.right)}`
+        const advice = both.length <= MAX_ADVICE ? `write ${both}` : 'join two tests with &&'
+        return `${src(test.left)} is ${left} by now, and ${left} counts as ${left === 'true' ? 1 : 0}. To check both, ${advice}.`
+    }
+    if (!EQUALITIES.includes(operator)) return ''
+    // `result === NaN`
+    if (left === 'NaN' || right === 'NaN') {
+        const isName = (side: ESTree.Node) => side.type === 'Identifier' && side.name === 'NaN'
+        const asked = isName(test.left) ? test.right : test.left
+        const written = isName(asked) || src(asked).length > MAX_ADVICE ? '...' : src(asked)
+        return `NaN is never equal to anything, not even to NaN. To check for it, write Number.isNaN(${written}).`
+    }
+    // `typeof x === undefined`
+    const sides: [ESTree.Node, Side, ESTree.Node][] = [[test.left, b, test.right], [test.right, a, test.left]]
+    for (const [side, other, otherNode] of sides) {
+        if (side.type !== 'UnaryExpression' || side.operator !== 'typeof' || !other || other.type === 'string') continue
+        const isUndefined = otherNode.type === 'Identifier' && otherNode.name === 'undefined'
+        return `typeof always gives a text, like "number". ${isUndefined ? `Write ${src(side)} ${operator} "undefined".` : 'Compare it with a text.'}`
+    }
+    // `name.toLowerCase === "ana"`: the function, not its answer
+    const pairs: [ESTree.Node, Side, Side][] = [[test.left, a, b], [test.right, b, a]]
+    for (const [side, own, other] of pairs) {
+        if (own?.type !== 'function' || !other || !PLAIN.includes(other.type) || (side.type !== 'MemberExpression' && side.type !== 'Identifier')) continue
+        const written = src(side)
+        return `${written} is the function itself, not its answer. ${written.length <= MAX_ADVICE ? `To call it, write ${written}().` : 'To call it, put ( ) after it.'}`
+    }
+    return ''
+}
+
+// `role === "admin" || "owner"`: the right side is a value on its own, where a second
+// comparison is meant. What to write in its place, or '' when the code is not such a slip.
+export const adviseSecondTest = (logic: ESTree.LogicalExpression, src: Src): string => {
+    const { left, right } = logic
+    if (logic.operator !== '||' || right.type !== 'Literal' || !right.value || !(typeof right.value === 'string' || typeof right.value === 'number')) return ''
+    // `a === 1 || 2 || 3`: the comparison is the leftmost part
+    const first = left.type === 'LogicalExpression' && left.operator === '||' ? left.left : left
+    if (first.type !== 'BinaryExpression' || !EQUALITIES.includes(first.operator) || first.right.type !== 'Literal' || typeof first.right.value !== typeof right.value) return ''
+    if (first.left.type === 'PrivateIdentifier') return ''
+    const both = `${src(left)} || ${src(first.left)} ${first.operator} ${src(right)}`
+    return both.length <= MAX_ADVICE + 12 ? `write ${both}` : `write ${src(first.left)} ${first.operator} ${src(right)} after the ||`
 }

@@ -17,6 +17,8 @@ export type FrameState = {
     headerRange: [number, number] | null
     root: RangedNode | null
     subs: Map<string, Sub>
+    // the parts of the line that are functions, by their place: they keep their code
+    functions?: Set<string>
     status: LayerStatus
     waitingAt: [number, number] | null
     waitingFor?: string
@@ -159,7 +161,7 @@ export const release = (caller: FrameState) => {
     caller.waitingFor = undefined
 }
 
-const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs), loops: frame.loops?.map(loop => ({ ...loop })), choices: frame.choices?.map(choice => ({ ...choice })) })
+const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs), functions: frame.functions && new Set(frame.functions), loops: frame.loops?.map(loop => ({ ...loop })), choices: frame.choices?.map(choice => ({ ...choice })) })
 
 export const copyReading = (reading: Reading): Reading => ({
     ...reading,
