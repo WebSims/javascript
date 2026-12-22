@@ -14,6 +14,12 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.121.1 (2026-12-22)
+
+A run with thousands of objects opens faster. The engine now notes which objects each step changed, so the first read no longer looks at every object at every step. A loop that makes 2,400 objects is read in 0.4 s (1.5 s before).
+
+No new features or fixes.
+
 ## 2.121.0 (2026-12-22)
 
 A line like `const { name, age } = user` now says where each value comes from, and the value flies out of its row.
