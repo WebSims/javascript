@@ -113,7 +113,7 @@ describe('an operator between two types', () => {
     it('says that two arrays or objects that look the same are still two', () => {
         const sentences = sentencesOf('const a = [1]\nconst b = [1]\nconst c = a\nconsole.log(a === b, a === c, {} == {})\n')
         expect(sentences).toContain('Is a equal to b? No: two different arrays, even if they look the same.')
-        expect(sentences).toContain('Is a equal to c? Yes, so it is true.')
+        expect(sentences).toContain('Is a equal to c? Yes: both link to the same array.')
         expect(sentences).toContain('Is {} equal to {}? No: two different objects, even if they look the same.')
     })
 

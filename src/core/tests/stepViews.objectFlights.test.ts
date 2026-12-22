@@ -121,13 +121,14 @@ const copy = [...list]
         expect(view?.flights.some(flight => flight.from.place === 'object')).toBe(false)
     })
 
-    it('makes a big object, or one made from a spread, without flights', () => {
+    it('makes a big object without flights, and a copy with flights from the rows it copies', () => {
         const made = views.filter(item => item.sentence.startsWith('A new array is made'))
         expect(made.map(item => item.sentence)).toEqual([
             'A new array is made: [1, 2].',
             'A new array is made: [1, 2, 3, 4, 5, 6, 7].',
             'A new array is made: [1, 2]. The ... copies each item of list.',
         ])
-        expect(made.map(item => item.flights.length)).toEqual([2, 0, 0])
+        expect(made.map(item => item.flights.length)).toEqual([2, 0, 2])
+        expect(made[2].flights.every(flight => flight.from.place === 'object' && flight.to.place === 'object')).toBe(true)
     })
 })

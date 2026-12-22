@@ -314,9 +314,9 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     // into view, and so does as much of the others as there is room for.
     const before = new Set((views.at(index - 1)?.objects ?? []).map(object => object.ref))
     const used = getUsedObjects(view)
-    const touched = objects
-        .filter((_, position) => !before.has(view.objects[position].ref) || used.has(view.objects[position].ref) || view.objects[position].entries.some(entry => entry.changed))
-        .map(rect => ({ ...rect, x: rect.x + shelfPlace.x, y: rect.y + shelfPlace.y }))
+    const isWritten = (position: number) => !before.has(view.objects[position].ref) || view.objects[position].entries.some(entry => entry.changed)
+    const onCanvas = (rect: Rect) => ({ ...rect, x: rect.x + shelfPlace.x, y: rect.y + shelfPlace.y })
+    const touched = objects.filter((_, position) => isWritten(position) || used.has(view.objects[position].ref)).map(onCanvas)
     const bottom = shelfRect.y + shelfRect.height
     // from `top` down: the objects in `rects`, and what else there is room for
     const fitDown = (top: Rect, rects: Rect[]) => {
@@ -332,7 +332,18 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     // Then the view starts at the line that runs: that line, memory and the objects. And when
     // even that is too much, the card stays in view and the objects wait under it.
     const part = layer?.focus ? fitDown({ ...linesAt(layer.focus[0], true), x: own.x, width: own.width }, touched) : null
-    return part && part.zoom >= smallest ? part : fitDown(own, [])
+    if (part && part.zoom >= smallest) return part
+    const stay = fitDown(own, [])
+    // But a step that makes or changes an object is about that object. The view goes down to
+    // it, as big as the card was: the object, and what stands over it as far as there is room.
+    const written = objects.filter((_, position) => isWritten(position)).map(onCanvas)
+    if (written.length === 0) return stay
+    const low = uniteRects(written)
+    const pad = KEPT_VIEW_PAD * place.scale
+    const room = (stage.height - margins.top - margins.bottom) / stay.zoom
+    const end = Math.min(bottom, low.y + low.height + pad)
+    const start = low.height + 2 * pad > room ? low.y - pad : Math.max(own.y, end - room)
+    return fitCamera({ x: own.x, y: start, width: own.width, height: room }, stage, margins, maxZoom)
 }
 
 // The peek at the objects the running call uses, when the camera that follows the run shows one
