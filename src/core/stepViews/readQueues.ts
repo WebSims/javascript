@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, QueuedJob } from '@/core/types'
 import type { QueueItem, QueuesView } from '@/core/stepViews/types'
-import { formatError, formatPrint, formatShort, formatValue } from '@/core/stepViews/values'
+import { formatError, formatPrint, formatShort, formatSaid } from '@/core/stepViews/values'
 import { FrameState, Moment, Reader, Reading, Tools } from '@/core/stepViews/reading'
 import { MAX_QUOTE } from '@/core/stepViews/code'
 
@@ -159,7 +159,7 @@ export const readSettle: Reader = (tools, moment) => {
         return
     }
     const what = state.status === 'fulfilled'
-        ? `is fulfilled with ${formatValue(state.value, heap)}`
+        ? `is fulfilled with ${formatSaid(state.value, heap)}`
         : `is rejected with ${formatError(state.value, heap)}`
     const waiters = findNew(step, before).jobs.map(job => describeWaiter(job, reading))
     if (waiters.length === 0) {
@@ -208,7 +208,7 @@ export const readJob: Reader = (tools, moment) => {
         note.sentence = `${next}a job of finally itself, with no code of the program. It brings what the promise had one turn closer to the next promise.`
     } else if (job.kind === 'item') {
         // A for await loop over a plain list gets each item one turn later than an await would.
-        let brings = `brings ${formatValue(job.value, heap)} one turn closer to the loop`
+        let brings = `brings ${formatSaid(job.value, heap)} one turn closer to the loop`
         if (job.status === 'rejected') brings = `brings the error, ${formatError(job.value, heap)}, one turn closer to the loop`
         else if (job.loopWait === 'none') brings = 'tells the loop, one turn later, that the list has no more items'
         else if (job.loopWait === 'leave') brings = 'brings the end of the loop one turn closer'
@@ -218,18 +218,18 @@ export const readJob: Reader = (tools, moment) => {
         const name = findAsync(job.promise, moment.reading) ?? GENERATOR
         if (job.kind === 'close') note.sentence = `${next}${name} was told to stop. None of its code runs: it only says that it is done.`
         else if (job.status === 'rejected') note.sentence = `${next}the promise ${name} yielded was rejected with ${formatError(job.value, heap)}.`
-        else note.sentence = `${next}${name} hands over its item, ${formatValue(job.value, heap)}.`
+        else note.sentence = `${next}${name} hands over its item, ${formatSaid(job.value, heap)}.`
     } else if (job.kind === 'thenable') {
         note.sentence = `${next}a promise was given another promise, so it asks that one to tell it when it is done.`
     } else if (job.kind === 'pass') {
         const target = ['all', 'allSettled', 'race', 'any'].includes(method) ? `to Promise.${method}` : 'on to the next promise'
         note.sentence = job.status === 'rejected'
             ? `${next}a job without a function. It only passes the error, ${formatError(job.value, heap)}, ${target}.`
-            : `${next}a job without a function. It only passes the value, ${formatValue(job.value, heap)}, ${target}.`
+            : `${next}a job without a function. It only passes the value, ${formatSaid(job.value, heap)}, ${target}.`
     } else if (job.kind === 'microtask') {
         note.sentence = `${next}${isNative ? `${fn}, given to queueMicrotask, is called.${describePrint(moment)}` : `the function given to queueMicrotask, ${fn}.`}`
     } else {
-        let gets = `It gets ${formatValue(job.value, heap)}, the value of the promise it waited for.`
+        let gets = `It gets ${formatSaid(job.value, heap)}, the value of the promise it waited for.`
         if (job.status === 'rejected') gets = `It gets the error of the promise it waited for, ${formatError(job.value, heap)}.`
         if (job.kind === 'finally') gets = 'It gets nothing: it runs whether the promise was fulfilled or rejected.'
         note.sentence = isNative
@@ -256,7 +256,7 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
     if (native === 'Promise') {
         // long code is on the line that runs: it is not quoted
         const made = code.length > MAX_QUOTE ? 'new Promise made a promise.' : `${code} is a new promise.`
-        if (state?.status === 'fulfilled') note.sentence = `${made} It is fulfilled already, with ${formatValue(state.value, heap)}.`
+        if (state?.status === 'fulfilled') note.sentence = `${made} It is fulfilled already, with ${formatSaid(state.value, heap)}.`
         else if (state?.status === 'rejected') note.sentence = `${made} It is rejected already, with ${formatError(state.value, heap)}.`
         else note.sentence = `${made} It is pending: it has no value yet.`
     } else if (native === 'Promise.prototype.then' || native === 'Promise.prototype.catch' || native === 'Promise.prototype.finally') {
@@ -273,7 +273,7 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
             : method === 'return' ? 'return() tells the generator to stop. It gives a promise for the last answer.'
                 : 'throw() sends an error into the generator. It gives a promise for what comes next.'
         const now = state.status === 'pending' ? 'It is still pending.'
-            : state.status === 'fulfilled' ? `It is fulfilled already, with ${formatValue(state.value, heap)}.`
+            : state.status === 'fulfilled' ? `It is fulfilled already, with ${formatSaid(state.value, heap)}.`
                 : `It is rejected already, with ${formatError(state.value, heap)}.`
         note.sentence = `${gives} ${now}`
     } else if (native === 'resolve' || native === 'reject') {
@@ -301,7 +301,7 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
     } else if (native === 'queueMicrotask') {
         note.sentence = `${capitalize(fn)} goes to the microtask queue. It runs right after this code, before any timer.`
     } else if (native === 'Promise.resolve' && state?.status === 'fulfilled') {
-        note.sentence = `Promise.resolve gives a promise that is fulfilled already, with ${formatValue(state.value, heap)}.`
+        note.sentence = `Promise.resolve gives a promise that is fulfilled already, with ${formatSaid(state.value, heap)}.`
     } else if (native === 'Promise.reject' && state?.status === 'rejected') {
         note.sentence = `Promise.reject gives a promise that is rejected already, with ${formatError(state.value, heap)}.`
     } else if (native === 'Promise.all') {

@@ -14,6 +14,30 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.137.1 (2026-12-22)
+
+Typing in the editor stays quick on a phone: the letter shows first, and the parts of the code follow.
+
+### Fixes
+
+- **editor:** show a typed letter first and let the parts of the code follow (1e7a8ba)
+
+## 2.137.0 (2026-12-22)
+
+Steps with a sign or a built-in of the first weeks say what the answer means: 10 % 3, 2 ** 3, typeof, !x, a || after a value, length, Math.floor, Number and toFixed.
+
+### New
+
+- **run-view:** say what the answers of first-week signs and built-ins mean (7d19879)
+
+## 2.136.0 (2026-12-22)
+
+A sentence about a long value is short now. An array of 50 numbers reads "list is a link to [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, … 40 more]." A long text shows its first 100 letters. A text that grows in a loop reads "This line adds … to the end of out. out now has 87 letters." A very long printed line says how it starts. The screen and the memory still show each value whole.
+
+### New
+
+- **core:** say a long array or text short in a sentence (ff33c3c)
+
 ## 2.135.0 (2026-12-22)
 
 A new lesson, What is left over: the remainder sign, even and odd, and every third round of a loop.

@@ -41,6 +41,16 @@ const explainBinary = (operator: string, left: string, right: string, value: str
     if ((isStrict || isLoose) && a.ref !== undefined && a.ref === b.ref && HELD.includes(a.type)) {
         return `both link to the same ${a.type}`
     }
+    // `10 % 3` and `2 ** 3`: signs a beginner has not met at school.
+    if (a.type === 'number' && b.type === 'number' && /^\d+$/.test(left) && /^\d+$/.test(right)) {
+        const [x, y] = [Number(left), Number(right)]
+        if (operator === '%' && y > 0 && x <= Number.MAX_SAFE_INTEGER) {
+            const times = Math.floor(x / y)
+            if (times === 0) return `${y} does not go into ${x}, so all of ${x} is left over`
+            return `${y} goes into ${x} ${times === 1 ? 'once' : `${times} times`}, and ${x % y === 0 ? 'nothing' : x % y} is left over`
+        }
+        if (operator === '**' && y >= 2 && y <= 5) return `that is ${Array.from({ length: y }, () => left).join(' * ')}`
+    }
     // `"age" in cat`: the question is whether the object has that property.
     if (operator === 'in' && a.type === 'string' && b.type === 'object' && /^["'`]/.test(left) && !/\s/.test(right)) {
         return `${right} has ${value === 'true' ? 'a' : 'no'} property named ${left}`
@@ -95,6 +105,10 @@ const sumExactly = (operator: string, left: string, right: string): string | nul
 export const sayPromise = (code: string, made: string, { gave = false, needsAsync = false } = {}) =>
     `${code} ${gave ? 'gave' : 'is'} a promise, not the value in it. To take the value out, write await ${made}${needsAsync ? ', and mark this function async' : ''}.`
 
+// The true answer of a sum is said beside JavaScript's when it has at most this many digits
+// after its point.
+const MAX_EXACT_DIGITS = 6
+
 // `sides` are given where the values of both sides are known: then the sentence can say why.
 // `reason` is a why the caller knows already. It ends the sentence itself.
 export const describeBinary = (operator: string, left: string, right: string, value: string, sides?: [Side, Side], reason?: string) => {
@@ -104,7 +118,9 @@ export const describeBinary = (operator: string, left: string, right: string, va
     }
     const why = sides ? explainBinary(operator, left, right, value, sides) : null
     const exact = sides?.every(side => side?.type === 'number') ? sumExactly(operator, left, right) : null
-    if (exact !== null && Number(exact) !== Number(value) && value.length > exact.length) {
+    // Only for an answer someone would work out in their head: not for a long random number.
+    const isShort = exact !== null && (exact.split('.')[1] ?? '').length <= MAX_EXACT_DIGITS
+    if (exact !== null && isShort && Number(exact) !== Number(value) && value.length > exact.length) {
         return `${left} ${operator} ${right} is ${value}, not ${exact}: computers keep decimals a tiny bit off.`
     }
     const comparison = COMPARISON_WORDS[operator]

@@ -42,20 +42,28 @@ export const writtenObject = (object: HeapObject | undefined): string | undefine
 export const MAX_ITEMS = 100
 export const MAX_LETTERS = 1000
 
+// How much of a long value is written out: up to `items` things and `letters` letters it is
+// whole, past that only the first `firstItems` and `firstLetters`.
+type Sizes = { items: number, firstItems: number, letters: number, firstLetters: number }
+const FULL: Sizes = { items: MAX_ITEMS, firstItems: MAX_ITEMS, letters: MAX_LETTERS, firstLetters: MAX_LETTERS }
+// A sentence is read in a moment, and a phone shows two lines of it: a long array or text is
+// on the stage, so the sentence shows how it starts and how much more there is.
+const SAID: Sizes = { items: 12, firstItems: 10, letters: 120, firstLetters: 100 }
+
 const countMore = (count: number) => count.toLocaleString('en-US')
 
-// The first `MAX_ITEMS` of a list of things, and how many more there are.
-const cutList = <Item>(items: Item[], write: (item: Item) => string): string[] => items.length <= MAX_ITEMS
+// The first things of a long list, and how many more there are.
+const cutList = <Item>(items: Item[], write: (item: Item) => string, sizes: Sizes): string[] => items.length <= sizes.items
     ? items.map(write)
-    : [...items.slice(0, MAX_ITEMS).map(write), `… ${countMore(items.length - MAX_ITEMS)} more`]
+    : [...items.slice(0, sizes.firstItems).map(write), `… ${countMore(items.length - sizes.firstItems)} more`]
 
 // `asPrinted`: the way console.log writes it, where #private fields stay out.
-export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, asPrinted = false): string => {
+export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, asPrinted = false, sizes = FULL): string => {
     if (!value) return 'undefined'
     if (value.type === 'primitive') {
         const raw = value.value
         if (typeof raw === 'string') {
-            return raw.length <= MAX_LETTERS ? JSON.stringify(raw) : `${JSON.stringify(raw.slice(0, MAX_LETTERS))}… ${countMore(raw.length - MAX_LETTERS)} more letters`
+            return raw.length <= sizes.letters ? JSON.stringify(raw) : `${JSON.stringify(raw.slice(0, sizes.firstLetters))}… ${countMore(raw.length - sizes.firstLetters)} more letters`
         }
         if (raw === null) return 'null'
         if (raw === undefined) return 'undefined'
@@ -71,7 +79,7 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, a
         // What the program added to such an object follows, as the console writes it.
         const added = depth > 0 ? [] : listRowKeys(object)
             .filter(key => !object.flags?.[key]?.hidden && !(asPrinted && isPrivateKey(key)))
-            .map(key => `${keyLabel(key)}: ${formatValue(object.properties[key], heap, depth + 1, asPrinted)}`)
+            .map(key => `${keyLabel(key)}: ${formatValue(object.properties[key], heap, depth + 1, asPrinted, sizes)}`)
         return added.length ? `${written} { ${added.join(', ')} }` : written
     }
     if (object.made) return object.made === 'iterator' ? 'an iterator' : 'a generator'
@@ -87,25 +95,25 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, a
         const text = formatError(value, heap)
         const added = depth > 0 ? [] : listRowKeys(object)
             .filter(key => !object.flags?.[key]?.hidden && !(asPrinted && isPrivateKey(key)))
-            .map(key => `${keyLabel(key)}: ${formatValue(object.properties[key], heap, depth + 1, asPrinted)}`)
+            .map(key => `${keyLabel(key)}: ${formatValue(object.properties[key], heap, depth + 1, asPrinted, sizes)}`)
         return added.length ? `${text} { ${added.join(', ')} }` : text
     }
     if (depth > 0) return object.type === 'array' ? '[…]' : '{…}'
     if (object.type === 'array') {
-        return `[${formatItems(object.elements, element => formatValue(element, heap, depth + 1, asPrinted)).join(', ')}]`
+        return `[${formatItems(object.elements, element => formatValue(element, heap, depth + 1, asPrinted, sizes), sizes).join(', ')}]`
     }
     if (object.type === 'object' && object.kind) {
         const name = COLLECTION_WORDS[object.kind]
         if (object.kind === 'weakmap' || object.kind === 'weakset') return `${name} { … }`
         const all = listEntries(object)
         const entries = cutList(all, ([key, value]) =>
-            value ? `${formatValue(key, heap, depth + 1, asPrinted)} => ${formatValue(value, heap, depth + 1, asPrinted)}` : formatValue(key, heap, depth + 1, asPrinted))
+            value ? `${formatValue(key, heap, depth + 1, asPrinted, sizes)} => ${formatValue(value, heap, depth + 1, asPrinted, sizes)}` : formatValue(key, heap, depth + 1, asPrinted, sizes), sizes)
         return all.length ? `${name}(${all.length}) { ${entries.join(', ')} }` : `${name}(0) {}`
     }
     // As the console writes an object: the properties a loop would list and the ones named by a
     // symbol, a getter without running it. A sentence also names the #private fields.
     const keys = listRowKeys(object).filter(key => !object.flags?.[key]?.hidden && !(asPrinted && isPrivateKey(key)))
-    const entries = cutList(keys, key => `${keyLabel(key)}: ${object.flags?.[key]?.accessor ? `[${accessorWords(object.flags[key], 'Getter', 'Setter', '/')}]` : formatValue(object.properties[key], heap, depth + 1, asPrinted)}`)
+    const entries = cutList(keys, key => `${keyLabel(key)}: ${object.flags?.[key]?.accessor ? `[${accessorWords(object.flags[key], 'Getter', 'Setter', '/')}]` : formatValue(object.properties[key], heap, depth + 1, asPrinted, sizes)}`, sizes)
     if (entries.length === 0) return '{}'
     return `{ ${entries.join(', ')} }`
 }
@@ -173,7 +181,9 @@ export const EMPTY_PLACE = 'empty'
 
 // The items of an array as texts. A place that holds nothing at all (`[1, , 3]` has one) is
 // written as the browser's console writes it: `empty`, or `empty × 3` for three in a row.
-const formatItems = (elements: JSValue[], format: (element: JSValue) => string): string[] => {
+const formatItems = (elements: JSValue[], format: (element: JSValue) => string, sizes: Sizes): string[] => {
+    // a list that is short enough is written whole
+    const most = elements.length <= sizes.items ? sizes.items : sizes.firstItems
     const texts: string[] = []
     let empty = 0
     const closeRun = () => {
@@ -187,7 +197,7 @@ const formatItems = (elements: JSValue[], format: (element: JSValue) => string):
             continue
         }
         closeRun()
-        if (texts.length >= MAX_ITEMS) {
+        if (texts.length >= most) {
             texts.push(`… ${countMore(elements.length - index)} more`)
             return texts
         }
@@ -274,10 +284,13 @@ export const isTaken = (value: JSValue) =>
 
 // A value as a sentence says what a variable holds. An object or an array is not in the
 // variable itself: the variable holds a link to it.
+// A value as a sentence writes it: a long array, object or text is cut short.
+export const formatSaid = (value: JSValue | undefined, heap: Heap): string => formatValue(value, heap, 0, false, SAID)
+
 export const formatHeld = (value: JSValue | undefined, heap: Heap) => {
     const object = value?.type === 'reference' ? heap[value.ref] : undefined
     const isLink = !!object && object.type !== 'function' && !object.builtin && !object.made && !object.promise && !writtenObject(object)
-    const text = formatValue(value, heap)
+    const text = formatSaid(value, heap)
     // "double now holds a function."
     const article = text === 'function' || text === 'class' ? 'a ' : ''
     return `${isLink ? 'a link to ' : article}${text}`

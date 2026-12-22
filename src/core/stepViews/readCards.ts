@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
 import type { JSValue, RunStop } from '@/core/types'
 import type { Anchor, Layer } from '@/core/stepViews/types'
-import { Memory, formatError, formatShort, formatValue, isEmptyScope, isFunctionValue, isSameValue } from '@/core/stepViews/values'
+import { Memory, formatError, formatShort, formatSaid, isEmptyScope, isFunctionValue, isSameValue } from '@/core/stepViews/values'
 import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
@@ -139,7 +139,7 @@ export const readHoisting: Reader = (tools, moment) => {
         const defaults = (frame.defaults ?? []).filter(item => params.some(d => d.variableName === item.name))
         const isDefault = (name: string) => defaults.some(item => item.name === name)
         const areAllDefaults = params.length > 1 && params.every(d => isDefault(d.variableName))
-        const inputs = listAll(params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}${isDefault(d.variableName) && !areAllDefaults ? ', the value after its =' : ''}`))
+        const inputs = listAll(params.map(d => `${d.variableName} = ${formatSaid(d.initialValue, heap)}${isDefault(d.variableName) && !areAllDefaults ? ', the value after its =' : ''}`))
         note.sentence = `${frame.title} gets its own memory: ${inputs}${areAllDefaults ? ', the values after their =' : ''}.`
         // An input the call gave no value for is undefined: said, since a sum with it is NaN later.
         const missing = params.filter(d => frame.missing?.includes(d.variableName)).map(d => d.variableName)
@@ -593,7 +593,7 @@ export const readScriptEnd: Reader = (tools, moment) => {
     const results = globals
         .flatMap(({ scope }) => Object.entries(scope.variables))
         .filter(([, variable]) => !isFunctionValue(variable.value, heap))
-        .map(([name, variable]) => `${name} is ${formatValue(variable.value, heap)}`)
+        .map(([name, variable]) => `${name} is ${formatSaid(variable.value, heap)}`)
     // A long list is not read out: the memory of the main program shows every value.
     const list = results.join(', ')
     note.sentence = `Done! ${list === '' ? 'The program has finished.' : list.length > MAX_DONE_LIST ? 'The program has finished. Its memory shows what each variable holds now.' : `${list}.`}`

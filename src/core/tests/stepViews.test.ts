@@ -264,11 +264,11 @@ describe('step views of built-ins and classes', () => {
 
     it('names built-in things instead of spelling them out', () => {
         const sentences = sentencesOf('let r = Math.max(2, 7)\nconst list = [1]\nlist.push(r)')
-        expect(sentences).toContain('Math.max(2, 7) is 7.')
+        expect(sentences).toContain('Math.max(2, 7) is 7: the biggest of the numbers.')
         expect(sentences).toContain('list.push(7) adds 7 to the end of list. It now has 2 items.')
         expect(sentencesOf('const list = [1]\nconst add = list.push')).toContain('list.push is a function built into JavaScript.')
         // a name built into JavaScript, and a function read from it, take no step
-        expect(sentences.filter(sentence => sentence.includes('Math'))).toEqual(['Next: put the value of Math.max(2, 7) in r.', 'Math.max(2, 7) is 7.'])
+        expect(sentences.filter(sentence => sentence.includes('Math'))).toEqual(['Next: put the value of Math.max(2, 7) in r.', 'Math.max(2, 7) is 7: the biggest of the numbers.'])
     })
 
     it('does not draw built-in objects or prototypes as the program\'s own', () => {
@@ -679,7 +679,7 @@ describe('an object around a plain value', () => {
         expect(sentences).toContain('new Number(5) makes an object that holds 5, not a plain number.')
         expect(sentences).toContain('new Boolean(false) makes an object that holds false. Every object counts as true.')
         expect(sentences).toContain('Object("hi") makes an object that holds "hi", not a plain text.')
-        expect(sentences).toContain('Number("5") is 5.')
+        expect(sentences).toContain('Number("5") is 5: the text turned into a number.')
         expect(sentences).toContain('no is [Boolean: false]. That counts as true. Run the code inside the if.')
         expect(sentences).toContain('typeof [Number: 5] is "object".')
     })

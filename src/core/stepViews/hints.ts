@@ -39,9 +39,45 @@ const findUnsorted = (value: JSValue | undefined, heap: Heap): [number, number] 
     return at > 0 ? [items[at - 1], items[at]] : null
 }
 
+// What the built-ins of the first weeks give back, for a beginner who meets them here first.
+const BASIC_WORDS: Record<string, string> = {
+    'Math.random': 'a number picked by chance, from 0 up to 1',
+    'Math.floor': 'rounded down to a whole number',
+    'Math.ceil': 'rounded up to a whole number',
+    'Math.round': 'rounded to the nearest whole number',
+    'Math.trunc': 'the part before the point',
+    'Math.max': 'the biggest of the numbers',
+    'Math.min': 'the smallest of the numbers',
+    'Math.abs': 'the number without its sign',
+    'parseInt': 'the whole number the text starts with',
+    'parseFloat': 'the number the text starts with',
+    'String.prototype.toUpperCase': 'a new text in capital letters',
+    'String.prototype.toLowerCase': 'a new text in small letters',
+    'String.prototype.trim': 'a new text without the spaces at its ends',
+}
+
+// ": what the answer is." for one of those built-ins. '' when the call changed nothing, like
+// Math.floor(3), or when it is not one of them.
+const explainBasic = ({ name, call, holder, given, value }: NativeAnswer, sayAnswer: () => string): string => {
+    if (value?.type !== 'primitive' || Number.isNaN(value.value)) return ''
+    // the value the call started from, to see whether it did anything
+    const start = name.startsWith('String.prototype.') || name.startsWith('Number.prototype.') ? holder?.text : given
+    if (name === 'Number' && isText(given) && typeof value.value === 'number') return ': the text turned into a number.'
+    if (name === 'String' && given !== undefined && !isText(given) && typeof value.value === 'string') return `: ${given} turned into a text.`
+    if (name === 'Number.prototype.toFixed' && typeof value.value === 'string') {
+        const digits = /\.(\d+)$/.exec(value.value)?.[1].length ?? 0
+        return `: a text, with ${digits === 0 ? 'no digits' : digits === 1 ? '1 digit' : `${digits} digits`} after the point.`
+    }
+    const words = Object.prototype.hasOwnProperty.call(BASIC_WORDS, name) ? BASIC_WORDS[name] : undefined
+    if (!words || (call.arguments.length <= 1 && start === sayAnswer())) return ''
+    if ((name === 'Math.max' || name === 'Math.min') && call.arguments.length < 2) return ''
+    return `: ${words}.`
+}
+
 // The words that follow the answer in the sentence: ": why." or ", but …". '' when the answer
-// needs no word.
-export const explainNative = ({ name, call, holder, given, givenList, value, heap, isAlone }: NativeAnswer): string => {
+// needs no word. `sayAnswer` gives the answer as the sentence says it: asked only when needed.
+export const explainNative = (native: NativeAnswer, sayAnswer: () => string = () => ''): string => {
+    const { name, call, holder, given, givenList, value, heap, isAlone } = native
     const method = name.replace(/^.*\.prototype\./, '')
     const isOf = (kind: string) => name.startsWith(`${kind}.prototype.`)
     const callee = call.callee.type === 'MemberExpression' ? call.callee : undefined
@@ -80,7 +116,7 @@ export const explainNative = ({ name, call, holder, given, givenList, value, hea
         if (name === 'Number') return `: ${given} is not a number.`
         if (name === 'parseInt' || name === 'parseFloat') return `: ${given} does not start with a number.`
     }
-    return ''
+    return explainBasic(native, sayAnswer)
 }
 
 const EQUALITIES = ['===', '!==', '==', '!=']

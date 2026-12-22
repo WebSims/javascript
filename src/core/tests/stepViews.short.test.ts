@@ -37,7 +37,7 @@ describe('sentences about long code', () => {
     it('calls a long call of a built-in by its name', () => {
         const sentences = sentencesOf('const order = { item: "book", secret: "abc" }\nconst text = JSON.stringify(order, (key, value) => key === "secret" ? undefined : value)\nconst short = Math.max(1, 2)')
         expect(sentences).toContain('JSON.stringify gives back "{\\"item\\":\\"book\\"}".')
-        expect(sentences).toContain('Math.max(1, 2) is 2.')
+        expect(sentences).toContain('Math.max(1, 2) is 2: the biggest of the numbers.')
     })
 
     it('lists what the variables hold at the end only when the list is short', () => {

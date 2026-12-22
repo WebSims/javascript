@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
-import { Memory, formatValue } from '@/core/stepViews/values'
+import { Memory, formatSaid } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, LoopNode, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
 import type { ItemCall, ItemSpot } from '@/core/stepViews/readItems'
@@ -252,7 +252,7 @@ export class StepMoment implements Moment {
     }
 
     get valueText(): string {
-        this.text ??= formatValue(this.value, this.heap)
+        this.text ??= formatSaid(this.value, this.heap)
         return this.text
     }
 }

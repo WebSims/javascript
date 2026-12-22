@@ -1,5 +1,5 @@
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
-import { Suspense, lazy, useCallback, useEffect, useRef, forwardRef, useImperativeHandle } from 'react'
+import { Suspense, lazy, startTransition, useCallback, useEffect, useRef, forwardRef, useImperativeHandle } from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from 'radix-ui/tabs'
 import { cn } from '@/lib/utils'
 import { useNavigate } from 'react-router'
@@ -89,7 +89,9 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
             }
             saveFiles(newFiles)
         }
-        updateFileContent(activeFile, text)
+        // The typed letter shows at once. Reading the code again and drawing its parts can
+        // take many times longer than a key on a phone, so that follows when there is time.
+        startTransition(() => updateFileContent(activeFile, text))
 
         // An example or a shared program that was changed is the learner's own code from here on
         if (!isOwn) navigate(ownPath, { replace: true })
