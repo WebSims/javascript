@@ -274,3 +274,39 @@ export const adviseSecondTest = (logic: ESTree.LogicalExpression, src: Src): str
     const both = `${src(left)} || ${src(first.left)} ${first.operator} ${src(right)}`
     return both.length <= MAX_ADVICE + 12 ? `write ${both}` : `write ${src(first.left)} ${first.operator} ${src(right)} after the ||`
 }
+
+// `"Age: " + age + 1`: + works from left to right, so the last number is joined on, not added.
+// `sides` are the two sides of the last +, `inner` is the right side of the first one, `left`
+// the left side as the sentence says it. '' when the code is not such a sum.
+export const explainJoinOrder = (sum: ESTree.BinaryExpression, [a, b]: [Side, Side], inner: Side, left: string, src: Src): string => {
+    const first = sum.left
+    if (sum.operator !== '+' || first.type !== 'BinaryExpression' || first.operator !== '+') return ''
+    if (a?.type !== 'string' || b?.type !== 'number' || inner?.type !== 'number' || !/\d["'`]$/.test(left)) return ''
+    const both = `(${src(first.right)} + ${src(sum.right)})`
+    return `the left side is a text by now, so + joins. To add the numbers first, ${both.length <= MAX_ADVICE ? `write ${both}` : 'put them in ( )'}.`
+}
+
+// The methods that answer with a place, where -1 says "not found".
+const GIVES_PLACE = ['indexOf', 'lastIndexOf', 'findIndex', 'search']
+
+// A value in the test of an if or a loop that counts as true or as false against what its
+// looks say: the text "false", an empty array, the place 0 that indexOf found. The words
+// take the place of "That counts as …". '' when the value is no such trap.
+export const warnOfCounting = (test: ESTree.Node, value: JSValue, heap: Heap, src: Src): string => {
+    const written = src(test)
+    if (value.type === 'primitive' && typeof value.value === 'string' && ['false', '0', 'no', 'null', 'undefined'].includes(value.value.trim().toLowerCase())) {
+        return ` Careful: ${JSON.stringify(value.value)} is a text, and every text but "" counts as true.`
+    }
+    const held = value.type === 'reference' ? heap[value.ref] : undefined
+    if (held?.type === 'array' && held.elements.length === 0 && (test.type === 'Identifier' || test.type === 'MemberExpression')) {
+        return ` Careful: an array counts as true, an empty one too. To check for items, ${written.length <= MAX_ADVICE ? `write ${written}.length > 0` : 'check its length'}.`
+    }
+    const method = test.type === 'CallExpression' && test.callee.type === 'MemberExpression' && test.callee.property.type === 'Identifier' ? test.callee.property.name : undefined
+    if (method && GIVES_PLACE.includes(method) && value.type === 'primitive' && (value.value === 0 || value.value === -1)) {
+        const advice = written.length <= MAX_ADVICE ? `Write ${written} !== -1.` : 'Compare the answer with -1.'
+        return value.value === 0
+            ? ` Careful: the place 0 counts as false. ${advice}`
+            : ` Careful: -1, "not found", counts as true. ${advice}`
+    }
+    return ''
+}

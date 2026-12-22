@@ -155,9 +155,13 @@ export type Deciders = {
     // an if or a loop that a `;` right after its ) ends, with a { } block under it that was
     // meant as its body: `if (x > 5); { ... }`
     emptied: Set<ESTree.Node>
+    // Where the returns of a function with a { } body stand, by the place its code ends:
+    // 'own' when a `return` with a value is in its own code, 'inner' when the only ones are in a
+    // function written inside it. A function without such a return has no entry.
+    returns: Map<number, 'own' | 'inner'>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map(), returns: new Map() })
 
 // The statements that leave a case: the code does not run on into the next one.
 const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
@@ -219,6 +223,27 @@ const findSlips = (item: ESTree.Node, deciders: Deciders, code?: string) => {
     }
 }
 
+// Where the returns with a value stand in the body of a function.
+const findReturns = (body: ESTree.Node): 'own' | 'inner' | undefined => {
+    let found: 'own' | 'inner' | undefined
+    const visit = (node: unknown, isInner: boolean) => {
+        if (found === 'own' || !node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(part => { visit(part, isInner) })
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        if (item.type === 'ReturnStatement' && item.argument) found = isInner ? 'inner' : 'own'
+        const isFunction = FUNCTIONS.includes(item.type)
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, isInner || isFunction)
+        }
+    }
+    visit(body, false)
+    return found
+}
+
 // `code` is the text of the program: with it, the slips that only show in the text are found too.
 export const findDeciders = (program: ESTree.Node, code?: string): Deciders => {
     const deciders = makeDeciders()
@@ -249,6 +274,9 @@ export const findDeciders = (program: ESTree.Node, code?: string): Deciders => {
             return
         }
         const isFunction = FUNCTIONS.includes(item.type)
+        const body = item.type === 'FunctionDeclaration' || item.type === 'FunctionExpression' || item.type === 'ArrowFunctionExpression' ? item.body : undefined
+        const returns = body?.type === 'BlockStatement' ? findReturns(body) : undefined
+        if (returns) deciders.returns.set((item as RangedNode).range[1], returns)
         for (const [key, value] of Object.entries(item)) {
             if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, isFunction ? undefined : guard, !isFunction && isTried)
         }

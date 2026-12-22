@@ -544,3 +544,80 @@ describe('a value that is missing where the code reads it', () => {
         expect(sentences).toContain('["1", "2"].includes(2) is false: 2 is a number, and the array holds the text "2".')
     })
 })
+
+describe('a return that gives its value to another function', () => {
+    it('says that the return of a function given to forEach is not the return of the function around it', () => {
+        const sentences = sentencesOf('function findBig(list) {\n  list.forEach(n => {\n    if (n > 5) return n\n  })\n}\nconsole.log(findBig([3, 9]))\n')
+        expect(sentences).toContain('The function(3) card is finished. forEach needs no answer.')
+        expect(sentences).toContain('The function(9) card is finished. forEach does nothing with its answer, 9.')
+        expect(sentences).toContain('findBig([3, 9]) gives undefined: the return inside belongs to the inner function, not to findBig.')
+    })
+
+    it('says nothing of an arrow without { } that changes a value', () => {
+        const sentences = sentencesOf('let total = 0;\n[1, 2].forEach(n => total += n)\n')
+        expect(sentences).toContain('The function(2) card is finished. forEach needs no answer.')
+    })
+
+    it('says that no return ran, where the function has one', () => {
+        const sentences = sentencesOf('function sign(n) {\n  if (n > 0) return "plus"\n}\nconst s = sign(-1)\n')
+        expect(sentences).toContain('sign(-1) gives undefined: sign ended without running a return.')
+    })
+})
+
+describe('a value that counts as true or false against its looks', () => {
+    it('says that a text like "false" counts as true', () => {
+        const sentences = sentencesOf('const isReady = "false"\nif (isReady) console.log("go")\nlet answer = "no"\nwhile (answer) { answer = "" }\n')
+        expect(sentences).toContain('isReady is "false". Careful: "false" is a text, and every text but "" counts as true. Run the code inside the if.')
+        expect(sentences).toContain('answer is "no". Careful: "no" is a text, and every text but "" counts as true. Round 1 starts.')
+        expect(sentences).toContain('answer is "". That counts as false. The loop ends after 1 round.')
+    })
+
+    it('says that an empty array counts as true', () => {
+        const sentences = sentencesOf('const list = []\nif (list) console.log("has items")\nconst full = [1]\nconst label = full ? "some" : "none"\n')
+        expect(sentences).toContain('list is a link to []. Careful: an array counts as true, an empty one too. To check for items, write list.length > 0. Run the code inside the if.')
+        expect(sentences).toContain('full is a link to [1]. That counts as true. The ? picks "some".')
+    })
+
+    it('says that the place indexOf found is no yes or no', () => {
+        const sentences = sentencesOf('const nums = [1, 2]\nif (nums.indexOf(1)) console.log("found")\nif (nums.indexOf(9)) console.log("found")\nif (nums.indexOf(2)) console.log("found")\n')
+        expect(sentences).toContain('nums.indexOf(1) is 0: the first 1 is at place 0 of the array. Careful: the place 0 counts as false. Write nums.indexOf(1) !== -1. Skip the code inside the if.')
+        expect(sentences).toContain('nums.indexOf(9) is -1: -1 means that 9 is not in the array. Careful: -1, "not found", counts as true. Write nums.indexOf(9) !== -1. Run the code inside the if.')
+        expect(sentences.some(sentence => sentence.startsWith('nums.indexOf(2) is 1') && sentence.endsWith('That counts as true. Run the code inside the if.'))).toBe(true)
+    })
+
+    it('says that a case must match in type too', () => {
+        const sentences = sentencesOf('const day = 3\nswitch (day) {\n  case "3": console.log("Wed"); break\n  case 4: break\n  default: console.log("other")\n}\n')
+        expect(sentences).toContain('3 is not "3": a number never matches a text. Try the next case.')
+        expect(sentences).toContain('3 is not 4. No case matches, so default runs.')
+    })
+})
+
+describe('a place or a name that is not the one meant', () => {
+    it('says that an array and a text have no place -1', () => {
+        const sentences = sentencesOf('const fruits = ["apple", "pear"]\nconsole.log(fruits[-1])\nconst word = "hey"\nlet i = -2\nconsole.log(word[-1], fruits[i])\n')
+        expect(sentences).toContain('fruits[-1] is undefined: places start at 0, so the array has no place -1. To count from the end, write fruits.at(-1).')
+        expect(sentences).toContain('word[-1] is undefined: places start at 0, so a text has no place -1. To count from the end, write word.at(-1).')
+        expect(sentences).toContain('fruits[i] is undefined: places start at 0, so the array has no place -2.')
+    })
+
+    it('says that + joins once the left side is a text', () => {
+        const sentences = sentencesOf('const age = 34\nconsole.log("Age: " + age + 1)\nconsole.log("Age: " + (age + 1))\nconsole.log("v" + 1 + "." + 2)\n')
+        expect(sentences).toContain('"Age: 34" + 1 is "Age: 341": the left side is a text by now, so + joins. To add the numbers first, write (age + 1).')
+        expect(sentences).toContain('"Age: " + 35 is "Age: 35".')
+        expect(sentences).toContain('"v1." + 2 is "v1.2".')
+    })
+
+    it('says that a variable made in a block is not the one outside of the same name', () => {
+        const sentences = sentencesOf('let score = 10\nif (score > 5) {\n  let score = 0\n  let bonus = 1\n}\nif (score) { const later = 1 }\nconst later = 2\n')
+        expect(sentences).toContain('Make room for score and bonus. They live only inside the if. The score outside is another variable, and keeps its value.')
+        // the name outside has no value yet: it is made further down
+        expect(sentences).toContain('Make room for later. It lives only inside the if.')
+    })
+
+    it('says that for...in gives the places of an array, as texts', () => {
+        const sentences = sentencesOf('const nums = [10, 20]\nfor (const i in nums) {\n  console.log(i + 1)\n}\nconst user = { a: 1 }\nfor (const key in user) console.log(key)\n')
+        expect(sentences).toContain('i now holds "0", a text: for...in gives the places of an array, not its items. For the items, write for...of.')
+        expect(sentences).toContain('i now holds "1", the next property name of nums.')
+        expect(sentences).toContain('key now holds "a", the first property name of user.')
+    })
+})
