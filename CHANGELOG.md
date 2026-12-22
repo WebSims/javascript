@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.158.1 (2026-12-22)
+
+The reading of Lists and text no longer shows objects before their unit, and a test guards the order of the path.
+
+### Fixes
+
+- **learn:** keep objects out of the list unit and guard the order of the path (bca5cea)
+
 ## 2.158.0 (2026-12-22)
 
 A sort with a function says which two items it compares and what the answer means for their order, and marks both items in the array.
