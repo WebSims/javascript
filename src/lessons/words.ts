@@ -54,6 +54,11 @@ export const WORDS: Record<string, Word[]> = {
         { name: 'counter', means: 'A variable that counts the rounds, like `i`.' },
         { name: 'increment', means: 'Adding 1 to a variable: `i++`.' },
     ],
+    remainder: [
+        { name: 'remainder', means: 'What is left over after a division: `17 % 5` is 2.' },
+        { name: 'modulo', means: 'The name programmers use for the sign `%`.' },
+        { name: 'even and odd', means: 'An even number leaves 0 when divided by 2. An odd number leaves 1.' },
+    ],
     while: [
         { name: 'while loop', means: 'A loop with only a test. It runs as long as the test is true.' },
         { name: 'infinite loop', means: 'A loop whose test never turns false. It never ends by itself.' },

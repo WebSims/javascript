@@ -690,6 +690,91 @@ console.log(sum)
     },
 }
 
+const REMAINDER: Lesson = {
+    id: 'remainder',
+    title: 'What is left over',
+    summary: 'Find the remainder with %, and tell even from odd.',
+    words: ['%', 'even', 'odd'],
+    code: `let rest = 17 % 5
+let evens = 0
+for (let n = 1; n <= 4; n++) {
+  if (n % 2 === 0) {
+    evens = evens + 1
+  }
+}
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'You know the signs for adding, taking away, times and dividing. There is one more sign for numbers: `%`. It gives what is **left over** after a division.',
+        },
+        {
+            at: { on: 'let rest = 17 % 5' },
+            say: 'Think of 17 sweets, shared among 5 children. Every child gets 3 sweets, and some sweets are left over.',
+            question: {
+                kind: 'choice',
+                ask: 'What is `17 % 5`?',
+                choices: ['3', '2', '3.4'],
+                answer: '2',
+                why: '5 goes into 17 three times, and that makes 15. Then 2 are left over. The sign gives those 2: the **remainder**. It has nothing to do with percent.',
+                proof: { variable: 'rest', value: '2' },
+            },
+        },
+        {
+            at: { on: 'for (let n = 1; n <= 4; n++) {' },
+            say: 'The remainder is most useful as a test. A number is **even** when nothing is left over after dividing it by 2. This loop counts the even numbers from 1 to 4.',
+        },
+        {
+            at: { on: 'if (n % 2 === 0) {' },
+            say: 'Round 1: `n` is 1. The `if` asks whether dividing `n` by 2 leaves 0.',
+            question: {
+                kind: 'choice',
+                ask: 'In which rounds will `evens` grow?',
+                choices: ['In rounds 1 and 3', 'In rounds 2 and 4', 'In every round'],
+                inWords: true,
+                answer: 'In rounds 2 and 4',
+                why: '2 and 4 are even: dividing them by 2 leaves 0. For 1 and 3, 1 is left over, so the `if` skips its block.',
+                proof: { variable: 'evens', value: '2' },
+            },
+        },
+        {
+            at: { on: 'evens = evens + 1' },
+            say: 'Round 2: dividing 2 by 2 leaves 0, so the test is true and the block runs.',
+            question: {
+                kind: 'choice',
+                ask: 'The loop stops after 4. What would `7 % 2` be?',
+                choices: ['0', '1', '3'],
+                answer: '1',
+                why: '2 goes into 7 three times, and that makes 6. Then 1 is left over, so 7 is **odd**. Every odd number leaves 1.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'Dividing by 2 and looking at what is left over tells even from odd. Do the same with 3, and you can do something in every third round.',
+        },
+    ],
+    learned: [
+        '`17 % 5` is what is left over when 17 is divided by 5: it is 2.',
+        'It is called the **remainder**. It is not percent.',
+        '`n % 2 === 0` is true for even numbers.',
+        'In a loop, `%` picks every second or every third round.',
+    ],
+    challenge: {
+        task: 'Count every **third** round. Make `count` end as 2.',
+        hint: 'In rounds 3 and 6, dividing `n` by 3 leaves nothing over.',
+        goal: { variable: 'count', equals: '2' },
+        template: `let count = 0
+for (let n = 1; n <= 6; n++) {
+  if (___) {
+    count = count + 1
+  }
+}
+`,
+        tiles: ['n % 2', '0', 'n % 3', '3', '===', 'n / 3'],
+        answer: ['n % 3', '===', '0'],
+    },
+}
+
 const WHILE: Lesson = {
     id: 'while',
     title: 'Loop until it is done',
@@ -2060,7 +2145,7 @@ let result = fib(___)
 // The path is cut into units: a few lessons that build one idea, each on the one before.
 export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], reading: VALUES_READING, puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
-    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, CHAINS, LOOPS, WHILE], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
+    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, CHAINS, LOOPS, REMAINDER, WHILE], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, STRINGS, OBJECTS, RECORDS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
