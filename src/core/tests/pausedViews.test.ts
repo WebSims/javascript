@@ -68,7 +68,7 @@ describe('the views of a call that pauses', () => {
         expect(paused?.memory.map(cell => `${cell.name} = ${cell.value}`)).toEqual(['n = 1'])
         expect(paused?.focus && COUNT.slice(...paused.focus)).toBe('yield n')
         expect(view.flights).toMatchObject([{ kind: 'answer', text: '1', from: { layerId: first.id, place: 'code' }, to: { layerId: taker?.id, place: 'code' } }])
-        expect(views[view.index + 1].sentence).toBe('generator.next() is { value: 1, done: false }.')
+        expect(views[view.index + 1].sentence).toBe('it.next() is { value: 1, done: false }.')
     })
 
     it('marks the yield it goes on from when a loop wakes it up', () => {

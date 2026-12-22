@@ -4,6 +4,7 @@ import { ArrayObject, HEAP_OBJECT_TYPE, HeapRef, JSValue, JSValueReference, JS_V
 import { Native, NativeCall, UNDEFINED, arg, isUndefined, runOwn, toRaw } from '@/core/nativeCall'
 import { REGEXP_NATIVES } from '@/core/regexp'
 import { DATE_NATIVES, DATE_PROTOTYPE } from '@/core/date'
+import { INTL_CONSTRUCTORS, INTL_NATIVES, INTL_OBJECTS } from '@/core/intl'
 import { BuiltinFunction, BuiltinObject } from '@/core/native'
 import { OBJECT_NATIVES } from '@/core/objectNatives'
 import { JSON_NATIVES } from '@/core/jsonNatives'
@@ -440,6 +441,7 @@ export const NATIVES: Record<string, Native> = {
     // match, matchAll, replace, replaceAll, split and search of a text, and regular expressions
     ...REGEXP_NATIVES,
     ...DATE_NATIVES,
+    ...INTL_NATIVES,
 
     /* arrays */
     'Array.isArray': function (call) {
@@ -900,6 +902,7 @@ export const BUILTIN_OBJECTS: BuiltinObject[] = [
     { name: 'BigInt.prototype', methods: methodsOf('BigInt.prototype') },
     { name: 'RegExp.prototype', methods: methodsOf('RegExp.prototype') },
     DATE_PROTOTYPE,
+    ...INTL_OBJECTS,
     { name: 'Error.prototype', methods: ['toString'], values: { name: 'Error', message: '' }, getters: ['stack'] },
     { name: 'Iterator.prototype', methods: ['next', ITERATOR_METHOD] },
     { name: 'Generator.prototype', methods: ['next', 'return', 'throw', ITERATOR_METHOD] },
@@ -969,4 +972,4 @@ export const BUILTIN_FUNCTIONS: BuiltinFunction[] = [
 export const ERROR_TYPES = ['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'EvalError', 'URIError', 'AggregateError']
 
 // Built-in functions that also work with `new`.
-export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'Number', 'String', 'Boolean', 'RegExp', 'Date', 'Promise', ...COLLECTION_BUILTINS.constructors]
+export const CONSTRUCTORS = ['Error', ...ERROR_TYPES, 'Array', 'Object', 'Number', 'String', 'Boolean', 'RegExp', 'Date', 'Promise', ...COLLECTION_BUILTINS.constructors, ...INTL_CONSTRUCTORS]

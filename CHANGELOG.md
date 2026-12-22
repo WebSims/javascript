@@ -14,6 +14,44 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.122.0 (2026-12-22)
+
+A missing `await` is named. When code uses a promise as if it were the value, the step says so: "user.name is undefined: user is a promise, not the value in it. To take the value out, write await getUser()." The same goes for sums, comparisons, texts with holes, loops and array methods on a promise.
+
+### New
+
+- **views:** say when a promise is used as its value (0b23db0)
+
+## 2.121.2 (2026-12-22)
+
+Code that cannot run, like an array with a billion places, shows the line it stopped on again.
+
+### Fixes
+
+- **engine:** say which line the run was on when the simulator has to stop it (26d0487)
+
+## 2.121.1 (2026-12-22)
+
+A run with thousands of objects opens faster. The engine now notes which objects each step changed, so the first read no longer looks at every object at every step. A loop that makes 2,400 objects is read in 0.4 s (1.5 s before).
+
+No new features or fixes.
+
+## 2.121.0 (2026-12-22)
+
+A line like `const { name, age } = user` now says where each value comes from, and the value flies out of its row.
+
+### New
+
+- **run-view:** say where the values of a pattern come from (9552c6f)
+
+## 2.120.0 (2026-12-22)
+
+Programs can use `Intl`. `new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(1999)` gives "$1,999.00", and dates, lists, plural words and "3 days ago" work the same way. A formatter shows as one value, like `NumberFormat en-US`. Seven typical mistakes get plain help, like "The style "currency" needs to know which money." New example: "Prices and Dates, Written Nicely".
+
+### New
+
+- **engine:** run the formatters of Intl (fb2ac74)
+
 ## 2.119.0 (2026-12-22)
 
 The path has an end now: a page with what you can do, seven next topics to watch as examples, and free books to read on.

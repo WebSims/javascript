@@ -1,8 +1,8 @@
 import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, readDialog } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
+import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
-import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, namePlaces } from '@/core/stepViews/words'
+import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces, sayPromise } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/stepViews/reading'
@@ -15,6 +15,7 @@ import { describeHeld, describeSameLink, describeSharedChange, describeSpread } 
 import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
+import { describeTaken, findPlace, followPlace } from '@/core/stepViews/readPatterns'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -22,9 +23,9 @@ import { describeItemsAnswer } from '@/core/stepViews/readItems'
 // The for...of loop that gives this variable its value each round, when the call is in one.
 const findLoopOf = (frame: FrameState, left: ESTree.Node) => [...(frame.loops ?? [])].reverse().find(loop => (loop.node.type === 'ForOfStatement' || loop.node.type === 'ForInStatement') && loop.node.left === left)
 
-// Where the item of this round of a for...of loop comes from: the item of the array the loop
-// goes through, when that array is in a variable and still holds the item there.
-const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory'], written: JSValue) => {
+// The array a for...of loop goes through, when that array is in a variable, and the place of
+// the item of this round.
+const findLoopArray = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory']) => {
     if (loop.node.type !== 'ForOfStatement') return null
     const { right } = loop.node
     if (right.type !== 'Identifier') return null
@@ -32,7 +33,17 @@ const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Mo
     const list = scope?.variables[right.name].value
     const array = list?.type === 'reference' ? memory.heap[list.ref] : undefined
     const index = loop.rounds - 1
-    if (list?.type !== 'reference' || array?.type !== 'array') return null
+    if (list?.type !== 'reference' || array?.type !== 'array' || index >= array.elements.length) return null
+    return { list, array, index, name: right.name }
+}
+
+// Where the item of this round of a for...of loop comes from: the item of the array the loop
+// goes through, when that array is in a variable and still holds the item there.
+const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory'], written: JSValue) => {
+    const at = findLoopArray(loop, memory)
+    if (!at || loop.node.type !== 'ForOfStatement') return null
+    const { list, array, index, name } = at
+    const right = { name }
     // A for await loop hands over what a promise in the array was fulfilled with.
     const held = array.elements[index] as JSValue | undefined
     const state = loop.node.await && held?.type === 'reference' ? memory.heap[held.ref]?.promise : undefined
@@ -81,6 +92,15 @@ export const readExecuting: Reader = (tools, moment) => {
         const declarator = statement.declarations[index]
         const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
         note.sentence = (declarator?.init ? `Next: put ${describeRightSide(declarator.init, src)} in ${name}.` : `Next: create ${name}.`) + exportNote
+        // `const { name, age } = user`: the names take their values out of the object.
+        const taken = declarator && declarator.id.type !== 'Identifier' ? listPatternNames(declarator.id) : []
+        if (declarator && taken.length > 0) {
+            const written = declarator.init ? src(declarator.init) : ''
+            const loop = findLoopOf(frame, statement)
+            const source = !declarator.init ? `the ${(loop?.rounds ?? 1) > 1 ? 'next' : 'first'} item${loop?.node.type === 'ForOfStatement' && loop.node.right.type === 'Identifier' ? ` of ${loop.node.right.name}` : ''}`
+                : written.length <= MAX_QUOTE ? written : nameLongCode(declarator.init) ?? 'the right side'
+            note.sentence = `Next: take ${listAll(taken)} out of ${source}.${exportNote}`
+        }
     } else if (statement.type === 'IfStatement') {
         // An if written right after an else is the next question of the same chain.
         const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
@@ -313,6 +333,33 @@ const sideOf = (frame: FrameState, part: ESTree.Node): Side => {
     return undefined
 }
 
+// A promise that stands where the value in it is meant: the words that say so. '' when `part`
+// holds no promise. A name says which call made it: `const user = getUser()`.
+const warnOfPromise = ({ src, deciders }: Tools, { frame, frames }: Moment, part: ESTree.Node): string => {
+    if (frame.subs.get(rangeKey((part as RangedNode).range))?.type !== 'promise') return ''
+    const init = part.type === 'Identifier' ? deciders.inits.get(part.name) : undefined
+    const made = init?.type === 'CallExpression' ? src(init) : src(part)
+    return sayPromise(src(part), made.length > MAX_QUOTE / 2 ? 'in front of it' : made, {
+        gave: part.type === 'CallExpression',
+        // await works in the main program and in an async function.
+        needsAsync: frame !== frames[0] && !frame.isAsync,
+    })
+}
+
+// The operators that work on the value in a promise, never on the promise itself.
+const VALUE_OPERATORS = ['+', '-', '*', '/', '%', '**', '<', '<=', '>', '>=', '==', '===', '!=', '!==']
+
+// `getPrice() + 1` where getPrice() gave a promise: the reason for the odd answer. '' when no
+// side is a promise, when both are, and for a check against null or undefined.
+const warnOfPromiseSide = (tools: Tools, moment: Moment, operator: string, left: ESTree.Node | null, right: ESTree.Node): string => {
+    if (!VALUE_OPERATORS.includes(operator)) return ''
+    const warnings = [left ? warnOfPromise(tools, moment, left) : '', warnOfPromise(tools, moment, right)]
+    if (warnings.every(Boolean)) return ''
+    const other = warnings[0] ? right : left
+    const side = other ? sideOf(moment.frame, other) : undefined
+    return side?.type === 'null' || side?.type === 'undefined' ? '' : warnings[0] || warnings[1]
+}
+
 // The shorthands that work a new value out from the old one: `+=` and the like.
 const MATH_SHORTHANDS = ['+=', '-=', '*=', '/=', '%=', '**=']
 
@@ -361,7 +408,7 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const written = src(expression)
         const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${src(expression.right)}. `
         const plain = describeBinary(operator, oldText, right, newText)
-        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)])
+        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right))
         // An answer that needs a why, like "03" for 0 + '3', gets the room of the first sentence.
         note.sentence = told === plain ? `${meaning}${plain.slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}` : `${told} ${holds}`
     }
@@ -457,6 +504,10 @@ const readMember = (tools: Tools, moment: Moment) => {
     }
     if ((target?.type === 'number' || target?.type === 'boolean') && isMissing && key !== null) {
         note.sentence = `${text} is undefined: ${target.text} is ${TYPE_WORDS[target.type]}, and has no ${key}.`
+    }
+    // `user.name` where user is a promise: the property is on the value in it.
+    if (target?.type === 'promise' && isMissing && key !== null) {
+        note.sentence = `${text} is undefined: ${warnOfPromise(tools, moment, expression.object)}`
     }
     // `Math.pi`: an object of JavaScript's own, read under a name it does not have.
     const missed = !target && isMissing && key !== null && expression.object.type === 'Identifier' ? suggestBuiltinKey(memory, expression.object.name, key) : undefined
@@ -795,7 +846,8 @@ const readValue: Reader = (tools, moment) => {
     } else if (expression.type === 'BinaryExpression') {
         const left = renderInWords(code, (expression.left as RangedNode).range, frame.subs.values())
         const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
-        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, [sideOf(frame, expression.left), sideOf(frame, expression.right)])
+        const reason = expression.left.type === 'PrivateIdentifier' ? '' : warnOfPromiseSide(tools, moment, expression.operator, expression.left, expression.right)
+        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, [sideOf(frame, expression.left), sideOf(frame, expression.right)], reason)
     } else if (isCall && bare !== undefined && value?.type === 'primitive' && value.value === undefined) {
         // The function has no return. Where the line needs the answer, that is most likely a mistake.
         note.sentence = isOnItsOwn(frame, node.range)
@@ -821,6 +873,11 @@ const readValue: Reader = (tools, moment) => {
         const held = formatHeld(value, heap)
         const change = step.memoryChange
         note.sentence = `${src(expression.left)} now holds ${held}.${describeResize(change, moment)}`
+        // `[a, b] = [b, a]`: every name of the pattern gets its value in this one step.
+        const taken = expression.left.type === 'ArrayPattern' || expression.left.type === 'ObjectPattern' ? listPatternNames(expression.left) : []
+        if (taken.length > 0) {
+            note.sentence = `${listAll(taken.map(name => `${name} now holds ${formatHeld(memory.scopes[findScopeIndexOf(memory.scopes, name)]?.variables[name]?.value, heap)}`))}.`
+        }
         if (expression.operator === '=' && expression.left.type === 'Identifier' && change.type === 'write_variable') {
             note.sentence = warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)
         } else if (expression.operator === '=' && expression.left.type === 'MemberExpression' && change.type === 'write_property') {
@@ -879,6 +936,9 @@ const readValue: Reader = (tools, moment) => {
     } else if (expression.type === 'TemplateLiteral' && expression.expressions.length > 0) {
         // `Hi ${"Ada"}` reads like its own answer: said is what became of the text.
         note.sentence = `The ${expression.expressions.length === 1 ? 'hole is' : 'holes are'} filled: the text is ${moment.valueText}.`
+        // `${user}` where user is a promise writes "[object Promise]".
+        const warning = expression.expressions.map(part => warnOfPromise(tools, moment, part)).find(Boolean)
+        if (warning) note.sentence += ` ${warning}`
     } else {
         note.sentence = `${before} is ${moment.valueText}.`
     }
@@ -961,6 +1021,37 @@ export const readExecuted: Reader = (tools, moment) => {
                 to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId },
             })
         }
+        // A name of a pattern, like the `age` of `const { name, age } = user`.
+        const taker = declarator ? undefined : statement.declarations.find(item => item.id.type !== 'Identifier' && findPlace(item.id, variableName))
+        const place = taker ? findPlace(taker.id, variableName) : null
+        if (taker?.init && place) {
+            const init = taker.init as RangedNode
+            const from = frame.subs.get(rangeKey(init.range))
+            const spot = followPlace(place, from?.ref !== undefined ? { type: 'reference', ref: from.ref } : undefined, heap)
+            const isNamed = init.type === 'Identifier' || init.type === 'MemberExpression' || init.type === 'ThisExpression'
+            note.sentence = describeTaken(variableName, formatHeld(written, heap), place, isNamed ? tools.src(init) : null, !!spot && spot.found === undefined, spot ? heap[spot.ref].type === 'array' ? 'array' : 'object' : undefined)
+            // The value comes out of its row.
+            const row = spot && isSameValue(spot.found, written) ? findRow(memory, spot.ref, spot.key) : null
+            if (row && ownerId !== undefined && !isFunctionValue(written, heap)) {
+                note.flights.push({ kind: 'write', ...show(written, memory), from: row, to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId } })
+            }
+        } else if (taker) {
+            // The head of a for...of loop: one step gives every name its part of the item.
+            const round = findLoopOf(frame, statement)
+            const parts = listPatternNames(taker.id).map(name => `${name} gets ${formatHeld(scopeId === undefined ? undefined : findVariable(memory, scopeId, name), heap)}`)
+            const at = round ? findLoopArray(round, memory) : null
+            note.sentence = `From the ${(round?.rounds ?? 1) > 1 ? 'next' : 'first'} item${at ? ` of ${at.name}` : ''}, ${listAll(parts)}.`
+            if (round && at) round.item = { ref: at.list.ref, index: at.index }
+            // Each value comes out of its row of the item (at most 4 fly).
+            for (const name of at ? listPatternNames(taker.id).slice(0, 4) : []) {
+                const part = findPlace(taker.id, name)
+                const spot = part && at && followPlace(part, at.array.elements[at.index] as JSValue, heap)
+                const held = scopeId === undefined ? undefined : findVariable(memory, scopeId, name)
+                const row = spot && held && isSameValue(spot.found, held) ? findRow(memory, spot.ref, spot.key) : null
+                if (!row || !held || ownerId === undefined || isFunctionValue(held, heap)) continue
+                note.flights.push({ kind: 'write', ...show(held, memory), from: row, to: { layerId: ownerId, place: 'memory', name, scope: scopeId } })
+            }
+        }
         // The variable of a for...of loop gets the item of this round: it comes out of the array.
         const loop = declarator && !declarator.init ? findLoopOf(frame, statement) : undefined
         const item = loop ? findLoopItem(loop, memory, written) : null
@@ -999,7 +1090,7 @@ export const readExecuted: Reader = (tools, moment) => {
             const message = String(error.properties.message.value)
             const [from, to] = (node as RangedNode).range
             const around: [string, string] = [tools.code.slice(0, from).trimEnd().slice(-1), tools.code.slice(to).replace(/^[ \t]+/, '').charAt(0)]
-            const help = explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around })
+            const help = explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, needsAsync: frame !== frames[0] && !frame.isAsync })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
             // The error comes from a call this line made, or from inside this statement.

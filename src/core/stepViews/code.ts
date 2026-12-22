@@ -7,23 +7,26 @@ export type RangedNode = ESTree.Node & { range: [number, number] }
 
 export const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement', 'ClassDeclaration', 'ExportDefaultDeclaration']
 
+// The names of the variables a pattern gives a value: `name` and `age` for `{ name, age }`,
+// the name itself for a plain name.
+export const listPatternNames = (pattern: ESTree.Node | null): string[] => {
+    if (!pattern) return []
+    if (pattern.type === 'Identifier') return [pattern.name]
+    if (pattern.type === 'ArrayPattern') return pattern.elements.flatMap(listPatternNames)
+    if (pattern.type === 'ObjectPattern') return pattern.properties.flatMap(property => listPatternNames(property.type === 'Property' ? property.value : property.argument))
+    if (pattern.type === 'AssignmentPattern') return listPatternNames(pattern.left)
+    if (pattern.type === 'RestElement') return listPatternNames(pattern.argument)
+    return []
+}
+
 // The names of the variables a line puts a value in: the ones a declaration makes, or the one
 // an assignment or a `count++` on a line of its own changes.
 export const findTargets = (line: ESTree.Node): string[] => {
-    const namesOf = (pattern: ESTree.Node | null): string[] => {
-        if (!pattern) return []
-        if (pattern.type === 'Identifier') return [pattern.name]
-        if (pattern.type === 'ArrayPattern') return pattern.elements.flatMap(namesOf)
-        if (pattern.type === 'ObjectPattern') return pattern.properties.flatMap(property => namesOf(property.type === 'Property' ? property.value : property.argument))
-        if (pattern.type === 'AssignmentPattern') return namesOf(pattern.left)
-        if (pattern.type === 'RestElement') return namesOf(pattern.argument)
-        return []
-    }
-    if (line.type === 'VariableDeclaration') return line.declarations.flatMap(declaration => namesOf(declaration.id))
+    if (line.type === 'VariableDeclaration') return line.declarations.flatMap(declaration => listPatternNames(declaration.id))
     if (line.type !== 'ExpressionStatement') return []
     const { expression } = line
-    if (expression.type === 'AssignmentExpression') return namesOf(expression.left)
-    if (expression.type === 'UpdateExpression') return namesOf(expression.argument)
+    if (expression.type === 'AssignmentExpression') return listPatternNames(expression.left)
+    if (expression.type === 'UpdateExpression') return listPatternNames(expression.argument)
     return []
 }
 
@@ -336,7 +339,10 @@ export const renderWithSubs = (code: string, range: [number, number], subs: Iter
     let cursor = range[0]
     for (const sub of outermostSubs(subs, range)) {
         const written = code.slice(sub.range[0], sub.range[1])
-        text += code.slice(cursor, sub.range[0]) + (keepsLinks && sub.ref !== undefined && written.length <= MAX_LINK_CODE ? written : sub.text)
+        // A date, a pattern or a formatter in front of a dot keeps its code too: "day.format(date)"
+        // reads better than "DateTimeFormat en-GB.format(date)".
+        const isLink = sub.ref !== undefined || (sub.type === 'object' && code[sub.range[1]] === '.')
+        text += code.slice(cursor, sub.range[0]) + (keepsLinks && isLink && written.length <= MAX_LINK_CODE ? written : sub.text)
         cursor = sub.range[1]
     }
     return squash(text + code.slice(cursor, range[1]))

@@ -80,8 +80,20 @@ const sumExactly = (operator: string, left: string, right: string): string | nul
     return `${isNegative ? '-' : ''}${text}`
 }
 
+// A promise where the value in it is meant, like `user` in `user.name` after `const user =
+// getUser()`: what it is, and what to write. `made` is the code that gave the promise. `gave`
+// is set for a call, which gave the promise then and there. `needsAsync`: the code is in a
+// function that is not async, where await does not work.
+export const sayPromise = (code: string, made: string, { gave = false, needsAsync = false } = {}) =>
+    `${code} ${gave ? 'gave' : 'is'} a promise, not the value in it. To take the value out, write await ${made}${needsAsync ? ', and mark this function async' : ''}.`
+
 // `sides` are given where the values of both sides are known: then the sentence can say why.
-export const describeBinary = (operator: string, left: string, right: string, value: string, sides?: [Side, Side]) => {
+// `reason` is a why the caller knows already. It ends the sentence itself.
+export const describeBinary = (operator: string, left: string, right: string, value: string, sides?: [Side, Side], reason?: string) => {
+    if (reason) {
+        const answer = value === 'true' ? 'Yes' : 'No'
+        return COMPARISON_WORDS[operator] ? `Is ${left} ${COMPARISON_WORDS[operator]} ${right}? ${answer}: ${reason}` : `${left} ${operator} ${right} is ${value}: ${reason}`
+    }
     const why = sides ? explainBinary(operator, left, right, value, sides) : null
     const exact = sides?.every(side => side?.type === 'number') ? sumExactly(operator, left, right) : null
     if (exact !== null && Number(exact) !== Number(value) && value.length > exact.length) {
@@ -123,7 +135,18 @@ const describeWrapper = (code: string, value: string): string | null => {
 
 // What some built-in functions do, said in place of "… is …". `code` is the call as the line
 // shows it, `value` its answer.
+// What each formatter of Intl is for.
+const FORMATTER_WORDS: Record<string, string> = {
+    NumberFormat: 'its format method writes a number the way that language does',
+    DateTimeFormat: 'its format method writes a date the way that language does',
+    ListFormat: 'its format method writes a list in words, with commas and "and"',
+    RelativeTimeFormat: 'its format method writes a time in words, like "3 days ago"',
+    PluralRules: 'its select method says which word form goes with a number, like "one" or "other"',
+    Collator: 'its compare method puts texts in the order that language uses',
+}
+
 const NATIVE_WORDS: Record<string, (code: string, value: string) => string | null> = {
+    ...Object.fromEntries(Object.entries(FORMATTER_WORDS).map(([kind, words]) => [`Intl.${kind}`, (code: string, value: string) => `${code} makes a formatter, ${value}: ${words}.`])),
     'Number': describeWrapper,
     'String': describeWrapper,
     'Boolean': describeWrapper,

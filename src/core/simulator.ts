@@ -48,6 +48,7 @@ import {
 import { execHandlers } from './execution'
 import { declaresNames, hoistDeclarations, isModuleStatement, usesArguments } from './hoisting'
 import { coerceHandlers } from './coercion'
+import { noteHeapChanges } from './heapChanges'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, COLLECTION_NAMES, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
 import { ASYNC_ITERATOR_KEY, ASYNC_ITERATOR_METHOD, ENTRY_KEY, ENTRY_VALUE, ITERATOR_KEY, ITERATOR_METHOD, TO_STRING_TAG_KEY, WELL_KNOWN_KEYS, isSpecialKey, isSymbolKey, keyLabel, privateKey, symbolKey } from './keys'
@@ -497,6 +498,15 @@ class Simulator {
             }
             this.globals[name] = fn
         }
+        // A constructor kept in an object, like Intl.NumberFormat, and its prototype know each other too.
+        for (const name in this.prototypes) {
+            const [owner, key, rest] = name.split('.')
+            const holder = rest === 'prototype' ? this.globals[owner] : undefined
+            const maker = holder?.type === 'reference' ? this.heap[holder.ref].properties[key] : undefined
+            if (maker?.type !== 'reference') continue
+            this.heap[maker.ref].properties.prototype = { type: 'reference', ref: this.prototypes[name] }
+            Object.assign(this.heap[this.prototypes[name]].properties, { constructor: maker })
+        }
         for (const ref in this.heap) this.builtinHeap[ref] = copyHeapObject(this.heap[ref])
     }
 
@@ -561,9 +571,12 @@ class Simulator {
             runEventLoop.call(this)
             if (this.loop.stoppedAfter !== null) this.noteExtra({ timersStopped: this.loop.stoppedAfter })
         } catch (error) {
+            // No run is kept for these two, so the error says which line the run was on.
+            const line = this.steps[this.steps.length - 1]?.node.loc?.start.line ?? null
             if (isHostOverflow(error)) {
-                throw new LimitError('depth', 'This code calls functions inside other functions, deeper than the simulator can follow, so it was stopped. Is there a function that calls itself without end?')
+                throw new LimitError('depth', 'This code calls functions inside other functions, deeper than the simulator can follow, so it was stopped. Is there a function that calls itself without end?', line)
             }
+            if (error instanceof LimitError) error.line ??= line
             // The simulator stopped the program in the middle: the steps end there.
             if (error === RUN_STOPPED) return this.steps
             if (error !== BUBBLE_UP_TYPE.THROW) throw error
@@ -647,6 +660,7 @@ class Simulator {
             this.keptValues += countKeys(copy.properties) + (copy.type === HEAP_OBJECT_TYPE.ARRAY ? copy.elements.length : 0)
         }
         this.keptValues += this.snapshotObjects
+        noteHeapChanges(heap, last, this.changedRefs)
         return heap
     }
 
@@ -1527,12 +1541,13 @@ class Simulator {
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return '[object Function]'
         if (object.kind) return `[object ${COLLECTION_NAMES[object.kind]}]`
         if (object.date !== undefined) return '[object Date]'
+        if (object.intl) return `[object Intl.${object.intl.kind}]`
         if (object.wraps !== undefined) return `[object ${WRAPPER_NAMES[typeof object.wraps]}]`
         if (object.regex) return '[object RegExp]'
         if (object.promise) return '[object Promise]'
         if (this.asyncIterators.has(value.ref)) return '[object AsyncGenerator]'
         if (object.made) return object.made === 'generator' ? '[object Generator]' : '[object Array Iterator]'
-        if (object.builtin === 'Math' || object.builtin === 'JSON') return `[object ${object.builtin}]`
+        if (object.builtin === 'Math' || object.builtin === 'JSON' || object.builtin === 'Intl') return `[object ${object.builtin}]`
         return this.isError(value) ? '[object Error]' : '[object Object]'
     }
 

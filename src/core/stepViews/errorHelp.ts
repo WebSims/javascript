@@ -1,4 +1,5 @@
 import * as ESTree from 'estree'
+import { sayPromise } from '@/core/stepViews/words'
 import { JSValue, Scope, isHole } from '@/core/types'
 import { Memory, formatShort } from '@/core/stepViews/values'
 import { isSpecialKey } from '@/core/keys'
@@ -21,7 +22,25 @@ export type ErrorSite = {
     inits?: Map<string, ESTree.Expression | null>
     // the signs that stand before and after the node in the code: '\n' or '' at the end of a line
     around?: [string, string]
+    // the code runs in a function that is not async: await does not work there
+    needsAsync?: boolean
 }
+
+// The values the options of a formatter that beginners use most can take.
+const OPTION_VALUES: Record<string, string[]> = {
+    style: ['decimal', 'currency', 'percent', 'unit'],
+    notation: ['standard', 'compact', 'scientific', 'engineering'],
+    dateStyle: ['full', 'long', 'medium', 'short'],
+    timeStyle: ['full', 'long', 'medium', 'short'],
+    weekday: ['long', 'short', 'narrow'],
+    month: ['numeric', '2-digit', 'long', 'short', 'narrow'],
+    year: ['numeric', '2-digit'],
+    day: ['numeric', '2-digit'],
+    numeric: ['always', 'auto'],
+    type: ['conjunction', 'disjunction', 'unit'],
+}
+
+const sayChoices = (items: string[]) => `${items.slice(0, -1).map(item => `"${item}"`).join(', ')} or "${items[items.length - 1]}"`
 
 /* Reading memory */
 
@@ -365,6 +384,9 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
     const holder = resolve(site, node.object)
     const key = keyOf(site, node)
     const holderCode = site.src(node.object)
+    // `user.address` where user is a promise: the property is on the value in it.
+    const promise = warnOfPromise(site, node.object)
+    if (promise) return `${plain}: ${promise}`
     // `list[i]` where i is undefined or NaN: the place itself is the mistake.
     const place = node.computed && node.property.type !== 'Literal' ? resolve(site, node.property) : undefined
     if (place?.type === 'primitive' && (place.value === undefined || Number.isNaN(place.value))) {
@@ -420,7 +442,7 @@ const OTHER_WORDS: Record<string, string> = {
 const NO_VALUE = ['None', 'nil', 'Nil', 'NIL', 'none']
 
 // JavaScript's own objects whose properties beginners write without the object: floor(2.5).
-const OWNERS = ['console', 'Math', 'JSON', 'Object', 'Array', 'Number']
+const OWNERS = ['console', 'Math', 'JSON', 'Object', 'Array', 'Number', 'Intl']
 const KINDS: [string, string][] = [['Array.prototype', 'an array'], ['String.prototype', 'a text']]
 
 // Help for a name that is not a variable but means something: a word of another language,
@@ -451,6 +473,36 @@ const sayOtherWord = (site: ErrorSite, name: string): string | undefined => {
 type Help = { name: string, message: RegExp, say: (site: ErrorSite, match: RegExpMatchArray) => string | undefined }
 
 // The object of `a.b`, `a.b = 1`, `a.b++` or `a.b()`: the part that has to be an object.
+// A promise where the value in it is meant, like `items` in `items.map(...)` after `const items =
+// load()`: the words that say so. '' when `node` gives no promise.
+const warnOfPromise = (site: ErrorSite, node: ESTree.Node, code = site.src(node)): string => {
+    const { needsAsync } = site
+    if (node.type === 'CallExpression') {
+        // The call is over, so memory has no promise to show: an async function always gives one.
+        // So do then, catch and finally, and Promise.all and its kind.
+        const called = node.callee.type === 'Super' ? undefined : resolve(site, node.callee)
+        const made = called?.type === 'reference' ? site.memory.heap[called.ref] : undefined
+        const isAsync = made?.type === 'function' && (made.builtin ? /^Promise\./.test(made.builtin) : !!made.node?.async && !made.node.generator)
+        return isAsync ? sayPromise(code, code, { gave: true, needsAsync }) : ''
+    }
+    const value = resolve(site, node)
+    const object = value?.type === 'reference' ? site.memory.heap[value.ref] : undefined
+    if (!object?.promise || object.builtin) return ''
+    const init = node.type === 'Identifier' ? site.inits?.get(node.name) : undefined
+    return sayPromise(code, init?.type === 'CallExpression' ? site.src(init) : code, { needsAsync })
+}
+
+// The same for what a message of JavaScript names: `items`, `load(...)` or `[object Promise]`.
+const warnOfPromiseNamed = (site: ErrorSite, subject: string): string => {
+    if (subject === '[object Promise]') return 'This is a promise, not the value in it. To take the value out, write await in front of it.'
+    const [, name, call] = /^([\w$]+)(\(\.\.\.\))?$/.exec(subject) ?? []
+    if (!name) return ''
+    const named: ESTree.Identifier = { type: 'Identifier', name }
+    return call
+        ? warnOfPromise(site, { type: 'CallExpression', callee: named, arguments: [], optional: false }, `${name}()`)
+        : warnOfPromise(site, named, name)
+}
+
 const findHolder = (node: ESTree.Node): ESTree.Node | undefined => {
     if (node.type === 'MemberExpression') return node.object.type === 'Super' ? undefined : node.object
     if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression') return findHolder(node.left)
@@ -497,10 +549,15 @@ const HELP: Help[] = [
             if (value?.type === 'reference' && site.memory.heap[value.ref]?.type === 'function') {
                 return `${site.src(callee)} needs a function to call, and got ${subject.replace(/^(number|string|boolean) /, '')}.`
             }
+            // `load().map(...)` where load is async: the array is in the promise it gave.
+            const promise = callee.type === 'MemberExpression' && callee.object.type !== 'Super' && !value ? warnOfPromise(site, callee.object) : ''
+            if (promise) return `${promise} A promise has no method ${callee.type === 'MemberExpression' ? keyOf(site, callee) ?? 'like that' : ''}.`
             if (callee.type === 'MemberExpression' && callee.object.type !== 'Super' && isUndefined(value)) {
                 const holder = resolve(site, callee.object)
                 const key = keyOf(site, callee)
                 const keys = holder ? listKeys(site.memory, holder) : []
+                const waits = warnOfPromise(site, callee.object)
+                if (waits && key !== undefined && !keys.includes(key)) return `${waits} A promise has no method ${key}.`
                 if (holder && key !== undefined && !keys.includes(key)) {
                     const who = holder.type === 'primitive' ? `${describe(site, callee.object, holder)}, and` : site.src(callee.object)
                     const code = site.src(callee.object)
@@ -567,7 +624,8 @@ const HELP: Help[] = [
     {
         name: 'TypeError',
         message: /^(.+) is not iterable/,
-        say: () => 'Only a list of items can be gone through one by one: an array, a text, a Map or a Set. For the properties of an object, use Object.keys(object).',
+        // JavaScript names what is not a list: a variable can be looked up.
+        say: (site, [, subject]) => warnOfPromiseNamed(site, subject) || 'Only a list of items can be gone through one by one: an array, a text, a Map or a Set. For the properties of an object, use Object.keys(object).',
     },
     {
         name: 'TypeError',
@@ -661,8 +719,47 @@ const HELP: Help[] = [
     },
     {
         name: 'RangeError',
-        message: /^Invalid count value|digits argument must be between|precision .* out of range|radix must be|Invalid time value|Invalid string length/,
+        message: /^Invalid time value/,
+        say: () => 'This date is not a real moment: JavaScript could not read what it was made from. A date is made like new Date("2024-03-10").',
+    },
+    {
+        name: 'RangeError',
+        message: /^Invalid count value|digits argument must be between|precision .* out of range|radix must be|Invalid string length/,
         say: () => 'The built-in function got a number outside of what it accepts.',
+    },
+    // The formatters of Intl. JavaScript on this computer writes these messages, so some browsers word them another way.
+    {
+        name: 'TypeError',
+        message: /^Constructor (Intl\.\w+) requires 'new'$/,
+        say: (_, [, name]) => `A formatter is made with new: write new ${name}(...).`,
+    },
+    {
+        name: 'TypeError',
+        message: /currency code is required|undefined currency/i,
+        say: () => 'The style "currency" needs to know which money. Add it to the options, like currency: "USD".',
+    },
+    {
+        name: 'RangeError',
+        message: /^Value (.+) out of range for Intl\.\w+ options property (\w+)$|^invalid value "?(.+?)"? for option (\w+)$/,
+        say: (_, [, value, option, otherValue, otherOption]) => {
+            const allowed = OPTION_VALUES[option ?? otherOption]
+            return `The option ${option ?? otherOption} does not know "${value ?? otherValue}". ${allowed ? `It can be ${sayChoices(allowed)}.` : 'Check its spelling.'}`
+        },
+    },
+    {
+        name: 'RangeError',
+        message: /^Incorrect locale information provided$|^invalid language tag/i,
+        say: () => 'The first value names a language and a place, like "en-US", "de" or "ja-JP". JavaScript does not know this one.',
+    },
+    {
+        name: 'RangeError',
+        message: /invalid currency code/i,
+        say: () => 'A currency is written with its three letters, like "USD", "EUR" or "JPY".',
+    },
+    {
+        name: 'RangeError',
+        message: /^Invalid time zone/i,
+        say: () => 'A time zone is written like "UTC" or "Europe/Paris".',
     },
 ]
 

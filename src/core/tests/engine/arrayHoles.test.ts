@@ -69,15 +69,16 @@ describe('an array that changes while a method goes through it', () => {
 
 describe('an array too long to keep', () => {
     it.each([
-        ['a write far past the end', 'const a = []\na[1e9] = 1'],
-        ['Array(n)', 'const a = Array(1e6)'],
-        ['a new length', 'const a = [1]\na.length = 5e5'],
-    ])('%s stops the run with a plain message', (_, code) => {
+        ['a write far past the end', 'const a = []\na[1e9] = 1', 2],
+        ['Array(n)', 'const a = Array(1e6)', 1],
+        ['a new length', 'const a = [1]\nconst b = 2\na.length = 5e5', 3],
+    ])('%s stops the run with a plain message and the line it was on', (_, code, line) => {
         let error: unknown
         try { runEngine(code) } catch (thrown) { error = thrown }
         expect(error).toBeInstanceOf(LimitError)
         expect((error as LimitError).limit).toBe('memory')
         expect((error as LimitError).message).toMatch(/^This code makes an array with [\d,]+ places\./)
+        expect((error as LimitError).line).toBe(line)
     })
 
     it('keeps an array of 100,000 places', () => expectSameAsNode('const a = Array(100000)\na[99999] = 1\nconsole.log(a.length, a.indexOf(1))'))
