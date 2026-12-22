@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.159.0 (2026-12-22)
+
+The new array of a map or a filter is on the stage from the first call on and grows with each answer.
+
+### New
+
+- **run-view:** show the new array of a map or a filter while it grows (0517183)
+
 ## 2.158.1 (2026-12-22)
 
 The reading of Lists and text no longer shows objects before their unit, and a test guards the order of the path.
