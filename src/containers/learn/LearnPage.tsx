@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import MainLayout from '@/layouts/MainLayout'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useScrollPlace } from '@/hooks/useScrollPlace'
 import Coach from '@/components/learn/Coach'
 import PathTrail, { TrailPoint } from '@/components/learn/PathTrail'
 import Stars from '@/components/learn/Stars'
@@ -85,6 +86,7 @@ const LearnPage: React.FC = () => {
     const { isDesktop } = useResponsive()
     const { progress, stats } = useProgress()
     const rootRef = useRef<HTMLDivElement>(null)
+    useScrollPlace(rootRef)
     const sizes = isDesktop ? WIDE : NARROW
     // What to do next on the path: a lesson, a reading, a puzzle, a bug hunt or a project. undefined when all is done.
     const nextStep = getNextStep(progress)
@@ -111,10 +113,15 @@ const LearnPage: React.FC = () => {
     // The lessons come in one after another, and the next one to do keeps a slow pulse.
     useEffect(() => {
         if (isMotionReduced()) return
+        // Back at a place down the path, the lessons are there at once: the ones near the end
+        // would come in seconds after the first.
+        const isBack = (rootRef.current?.scrollTop ?? 0) > 0
         const context = gsap.context(() => {
-            gsap.from('[data-hero]', { y: 16, opacity: 0, duration: 0.5, ease: 'power2.out', stagger: 0.08 })
-            gsap.from('[data-stop]', { scale: 0, duration: 0.5, ease: 'back.out(2.2)', stagger: 0.07, delay: 0.25 })
-            gsap.from('[data-card]', { y: 18, opacity: 0, duration: 0.45, ease: 'power2.out', stagger: 0.07, delay: 0.3 })
+            if (!isBack) {
+                gsap.from('[data-hero]', { y: 16, opacity: 0, duration: 0.5, ease: 'power2.out', stagger: 0.08 })
+                gsap.from('[data-stop]', { scale: 0, duration: 0.5, ease: 'back.out(2.2)', stagger: 0.07, delay: 0.25 })
+                gsap.from('[data-card]', { y: 18, opacity: 0, duration: 0.45, ease: 'power2.out', stagger: 0.07, delay: 0.3 })
+            }
             const pulse = rootRef.current?.querySelector('[data-pulse]')
             if (pulse) gsap.to(pulse, { scale: 1.55, opacity: 0, duration: 1.5, ease: 'power1.out', repeat: -1, delay: 1.2 })
         }, rootRef)

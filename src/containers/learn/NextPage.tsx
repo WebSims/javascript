@@ -9,6 +9,7 @@ import Coach from '@/components/learn/Coach'
 import RichText from '@/components/learn/RichText'
 import { throwConfetti } from '@/components/learn/confetti'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useScrollPlace } from '@/hooks/useScrollPlace'
 import { LESSONS, UNITS } from '@/lessons/lessons'
 import { NEXT_TOPICS, READ_ON } from '@/lessons/next'
 import { PATH_STEPS, getNextStep } from '@/lessons/path'
@@ -50,6 +51,8 @@ const NextPage: React.FC = () => {
     const nextStep = getNextStep(progress)
     const streak = getStreak(stats, getDay())
     usePageTitle(isAllDone ? 'You finished the path' : 'What next?', 'Lessons')
+    const scrollRef = useRef<HTMLDivElement>(null)
+    useScrollPlace(scrollRef)
 
     useEffect(() => {
         if (isAllDone) throwConfetti(rootRef.current, 60)
@@ -67,7 +70,7 @@ const NextPage: React.FC = () => {
 
     return (
         <MainLayout headerActions={allLessons}>
-            <div className='h-full overflow-y-auto bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]'>
+            <div ref={scrollRef} className='h-full overflow-y-auto bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]'>
                 <main className='mx-auto max-w-2xl space-y-5 px-4 pb-16 pt-8 lg:pt-12'>
                     <div ref={rootRef} className='flex flex-col items-center text-center'>
                         <Coach mood='happy' className='size-20' />
