@@ -762,7 +762,10 @@ const readAnswer = ({ src }: Tools, { step, frame, value, heap, node }: Moment, 
     const first = call.arguments[0] as ESTree.Node | undefined
     const sub = first && frame.subs.get(rangeKey((first as RangedNode).range))
     const given = first && (sub?.text ?? (first.type === 'Literal' ? src(first) : undefined))
-    return { name: step.nativeCall as string, call, holder, given, givenList: sub?.type === 'array', value, heap, isAlone: isOnItsOwn(frame, node.range) }
+    // -2 is written as a minus before a number
+    const isPlain = (part: ESTree.Node) => part.type === 'Literal' || (part.type === 'UnaryExpression' && part.operator === '-' && part.argument.type === 'Literal')
+    const givens = call.arguments.map(part => frame.subs.get(rangeKey((part as RangedNode).range))?.text ?? (isPlain(part) ? src(part) : undefined))
+    return { name: step.nativeCall as string, call, holder, given, givenList: sub?.type === 'array', givens, value, heap, isAlone: isOnItsOwn(frame, node.range) }
 }
 
 const describeSkipped = (expression: ESTree.Node, { frame, heap }: Moment): string => {

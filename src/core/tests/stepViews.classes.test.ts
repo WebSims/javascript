@@ -87,7 +87,7 @@ describe('an object in a sentence', () => {
     const sentences = () => sentencesOf('const list = [1]\nlist.push(7)\nconst user = { hi() { return 1 } }\nconst one = user.hi()')
 
     it('takes the word for the object when its code is long', () => {
-        expect(sentencesOf('const has = [100, 200, 300, 400, 500, 600].includes(3)')).toContain('array.includes(3) is false.')
+        expect(sentencesOf('const has = [100, 200, 300, 400, 500, 600].includes(3)')).toContain('array.includes(3) is false: 3 is not in the array.')
     })
 })
 

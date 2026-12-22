@@ -17,6 +17,8 @@ export type NativeAnswer = {
     given: string | undefined
     // the first value given to the call is an array
     givenList: boolean
+    // every value given to the call, as a sentence says it: undefined where it has no short form
+    givens: (string | undefined)[]
     value: JSValue | undefined
     heap: Heap
     // nothing uses the answer: the call is a line of its own
@@ -56,9 +58,88 @@ const BASIC_WORDS: Record<string, string> = {
     'String.prototype.trim': 'a new text without the spaces at its ends',
 }
 
+// A whole number as a sentence says it, like the 3 of slice(0, 3).
+const toPlace = (text: string | undefined) => text !== undefined && /^-?\d+$/.test(text) ? Number(text) : undefined
+
+const countOf = (text: string, part: string) => part === '' ? 0 : text.split(part).length - 1
+
+// ": what the answer is." for a built-in that looks into a text or an array, or takes a part
+// of it: includes, indexOf, slice, at, replace and the like. '' when there is nothing to add.
+const explainLookup = ({ name, call, holder, givens, givenList, value, heap }: NativeAnswer): string => {
+    const isOfText = name.startsWith('String.prototype.')
+    if (!isOfText && !name.startsWith('Array.prototype.')) return ''
+    const method = name.replace(/^.*\.prototype\./, '')
+    const count = call.arguments.length
+    const [first, second] = givens
+    const answer = value?.type === 'primitive' ? value.value : undefined
+    const made = value?.type === 'reference' ? heap[value.ref] : undefined
+    const whole = isOfText ? 'the text' : 'the array'
+    const [item, items] = isOfText ? ['character', 'characters'] : ['item', 'items']
+    const start = isOfText ? '' : 'a new array with '
+    // the text the method was called on, when the sentence has all of it
+    const callee = call.callee.type === 'MemberExpression' ? call.callee.object : undefined
+    const written = callee?.type === 'Literal' && typeof callee.value === 'string' ? callee.value : undefined
+    const source = !isOfText ? undefined : isText(holder?.text) ? holder.text.slice(1, -1) : written
+    const part = isText(first) ? first.slice(1, -1) : undefined
+
+    if (count === 1 && first !== undefined && typeof answer === 'boolean' && (method === 'includes' || method === 'startsWith' || method === 'endsWith')) {
+        // "banana".includes("Nan"): the letters are there, but not in this size
+        const isOtherCase = !answer && source !== undefined && part !== undefined && source.toLowerCase()[method](part.toLowerCase())
+        const size = isOtherCase ? ' A capital letter and a small one are different.' : ''
+        if (method === 'includes') return `: ${first} is ${answer ? '' : 'not '}in ${whole}.${size}`
+        if (!isOfText) return ''
+        return `: the text ${answer ? `${method === 'startsWith' ? 'starts' : 'ends'} with` : `does not ${method === 'startsWith' ? 'start' : 'end'} with`} ${first}.${size}`
+    }
+    if (count === 1 && first !== undefined && typeof answer === 'number' && (method === 'indexOf' || method === 'lastIndexOf')) {
+        if (answer < 0) return `: -1 means that ${first} is not in ${whole}.`
+        const which = method === 'indexOf' ? 'first' : 'last'
+        return isOfText && part !== undefined && part.length > 1
+            ? `: the ${which} ${first} starts at place ${answer} of the text.`
+            : `: the ${which} ${first} is at place ${answer} of ${whole}.`
+    }
+    if (method === 'slice' || (method === 'substring' && isOfText)) {
+        const length = typeof answer === 'string' ? answer.length : made?.type === 'array' ? made.elements.length : undefined
+        if (length === undefined || (isOfText && source === undefined)) return ''
+        const from = toPlace(first)
+        const to = toPlace(second)
+        if (count === 0) return isOfText ? '' : ': a new array with the same items, a copy.'
+        if (count === 1 && from !== undefined && from < 0 && method === 'slice' && length === -from) {
+            return length === 1 ? `: ${start}the last ${item}.` : `: ${start}the last ${length} ${items}.`
+        }
+        if (count === 1 && from !== undefined && from >= 0 && length > 0) return `: ${start}the ${items} from place ${from} to the end.`
+        if (count === 2 && from !== undefined && to !== undefined && from >= 0 && to - from === length) {
+            return length === 1
+                ? `: ${start}the ${item} at place ${from}. It stops before place ${to}.`
+                : `: ${start}the ${items} from place ${from} to place ${to - 1}. It stops before place ${to}.`
+        }
+        return ''
+    }
+    if (method === 'at' || (method === 'charAt' && isOfText)) {
+        const place = toPlace(first)
+        if (count !== 1 || place === undefined || (isOfText ? typeof answer !== 'string' || answer === '' : value === undefined || answer === undefined && value.type === 'primitive')) return ''
+        if (place >= 0) return `: the ${item} at place ${place}.`
+        return place === -1 ? `: the last ${item}.` : `: the ${item} ${-place} places from the end.`
+    }
+    if (method === 'concat' && !isOfText && count === 1 && givenList && made?.type === 'array') return ': a new array with the items of both.'
+    if (!isOfText || source === undefined || typeof answer !== 'string') return ''
+
+    if (method === 'repeat' && count === 1 && (toPlace(first) ?? 0) > 1 && source !== '') return `: "${source}" ${first} times in a row.`
+    if ((method === 'replace' || method === 'replaceAll') && count === 2 && part !== undefined && isText(second)) {
+        if (answer === source) return `: ${first} is not in the text, so nothing changes.`
+        if (method === 'replaceAll') return `: a new text with ${second} in place of every ${first}.`
+        return countOf(source, part) > 1 ? `: a new text. Only the first ${first} turns into ${second}.` : `: a new text with ${second} in place of ${first}.`
+    }
+    if ((method === 'padStart' || method === 'padEnd') && toPlace(first) === answer.length && answer.length > source.length) {
+        const filler = count === 1 ? 'spaces' : isText(second) ? second : undefined
+        if (filler) return `: filled up with ${filler} at the ${method === 'padStart' ? 'start' : 'end'}, to ${answer.length} characters.`
+    }
+    return ''
+}
+
 // ": what the answer is." for one of those built-ins. '' when the call changed nothing, like
 // Math.floor(3), or when it is not one of them.
-const explainBasic = ({ name, call, holder, given, value, heap }: NativeAnswer, sayAnswer: () => string): string => {
+const explainBasic = (native: NativeAnswer, sayAnswer: () => string): string => {
+    const { name, call, holder, given, value, heap } = native
     // A text cut into an array, and an array joined into a text: where the cuts and the joins are.
     if (name === 'String.prototype.split' && value?.type === 'reference' && call.arguments.length === 1 && isText(given)) {
         const between = given.slice(1, -1)
@@ -73,6 +154,8 @@ const explainBasic = ({ name, call, holder, given, value, heap }: NativeAnswer, 
             return between === '' ? ': the items joined into one text.' : `: the items joined into one text, with ${between === ' ' ? 'a space' : given} between them.`
         }
     }
+    const looked = explainLookup(native)
+    if (looked) return looked
     if (value?.type !== 'primitive' || Number.isNaN(value.value)) return ''
     // the value the call started from, to see whether it did anything
     const start = name.startsWith('String.prototype.') || name.startsWith('Number.prototype.') ? holder?.text : given

@@ -190,7 +190,7 @@ describe('a built-in whose answer is not what the code seems to ask for', () => 
     it('says nothing more where the answer is kept, or where the method changes the array', () => {
         const sentences = sentencesOf('let name = "ana"\nname = name.toUpperCase()\nconst nums = [2, 1]\nconst rest = nums.slice(1)\nnums.reverse()\n')
         expect(sentences).toContain('"ana".toUpperCase() is "ANA": a new text in capital letters.')
-        expect(sentences).toContain('nums.slice(1) is [1].')
+        expect(sentences).toContain('nums.slice(1) is [1]: a new array with the items from place 1 to the end.')
         expect(sentences).toContain('nums.reverse() turns the order of nums around. No new array is made.')
         expect(sentences.join(' ')).not.toContain('nothing keeps it')
     })
@@ -540,7 +540,7 @@ describe('a value that is missing where the code reads it', () => {
         const sentences = sentencesOf('const nums = [1, 2, 3]\nconsole.log(nums.includes("2"), nums.indexOf("3"), nums.includes(5))\nconsole.log(["1", "2"].includes(2))\n')
         expect(sentences).toContain('nums.includes("2") is false: "2" is a text, and the array holds the number 2.')
         expect(sentences).toContain('nums.indexOf("3") is -1: "3" is a text, and the array holds the number 3.')
-        expect(sentences).toContain('nums.includes(5) is false.')
+        expect(sentences).toContain('nums.includes(5) is false: 5 is not in the array.')
         expect(sentences).toContain('["1", "2"].includes(2) is false: 2 is a number, and the array holds the text "2".')
     })
 })

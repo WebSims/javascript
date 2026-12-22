@@ -146,7 +146,7 @@ describe('a chain of methods', () => {
         const long = sentencesOf('const text = "one two three four five six seven"\nconst line = text.split(" ").join("+")\n')
         expect(long).toContain('text.split(" ").join("+") is "one+two+three+four+five+six+seven": the items joined into one text, with "+" between them.')
         const users = sentencesOf('const users = [{ id: 1 }]\nconst n = users.filter(user => user.id).indexOf(4)\n')
-        expect(users).toContain('array.indexOf(4) is -1.')
+        expect(users).toContain('array.indexOf(4) is -1: -1 means that 4 is not in the array.')
     })
 
     it('joins the lines of a chain without a space in front of the dot', () => {
