@@ -91,7 +91,7 @@ export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallE
             // into the code that uses it.
             const index = method === 'pop' ? now : 0
             if (value && isSameValue(old.elements[index] as JSValue | undefined, value)) {
-                note.taken = { ref, index, value }
+                note.taken = { ref, index, values: [value] }
                 if (!isAlone && !isFunctionValue(value, heap)) {
                     note.flights.push({ kind: 'read', ...show(value, memory), from: { layerId: -1, place: 'object', ref, key: String(index) }, to: { layerId: frame.id, place: 'code', range: moment.node.range } })
                 }
@@ -120,12 +120,28 @@ export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallE
             const added = start === null ? [] : array.elements.slice(start, start + inserted)
             const items = start === null ? countItems(inserted) : sayItems(added)
             const where = start === null ? '' : ` at ${namePlaces(start, start + removed - 1)}`
-            const takes = start === null ? `takes ${countItems(removed)} out of ${owner}` : `takes the ${removed === 1 ? 'item' : 'items'}${where} out of ${owner}`
+            // `splice(-2)` counts from the end: "place 3" would come from nowhere
+            const fromEnd = given !== null && given < 0 && start !== null && removed > 0 && start + removed === was
+            const takes = start === null ? `takes ${countItems(removed)} out of ${owner}`
+                : fromEnd ? `takes the last ${removed === 1 ? 'item' : `${removed} items`} out of ${owner}`
+                    : `takes the ${removed === 1 ? 'item' : 'items'}${where} out of ${owner}`
             const back = isAlone || removed === 0 ? '' : ` It gives back what it took out, as a new array: ${valueText}.`
             if (inserted === 0) note.sentence = `${does} ${takes}.${back}`
             else if (removed === 0) note.sentence = `${does} puts ${items} into ${owner}${start === null ? '' : ` at place ${start}`}.`
             else note.sentence = `${does} ${takes} and puts ${items} ${start === null ? 'in' : 'there'}.${back}`
             if (start !== null) fly(added, start)
+            // Items that only leave keep their rows for this step, and fly into the new array
+            // when the line keeps it.
+            const gone = start !== null && inserted === 0 && removed <= MAX_FLIGHTS && taken?.type === 'array' && value?.type === 'reference' ? taken.elements : []
+            if (start !== null && value?.type === 'reference' && gone.length > 0 && gone.every((item, index) => isSameValue(old.elements[start + index] as JSValue | undefined, item))) {
+                note.taken = { ref, index: start, values: gone, into: value.ref }
+                if (!isAlone) {
+                    gone.forEach((item, index) => {
+                        if (isFunctionValue(item, heap)) return
+                        note.flights.push({ kind: 'write', ...show(item, memory), from: { layerId: -1, place: 'object', ref, key: String(start + index) }, to: { layerId: -1, place: 'object', ref: value.ref, key: String(index) } })
+                    })
+                }
+            }
             return true
         }
         default:

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { buildStepViews, createStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
 
-// pop and shift take an item out of an array. Its row stays on the stage for that one step,
-// marked as leaving, and the item flies from the row into the code that uses it.
+// pop, shift and splice take items out of an array. Their rows stay on the stage for that one
+// step, marked as leaving. The item flies from its row into the code that uses it, and what a
+// splice took out flies into the new array it gives back.
 
 const viewsOf = (code: string) => buildStepViews(runEngine(code), code)
 
@@ -86,5 +87,82 @@ describe('an item that is taken out', () => {
         const inOrder = viewsOf(code).map(view => view.objects)
         const jumping = createStepViews(runEngine(code), code)
         for (let index = inOrder.length - 1; index >= 0; index -= 2) expect(jumping.at(index)?.objects).toEqual(inOrder[index])
+    })
+})
+
+// Every array on the stage at the step of the first splice.
+const spliceOf = (code: string) => {
+    const views = viewsOf(code)
+    const at = views.findIndex(view => view.sentence.includes('.splice(') && !view.sentence.startsWith('Next:'))
+    const arrays = (index: number) => views[index].objects.filter(object => object.type === 'array').map(array => ({
+        ref: array.ref,
+        from: array.from,
+        rows: array.entries.map(entry => `${entry.key}: ${entry.text}`),
+        leaving: array.entries.filter(entry => entry.isLeaving).map(entry => entry.key),
+    }))
+    return { sentence: views[at].sentence, arrays: arrays(at), next: arrays(at + 1), flights: views[at].flights }
+}
+
+describe('the items a splice takes out', () => {
+    const kept = spliceOf('const list = [10, 20, 30, 40, 50]\nconst two = list.splice(1, 2)\nconsole.log(two)\n')
+
+    it('keep their rows for the step that takes them out, marked as leaving', () => {
+        expect(kept.arrays[0].rows).toEqual(['0: 10', '1: 20', '2: 30', '3: 40', '4: 50'])
+        expect(kept.arrays[0].leaving).toEqual(['1', '2'])
+    })
+
+    it('are gone one step later', () => {
+        expect(kept.next[0].rows).toEqual(['0: 10', '1: 40', '2: 50'])
+        expect(kept.next[0].leaving).toEqual([])
+    })
+
+    it('fly from their rows into the new array', () => {
+        const [list, two] = kept.arrays
+        expect(two.rows).toEqual(['0: 20', '1: 30'])
+        expect(kept.flights).toHaveLength(2)
+        expect(kept.flights[0]).toMatchObject({ kind: 'write', text: '20', from: { place: 'object', ref: list.ref, key: '1' }, to: { place: 'object', ref: two.ref, key: '0' } })
+        expect(kept.flights[1]).toMatchObject({ kind: 'write', text: '30', from: { place: 'object', ref: list.ref, key: '2' }, to: { place: 'object', ref: two.ref, key: '1' } })
+    })
+
+    it('names the new array, for that step only', () => {
+        expect(kept.arrays[1].from).toBe('splice took this out')
+        expect(kept.next[1].from).toBeUndefined()
+    })
+
+    it('do not fly when the line does not keep the new array', () => {
+        const alone = spliceOf('const list = [10, 20, 30]\nlist.splice(0, 1)\nconsole.log(list)\n')
+        expect(alone.sentence).toBe('list.splice(0, 1) takes the item at place 0 out of list.')
+        expect(alone.arrays[0].leaving).toEqual(['0'])
+        expect(alone.flights).toEqual([])
+    })
+
+    it('counts from the end in the words too', () => {
+        expect(spliceOf('const list = [10, 20, 30]\nconst last = list.splice(-1)\n').sentence)
+            .toBe('list.splice(-1) takes the last item out of list. It gives back what it took out, as a new array: [30].')
+        const two = spliceOf('const list = [10, 20, 30]\nconst end = list.splice(-2)\n')
+        expect(two.sentence).toBe('list.splice(-2) takes the last 2 items out of list. It gives back what it took out, as a new array: [20, 30].')
+        expect(two.arrays[0].leaving).toEqual(['1', '2'])
+    })
+
+    it('leaves a splice that also puts items in as it was', () => {
+        const swap = spliceOf('const list = [10, 20, 30]\nconst old = list.splice(0, 1, 99)\n')
+        expect(swap.arrays[0].rows).toEqual(['0: 99', '1: 20', '2: 30'])
+        expect(swap.arrays[0].leaving).toEqual([])
+        expect(swap.arrays[1].from).toBeUndefined()
+    })
+
+    it('leaves a cut of more than 4 items as it was', () => {
+        const many = spliceOf('const list = [1, 2, 3, 4, 5, 6, 7]\nconst most = list.splice(1, 5)\n')
+        expect(many.arrays[0].leaving).toEqual([])
+        expect(many.flights).toEqual([])
+    })
+
+    it('gives the same view when the steps are read in another order', () => {
+        const code = 'const list = [10, 20, 30, 40]\nconst two = list.splice(1, 2)\nconsole.log(two)\n'
+        const inOrder = viewsOf(code)
+        const views = createStepViews(runEngine(code), code)
+        for (const index of [inOrder.length - 1, 3, 0, inOrder.length - 2, 5, 4, 2, 1]) {
+            if (index < inOrder.length) expect(views.at(index)).toEqual(inOrder[index])
+        }
     })
 })

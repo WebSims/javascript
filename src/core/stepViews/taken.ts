@@ -1,19 +1,22 @@
 import { ExecStep, JSValue } from '@/core/types'
 
-// pop and shift take an item out of an array. In memory it is gone at once. On the stage its
-// row stays for that one step, marked as leaving, so that the eyes see which item came out
-// and where the value in the code comes from.
+// pop, shift and splice take items out of an array. In memory they are gone at once. On the
+// stage their rows stay for that one step, marked as leaving, so that the eyes see which items
+// came out and where the value in the code (or the new array of a splice) comes from.
 
-// The item a step takes out of an array: where it was, and what it is.
-export type Taken = { ref: number, index: number, value: JSValue }
+// The items a step takes out of an array: where the first one was, and what they are.
+// `into` is the new array a splice puts them in.
+export type Taken = { ref: number, index: number, values: JSValue[], into?: number }
 
-// The step as the stage shows its objects: the array still has the item that leaves.
+// The step as the stage shows its objects: the array still has the items that leave.
 export const withTaken = (step: ExecStep, taken: Taken | undefined): ExecStep => {
     const array = taken ? step.memorySnapshot.heap[taken.ref] : undefined
     if (!taken || array?.type !== 'array') return step
     const elements = [...array.elements]
-    elements.splice(taken.index, 0, taken.value)
+    elements.splice(taken.index, 0, ...taken.values)
     const heap = { ...step.memorySnapshot.heap, [taken.ref]: { ...array, elements } }
-    // no row changed: the rows are the ones of the step before
-    return { ...step, memorySnapshot: { ...step.memorySnapshot, heap }, memoryChange: { type: 'none' } }
+    // No row changed: the rows are the ones of the step before. The new array of a splice
+    // stays the thing this step made.
+    const memoryChange = step.memoryChange.type === 'create_heap_object' && step.memoryChange.ref === taken.into ? step.memoryChange : { type: 'none' as const }
+    return { ...step, memorySnapshot: { ...step.memorySnapshot, heap }, memoryChange }
 }

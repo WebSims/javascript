@@ -392,8 +392,16 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             const object = objects.find(item => item.ref === refOfBuilt(built, building) && item.more === undefined)
             if (object) object.from = `${building.method} builds it`
         }
-        const leaving = note.taken && objects.find(item => item.ref === note.taken?.ref && item.more === undefined)?.entries.find(entry => entry.key === String(note.taken?.index) && entry.more === undefined)
-        if (leaving) leaving.isLeaving = true
+        const { taken: left } = note
+        if (left) {
+            for (const entry of objects.find(item => item.ref === left.ref && item.more === undefined)?.entries ?? []) {
+                const place = entry.more === undefined && /^\d+$/.test(entry.key) ? Number(entry.key) : -1
+                if (place >= left.index && place < left.index + left.values.length) entry.isLeaving = true
+            }
+            // two cards named "array" side by side: this one is what the splice took out
+            const into = left.into === undefined ? undefined : objects.find(item => item.ref === left.into && item.more === undefined)
+            if (into) into.from = 'splice took this out'
+        }
         // the object whose last link this very step took away: the sentence says so
         const taken = findCut(step, steps[step.index - 1])
         let cut: number | undefined
