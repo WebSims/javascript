@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.150.0 (2026-12-22)
+
+Ten more typical mistakes get a word of help at the step where they show: a return inside forEach, "false" or an empty array in an if, indexOf in an if, list[-1], "Age: " + age + 1, a case of another type, a variable in a block that hides one outside, for...in over an array.
+
+### New
+
+- **core:** help for ten more typical mistakes (5043e91)
+
 ## 2.149.2 (2026-12-22)
 
 On a phone a card stays as big after its call is over as it was before the call.
