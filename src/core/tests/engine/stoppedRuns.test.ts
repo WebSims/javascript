@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SAME_ROUNDS, MAX_STEPS } from '@/core/simulator'
+import { MAX_SAME_ROUNDS, MAX_STEPS, MAX_STUCK_ROUNDS } from '@/core/simulator'
 import type { Limits } from '@/core/simulator'
 import { expectSameAsModule, expectSameAsNode, runEngine } from '@/core/tests/run'
 
@@ -73,6 +73,53 @@ describe('a loop whose rounds change nothing', () => {
         const { stopped, steps } = endOf('let i = 0\nwhile (i < 3) {\n  console.log(i)\n}', { maxSameRounds: 5 })
         expect(stopped).toMatchObject({ reason: 'same', loop: { rounds: 6 } })
         expect(steps.filter(step => step.consoleAdded).length).toBe(5)
+    })
+})
+
+// few rounds, so that a loop which does end can go past them in a short test
+const FEW = { maxStuckRounds: 20 }
+
+describe('a loop whose code shows that it can never end', () => {
+    it('is stopped after 1,000 rounds, though each round changes something', () => {
+        expect(MAX_STUCK_ROUNDS).toBe(1000)
+        const { steps, stopped, line, rounds } = endOf('let n = 3\nlet sum = 0\nwhile (n > 0) {\n  sum += n\n}\nconsole.log(sum)\n')
+        expect(stopped?.reason).toBe('same')
+        expect(line).toBe(3)
+        expect(rounds).toBe(1001)
+        expect(steps.length).toBeLessThan(10000)
+    })
+
+    it('is found for a counter that moves the wrong way, and for a line that stands after a loop without { }', () => {
+        expect(endOf('for (let i = 0; i < 3; i--) {\n  console.log(i)\n}').stopped).toMatchObject({ reason: 'same', loop: { rounds: 1001 } })
+        expect(endOf('let i = 0\nlet seen = 0\nwhile (i < 3)\n  seen++\n  i++\n').stopped).toMatchObject({ reason: 'same', loop: { rounds: 1001 } })
+    })
+
+    it('is found for a loop that adds an item to its array in every round', () => {
+        expect(endOf('const items = [1, 2]\nfor (let i = 0; i < items.length; i++) {\n  items.push(i)\n}', FEW).stopped).toMatchObject({ reason: 'same', loop: { rounds: 21 } })
+        // an item now and then, or two steps of the counter for one item: the counter can catch up
+        const some = 'const items = [1, 2]\nfor (let i = 0; i < items.length; i++) {\n  if (i < 40) items.push(i)\n}\nconsole.log(items.length)'
+        expect(printed(some, FEW)).toEqual(['42'])
+        const two = 'const items = [1]\nlet rounds = 0\nfor (let i = 0; i < items.length; i += 2) {\n  rounds++\n  if (rounds < 30) items.push(i, i)\n}\nconsole.log(rounds)'
+        expect(endOf(two, FEW).stopped).toBeUndefined()
+    })
+
+    it('takes the number of rounds from the limits', () => {
+        expect(endOf('let n = 3\nlet sum = 0\nwhile (n > 0) {\n  sum += n\n}', FEW).rounds).toBe(21)
+    })
+
+    it('is not stopped when a break, a return or a call of the program can end it', () => {
+        const code = (way: string) => `let on = true\nlet count = 0\nfunction run() {\n  while (on) {\n    count++\n    ${way}\n  }\n}\nconst stop = () => { on = false }\nrun()\nconsole.log(count)`
+        expect(printed(code('if (count === 50) break'), FEW)).toEqual(['50'])
+        expect(printed(code('if (count === 50) return'), FEW)).toEqual(['50'])
+        expect(printed(code('if (count === 50) stop()'), FEW)).toEqual(['50'])
+        const thrown = 'let n = 5\nlet count = 0\ntry {\n  while (n > 0) {\n    count++\n    if (count === 50) throw new Error("out")\n  }\n} catch (error) {\n  console.log(error.message, count)\n}'
+        expect(printed(thrown, FEW)).toEqual(['out 50'])
+    })
+
+    it('is not stopped when a function made in the loop changes the name, or the test reads more than names', () => {
+        expect(printed('let n = 50\nlet sum = 0\nwhile (n > 0) {\n  [1].forEach(() => { n-- })\n  sum++\n}\nconsole.log(sum)', FEW)).toEqual(['50'])
+        expect(printed('const box = { left: 50 }\nlet sum = 0\nwhile (box.left > 0) {\n  box.left--\n  sum++\n}\nconsole.log(sum)', FEW)).toEqual(['50'])
+        expect(printed('let i = 50\nlet sum = 0\nwhile (i > 0) {\n  i--\n  sum++\n}\nconsole.log(sum)', FEW)).toEqual(['50'])
     })
 })
 

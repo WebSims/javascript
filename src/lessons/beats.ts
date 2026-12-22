@@ -75,7 +75,7 @@ export const getStopLine = (lastStep: ExecStep | undefined): string | undefined 
     if (!lastStep?.stopped) return undefined
     if (lastStep.stopped.reason === 'memory') return 'Your program was stopped: it changes more data, step by step, than the simulator can keep. Try it with fewer items or fewer rounds.'
     return lastStep.stopped.reason === 'same'
-        ? 'Your program never ends: its loop goes around again and again, and nothing changes. Play it to see. What should change in each round?'
+        ? 'Your program never ends: its loop goes around again and again, and its test never turns false. Play it to see. What should change in each round?'
         : `Your program was stopped after ${lastStep.index.toLocaleString('en-US')} steps, with no end in sight. Is there a loop that never ends? Play it to see.`
 }
 

@@ -12,7 +12,7 @@ describe('a program of the learner that never ends', () => {
         const state = tryProgram('let total = 6\nlet i = 0\nwhile (i < 3) {\n  total\n}\n')
         expect(state).toEqual({
             status: 'broken',
-            message: 'Your program never ends: its loop goes around again and again, and nothing changes. Play it to see. What should change in each round?',
+            message: 'Your program never ends: its loop goes around again and again, and its test never turns false. Play it to see. What should change in each round?',
         })
     })
 

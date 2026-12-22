@@ -163,9 +163,11 @@ export type Deciders = {
     // The functions given to a `then` whose answer the next `then` of the chain gets, by the
     // place their code ends.
     chained: Set<number>
+    // a loop written without { }, with the statement that stands right after it
+    unbraced: Map<ESTree.Node, ESTree.Node>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map(), returns: new Map(), chained: new Set() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map(), returns: new Map(), chained: new Set(), unbraced: new Map() })
 
 // The statements that leave a case: the code does not run on into the next one.
 const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
@@ -214,6 +216,7 @@ const findSlips = (item: ESTree.Node, deciders: Deciders, code?: string) => {
             if (statement.type === 'ReturnStatement' && !statement.argument && next?.type === 'ExpressionStatement') deciders.dead.set(statement, next)
             const body = statement.type === 'IfStatement' ? !statement.alternate && statement.consequent : HEAD_LOOPS.includes(statement.type) && (statement as ESTree.WhileStatement).body
             if (body && body.type === 'EmptyStatement' && next?.type === 'BlockStatement') deciders.emptied.add(statement)
+            if (next && (statement.type === 'WhileStatement' || statement.type === 'ForStatement') && statement.body.type !== 'BlockStatement' && statement.body.type !== 'EmptyStatement') deciders.unbraced.set(statement, next)
         })
     }
     if (item.type !== 'SwitchStatement') return

@@ -58,6 +58,7 @@ import { Iteration, NativeIterator, collectItems, openIteration } from './iterat
 import { startGenerator } from './generators'
 import { type NativeAsyncIterator, startAsyncGenerator } from './asyncGenerators'
 import { isHostOverflow } from './nativeCall'
+import { neverEnds } from './stuck'
 
 // Past this many steps the code most likely never stops, like a loop whose test stays true.
 // A run this long also takes a few hundred megabytes: every step stays, to step back to.
@@ -83,6 +84,12 @@ export const MAX_TIMER_ROUNDS = 200
 // there with a few rounds to watch, long before the step limit.
 export const MAX_SAME_ROUNDS = 100
 
+// How many rounds a loop gets whose code shows that it can never end: its test reads names
+// that nothing in the loop changes, or a counter that moves the wrong way (see stuck.ts).
+// Something does change in each round, a sum or a printed line, so the rounds are not the
+// same. Enough rounds to watch, and far fewer than the step limit allows.
+export const MAX_STUCK_ROUNDS = 1000
+
 // How many of those calls can be made by JavaScript itself and not by a call in the code: a
 // callback of map, a getter, a constructor, a toString() that + asks for. Each of them does use
 // the stack the simulator itself runs on, which holds 100 to 350 of them (see drive).
@@ -100,6 +107,7 @@ export type Limits = {
     maxCallDepth: number
     maxTimerRounds: number
     maxSameRounds: number
+    maxStuckRounds: number
 }
 
 // One run of a loop, from its first round until it is left: see startRound.
@@ -406,7 +414,7 @@ class Simulator {
         this.ast = ast
         this.host = host
         this.questionsLeft = MAX_QUESTIONS
-        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, maxTimerRounds: MAX_TIMER_ROUNDS, maxSameRounds: MAX_SAME_ROUNDS, ...limits }
+        this.limits = { maxSteps: MAX_STEPS, memoryBudget: MEMORY_BUDGET, maxCallDepth: MAX_CALL_DEPTH, maxTimerRounds: MAX_TIMER_ROUNDS, maxSameRounds: MAX_SAME_ROUNDS, maxStuckRounds: MAX_STUCK_ROUNDS, ...limits }
         this.steps = []
         this.scopes = []
         this.scopesById = {}
@@ -758,6 +766,8 @@ class Simulator {
         watch.memory = memory
         watch.unseen = this.unseen
         if (watch.same >= this.limits.maxSameRounds) this.stopRun({ reason: 'same', loop: { node: astNode, rounds: watch.rounds } })
+        // The rounds differ, but the code of the loop shows that its test can never turn false.
+        if (watch.rounds > this.limits.maxStuckRounds && neverEnds(astNode)) this.stopRun({ reason: 'same', loop: { node: astNode, rounds: watch.rounds } })
     }
 
     watchLoop(): LoopWatch {

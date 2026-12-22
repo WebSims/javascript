@@ -12,6 +12,7 @@ import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
 import { BUILDERS, addBuilt, refOfBuilt, startBuilding } from '@/core/stepViews/building'
 import { CompareCall, ItemCall, describeCompareCall, describeCompareEnd, describeItemCall, describeItemEnd, readCompareCall, readItemCall } from '@/core/stepViews/readItems'
+import { Stuck, findStuck } from '@/core/stuck'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -621,10 +622,22 @@ const explainFull = (memory: Memory, calls: number | undefined): string => {
 // The simulator stopped the program in the middle. The cards stay as they are: nothing has
 // finished. A phone shows two lines of a sentence, so the reason comes first, and the round
 // is left to the card.
-const readStop = ({ src }: Tools, { reading, frame, step, memory, note }: Moment, { reason, loop, calls }: RunStop) => {
+// Why a loop never ends, when its code shows it: the reason comes first.
+const explainStuck = (stuck: Stuck, test: ESTree.Node, src: Tools['src']): string => {
+    const stays = `${src(test)} ${ASKS.includes(test.type) ? 'stays true forever' : 'keeps the loop going'}`
+    if (stuck.why === 'unchanged') return `Nothing inside the loop changes ${listAll(stuck.names).replace(/ and (?!.* and )/, ' or ')}, so ${stays}.`
+    if (stuck.why === 'way') return `${stuck.name} gets ${stuck.way} in every round, so ${stays}.`
+    if (stuck.why === 'grows') return `The loop adds items to ${stuck.list}, so ${stuck.name} never reaches ${stuck.list}.length.`
+    return `${src(stuck.line)} is not inside the loop: without { }, a loop repeats only the line right after it.`
+}
+
+const readStop = ({ src, deciders }: Tools, { reading, frame, step, memory, note }: Moment, { reason, loop, calls }: RunStop) => {
     const test = loop && 'test' in loop.node ? loop.node.test : null
+    const stuck = loop && test ? findStuck(loop.node, deciders.unbraced.get(loop.node)) : null
     if (reason === 'memory') {
         note.sentence = `Stopped: ${explainFull(memory, calls)}`
+    } else if (stuck && test) {
+        note.sentence = `${explainStuck(stuck, test, src)} The simulator stops here.`
     } else if (reason === 'same') {
         // `while (true)` and `for (;;)` have no test that could turn false.
         const why = !test || test.type === 'Literal' ? 'Nothing changes and no break ends the loop'
