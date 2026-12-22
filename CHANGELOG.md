@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.143.0 (2026-12-22)
+
+An object that nothing links to any more fades with the note "no link left" and then leaves the stage, as JavaScript throws it away.
+
+### New
+
+- **run-view:** let an object go when nothing links to it any more (08c5f66)
+
 ## 2.142.0 (2026-12-22)
 
 The phone menu shows the examples one group at a time, with the four groups as a map on top.
