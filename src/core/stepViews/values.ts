@@ -242,6 +242,10 @@ export const formatEntry = (entry: ConsoleEntry, heap: Heap): string => {
     return text.split('\n').map(line => space + line).join('\n')
 }
 
+// What JavaScript takes for false where it needs a yes or a no. Everything else is taken for true.
+export const isTaken = (value: JSValue) =>
+    value.type === 'reference' || !(value.value === false || value.value === 0 || value.value === '' || value.value === null || value.value === undefined || value.value === BigInt(0) || Number.isNaN(value.value))
+
 // A value as a sentence says what a variable holds. An object or an array is not in the
 // variable itself: the variable holds a link to it.
 export const formatHeld = (value: JSValue | undefined, heap: Heap) => {

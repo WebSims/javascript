@@ -4,6 +4,7 @@ import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/s
 import { Memory } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, LoopNode, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
+import type { ItemCall } from '@/core/stepViews/readItems'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
 // steps in order: `Reading` is what it knows so far, `StepNote` is what it says about one step.
@@ -25,6 +26,8 @@ export type FrameState = {
     argRanges: [number, number][]
     // The built-in that called this function, like 'map': its answer goes back there, not into the code.
     calledBy?: string
+    // The item of an array this call is for, when a built-in like map made it.
+    itemCall?: ItemCall
     // A getter or a setter: the code never calls it by name, a read or a write of a property does.
     accessor?: 'get' | 'set'
     // The answer does not take the place of the code that made the call (a setter, a read with no place of its own).
@@ -120,6 +123,7 @@ export type PendingCall = {
     headerRange: [number, number] | null
     callRange: [number, number]
     calledBy?: string
+    itemCall?: ItemCall
     accessor?: 'get' | 'set'
     keepsCode?: boolean
     isAsync?: boolean

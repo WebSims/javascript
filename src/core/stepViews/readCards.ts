@@ -8,6 +8,7 @@ import { listAll, listNames } from '@/core/stepViews/words'
 import { Moment, PendingCall, Reader, Tools, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
+import { describeItemCall, describeItemEnd, readItemCall } from '@/core/stepViews/readItems'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -54,6 +55,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
             waitingAt: null,
             argRanges: call.argRanges,
             calledBy: call.calledBy,
+            itemCall: call.itemCall,
             accessor: call.accessor,
             keepsCode: call.keepsCode,
             isAsync: call.isAsync,
@@ -232,7 +234,10 @@ export const readCall: Reader = (tools, moment) => {
     const writtenArgs = callNode.type === 'TaggedTemplateExpression' ? [callNode.quasi, ...callNode.quasi.expressions] : callNode.arguments
     // A call that no code writes, like the next() of a for...of loop, has no arguments in the code.
     const argNodes = (calledAs ? [] : writtenArgs ?? []) as RangedNode[]
-    let args = memval.slice(memval.length - 2 - count, memval.length - 2).map(item => {
+    const given = memval.slice(memval.length - 2 - count, memval.length - 2)
+    // map, filter and the like: the item of the array this call is for
+    const itemCall = calledAs ? null : readItemCall(calledBy, given, heap)
+    let args = given.map(item => {
         // A built-in function is shown by its name, like the resolve that new Promise hands over.
         const given = item.type === 'reference' ? heap[item.ref] : undefined
         return given?.type === 'function' && given.native ? given.native : formatShort(item, heap)
@@ -287,6 +292,7 @@ export const readCall: Reader = (tools, moment) => {
         headerRange: fnNode ? [headerStart, (fnNode.body as RangedNode).range[0] - 1] : null,
         callRange: node.range,
         calledBy,
+        itemCall: itemCall ?? undefined,
         isAsync: Boolean(fnNode?.async && !fnNode.generator),
         isAsyncGenerator: Boolean(fnNode?.async && fnNode.generator),
         made,
@@ -309,9 +315,11 @@ export const readCall: Reader = (tools, moment) => {
     } else if (made === 'super' && !calledBy) {
         note.sentence = describeSuper(title, fnObject, frame)
     } else {
-        note.sentence = calledBy
-            ? `${calledBy} calls ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
-            : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`
+        const waits = `${nameOf(frame, true)} waits until ${calledBy} is done.`
+        const forItem = itemCall ? describeItemCall(itemCall, title, args, writtenArgs.length > 1, waits) : ''
+        note.sentence = forItem || (calledBy
+            ? `${calledBy} calls ${title}. ${waits}`
+            : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`)
     }
 }
 
@@ -391,7 +399,9 @@ export const readScopeClosing: Reader = (tools, moment) => {
             // map, filter and the like work with the answer: without a return they get undefined.
             note.sentence = isBare && USES_ANSWER.includes(finished.calledBy)
                 ? `The ${finished.title} card is finished. It has no return, so ${finished.calledBy} gets undefined.`
-                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
+                : finished.itemCall && step.bubbleUp !== 'throw'
+                    ? describeItemEnd(finished.itemCall, finished.title, value, finished.result ?? valueText)
+                    : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
         } else {
             note.sentence = gaveBack
                 ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`

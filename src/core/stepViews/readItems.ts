@@ -1,0 +1,105 @@
+import { Heap, JSValue } from '@/core/types'
+import { formatValue, isTaken } from '@/core/stepViews/values'
+
+// A built-in like map, filter or reduce calls a function once for each item of an array. The
+// sentences say which item a call is for, what the built-in does with the answer, and what
+// it made when it is done.
+
+// The call of a function for one item of an array.
+export type ItemCall = {
+    // the built-in that makes the call, like 'map'
+    method: string
+    // the place of the item in the array
+    index: number
+    // the item as a sentence says it. Undefined when that is long.
+    item?: string
+}
+
+// These hand the function an item, its place and the array.
+const ITEM_METHODS = ['map', 'filter', 'find', 'findIndex', 'some', 'every', 'forEach']
+
+// A longer item is not spelled out in a sentence.
+const MAX_ITEM = 30
+
+// `values` is everything the built-in hands to the function. null when the call is not for an
+// item of an array.
+export const readItemCall = (calledBy: string | undefined, values: JSValue[], heap: Heap): ItemCall | null => {
+    const isReduce = calledBy === 'reduce'
+    if (!calledBy || (!isReduce && !ITEM_METHODS.includes(calledBy))) return null
+    // reduce hands over its result so far first
+    if (values.length !== (isReduce ? 4 : 3)) return null
+    const [item, index, list] = isReduce ? values.slice(1) : values
+    if (list.type !== 'reference' || heap[list.ref]?.type !== 'array' || index.type !== 'primitive' || typeof index.value !== 'number') return null
+    const text = formatValue(item, heap)
+    return { method: calledBy, index: index.value, item: text.length <= MAX_ITEM ? text : undefined }
+}
+
+// The step that makes the call. `shown` is what the title of the call shows between ( ),
+// `hasStart` says that the code gives reduce a value to start with, `waits` is the sentence
+// about the card that waits. '' when there is nothing to say about the item.
+export const describeItemCall = ({ method, index, item }: ItemCall, title: string, shown: string[], hasStart: boolean, waits: string): string => {
+    if (method === 'reduce') {
+        if (shown.length < 2) return ''
+        const isFirst = index === (hasStart ? 0 : 1)
+        const what = !isFirst ? `${shown[0]} is the result so far, ${shown[1]} the next item`
+            : hasStart ? `${shown[0]} is the start value, ${shown[1]} the first item`
+                : `${shown[0]} is the first item, ${shown[1]} the next one`
+        return `reduce calls ${title}: ${what}.${isFirst ? ` ${waits}` : ''}`
+    }
+    return `${method} takes the ${index === 0 ? 'first' : 'next'} item${item === undefined ? '' : `, ${item},`} and calls ${title}.${index === 0 ? ` ${waits}` : ''}`
+}
+
+// The card of such a call closes: what the built-in does with the answer. `answer` is the
+// answer as a sentence says it.
+export const describeItemEnd = ({ method, item = 'this item' }: ItemCall, title: string, value: JSValue | undefined, answer: string): string => {
+    const done = `The ${title} card is finished.`
+    const isYes = value !== undefined && isTaken(value)
+    const isPlain = value?.type === 'primitive' && typeof value.value === 'boolean'
+    const says = isPlain ? `Its answer is ${answer}` : `Its answer, ${answer}, counts as ${isYes}`
+    switch (method) {
+        case 'map':
+            return `${done} map puts its answer, ${answer}, in the new array.`
+        case 'filter':
+            return `${done} ${says}, so filter ${isYes ? `keeps ${item}` : `leaves ${item} out`}.`
+        case 'find':
+        case 'findIndex':
+        case 'some':
+            return `${done} ${says}, so ${method} ${isYes ? 'stops here' : 'goes on'}.`
+        case 'every':
+            return `${done} ${says}, so every ${isYes ? 'goes on' : 'stops here'}.`
+        case 'reduce':
+            return `${done} reduce keeps its answer, ${answer}, as the result so far.`
+        default:
+            return `${done} ${method} needs no answer.`
+    }
+}
+
+// The built-in is done: what it made of the answers. `name` is its full name, like
+// 'Array.prototype.map'. null when it is not one of these.
+export const describeItemsAnswer = (name: string, value: JSValue | undefined, valueText: string, heap: Heap): string | null => {
+    if (!name.startsWith('Array.prototype.')) return null
+    const method = name.slice('Array.prototype.'.length)
+    const made = value?.type === 'reference' ? heap[value.ref] : undefined
+    const isMissing = value?.type === 'primitive' && (value.value === undefined || value.value === -1)
+    const isYes = value?.type === 'primitive' && value.value === true
+    switch (method) {
+        case 'map':
+            return `map is done. It made a new array from the answers: ${valueText}.`
+        case 'filter':
+            return made?.type === 'array' && made.elements.length === 0
+                ? 'filter is done. It kept no item, so the new array is empty.'
+                : `filter is done. It made a new array of the items it kept: ${valueText}.`
+        case 'find':
+            return isMissing ? 'find is done. No item got true, so its answer is undefined.' : `find is done. Its answer is ${valueText}, the first item that got true.`
+        case 'findIndex':
+            return isMissing ? 'findIndex is done. No item got true, so its answer is -1.' : `findIndex is done. Its answer is ${valueText}, the place of the first item that got true.`
+        case 'some':
+            return `some is done. Its answer is ${valueText}: ${isYes ? 'an item' : 'no item'} got true.`
+        case 'every':
+            return `every is done. Its answer is ${valueText}: ${isYes ? 'every item got true' : 'an item got false'}.`
+        case 'reduce':
+            return `reduce is done. Its answer is ${valueText}, the last result.`
+        default:
+            return null
+    }
+}

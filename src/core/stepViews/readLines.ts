@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, readDialog } from '@/core/stepViews/values'
+import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isTaken, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, namePlaces } from '@/core/stepViews/words'
@@ -14,6 +14,7 @@ import { describeClass, describeMethodHome, describeThis } from '@/core/stepView
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
 import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
+import { describeItemsAnswer } from '@/core/stepViews/readItems'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -518,10 +519,6 @@ const describeSkipped = (expression: ESTree.Node, { frame, heap }: Moment): stri
     return ' It passed over the empty places.'
 }
 
-// What JavaScript takes for false where it needs a yes or a no. Everything else is taken for true.
-const isTaken = (value: JSValue) =>
-    value.type === 'reference' || !(value.value === false || value.value === 0 || value.value === '' || value.value === null || value.value === undefined || value.value === BigInt(0) || Number.isNaN(value.value))
-
 // The test of an if or of a `? :` has its value: the code picks its way. The side it passes
 // over is noted, and the sentence says where the code goes on.
 const readChoice = (tools: Tools, moment: Moment) => {
@@ -729,7 +726,7 @@ const readValue: Reader = (tools, moment) => {
             // A plain "… is …" can say why the answer is not what the code seems to ask for.
             const hint = said === null && expression.type === 'CallExpression' ? explainNative(readAnswer(tools, moment, expression)) : ''
             if (said !== null || expression.type !== 'CallExpression' || !readArrayChange(tools, moment, expression, before, isOnItsOwn(frame, node.range), hint)) {
-                note.sentence = said ?? describeAnswer(expression, before, valueText, src)
+                note.sentence = said ?? describeItemsAnswer(step.nativeCall, value, valueText, heap) ?? describeAnswer(expression, before, valueText, src)
                 if (hint) note.sentence = note.sentence.replace(/\.$/, hint)
             }
         }
