@@ -90,9 +90,25 @@ interface BaseObject {
     wraps?: Wrapped
     // a Date: its moment, in milliseconds since the start of 1970. NaN for a date that is not valid.
     date?: number
+    // a formatter of Intl, like new Intl.NumberFormat("en-US"): what it was made with
+    intl?: IntlSlot
     // set on an iterator or a generator of JavaScript's own, which a call like list.entries()
     // or a generator function gives. The views show it by this word, not as an object with keys.
     made?: 'iterator' | 'generator'
+}
+
+export type IntlKind = 'NumberFormat' | 'DateTimeFormat' | 'Collator' | 'PluralRules' | 'ListFormat' | 'RelativeTimeFormat'
+
+// What a formatter of Intl keeps. It is never changed after it is made.
+export type IntlSlot = {
+    kind: IntlKind
+    // as JavaScript's own data: "en-US" or ["de", "en"], and the options object
+    locales: unknown
+    options: unknown
+    // the language it writes in, as JavaScript read `locales`: "en-US". The one of this computer when none is given.
+    locale: string
+    // the function its `format` (or `compare`) gives: it works without its formatter in front
+    bound?: HeapRef
 }
 
 // What a regular expression object holds. It is never changed in place: a new one takes its place.

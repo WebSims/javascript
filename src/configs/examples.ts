@@ -245,6 +245,13 @@ export const EXAMPLES_CONFIG: ExampleConfig[] = [
         active: true
     },
     {
+        id: 'formats',
+        title: 'Prices and Dates, Written Nicely',
+        description: 'Intl writes a number as money, a date in words and a list with "and", the way a language does',
+        category: 'advanced',
+        active: true
+    },
+    {
         id: 'iterator',
         title: 'Iterator: a Range to Loop Over',
         description: 'An object that hands out its items one by one, so a loop, spread and destructuring can use it',

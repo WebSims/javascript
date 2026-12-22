@@ -123,7 +123,18 @@ const describeWrapper = (code: string, value: string): string | null => {
 
 // What some built-in functions do, said in place of "… is …". `code` is the call as the line
 // shows it, `value` its answer.
+// What each formatter of Intl is for.
+const FORMATTER_WORDS: Record<string, string> = {
+    NumberFormat: 'its format method writes a number the way that language does',
+    DateTimeFormat: 'its format method writes a date the way that language does',
+    ListFormat: 'its format method writes a list in words, with commas and "and"',
+    RelativeTimeFormat: 'its format method writes a time in words, like "3 days ago"',
+    PluralRules: 'its select method says which word form goes with a number, like "one" or "other"',
+    Collator: 'its compare method puts texts in the order that language uses',
+}
+
 const NATIVE_WORDS: Record<string, (code: string, value: string) => string | null> = {
+    ...Object.fromEntries(Object.entries(FORMATTER_WORDS).map(([kind, words]) => [`Intl.${kind}`, (code: string, value: string) => `${code} makes a formatter, ${value}: ${words}.`])),
     'Number': describeWrapper,
     'String': describeWrapper,
     'Boolean': describeWrapper,

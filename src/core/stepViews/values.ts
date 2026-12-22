@@ -30,6 +30,8 @@ const formatWrapper = (wraps: Wrapped): string => {
 export const writtenObject = (object: HeapObject | undefined): string | undefined => {
     if (object?.regex) return `/${object.regex.source}/${object.regex.flags}`
     if (object?.date !== undefined) return formatDate(object.date)
+    // a formatter of Intl, by its kind and the language it writes in: NumberFormat en-US
+    if (object?.intl) return `${object.intl.kind} ${object.intl.locale}`
     if (object?.wraps !== undefined) return formatWrapper(object.wraps)
     return undefined
 }

@@ -23,6 +23,22 @@ export type ErrorSite = {
     around?: [string, string]
 }
 
+// The values the options of a formatter that beginners use most can take.
+const OPTION_VALUES: Record<string, string[]> = {
+    style: ['decimal', 'currency', 'percent', 'unit'],
+    notation: ['standard', 'compact', 'scientific', 'engineering'],
+    dateStyle: ['full', 'long', 'medium', 'short'],
+    timeStyle: ['full', 'long', 'medium', 'short'],
+    weekday: ['long', 'short', 'narrow'],
+    month: ['numeric', '2-digit', 'long', 'short', 'narrow'],
+    year: ['numeric', '2-digit'],
+    day: ['numeric', '2-digit'],
+    numeric: ['always', 'auto'],
+    type: ['conjunction', 'disjunction', 'unit'],
+}
+
+const sayChoices = (items: string[]) => `${items.slice(0, -1).map(item => `"${item}"`).join(', ')} or "${items[items.length - 1]}"`
+
 /* Reading memory */
 
 const NOTHING: JSValue = { type: 'primitive', value: undefined }
@@ -420,7 +436,7 @@ const OTHER_WORDS: Record<string, string> = {
 const NO_VALUE = ['None', 'nil', 'Nil', 'NIL', 'none']
 
 // JavaScript's own objects whose properties beginners write without the object: floor(2.5).
-const OWNERS = ['console', 'Math', 'JSON', 'Object', 'Array', 'Number']
+const OWNERS = ['console', 'Math', 'JSON', 'Object', 'Array', 'Number', 'Intl']
 const KINDS: [string, string][] = [['Array.prototype', 'an array'], ['String.prototype', 'a text']]
 
 // Help for a name that is not a variable but means something: a word of another language,
@@ -661,8 +677,47 @@ const HELP: Help[] = [
     },
     {
         name: 'RangeError',
-        message: /^Invalid count value|digits argument must be between|precision .* out of range|radix must be|Invalid time value|Invalid string length/,
+        message: /^Invalid time value/,
+        say: () => 'This date is not a real moment: JavaScript could not read what it was made from. A date is made like new Date("2024-03-10").',
+    },
+    {
+        name: 'RangeError',
+        message: /^Invalid count value|digits argument must be between|precision .* out of range|radix must be|Invalid string length/,
         say: () => 'The built-in function got a number outside of what it accepts.',
+    },
+    // The formatters of Intl. JavaScript on this computer writes these messages, so some browsers word them another way.
+    {
+        name: 'TypeError',
+        message: /^Constructor (Intl\.\w+) requires 'new'$/,
+        say: (_, [, name]) => `A formatter is made with new: write new ${name}(...).`,
+    },
+    {
+        name: 'TypeError',
+        message: /currency code is required|undefined currency/i,
+        say: () => 'The style "currency" needs to know which money. Add it to the options, like currency: "USD".',
+    },
+    {
+        name: 'RangeError',
+        message: /^Value (.+) out of range for Intl\.\w+ options property (\w+)$|^invalid value "?(.+?)"? for option (\w+)$/,
+        say: (_, [, value, option, otherValue, otherOption]) => {
+            const allowed = OPTION_VALUES[option ?? otherOption]
+            return `The option ${option ?? otherOption} does not know "${value ?? otherValue}". ${allowed ? `It can be ${sayChoices(allowed)}.` : 'Check its spelling.'}`
+        },
+    },
+    {
+        name: 'RangeError',
+        message: /^Incorrect locale information provided$|^invalid language tag/i,
+        say: () => 'The first value names a language and a place, like "en-US", "de" or "ja-JP". JavaScript does not know this one.',
+    },
+    {
+        name: 'RangeError',
+        message: /invalid currency code/i,
+        say: () => 'A currency is written with its three letters, like "USD", "EUR" or "JPY".',
+    },
+    {
+        name: 'RangeError',
+        message: /^Invalid time zone/i,
+        say: () => 'A time zone is written like "UTC" or "Europe/Paris".',
     },
 ]
 

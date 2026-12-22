@@ -497,6 +497,15 @@ class Simulator {
             }
             this.globals[name] = fn
         }
+        // A constructor kept in an object, like Intl.NumberFormat, and its prototype know each other too.
+        for (const name in this.prototypes) {
+            const [owner, key, rest] = name.split('.')
+            const holder = rest === 'prototype' ? this.globals[owner] : undefined
+            const maker = holder?.type === 'reference' ? this.heap[holder.ref].properties[key] : undefined
+            if (maker?.type !== 'reference') continue
+            this.heap[maker.ref].properties.prototype = { type: 'reference', ref: this.prototypes[name] }
+            Object.assign(this.heap[this.prototypes[name]].properties, { constructor: maker })
+        }
         for (const ref in this.heap) this.builtinHeap[ref] = copyHeapObject(this.heap[ref])
     }
 
@@ -1527,12 +1536,13 @@ class Simulator {
         if (object.type === HEAP_OBJECT_TYPE.FUNCTION) return '[object Function]'
         if (object.kind) return `[object ${COLLECTION_NAMES[object.kind]}]`
         if (object.date !== undefined) return '[object Date]'
+        if (object.intl) return `[object Intl.${object.intl.kind}]`
         if (object.wraps !== undefined) return `[object ${WRAPPER_NAMES[typeof object.wraps]}]`
         if (object.regex) return '[object RegExp]'
         if (object.promise) return '[object Promise]'
         if (this.asyncIterators.has(value.ref)) return '[object AsyncGenerator]'
         if (object.made) return object.made === 'generator' ? '[object Generator]' : '[object Array Iterator]'
-        if (object.builtin === 'Math' || object.builtin === 'JSON') return `[object ${object.builtin}]`
+        if (object.builtin === 'Math' || object.builtin === 'JSON' || object.builtin === 'Intl') return `[object ${object.builtin}]`
         return this.isError(value) ? '[object Error]' : '[object Object]'
     }
 

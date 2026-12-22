@@ -336,7 +336,10 @@ export const renderWithSubs = (code: string, range: [number, number], subs: Iter
     let cursor = range[0]
     for (const sub of outermostSubs(subs, range)) {
         const written = code.slice(sub.range[0], sub.range[1])
-        text += code.slice(cursor, sub.range[0]) + (keepsLinks && sub.ref !== undefined && written.length <= MAX_LINK_CODE ? written : sub.text)
+        // A date, a pattern or a formatter in front of a dot keeps its code too: "day.format(date)"
+        // reads better than "DateTimeFormat en-GB.format(date)".
+        const isLink = sub.ref !== undefined || (sub.type === 'object' && code[sub.range[1]] === '.')
+        text += code.slice(cursor, sub.range[0]) + (keepsLinks && isLink && written.length <= MAX_LINK_CODE ? written : sub.text)
         cursor = sub.range[1]
     }
     return squash(text + code.slice(cursor, range[1]))
