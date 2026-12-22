@@ -6,6 +6,9 @@ import { getStepTag, getStepClassName, getStepTooltip } from '@/components/simul
 
 type StepNoteProps = {
     className?: string
+    // false where a card with a button sits right above the player: a sentence that opens by
+    // itself would cover the button
+    canOpenItself?: boolean
 }
 
 // What the step does, in one sentence, on a line of its own. It is the player's note on a phone
@@ -14,7 +17,7 @@ type StepNoteProps = {
 // and a small "more" under the step count says so. At the step where an error is thrown, the
 // whole sentence opens by itself: JavaScript's own words fill the two lines, and the plain
 // help comes after them.
-const StepNote: React.FC<StepNoteProps> = ({ className }) => {
+const StepNote: React.FC<StepNoteProps> = ({ className, canOpenItself = true }) => {
     const { steps, stepViews, currentStep, astError, isRunning, isPlaying } = useSimulatorStore()
     const textRef = useRef<HTMLSpanElement>(null)
     const [isCut, setIsCut] = useState(false)
@@ -29,7 +32,7 @@ const StepNote: React.FC<StepNoteProps> = ({ className }) => {
         ? stepViews.at(currentStep.index)?.sentence || getStepTooltip(currentStep.type)
         : astError ? 'Fix the syntax error to run the code' : isRunning ? '' : 'No steps to show'
     // Not while the run plays: the sentence would flash by over the canvas.
-    const opensItself = hasStep && isCut && currentStep.bubbleUp === 'throw' && !isPlaying && !(shut?.steps === steps && shut.index === index)
+    const opensItself = canOpenItself && hasStep && isCut && currentStep.bubbleUp === 'throw' && !isPlaying && !(shut?.steps === steps && shut.index === index)
     const isOpen = hasStep && (openStep === index || opensItself)
 
     useLayoutEffect(() => {

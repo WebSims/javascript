@@ -100,6 +100,7 @@ const QuestionCard: React.FC<QuestionCardProps> = ({ question, asked, pick, answ
                     pick={shown as number | undefined}
                     isOpen={isOpen}
                     isCompact={isCompact}
+                    isLow={isCompact}
                     lines={asked.lines}
                     nowLine={asked.nowLine}
                     truth={asked.truth as number}

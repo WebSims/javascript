@@ -22,7 +22,8 @@ const LessonPlayer: React.FC = () => {
 
     return (
         <div className='w-full border-t border-slate-200 bg-slate-50 px-2 pb-1'>
-            <StepNote className='w-full' />
+            {/* The lesson's card is right above: the sentence of an error stays cut until it is tapped. */}
+            <StepNote className='w-full' canOpenItself={false} />
             <div className='flex items-center gap-1'>
                 <button type='button' aria-label='Step backward' disabled={isDisabled} onClick={stepBackward} className={BUTTON}>
                     <SkipBackIcon aria-hidden='true' size={20} />

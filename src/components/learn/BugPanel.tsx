@@ -148,8 +148,13 @@ const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact, onRepla
     const story = <p className={cn('font-medium text-slate-900', isCompact ? 'text-sm leading-snug' : 'text-[15px] leading-relaxed')}><RichText text={bug.story} /></p>
 
     if (isCompact) {
+        // On a small phone the hunt has two looks. While the program plays, the card is low and
+        // the canvas has the room. While the learner looks for the line, the card may take more,
+        // so the story, every line and the button show together.
+        const isWatching = phase === 'hunt' && run.isPlaying
+        const isHunting = phase === 'hunt' && !run.isPlaying
         return (
-            <section aria-label={`${label}: ${bug.title}`} className='flex max-h-[56dvh] shrink-0 flex-col border-t border-slate-200 bg-white'>
+            <section aria-label={`${label}: ${bug.title}`} className={cn('flex shrink-0 flex-col border-t border-slate-200 bg-white', isHunting ? 'max-h-[72dvh]' : 'max-h-[56dvh]')}>
                 <div className='flex items-center gap-1 pl-1 pr-3 pt-1'>
                     <Link to='/learn' aria-label='Leave the bug hunt: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />
@@ -160,11 +165,12 @@ const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact, onRepla
                 </div>
                 <div ref={bodyRef} className='min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-2 pt-1'>
                     {/* One thing at a time: the lines to hunt in, then the fixes, then how it went. */}
-                    {phase === 'hunt' && <>{story}{lines}{huntNote}</>}
+                    {isWatching && story}
+                    {isHunting && <>{story}{lines}{huntNote}</>}
                     {phase === 'fix' && <>{verdict || found}{fixes}</>}
                     {solved}
-                    {hint}
-                    {helpLinks}
+                    {!isWatching && hint}
+                    {!isWatching && helpLinks}
                 </div>
                 <div className='px-3 pb-2'>{getButton()}</div>
             </section>

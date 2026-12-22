@@ -80,7 +80,7 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
                                 : `Put the picked line here, at place ${place + 1}: now ${text.trim()}`}
                             onClick={() => run.tap(place)}
                             className={cn(
-                                'relative flex h-10 w-full touch-manipulation items-center gap-2 rounded-lg px-2 text-left font-code text-[13px] outline-none transition-colors [font-variant-ligatures:none] focus-visible:ring-2 focus-visible:ring-white',
+                                'relative flex min-h-10 w-full touch-manipulation items-center gap-2 rounded-lg px-2 py-1.5 text-left font-code text-[13px] leading-5 outline-none transition-colors [font-variant-ligatures:none] focus-visible:ring-2 focus-visible:ring-white',
                                 isPicked && 'z-10 bg-amber-300 font-semibold text-slate-950 shadow-lg',
                                 !isPicked && picked !== null && 'bg-slate-800 text-slate-50 shadow-[inset_0_0_0_1.5px_var(--color-amber-300)] hover:bg-slate-700',
                                 !isPicked && picked === null && 'bg-slate-800 text-slate-50 hover:bg-slate-700',
@@ -88,7 +88,8 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
                             )}
                         >
                             <span aria-hidden='true' className={cn('w-4 shrink-0 text-right text-xs', isPicked ? 'text-slate-700' : 'text-slate-500')}>{place + 1}</span>
-                            <span className='min-w-0 flex-1 overflow-hidden whitespace-pre'>{text}</span>
+                            {/* A line that is wider than the card goes on below: no part of it may be cut off. */}
+                            <span className='min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere'>{text}</span>
                             {!isSolved && <GripVerticalIcon aria-hidden='true' className={cn('size-4 shrink-0', isPicked ? 'text-slate-700' : 'text-slate-500')} />}
                         </button>
                     </li>

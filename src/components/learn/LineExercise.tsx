@@ -11,21 +11,24 @@ type LineExerciseProps = ExerciseProps<LineQuestion, number> & {
     // the line the computer is on now, and the one it goes to next
     nowLine: number
     truth: number
+    // the list is low and scrolls by itself, around the line the computer is on: for a question
+    // in the low card of a small phone
+    isLow?: boolean
 }
 
 // Tap the line the computer runs next: the learner is the computer for one step.
-const LineExercise: React.FC<LineExerciseProps> = ({ pick, isOpen, isCompact, lines, nowLine, truth, onPick }) => {
+const LineExercise: React.FC<LineExerciseProps> = ({ pick, isOpen, isCompact, isLow = false, lines, nowLine, truth, onPick }) => {
     const listRef = useRef<HTMLDivElement>(null)
     const canPick = (line: number) => isOpen && line !== nowLine && isCodeLine(lines[line] ?? '')
 
-    // On a narrow screen the list is low and scrolls by itself. It opens with the line the
-    // computer is on in its middle: the next line is mostly close by, above or below.
+    // A low list opens with the line the computer is on in its middle: the next line is mostly
+    // close by, above or below.
     useLayoutEffect(() => {
         const list = listRef.current
         const now = list?.children[nowLine] as HTMLElement | undefined
-        if (!list || !now || !isCompact) return
+        if (!list || !now || !isLow) return
         list.scrollTop = now.offsetTop - list.offsetTop - (list.clientHeight - now.offsetHeight) / 2
-    }, [isCompact, nowLine, lines])
+    }, [isLow, nowLine, lines])
 
     useHotkeys('1, 2, 3, 4, 5, 6, 7, 8, 9', event => {
         const line = Number(event.key) - 1
@@ -40,7 +43,7 @@ const LineExercise: React.FC<LineExerciseProps> = ({ pick, isOpen, isCompact, li
             className={cn(
                 'overflow-x-auto rounded-xl bg-slate-900 py-1.5 font-code text-[13px] text-slate-100 [font-variant-ligatures:none]',
                 // what the low card of a small phone leaves for the list, so the card itself does not scroll
-                isCompact && 'max-h-[calc(56dvh-11.5rem)] min-h-28 overflow-y-auto',
+                isLow && 'max-h-[calc(56dvh-11.5rem)] min-h-28 overflow-y-auto',
             )}
         >
             {lines.map((line, index) => {
