@@ -150,3 +150,27 @@ describe('the item a for...of loop is at', () => {
         expect(marks[marks.length - 1]).toBe('')
     })
 })
+
+describe('the card of a function a built-in calls', () => {
+    it('says that the built-in waits for the answer, not the line that called the built-in', () => {
+        const sentences = sentencesOf('const prices = [5, 12]\nconst total = prices.reduce((sum, price) => sum + price, 0)\nconst big = prices.find(price => price > 6)\n')
+        expect(sentences).toContain('A new card opens for function(0, 5). reduce waits for its answer.')
+        expect(sentences).toContain('A new card opens for function(5). find waits for its answer.')
+        expect(sentences.join(' ')).not.toContain('The main program waits for its answer.')
+    })
+
+    it('says that forEach only waits until the function is done', () => {
+        const sentences = sentencesOf('const prices = [5]\nprices.forEach(price => {\n  console.log(price)\n})\n')
+        expect(sentences).toContain('A new card opens for function(5). forEach waits until it is done.')
+    })
+
+    it('names the built-in inside another function too', () => {
+        const sentences = sentencesOf('function sum(list) {\n  return list.reduce((a, b) => a + b, 0)\n}\nsum([1, 2])\n')
+        expect(sentences).toContain('A new card opens for function(0, 1). reduce waits for its answer.')
+    })
+
+    it('keeps the caller for a call the code makes itself', () => {
+        const sentences = sentencesOf('function twice(n) {\n  return n * 2\n}\nconst four = twice(2)\n')
+        expect(sentences).toContain('A new card opens for twice(2). The main program waits for its answer.')
+    })
+})

@@ -117,8 +117,16 @@ describe('a text cut into an array, and an array joined into a text', () => {
         expect(sentencesOf('const nums = [1, 2]\nconst text = nums.join()\n')).toContain('nums.join() is "1,2": the items joined into one text, with a comma between them.')
     })
 
-    it('says nothing more for one item: nothing is put between', () => {
-        expect(sentencesOf('const names = ["Ana"]\nconst line = names.join(", ")\n')).toContain('names.join(", ") is "Ana".')
+    it('says why the text between shows nowhere for one item', () => {
+        expect(sentencesOf('const names = ["Ana"]\nconst line = names.join(", ")\n')).toContain('names.join(", ") is "Ana": only one item, so no ", " is put in.')
+    })
+
+    it('says that an empty array gives an empty text', () => {
+        expect(sentencesOf('const names = []\nconst line = names.join(", ")\n')).toContain('names.join(", ") is "": the array is empty, so the text is empty too.')
+    })
+
+    it('says nothing more for one item joined with nothing', () => {
+        expect(sentencesOf('const names = ["Ana"]\nconst line = names.join("")\n')).toContain('names.join("") is "Ana".')
     })
 })
 

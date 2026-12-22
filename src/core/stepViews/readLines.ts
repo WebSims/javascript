@@ -129,7 +129,7 @@ export const readExecuting: Reader = (tools, moment) => {
     } else if (statement.type === 'WhileStatement') {
         note.sentence = `Next: a while loop. It repeats while ${src(statement.test)}.`
     } else if (statement.type === 'DoWhileStatement') {
-        note.sentence = `Next: a do-while loop. It runs once, then repeats while ${src(statement.test)}.`
+        note.sentence = `Next: a do-while loop. Round 1 runs right away, with no test. Then the loop repeats while ${src(statement.test)}.`
     } else if (statement.type === 'ForOfStatement') {
         note.sentence = statement.await
             ? `Next: go through each item of ${src(statement.right)}, and wait for each one.`

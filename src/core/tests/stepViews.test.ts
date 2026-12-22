@@ -198,7 +198,7 @@ describe('step views of loops, jumps and errors', () => {
 
     it('says what each loop does', () => {
         expect(sentencesOf('let n = 0\nwhile (n < 2) { n++ }')).toContain('Next: a while loop. It repeats while n < 2.')
-        expect(sentencesOf('let n = 0\ndo { n++ } while (n < 2)')).toContain('Next: a do-while loop. It runs once, then repeats while n < 2.')
+        expect(sentencesOf('let n = 0\ndo { n++ } while (n < 2)')).toContain('Next: a do-while loop. Round 1 runs right away, with no test. Then the loop repeats while n < 2.')
         expect(sentencesOf('for (const x of [1, 2]) {}')).toContain('Next: go through each item of [1, 2], one at a time.')
         expect(sentencesOf('for (const k in { a: 1 }) {}')).toContain('Next: go through each property name of { a: 1 }, one at a time.')
         expect(sentencesOf('for (let i = 0; i < 1; i++) {}').slice(-3, -1)).toEqual(['The loop is finished. i is gone from memory: it lived only inside the loop.', 'Go on with the line after the loop.'])

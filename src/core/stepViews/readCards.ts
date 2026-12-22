@@ -110,6 +110,9 @@ export const readScopeOpening: Reader = (tools, moment) => {
         else if (call.accessor === 'get') note.sentence = `A new card opens for the getter, ${call.title}. ${nameOf(caller, true)} waits for its answer.`
         else if (call.isAsync) note.sentence = `A new card opens for ${call.title}. It is an async function: it runs like any other call until its first await.`
         else if (isQueueCaller(call.calledBy)) note.sentence = `A new card opens for ${call.title}.`
+        // The answer of a function that a built-in calls goes to the built-in, not to the line.
+        else if (call.calledBy && USES_ANSWER.includes(call.calledBy)) note.sentence = `A new card opens for ${call.title}. ${call.calledBy} waits for its answer.`
+        else if (call.calledBy === 'forEach') note.sentence = `A new card opens for ${call.title}. forEach waits until it is done.`
         else note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
         // A function without inputs has no step that names them: said here.
         if (call.extra?.length && call.params.length === 0) note.sentence += ` The function takes no values, so ${listAll(call.extra)} ${call.extra.length > 1 ? 'are' : 'is'} not used.`

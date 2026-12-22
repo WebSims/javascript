@@ -155,6 +155,10 @@ const explainBasic = (native: NativeAnswer, sayAnswer: () => string): string => 
             return between === '' ? ': the items joined into one text.' : `: the items joined into one text, with ${between === ' ' ? 'a space' : given} between them.`
         }
     }
+    // With one item or none there is nothing to put between: the text in the call shows nowhere.
+    if (name === 'Array.prototype.join' && joined?.type === 'array' && joined.elements.length <= 1 && call.arguments.length === 1 && isText(given) && given.length > 2) {
+        return joined.elements.length === 0 ? ': the array is empty, so the text is empty too.' : `: only one item, so no ${given} is put in.`
+    }
     const looked = explainLookup(native)
     if (looked) return looked
     if (value?.type !== 'primitive' || Number.isNaN(value.value)) return ''
