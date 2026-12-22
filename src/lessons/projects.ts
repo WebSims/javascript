@@ -287,6 +287,80 @@ for (let price of prices) {
     learned: 'Code that reads the length and the items of a list works for a list of any size. That is why the numbers are not typed in.',
 }
 
+export const OBJECTS_PROJECT: Project = {
+    id: 'project-objects',
+    title: 'The pet show',
+    task: 'Two pets are in a show. Write the program that finds the older one, gives it a birthday, and makes its name card.',
+    given: `let first = { name: "Rex", age: 7 }
+let second = { name: "Mia", age: 2 }
+`,
+    otherGiven: `let first = { name: "Bo", age: 1 }
+let second = { name: "Kit", age: 5 }
+`,
+    jobs: [
+        {
+            say: 'Add up the ages of the two pets in a box `total`. It ends as 9.',
+            variable: 'total',
+            equals: '9',
+            otherEquals: '6',
+            hint: 'Read a detail with a dot: `first.age`.',
+            how: 'let total = first.age + second.age',
+        },
+        {
+            say: 'Find the older pet. Make a box `older` that holds the object of the pet with the higher age. Then put its name in a box `winner`. Here it ends as "Rex".',
+            variable: 'winner',
+            equals: '"Rex"',
+            otherEquals: '"Kit"',
+            hint: 'Start with `let older = first`. An `if` compares the two ages, and its block puts `second` in `older`. No copy is made: `older` is a second name for one of the pets.',
+            how: `let total = first.age + second.age
+let older = first
+if (second.age > first.age) {
+  older = second
+}
+let winner = older.name`,
+        },
+        {
+            say: 'The older pet has a birthday. Add 1 to its age through `older`. Then put `first.age` in a box `now`. Here it ends as 8.',
+            variable: 'now',
+            equals: '8',
+            otherEquals: '1',
+            hint: '`older.age = older.age + 1` changes the object that `older` points at. Do not write `first` there: with other pets, the older one can be the second.',
+            how: `let total = first.age + second.age
+let older = first
+if (second.age > first.age) {
+  older = second
+}
+let winner = older.name
+older.age = older.age + 1
+let now = first.age`,
+        },
+        {
+            say: 'Make the name card: an object `card` with a detail `text` that holds `winner`, and a method `shout` that adds "!" to the text. Call `card.shout()` and put `card.text` in a box `sign`. Here it ends as "Rex!".',
+            variable: 'sign',
+            equals: '"Rex!"',
+            otherEquals: '"Kit!"',
+            hint: 'Write the method inside the braces of the object, like `shout() { }`. Inside the method, the object is `this`, so its text is `this.text`.',
+            how: `let total = first.age + second.age
+let older = first
+if (second.age > first.age) {
+  older = second
+}
+let winner = older.name
+older.age = older.age + 1
+let now = first.age
+let card = {
+  text: winner,
+  shout() {
+    this.text = this.text + "!"
+  },
+}
+card.shout()
+let sign = card.text`,
+        },
+    ],
+    learned: 'An object keeps what belongs together in one place. A second name for an object lets a program pick one thing and change it.',
+}
+
 export const MODERN_PROJECT: Project = {
     id: 'project-modern',
     title: 'The test scores',
@@ -402,4 +476,4 @@ let other = bank2(gift)`,
     learned: 'Every call of `makeBank` makes a new kept box. A function carries the memory it was made in, and no other code can reach it.',
 }
 
-export const PROJECTS: Project[] = [VALUES_PROJECT, CHOICES_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, DATA_PROJECT, MODERN_PROJECT, DEEPER_PROJECT]
+export const PROJECTS: Project[] = [VALUES_PROJECT, CHOICES_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, DATA_PROJECT, OBJECTS_PROJECT, MODERN_PROJECT, DEEPER_PROJECT]

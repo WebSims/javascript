@@ -122,7 +122,12 @@ const ProjectPanel: React.FC<ProjectPanelProps> = ({ run, unitNumber, view, onCh
     const editor = (
         <div className={cn('overflow-hidden rounded-xl border-2 bg-slate-900', isSolved ? 'border-emerald-500' : isWrong ? 'border-rose-400' : 'border-slate-700 focus-within:border-blue-500')}>
             <div className='flex items-start gap-2 border-b border-slate-700 bg-slate-800/70 px-3 py-1.5'>
-                <pre aria-label='The lines your program starts with' className={cn(CODE, 'min-w-0 flex-1 overflow-x-auto whitespace-pre text-slate-300')}>{project.given.replace(/\n$/, '')}</pre>
+                {/* A line that is wider than the card goes on below, set in: no part of a given line may be hidden. */}
+                <pre aria-label='The lines your program starts with' className={cn(CODE, 'min-w-0 flex-1 text-slate-300')}>
+                    {project.given.replace(/\n$/, '').split('\n').map((line, index) => (
+                        <span key={index} className='block whitespace-pre-wrap pl-[2ch] -indent-[2ch] wrap-anywhere'>{line}</span>
+                    ))}
+                </pre>
                 <LockIcon aria-label='These lines are given' className='mt-1 size-3.5 shrink-0 text-slate-500' />
             </div>
             <label htmlFor={editorId} className='sr-only'>Your code. It runs below the given lines.</label>

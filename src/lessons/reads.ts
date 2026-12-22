@@ -232,6 +232,56 @@ let age = milo.age
     learned: 'A loop over a list can count, collect or change things. The lines inside the loop tell you which.',
 }
 
+export const OBJECTS_READING: Reading = {
+    id: 'read-objects',
+    title: 'What happens to the object?',
+    cards: [
+        {
+            code: `let pets = [
+  { name: "Milo", age: 3 },
+  { name: "Rex", age: 7 },
+]
+let total = 0
+for (let pet of pets) {
+  total = total + pet.age
+}
+`,
+            answer: 'It adds up the ages of all the pets',
+            wrong: ['It finds the age of the oldest pet', 'It counts how many pets there are'],
+            why: 'The loop visits every pet and reads one detail of it: the age. Each age is added to `total`. So 3 and 7 make 10.',
+            goals: [{ variable: 'total', equals: '10' }],
+        },
+        {
+            code: `let first = { name: "Ada", wins: 4 }
+let second = { name: "Bo", wins: 9 }
+let best = first
+if (second.wins > first.wins) {
+  best = second
+}
+best.wins = best.wins + 1
+let winner = best.name
+`,
+            answer: 'It gives one more win to the player who has more',
+            wrong: ['It gives one more win to both players', 'It copies the wins of one player to the other'],
+            why: '`best` is a second name for the object with more wins. It is not a copy. So the extra win lands in that object itself: Bo now has 10.',
+            goals: [{ variable: 'winner', equals: '"Bo"' }],
+        },
+        {
+            code: `let pet = { name: "Rex" }
+let owner = pet.owner
+if (owner === undefined) {
+  owner = "nobody"
+}
+`,
+            answer: 'It fills in nobody when the pet has no owner',
+            wrong: ['It stops with an error when the pet has no owner', 'It gives every pet the owner nobody'],
+            why: 'Reading a detail that is not there gives undefined, without an error. The `if` catches that case and puts a text in its place. A pet with an owner would keep it.',
+            goals: [{ variable: 'owner', equals: '"nobody"' }],
+        },
+    ],
+    learned: 'To read a program with objects, follow the names: which name points at which object, and which detail is read or changed.',
+}
+
 export const MODERN_READING: Reading = {
     id: 'read-modern',
     title: 'Short code, big job',
@@ -323,4 +373,4 @@ let result = repeat(jump, 4)
 // first: a program that was read wrong goes to the end of the line.
 export const moveOn = (queue: number[], isRight: boolean) => isRight ? queue.slice(1) : [...queue.slice(1), queue[0]]
 
-export const READINGS: Reading[] = [VALUES_READING, CHOICES_READING, FLOW_READING, FUNCTIONS_READING, DATA_READING, MODERN_READING, DEEPER_READING]
+export const READINGS: Reading[] = [VALUES_READING, CHOICES_READING, FLOW_READING, FUNCTIONS_READING, DATA_READING, OBJECTS_READING, MODERN_READING, DEEPER_READING]

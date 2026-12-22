@@ -87,6 +87,22 @@ export const DATA_PUZZLE: Puzzle = {
     learned: 'A loop over a list reads each item when it gets to it. What changes in the list after the loop is not added up.',
 }
 
+export const OBJECTS_PUZZLE: Puzzle = {
+    id: 'puzzle-objects',
+    title: 'A cup and a mug',
+    task: 'In the end, `mug` must hold the object with size 5, and `cup` a new object with size 3. Put the lines in order so that `sum` ends as 8.',
+    hint: '`let mug = cup` makes no new object: both names share one. So `mug` has to take the first object before `cup` gets a new one.',
+    lines: [
+        'let cup = { size: 2 }',
+        'let mug = cup',
+        'mug.size = 5',
+        'cup = { size: 3 }',
+        'let sum = cup.size + mug.size',
+    ],
+    goals: [{ variable: 'sum', equals: '8' }],
+    learned: 'A name holds a link to an object. `=` with a name on the right copies the link. `=` with new braces makes a new object.',
+}
+
 export const MODERN_PUZZLE: Puzzle = {
     id: 'puzzle-modern',
     title: 'Big ones at half price',
@@ -121,7 +137,7 @@ export const DEEPER_PUZZLE: Puzzle = {
     learned: 'A function that calls itself has to ask first whether it is done. When the call comes before that question, the calls never end.',
 }
 
-export const PUZZLES: Puzzle[] = [VALUES_PUZZLE, CHOICES_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, DATA_PUZZLE, MODERN_PUZZLE, DEEPER_PUZZLE]
+export const PUZZLES: Puzzle[] = [VALUES_PUZZLE, CHOICES_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, DATA_PUZZLE, OBJECTS_PUZZLE, MODERN_PUZZLE, DEEPER_PUZZLE]
 
 export const getPuzzle = (id: string | undefined) => PUZZLES.find(puzzle => puzzle.id === id)
 

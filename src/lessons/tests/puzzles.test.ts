@@ -23,7 +23,7 @@ const tryProgram = (puzzle: Puzzle, order: number[], run: (code: string) => Exec
 
 describe('the puzzles', () => {
     it('come after the lessons of a unit, each with an id of its own', () => {
-        expect(UNITS.map(unit => unit.puzzle?.id)).toEqual(['puzzle-values', 'puzzle-choices', 'puzzle-flow', 'puzzle-functions', 'puzzle-data', 'puzzle-modern', 'puzzle-deeper'])
+        expect(UNITS.map(unit => unit.puzzle?.id)).toEqual(['puzzle-values', 'puzzle-choices', 'puzzle-flow', 'puzzle-functions', 'puzzle-data', 'puzzle-objects', 'puzzle-modern', 'puzzle-deeper'])
         const ids = [...LESSONS.map(lesson => lesson.id), ...PUZZLES.map(puzzle => puzzle.id)]
         expect(new Set(ids).size).toBe(ids.length)
         expect(getPuzzle('puzzle-flow')?.title).toBe('Five days of coins')

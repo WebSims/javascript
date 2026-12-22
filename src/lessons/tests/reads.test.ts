@@ -10,7 +10,7 @@ import { READINGS, moveOn } from '@/lessons/reads'
 
 describe('the readings', () => {
     it('come after the lessons of a unit, each with an id of its own', () => {
-        expect(UNITS.map(unit => unit.reading?.id)).toEqual(['read-values', 'read-choices', 'read-flow', 'read-functions', 'read-data', 'read-modern', 'read-deeper'])
+        expect(UNITS.map(unit => unit.reading?.id)).toEqual(['read-values', 'read-choices', 'read-flow', 'read-functions', 'read-data', 'read-objects', 'read-modern', 'read-deeper'])
         const ids = [...LESSONS, ...READINGS, ...PUZZLES, ...BUGS, ...PROJECTS].map(item => item.id)
         expect(new Set(ids).size).toBe(ids.length)
     })

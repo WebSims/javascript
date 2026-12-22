@@ -96,6 +96,23 @@ let last = names[count]
     learned: 'The places of a list start at 0, so the last item sits at `length - 1`. Reading a place that is not there gives undefined, without an error.',
 }
 
+export const OBJECTS_BUG: BugHunt = {
+    id: 'bug-objects',
+    title: 'The age that was not there',
+    story: 'This program should write a note about the dog, so `note` should end as "Rex: 4". But it ends as "Rex: undefined".',
+    hint: 'Watch what goes into `years`. Then compare the name after the dot with the names inside the object, letter by letter.',
+    code: `let dog = { name: "Rex", age: 4 }
+let years = dog.Age
+let note = dog.name + ": " + years
+`,
+    line: 1,
+    fix: 'let years = dog.age',
+    wrong: ['let years = dog.years', 'let years = dog.name'],
+    goals: [{ variable: 'note', equals: '"Rex: 4"' }],
+    found: 'Yes. The detail is called `age`, with a small a. `dog.Age` is another name, and the object has no detail with that name.',
+    learned: 'The name of a detail must match letter for letter, capitals too. Reading a detail that is not there gives undefined and no error. So the mistake shows up only later.',
+}
+
 export const MODERN_BUG: BugHunt = {
     id: 'bug-modern',
     title: 'The list that stayed the same',
@@ -135,7 +152,7 @@ let result = fact(3)
     learned: 'The call that stops a recursion gives the first real answer, and every other answer is built on it. One wrong value there spoils them all.',
 }
 
-export const BUGS: BugHunt[] = [VALUES_BUG, CHOICES_BUG, FLOW_BUG, FUNCTIONS_BUG, DATA_BUG, MODERN_BUG, DEEPER_BUG]
+export const BUGS: BugHunt[] = [VALUES_BUG, CHOICES_BUG, FLOW_BUG, FUNCTIONS_BUG, DATA_BUG, OBJECTS_BUG, MODERN_BUG, DEEPER_BUG]
 
 // The lines of the program, as they are shown.
 export const getBugLines = (bug: BugHunt) => bug.code.replace(/\n$/, '').split('\n')
