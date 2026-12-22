@@ -10,7 +10,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import CodeArea from '@/components/simulator/code-area/CodeArea'
 import CheatSheetAccordion from './CheatSheetAccordion'
 import { useResponsive } from '@/hooks/useResponsive'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import CodeEditor, { CodeEditorRef } from '@/components/code-editor/CodeEditor'
 import { askEditorJump, hasEditorJump, type EditorPlace } from '@/lib/editorJump'
 
@@ -21,8 +20,6 @@ let lastTab: PhoneTab = 'EDITOR'
 
 const CodeMode: React.FC = () => {
   const { isDesktop } = useResponsive()
-  const { updateFileContent, activeFile, files } = useSimulatorStore()
-  const fileContent = files[activeFile]
   const codeEditorRef = useRef<CodeEditorRef>(null)
 
   const [isCheatSheetOpen, setIsCheatSheetOpen] = useState(true)
@@ -48,7 +45,6 @@ const CodeMode: React.FC = () => {
 
   const handleTabChange = (value: string) => {
     setTab(value as PhoneTab)
-    updateFileContent(activeFile, fileContent)
     if (value === "EDITOR") {
       // Use setTimeout to ensure the tab content is rendered before focusing
       setTimeout(() => {

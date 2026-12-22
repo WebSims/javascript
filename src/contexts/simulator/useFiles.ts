@@ -29,8 +29,10 @@ export const useFiles = () => {
         setActiveFile(fileNames.find(filename => filename.includes('main.js')) || fileNames[0])
     }
 
+    // From the files of now, not of the last drawing: the editor's changes arrive as transitions,
+    // and one may still wait when the next comes.
     const updateFileContent = (filename: string, newContent: string) => {
-        setFiles({ ...files, [filename]: newContent })
+        setFiles(current => ({ ...current, [filename]: newContent }))
     }
 
     return {
