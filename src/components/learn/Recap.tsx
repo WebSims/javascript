@@ -1,9 +1,11 @@
 import React from 'react'
+import { Link } from 'react-router'
 import { CircleCheckIcon, FlameIcon, PencilIcon, RotateCcwIcon, TargetIcon, ZapIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import RichText from '@/components/learn/RichText'
 import Stars from '@/components/learn/Stars'
 import { LessonRun } from '@/containers/learn/useLessonRun'
+import { getWords } from '@/lessons/words'
 
 type RecapProps = {
     run: LessonRun
@@ -19,9 +21,10 @@ const Stat: React.FC<{ icon: React.ReactNode, value: string, label: string }> = 
 )
 
 // The end of a lesson: the stars and points it gave, the questions to practice again, what it
-// taught, and the way on to "Your turn".
+// taught, the words programmers use for it, and the way on to "Your turn".
 const Recap: React.FC<RecapProps> = ({ run, streak }) => {
     const { lesson, progress, questionCount, missed, wrongCount, earnedXp } = run
+    const words = getWords(lesson.id)
     const accuracy = questionCount > 0 ? Math.round((questionCount - missed.length) / questionCount * 100) : 100
 
     return (
@@ -65,6 +68,24 @@ const Recap: React.FC<RecapProps> = ({ run, streak }) => {
                     {progress?.turn ? 'Build the code again' : 'Build the code'}
                 </Button>
             </div>
+
+            {/* After "Your turn": the words are for reading on, the code to build comes first. */}
+            {words.length > 0 && (
+                <div className='rounded-2xl border border-slate-200 bg-white p-3 sm:p-4'>
+                    <div className='flex items-baseline justify-between gap-2'>
+                        <h2 className='text-xs font-semibold uppercase tracking-wide text-slate-500'>Words programmers use</h2>
+                        <Link to='/learn/words' className='shrink-0 rounded-sm text-xs text-slate-500 underline underline-offset-2 outline-none hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>All words</Link>
+                    </div>
+                    <dl className='mt-2 space-y-1.5'>
+                        {words.map(word => (
+                            <div key={word.name} className='text-sm leading-relaxed text-slate-700'>
+                                <dt className='inline font-code font-semibold text-slate-950'>{word.name}</dt>
+                                <dd className='inline'>{': '}<RichText text={word.means} /></dd>
+                            </div>
+                        ))}
+                    </dl>
+                </div>
+            )}
 
             <button type='button' onClick={run.restart} className='inline-flex items-center gap-1.5 rounded-sm text-xs text-slate-500 outline-none hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                 <RotateCcwIcon aria-hidden='true' className='size-3.5' />

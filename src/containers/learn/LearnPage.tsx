@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import gsap from 'gsap'
-import { ArrowRightIcon, BugIcon, CheckIcon, CodeIcon, DumbbellIcon, FlameIcon, GlassesIcon, HammerIcon, PlayIcon, PuzzleIcon, StarIcon, ZapIcon } from 'lucide-react'
+import { ArrowRightIcon, BookAIcon, BugIcon, CheckIcon, CodeIcon, DumbbellIcon, FlameIcon, GlassesIcon, HammerIcon, PlayIcon, PuzzleIcon, StarIcon, ZapIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -168,6 +168,10 @@ const LearnPage: React.FC = () => {
                             ) : (
                                 <p className='text-sm text-slate-500'>No experience needed. Your progress is kept on this device.</p>
                             )}
+                            <Link to='/learn/words' className='inline-flex items-center gap-1.5 rounded-sm text-sm text-slate-600 underline underline-offset-2 outline-none hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-300'>
+                                <BookAIcon aria-hidden='true' className='size-4' />
+                                Words programmers use
+                            </Link>
                         </div>
                     </div>
 
