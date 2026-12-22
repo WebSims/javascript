@@ -314,3 +314,56 @@ describe('a call that gives too few values', () => {
         expect(sentences.join(' ')).not.toContain('gives no value')
     })
 })
+
+describe('a value given to a name that was never made', () => {
+    it('warns that this makes a new variable, when a name of the code comes close', () => {
+        const sentences = sentencesOf('let count = 0\ncuont = 5\nconsole.log(count)\n')
+        expect(sentences).toContain('Careful: this makes a new variable, cuont. Did you mean count?')
+        expect(sentences).not.toContain('cuont now holds 5.')
+    })
+
+    it('says so for a name in another case, inside a function', () => {
+        const sentences = sentencesOf('let total = 0\nfunction add() { Total = total + 1 }\nadd()\n')
+        expect(sentences).toContain("Careful: this makes a new variable, Total. Did you mean total? Upper and lower case letters count. It lives in the main program's memory.")
+    })
+
+    it('says nothing new for short names, for a name with no close one, or for the second write', () => {
+        expect(sentencesOf('x = 5\ny = x + 1\n')).toContain('y now holds 6.')
+        expect(sentencesOf('let count = 0\nwinner = "Ana"\n')).toContain('winner now holds "Ana".')
+        const sentences = sentencesOf('let count = 0\ncuont = 5\ncuont = 6\n')
+        expect(sentences.filter(sentence => sentence.startsWith('Careful'))).toHaveLength(1)
+        expect(sentences).toContain('cuont now holds 6.')
+    })
+})
+
+describe('a name that an object of JavaScript does not have', () => {
+    it('names the close one, and says that the case counts', () => {
+        const sentences = sentencesOf('const around = Math.pi * 2\n')
+        expect(sentences).toContain('Math.pi is undefined: Math has no pi. Did you mean PI? Upper and lower case letters count.')
+        expect(sentences).toContain('undefined * 2 is NaN: undefined is not a number.')
+    })
+
+    it('says so for a misspelled name', () => {
+        expect(sentencesOf('const most = Number.MAX_VALU\n')).toContain('Number.MAX_VALU is undefined: Number has no MAX_VALU. Did you mean MAX_VALUE?')
+    })
+
+    it('leaves a variable of the program with that name alone', () => {
+        expect(sentencesOf('const Math = { pi: 3 }\nconst half = Math.PI\n')).toContain('Math.PI is undefined: the object has no PI. Did you mean pi? Upper and lower case letters count.')
+    })
+})
+
+describe('an array given to Math.max', () => {
+    it('says that Math.max takes numbers, and how to spread the array', () => {
+        const sentences = sentencesOf('const scores = [3, 9, 4]\nconst best = Math.max(scores)\n')
+        expect(sentences).toContain('Math.max(scores) is NaN: Math.max takes numbers, not an array. Write Math.max(...scores).')
+    })
+
+    it('says so for Math.min and an array written in the call', () => {
+        expect(sentencesOf('const least = Math.min([4, 2])\n')).toContain('Math.min([4, 2]) is NaN: Math.min takes numbers, not an array. Write the numbers without [ ].')
+    })
+
+    it('says nothing new for a spread array, or an array of one number', () => {
+        expect(sentencesOf('const scores = [3, 9]\nconst best = Math.max(...scores)\n')).toContain('Math.max(...scores) is 9.')
+        expect(sentencesOf('const best = Math.max([4])\n')).toContain('Math.max([4]) is 4.')
+    })
+})

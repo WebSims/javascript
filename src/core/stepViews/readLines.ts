@@ -9,7 +9,7 @@ import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/
 import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
 import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
-import { explainError, suggestKey } from '@/core/stepViews/errorHelp'
+import { explainError, suggestBuiltinKey, suggestKey, suggestName } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
 import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
@@ -429,6 +429,14 @@ const getMemberKey = (expression: ESTree.MemberExpression, frame: FrameState): s
 
 // `user.name`: the value is read from the object the link points to, and flies from its row
 // into the code. The sentence names the part as the code writes it.
+// `cuont = 5` where no variable is named cuont makes a new variable, without a word. Said
+// only when a name the code does have comes close: then it is most likely a typing mistake.
+const warnOfNewName = (name: string, { before, memory }: Moment): string => {
+    if (!before || before.memorySnapshot.scopes.some(scope => Object.keys(scope.variables).includes(name))) return ''
+    const close = suggestName(memory, name)
+    return close && `Careful: this makes a new variable, ${name}.${close}`
+}
+
 const readMember = (tools: Tools, moment: Moment) => {
     const { src, show } = tools
     const { frame, node, memory, heap, value, note } = moment
@@ -449,6 +457,9 @@ const readMember = (tools: Tools, moment: Moment) => {
     if ((target?.type === 'number' || target?.type === 'boolean') && isMissing && key !== null) {
         note.sentence = `${text} is undefined: ${target.text} is ${TYPE_WORDS[target.type]}, and has no ${key}.`
     }
+    // `Math.pi`: an object of JavaScript's own, read under a name it does not have.
+    const missed = !target && isMissing && key !== null && expression.object.type === 'Identifier' ? suggestBuiltinKey(memory, expression.object.name, key) : undefined
+    if (missed !== undefined) note.sentence = `${text} is undefined: ${src(expression.object)} has no ${key}.${missed}`
     if (target?.ref === undefined || key === null) return
     const row = findRow(memory, target.ref, key)
     const held = heap[target.ref]
@@ -497,8 +508,9 @@ const SKIPS_EMPTY = ['forEach', 'map', 'filter', 'reduce', 'reduceRight', 'some'
 const readAnswer = ({ src }: Tools, { step, frame, value, heap, node }: Moment, call: ESTree.CallExpression): NativeAnswer => {
     const holder = call.callee.type === 'MemberExpression' ? frame.subs.get(rangeKey((call.callee.object as RangedNode).range)) : undefined
     const first = call.arguments[0] as ESTree.Node | undefined
-    const given = first && (frame.subs.get(rangeKey((first as RangedNode).range))?.text ?? (first.type === 'Literal' ? src(first) : undefined))
-    return { name: step.nativeCall as string, call, holder, given, value, heap, isAlone: isOnItsOwn(frame, node.range) }
+    const sub = first && frame.subs.get(rangeKey((first as RangedNode).range))
+    const given = first && (sub?.text ?? (first.type === 'Literal' ? src(first) : undefined))
+    return { name: step.nativeCall as string, call, holder, given, givenList: sub?.type === 'array', value, heap, isAlone: isOnItsOwn(frame, node.range) }
 }
 
 const describeSkipped = (expression: ESTree.Node, { frame, heap }: Moment): string => {
@@ -809,7 +821,7 @@ const readValue: Reader = (tools, moment) => {
         const change = step.memoryChange
         note.sentence = `${src(expression.left)} now holds ${held}.${describeResize(change, moment)}`
         if (expression.operator === '=' && expression.left.type === 'Identifier' && change.type === 'write_variable') {
-            note.sentence = describeHeld(expression.left.name, value, memory)
+            note.sentence = warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)
         } else if (expression.operator === '=' && expression.left.type === 'MemberExpression' && change.type === 'write_property') {
             note.sentence = describePropertyWrite(tools, moment, expression.left) + describeResize(change, moment)
         }
@@ -980,7 +992,9 @@ export const readExecuted: Reader = (tools, moment) => {
             // JavaScript's own words first, then what they mean in this program.
             const name = errorKind
             const message = String(error.properties.message.value)
-            const help = explainError({ name, message, node, memory, src: tools.src })
+            const [from, to] = (node as RangedNode).range
+            const around: [string, string] = [tools.code.slice(0, from).trimEnd().slice(-1), tools.code.slice(to).replace(/^[ \t]+/, '').charAt(0)]
+            const help = explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
             // The error comes from a call this line made, or from inside this statement.

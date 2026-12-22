@@ -82,9 +82,12 @@ export type Deciders = {
     // every piece of code inside a try, its catch or its finally, in the same function: an
     // error there may not end the function
     tried: Set<ESTree.Node>
+    // the value each name is made with (`const found = list.find(...)`): null for a name the
+    // code makes twice, gives another value later, or takes as a parameter
+    inits: Map<string, ESTree.Expression | null>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map() })
 
 // The statements that leave a case: the code does not run on into the next one.
 const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
@@ -98,6 +101,18 @@ const firstOf = (statements: ESTree.Statement[]): ESTree.Node | undefined => {
 const lastOf = (statements: ESTree.Statement[]): ESTree.Node | undefined => {
     const last = statements[statements.length - 1] as ESTree.Statement | undefined
     return last?.type === 'BlockStatement' ? lastOf(last.body) ?? last : last
+}
+
+// Notes the value a name is made with. `changed` takes the names the code gives a value later.
+const noteInit = (item: ESTree.Node, inits: Deciders['inits'], changed: Set<string>) => {
+    if (item.type === 'VariableDeclarator' && item.id.type === 'Identifier') {
+        inits.set(item.id.name, inits.has(item.id.name) ? null : item.init ?? null)
+    }
+    const target = item.type === 'AssignmentExpression' ? item.left : item.type === 'UpdateExpression' ? item.argument : undefined
+    if (target?.type === 'Identifier') changed.add(target.name)
+    if (item.type === 'FunctionDeclaration' || item.type === 'FunctionExpression' || item.type === 'ArrowFunctionExpression') {
+        for (const param of item.params) if (param.type === 'Identifier') inits.set(param.name, null)
+    }
 }
 
 // Notes the two mistakes a list of statements can show: a line under a `return` that stands
@@ -123,6 +138,7 @@ const findSlips = (item: ESTree.Node, deciders: Deciders) => {
 
 export const findDeciders = (program: ESTree.Node): Deciders => {
     const deciders = makeDeciders()
+    const changed = new Set<string>()
     // guard: the nearest try with a catch around the code, inside the same function
     const visit = (node: unknown, guard: ESTree.TryStatement | undefined, isTried: boolean) => {
         if (!node || typeof node !== 'object') return
@@ -138,6 +154,7 @@ export const findDeciders = (program: ESTree.Node): Deciders => {
         if (isTried) deciders.tried.add(item)
         if (item.type === 'ArrowFunctionExpression' && item.body.type !== 'BlockStatement') deciders.shorts.add(item.body)
         findSlips(item, deciders)
+        noteInit(item, deciders.inits, changed)
         if (item.type === 'TryStatement') {
             if (item.handler) deciders.catches.set(item.handler, item).set(item.handler.body, item)
             if (item.finalizer?.body.length) deciders.finals.set(item.finalizer.body[0], item)
@@ -153,6 +170,7 @@ export const findDeciders = (program: ESTree.Node): Deciders => {
         }
     }
     visit(program, undefined, false)
+    for (const name of changed) if (deciders.inits.has(name)) deciders.inits.set(name, null)
     return deciders
 }
 
