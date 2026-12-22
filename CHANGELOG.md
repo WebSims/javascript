@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.99.0 (2026-12-22)
+
+A new lesson, Nothing there: what undefined means, where it comes from, and the error it leads to.
+
+### New
+
+- **learn:** add a lesson on undefined (b610130)
+
 ## 2.98.0 (2026-12-22)
 
 A card keeps a trace of what ran: a loop that is over shows its number of rounds, and the code an if or a try did not run stays faded with its true or false mark.
