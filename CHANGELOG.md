@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.135.0 (2026-12-22)
+
+A new lesson, What is left over: the remainder sign, even and odd, and every third round of a loop.
+
+### New
+
+- **learn:** add a lesson on the remainder sign (4a423c0)
+
 ## 2.134.0 (2026-12-22)
 
 A copy made with ... shows each value flying from the first object into the new one, a phone moves to a new object that stands far under the code, and sentences say why two names for one object are equal.
