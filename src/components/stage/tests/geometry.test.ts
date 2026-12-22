@@ -20,6 +20,7 @@ import {
     getShelfSize,
     layoutShelf,
     layoutCalls,
+    findDetours,
     moveCamera,
     getRestLine, pageLines,
     routeAnswer,
@@ -455,6 +456,20 @@ describe('the ways values travel', () => {
         expect(path.startsWith('M 380 200 Q 300 200 300 180 L 300 150 C 300 100 100 100 100 50')).toBe(true)
     })
 
+    it('takes the line of a call straight down through the gaps on its way', () => {
+        const via = [{ x: 200, top: 100, bottom: 160 }]
+        // a bend to the gap, straight through it, and a bend to the card
+        expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 200 }, 0, via)).toBe('M 100 50 C 100 75 200 75 200 100 L 200 160 C 200 180 300 180 300 200')
+        // the bend above the arrow has half of the way from the last gap, not from the caller
+        expect(routeCallLine({ x: 100, y: 50 }, { x: 300, y: 230 }, 30, true, 5, via).turn).toBe(180)
+    })
+
+    it('sends an answer back up through the same gaps', () => {
+        const via = [{ x: 200, top: 100, bottom: 160 }]
+        const path = routeAnswer({ x: 380, y: 220 }, { x: 300, y: 200 }, { x: 100, y: 50 }, { x: 100, y: 20 }, 0, via)
+        expect(path).toBe('M 380 220 Q 300 220 300 200 C 300 180 200 180 200 160 L 200 100 C 200 75 100 75 100 50 L 100 20')
+    })
+
     it('throws a value in an arc that rises above both ends', () => {
         const [, , , bendY] = numbers(routeThrow({ x: 0, y: 100 }, { x: 200, y: 140 }))
         expect(bendY).toBeLessThan(100)
@@ -463,5 +478,34 @@ describe('the ways values travel', () => {
     it('throws just as high on a card that is drawn smaller', () => {
         const lift = (scale: number) => 100 * scale - numbers(routeThrow({ x: 0, y: 100 * scale }, { x: 300 * scale, y: 100 * scale }, scale))[3]
         expect(lift(0.5)).toBeCloseTo(lift(1) / 2)
+    })
+})
+
+describe('the lines of calls that stand in rows', () => {
+    // two rows of two cards, 100 wide, 40 apart: the gaps of the first row are at -20, 120 and 260
+    const room = (id: number, x: number, y: number) => ({ id, x, y, width: 100, height: 60, to: x + 50 })
+    const rows = [[room(1, 0, 0), room(2, 140, 0)], [room(3, 0, 100), room(4, 140, 100)]]
+
+    it('leaves the lines to the first row alone', () => {
+        const detours = findDetours(rows, 120, 40, 8)
+        expect(detours.get(1)).toBeUndefined()
+        expect(detours.get(2)).toBeUndefined()
+    })
+
+    it('sends a line to the second row through the gap nearest to its card', () => {
+        const [left, right] = [findDetours(rows, 120, 40, 8).get(3), findDetours(rows, 120, 40, 8).get(4)]
+        // both cards are as near to the middle gap as to an outer one: the caller's side wins,
+        // and the two lines run side by side, the left card's on the left
+        expect(left).toEqual([{ x: 116, top: 0, bottom: 60 }])
+        expect(right).toEqual([{ x: 124, top: 0, bottom: 60 }])
+    })
+
+    it('uses an outer gap when the caller stands on that side', () => {
+        expect(findDetours(rows, -100, 40, 8).get(3)).toEqual([{ x: -20, top: 0, bottom: 60 }])
+    })
+
+    it('goes round every row above', () => {
+        const three = [...rows, [room(5, 0, 200)]]
+        expect(findDetours(three, 120, 40, 8).get(5)?.map(part => [part.top, part.bottom])).toEqual([[0, 60], [100, 160]])
     })
 })
