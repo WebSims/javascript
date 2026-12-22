@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.157.0 (2026-12-22)
+
+Code that cannot run says what is wrong in plain words for 45 more slips: await in a function that is not async, a word of JavaScript used as a name, -> for an arrow, =< and <>, a : after an if, function or let inside a class, a comment that starts with # or one /, a case without its colon. Code with an await at its top level now shows its real mistake, not the await. And if (age => 18) gets a hint that => makes a function.
+
+### New
+
+- **engine:** hint at => written for >= in a test (d7ed8cd)
+- **editor:** say 45 more slips that stop the code in plain words (b9addb6)
+
 ## 2.156.0 (2026-12-22)
 
 A new lesson, Functions that call functions: a pile of waiting calls, and where an answer goes.
