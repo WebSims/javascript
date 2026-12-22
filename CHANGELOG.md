@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.149.0 (2026-12-22)
+
+Decisions and loops are two units now. Decisions has its own reading, puzzle, bug hunt and project.
+
+### New
+
+- **learn:** split decisions and loops into two units (9d44f64)
+
 ## 2.148.0 (2026-12-22)
 
 Text and array lookups say what their answer means: which places slice takes, what -1 from indexOf means, that replace changes only the first one.
