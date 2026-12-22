@@ -8,16 +8,16 @@ import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, g
 import { shuffle } from '@/lessons/shuffle'
 
 describe('the beginner path', () => {
-    it('has 29 lessons, each with its own id', () => {
-        expect(LESSONS).toHaveLength(29)
-        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(29)
+    it('has 30 lessons, each with its own id', () => {
+        expect(LESSONS).toHaveLength(30)
+        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(30)
         expect(getLesson('loops')?.title).toBe('Do it again')
         expect(getLesson('nope')).toBeUndefined()
         expect(getLessonNumber('variables')).toBe(1)
     })
 
     it('is cut into units that hold every lesson once', () => {
-        expect(UNITS.map(unit => unit.lessons.length)).toEqual([5, 3, 4, 3, 3, 4, 4, 3])
+        expect(UNITS.map(unit => unit.lessons.length)).toEqual([5, 3, 4, 4, 3, 4, 4, 3])
         expect(new Set(UNITS.map(unit => unit.id)).size).toBe(UNITS.length)
         expect(UNITS.flatMap(unit => unit.lessons)).toEqual(LESSONS)
         expect(LESSONS[0].id).toBe('variables')

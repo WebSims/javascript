@@ -20,6 +20,10 @@ type ChoiceExerciseProps = ExerciseProps<ChoiceQuestion, string> & {
     isStacked?: boolean
 }
 
+// How many letters an answer may have to stand in a row of 2, 3 or 4 answers on the
+// narrowest phone (320 px wide).
+const ROW_LETTERS: Record<number, number> = { 2: 11, 3: 6, 4: 3 }
+
 // Pick one answer of a few. A press only picks: the Check button decides.
 const ChoiceExercise: React.FC<ChoiceExerciseProps> = ({ question, pick, isOpen, isCompact, isStacked = false, onPick }) => {
     useHotkeys('1, 2, 3, 4', event => {
@@ -27,8 +31,13 @@ const ChoiceExercise: React.FC<ChoiceExerciseProps> = ({ question, pick, isOpen,
         if (choice) onPick(choice)
     }, { enabled: isOpen }, [question, onPick])
 
+    // On a small screen, short answers in code stand side by side. An answer that would not fit
+    // on one line in its column sends all of them below each other.
+    const longest = Math.max(...question.choices.map(choice => choice.length))
+    const isRow = isCompact && !question.inWords && !isStacked && longest <= (ROW_LETTERS[question.choices.length] ?? 0)
+
     return (
-        <div role='group' aria-label='Answers' className={cn('grid gap-2', isCompact && !question.inWords && !isStacked && 'auto-cols-fr grid-flow-col')}>
+        <div role='group' aria-label='Answers' className={cn('grid', isCompact && !isRow ? 'gap-1.5' : 'gap-2', isRow && 'auto-cols-fr grid-flow-col')}>
             {question.choices.map((choice, index) => {
                 const isAnswer = choice === question.answer
                 const isPicked = choice === pick
@@ -41,7 +50,9 @@ const ChoiceExercise: React.FC<ChoiceExerciseProps> = ({ question, pick, isOpen,
                         onClick={() => onPick(choice)}
                         data-mark={isOpen ? undefined : isAnswer ? 'right' : isPicked ? 'wrong' : undefined}
                         className={cn(
-                            'flex min-h-11 items-center gap-3 rounded-xl border-2 border-b-4 bg-white px-3 py-1.5 text-left text-slate-900 outline-none transition-colors',
+                            'flex items-center gap-3 rounded-xl border-2 border-b-4 bg-white px-3 py-1.5 text-left text-slate-900 outline-none transition-colors',
+                            // answers below each other on a small screen are a little lower, so the links under them stay in view
+                            isCompact && !isRow ? 'min-h-10' : 'min-h-11',
                             isCompact && 'text-sm',
                             !question.inWords && 'font-code font-medium',
                             isOpen && !isPicked && 'border-slate-200 hover:border-blue-300 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-300 active:translate-y-0.5 active:border-b-2',

@@ -74,6 +74,10 @@ export const WORDS: Record<string, Word[]> = {
         { name: 'parameter', means: 'The box in the brackets of a function, like `n`. Each call fills it.' },
         { name: 'argument', means: 'The value a call hands over, like the `4` in `double(4)`.' },
     ],
+    inputs: [
+        { name: 'positional', means: 'Matched by place, not by name: the first value of a call goes to the first parameter.' },
+        { name: 'signature', means: 'The name of a function with its parameters: `fullName(first, last)`.' },
+    ],
     helpers: [
         { name: 'caller', means: 'The code that called a function. The answer goes back to it.' },
         { name: 'helper function', means: 'A small function that other functions call for a part of their work.' },

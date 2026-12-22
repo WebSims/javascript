@@ -12,6 +12,7 @@ const TAUGHT: [name: string, mark: RegExp, lessonId: string][] = [
     ['a while loop', /\bwhile \(/, 'while'],
     ['break', /\bbreak\b/, 'break'],
     ['a function', /\bfunction \w+\(/, 'functions'],
+    ['a function with two inputs', /\bfunction \w+\(\w+, /, 'inputs'],
     ['a call inside a call', /\b\w+\(\w+\(/, 'helpers'],
     ['a list', /= \[/, 'lists'],
     ['for...of', /\bfor \(let \w+ of /, 'each'],

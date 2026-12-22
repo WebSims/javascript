@@ -1123,6 +1123,87 @@ ___
     },
 }
 
+const INPUTS: Lesson = {
+    id: 'inputs',
+    title: 'More than one input',
+    summary: 'Hand a function two values, and see why their order counts.',
+    words: ['(a, b)', 'order'],
+    code: `function fullName(first, last) {
+  return first + " " + last
+}
+let last = "Lee"
+let first = "Ann"
+let name = fullName(first, last)
+let odd = fullName(last, first)
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'A function can take more than one input. The boxes in its brackets are separated by commas, and so are the values of a call.',
+        },
+        {
+            at: { on: 'let name = fullName(first, last)' },
+            say: 'The main program has two boxes of its own: `last` holds "Lee" and `first` holds "Ann". Now it calls `fullName` and hands over two values.',
+            question: {
+                kind: 'choice',
+                ask: 'Which box of the function gets "Ann"?',
+                choices: ['first', 'last', 'name'],
+                answer: 'first',
+                why: 'The values go into the boxes in order. "Ann" is the first value of the call, so it goes into the first box of the function.',
+            },
+        },
+        {
+            at: { on: 'let odd = fullName(last, first)' },
+            say: '`name` holds "Ann Lee". Now look closely at the next call. The two names stand in the other order: `last`, then `first`.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `odd` hold?',
+                choices: ['"Ann Lee"', '"Lee Ann"', '"Lee Lee"'],
+                answer: '"Lee Ann"',
+                why: 'Only the **order** counts. The first value of the call is "Lee", so it goes into the first box of the function, whatever that box is called. The names in the call do not matter.',
+                proof: { variable: 'odd', value: '"Lee Ann"' },
+            },
+        },
+        {
+            at: { on: 'return first + " " + last', visit: 2 },
+            say: 'Look at the card of this call: here `first` holds "Lee" and `last` holds "Ann". In the main program it is the other way around. They are different boxes with the same names.',
+        },
+        {
+            at: { on: 'let odd = fullName(last, first)', step: 'executed' },
+            say: 'The same function and the same two texts, in another order: another answer.',
+            question: {
+                kind: 'choice',
+                ask: 'What would `fullName("Mr", first)` give back here?',
+                choices: ['"Mr Ann"', '"Ann Mr"', '"Mr Lee"'],
+                answer: '"Mr Ann"',
+                why: 'The first value is the text "Mr". The second is what `first` holds in the main program: "Ann". They go into the function in that order.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'When you call a function, check the order of its inputs. A wrong order is a common mistake, and no error message warns you.',
+        },
+    ],
+    learned: [
+        'A function can have several inputs, separated by commas.',
+        'A call hands over its values in order: the first value goes into the first box.',
+        'The names in the call do not matter. Only the order does.',
+        'A wrong order gives a wrong answer, without an error.',
+    ],
+    challenge: {
+        task: 'Finish `pay`: it gives back what you have, minus the cost. Make `rest` end as 6.',
+        hint: 'In the call, 10 comes first, so it goes into `have`. The 4 goes into `cost`.',
+        goal: { variable: 'rest', equals: '6' },
+        template: `function pay(have, cost) {
+  return ___
+}
+let rest = pay(10, 4)
+`,
+        tiles: ['cost', '-', 'have', '+', 'pay'],
+        answer: ['have', '-', 'cost'],
+    },
+}
+
 const HELPERS: Lesson = {
     id: 'helpers',
     title: 'Functions that call functions',
@@ -2415,7 +2496,7 @@ export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], reading: VALUES_READING, puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
     { id: 'choices', title: 'Decisions', summary: 'Code that picks a way.', lessons: [DECISIONS, LOGIC, CHAINS], reading: CHOICES_READING, puzzle: CHOICES_PUZZLE, bug: CHOICES_BUG, project: CHOICES_PROJECT },
     { id: 'flow', title: 'Loops', summary: 'Code that repeats.', lessons: [LOOPS, REMAINDER, WHILE, BREAK], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
-    { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE, HELPERS], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
+    { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE, INPUTS, HELPERS], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and text', summary: 'Many values under one name, and what text can do.', lessons: [LISTS, EACH, STRINGS], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'objects', title: 'Objects', summary: 'Things with details, and things that can do something.', lessons: [OBJECTS, RECORDS, METHODS, NOTHING], reading: OBJECTS_READING, puzzle: OBJECTS_PUZZLE, bug: OBJECTS_BUG, project: OBJECTS_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
