@@ -212,6 +212,10 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
     // Arrow keys and presentation clickers (Page Up / Page Down) move one step
     useHotkeys('right, pagedown', () => !isDisabled && stepForward(), { preventDefault: true }, [isDisabled, stepForward])
     useHotkeys('left, pageup', () => !isDisabled && stepBackward(), { preventDefault: true }, [isDisabled, stepBackward])
+    // Home and End go to the first and the last step, as on any slider. Only in the playground:
+    // a lesson is a page that scrolls, and the two keys scroll it.
+    useHotkeys('home', () => !isDisabled && changeStep(0), { preventDefault: true, enabled: isFree }, [isDisabled, changeStep])
+    useHotkeys('end', () => !isDisabled && changeStep(totalSteps - 1), { preventDefault: true, enabled: isFree }, [isDisabled, changeStep, totalSteps])
     // With Shift, a whole call is one step: a long run has far too many steps to take one by one
     useHotkeys('shift+right', () => !isDisabled && stepOver(), { preventDefault: true }, [isDisabled, stepOver])
     useHotkeys('shift+up', () => !isDisabled && stepOut(), { preventDefault: true }, [isDisabled, stepOut])

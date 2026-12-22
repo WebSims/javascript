@@ -207,6 +207,9 @@ const StepSlider: React.FC = () => {
                     max={steps.length > 0 ? steps.length - 1 : 0}
                     step={1}
                     aria-label='Step of the run'
+                    // The keys of a slider, while it has the focus: arrows, Page Up and Down,
+                    // Home and End. The pointer is taken by the layer above.
+                    onValueChange={([index]) => changeStep(index)}
                     aria-valuetext={`Step ${currentStep.index + 1} of ${steps.length}`}
                     className={cn(
                         'pointer-events-none w-full absolute left-0 right-0 top-1/2 -translate-y-1/2 z-30 px-2.5',
