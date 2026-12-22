@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, listRowKeys, readDialog } from '@/core/stepViews/values'
+import { errorName, formatHeld, isGlobalObject, formatPrint, formatSaid, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, listRowKeys, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces, sayPromise } from '@/core/stepViews/words'
@@ -120,7 +120,9 @@ export const readExecuting: Reader = (tools, moment) => {
             : lost ? `Careful: return is alone on its line, so it gives back nothing. ${nameLost(lost, src)} never runs.`
                 : 'Next: stop and give back nothing.'
     } else if (statement.type === 'ExpressionStatement') {
-        note.sentence = `Next: run ${src(statement.expression)}.`
+        // A very long line is on the screen, marked: the sentence does not read it out.
+        const written = src(statement.expression)
+        note.sentence = written.length > 2 * MAX_QUOTE ? 'Next: run this line.' : `Next: run ${written}.`
     } else if (statement.type === 'ForStatement') {
         note.sentence = statement.test ? `Next: a for loop. It repeats while ${src(statement.test)}.` : 'Next: a for loop.'
     } else if (statement.type === 'WhileStatement') {
@@ -459,8 +461,8 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
     const old = change.type === 'write_variable'
         ? findVariable(before.memorySnapshot, change.scopeId, change.variableName)
         : findProperty(before.memorySnapshot, change.ref, change.property)
-    const oldText = formatValue(old, before.memorySnapshot.heap)
-    const newText = formatValue(change.value, heap)
+    const oldText = formatSaid(old, before.memorySnapshot.heap)
+    const newText = formatSaid(change.value, heap)
     const ownerId = change.type === 'write_variable' ? findOwner(frames, step, change.scopeIndex, change.scopeId) : undefined
     // a variable of another card: said where it lives, like a read says where it was found
     const owner = frames.find(item => item.id === ownerId)
@@ -492,6 +494,12 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right) || noStart)
         // An answer that needs a why, like "03" for 0 + '3', gets the room of the first sentence.
         note.sentence = told === plain ? `${meaning}${plain.slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}` : `${told} ${holds}`
+        // A long text that grows: the sentence does not write it out three times.
+        const grown = change.value.type === 'primitive' && typeof change.value.value === 'string' ? change.value.value : undefined
+        if (operator === '+' && grown !== undefined && old?.type === 'primitive' && typeof old.value === 'string' && grown.length > MAX_QUOTE && told === plain) {
+            const added = right.length <= MAX_QUOTE / 2 ? right : src(expression.right).length <= MAX_QUOTE / 2 ? src(expression.right) : 'the right side'
+            note.sentence = `${written.length <= MAX_QUOTE / 2 ? written : 'This line'} adds ${added} to the end of ${name}. ${name} now has ${grown.length.toLocaleString('en-US')} letters${where}.`
+        }
     }
     const to: Anchor | null = change.type === 'write_property'
         ? findRow(memory, change.ref, change.property)
@@ -613,7 +621,7 @@ const warnOfNamedKey = ({ src }: Tools, { memory, heap }: Moment, expression: ES
     const object = heap[ref]
     if (held?.type === 'primitive' && (typeof held.value === 'string' || typeof held.value === 'number')) {
         const isKey = object?.type === 'array' ? typeof held.value === 'number' && held.value in object.elements : Object.prototype.hasOwnProperty.call(object?.properties ?? {}, String(held.value))
-        if (isKey) return ` To use the variable ${name}, which holds ${formatValue(held, heap)}, write ${holder}[${name}].`
+        if (isKey) return ` To use the variable ${name}, which holds ${formatSaid(held, heap)}, write ${holder}[${name}].`
     }
     if (name === 'length' && object?.type === 'object' && !object.kind) return ` Only arrays and texts have a length. For the number of properties, write Object.keys(${holder}).length.`
     return ''
@@ -900,9 +908,11 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = describeDialog(dialog[1], dialog[0], dialog[2])
     } else if (isPrint) {
         const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
-        const line = entry ? formatPrint(entry.values, heap) : ''
+        const printed = entry ? formatPrint(entry.values, heap) : ''
+        // The whole line is on the screen: the sentence says how a long one starts.
+        const line = printed.length <= 2 * MAX_QUOTE ? printed : `${printed.slice(0, MAX_QUOTE).trimEnd()}…`
         note.sentence = describePrint(step.nativeCall as string, line, entry?.type === 'table')
-            ?? (line ? `Print ${line} on the screen.` : 'Print an empty line on the screen.')
+            ?? (line ? `Print ${line} on the screen${line === printed ? '' : `, ${printed.length.toLocaleString('en-US')} letters in all`}.` : 'Print an empty line on the screen.')
     } else if (step.nativeCall) {
         // `new Error("no")`: said like any other object that is made
         const made = step.memoryChange.type === 'create_heap_object' && value?.type === 'reference' ? heap[value.ref] : undefined
@@ -986,6 +996,12 @@ const readValue: Reader = (tools, moment) => {
         const sides: [Side, Side] = [sideOf(frame, expression.left), sideOf(frame, expression.right)]
         const reason = expression.left.type === 'PrivateIdentifier' ? '' : warnOfPromiseSide(tools, moment, expression.operator, expression.left, expression.right)
         note.sentence = describeBinary(expression.operator, left, right, moment.valueText, sides, reason || explainComparison(expression, sides, [left, right], src))
+        // Two texts joined into a long one: each side is said short, and the answer by its length.
+        const joined = value?.type === 'primitive' && typeof value.value === 'string' ? value.value : undefined
+        if (expression.operator === '+' && joined !== undefined && joined.length > MAX_QUOTE && !reason && sides.every(side => side?.type === 'string' || side?.type === 'number')) {
+            const say = (part: ESTree.Node, text: string, side: string) => text.length <= MAX_QUOTE / 2 ? text : src(part).length <= MAX_QUOTE / 2 ? src(part) : `the ${side} side`
+            note.sentence = `${say(expression.left, left, 'left')} + ${say(expression.right, right, 'right')} joins the two: a text of ${joined.length.toLocaleString('en-US')} letters.`
+        }
     } else if (isCall && bare !== undefined && value?.type === 'primitive' && value.value === undefined) {
         // The function has no return. Where the line needs the answer, that is most likely a mistake.
         note.sentence = isOnItsOwn(frame, node.range)
@@ -1066,7 +1082,7 @@ const readValue: Reader = (tools, moment) => {
         }
     } else if (expression.type === 'ThisExpression' && value?.type === 'reference' && heap[value.ref]?.wraps !== undefined) {
         // A function that is not strict gets a plain value as an object: kind.call("hi").
-        note.sentence = `this is ${moment.valueText}, an object that holds ${formatValue({ type: 'primitive', value: heap[value.ref].wraps }, heap)}.`
+        note.sentence = `this is ${moment.valueText}, an object that holds ${formatSaid({ type: 'primitive', value: heap[value.ref].wraps }, heap)}.`
     } else if (readMade(tools, moment)) {
         // the sentence and the flights are noted
     } else if (isFunction) {
@@ -1246,7 +1262,7 @@ export const readExecuted: Reader = (tools, moment) => {
     } else if (statement.type === 'ClassDeclaration') {
         note.sentence = describeClass(statement, tools.src)
     } else if ((statement as ESTree.Node).type === 'PropertyDefinition' && step.memoryChange.type === 'write_property') {
-        note.sentence = `${keyLabel(String(step.memoryChange.property))} is set to ${formatValue(step.memoryChange.value, heap)}.`
+        note.sentence = `${keyLabel(String(step.memoryChange.property))} is set to ${formatSaid(step.memoryChange.value, heap)}.`
     } else if (step.bubbleUp === 'throw') {
         const change = step.memoryChange
         const error = change.type === 'create_heap_object' ? change.value : null

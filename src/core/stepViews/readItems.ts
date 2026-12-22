@@ -1,7 +1,7 @@
 import { Heap, JSValue } from '@/core/types'
 import type { HeapItem } from '@/core/stepViews/types'
 import type { Reading, StepNote } from '@/core/stepViews/reading'
-import { formatValue, isTaken } from '@/core/stepViews/values'
+import { formatSaid, isTaken } from '@/core/stepViews/values'
 
 // A built-in like map, filter or reduce calls a function once for each item of an array. The
 // sentences say which item a call is for, what the built-in does with the answer, and what
@@ -54,7 +54,7 @@ export const readItemCall = (calledBy: string | undefined, values: JSValue[], he
     if (values.length !== (isReduce ? 4 : 3)) return null
     const [item, index, list] = isReduce ? values.slice(1) : values
     if (list.type !== 'reference' || heap[list.ref]?.type !== 'array' || index.type !== 'primitive' || typeof index.value !== 'number') return null
-    const text = formatValue(item, heap)
+    const text = formatSaid(item, heap)
     return { method: calledBy, ref: list.ref, index: index.value, at: isReduce ? 1 : 0, item: text.length <= MAX_ITEM ? text : undefined }
 }
 

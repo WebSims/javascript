@@ -98,22 +98,54 @@ describe('a value too long to write out', () => {
         return steps.map((_, index) => views.at(index)?.sentence ?? '')
     }
 
-    it('shows the first 100 items of an array, and how many more there are', () => {
+    it('prints the first 100 items of an array, and how many more there are', () => {
         const code = 'const list = Array.from({ length: 250 }, (_, i) => i)\nconsole.log(list)\n'
         const steps = runEngine(code)
         const view = createStepViews(steps, code).at(steps.length - 1)
         expect(view?.output[0]).toBe(`[${Array.from({ length: 100 }, (_, i) => i).join(', ')}, … 150 more]`)
-        expect(sentencesOf('const list = Array.from({ length: 100 }, (_, i) => i)\nconsole.log(list)\n').join(' ')).not.toContain('more]')
+        const whole = 'const list = Array.from({ length: 100 }, (_, i) => i)\nconsole.log(list)\n'
+        expect(createStepViews(runEngine(whole), whole).at(runEngine(whole).length - 1)?.output[0]).not.toContain('more]')
     })
 
-    it('shows the first 1,000 letters of a text in a sentence', () => {
-        const sentences = sentencesOf('const long = "ab".repeat(1500)\n')
-        expect(sentences).toContain(`long now holds "${'ab'.repeat(500)}"… 2,000 more letters.`)
+    it('says the first 10 items of a long array in a sentence, and a shorter one whole', () => {
+        const sentences = sentencesOf('const list = Array.from({ length: 50 }, (_, i) => i * 2)\nconst months = Array.from({ length: 12 }, (_, i) => i + 1)\nconst count = list.length\n')
+        expect(sentences).toContain('list now holds a link to [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, … 40 more].')
+        expect(sentences).toContain('list is a link to [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, … 40 more].')
+        expect(sentences).toContain('months now holds a link to [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].')
     })
 
-    it('prints a long text whole', () => {
+    it('says the first 10 properties of a big object', () => {
+        const sentences = sentencesOf('const big = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ["k" + i, i]))\n')
+        expect(sentences).toContain('big now holds a link to { k0: 0, k1: 1, k2: 2, k3: 3, k4: 4, k5: 5, k6: 6, k7: 7, k8: 8, k9: 9, … 10 more }.')
+    })
+
+    it('says the first 100 letters of a long text in a sentence, and a shorter one whole', () => {
+        const sentences = sentencesOf('const long = "ab".repeat(1500)\nconst line = "ab".repeat(60)\n')
+        expect(sentences).toContain(`long now holds "${'ab'.repeat(50)}"… 2,900 more letters.`)
+        expect(sentences).toContain(`line now holds "${'ab'.repeat(60)}".`)
+    })
+
+    it('says a text that grows long by its length, not three times over', () => {
+        const sentences = sentencesOf('let out = ""\nfor (let row = 1; row <= 3; row++) {\n  out += "*".repeat(row * 14) + "!"\n}\n')
+        expect(sentences).toContain('"" + "**************!" is "**************!", so out now holds "**************!".')
+        expect(sentences).toContain('This line adds "*".repeat(row * 14) + "!" to the end of out. out now has 87 letters.')
+        const joined = sentencesOf('const line = "The quick brown fox jumps over the lazy dog and keeps running"\nconst both = line + " " + line\nconst short = "a" + "b"\n')
+        expect(joined).toContain('line + " " joins the two: a text of 62 letters.')
+        expect(joined).toContain('line + " " + line joins the two: a text of 123 letters.')
+        expect(joined).toContain('"a" + "b" is "ab".')
+    })
+
+    it('does not read out a very long line', () => {
+        const sentences = sentencesOf('console.log((0.1).toFixed(20).length, (1.005).toFixed(2), (25).toString().padStart(5, "0"), Number("1,000"), Number(""), Number(" "))\nconsole.log("a line of code that is long but not too long to say", 1 + 1)\n')
+        expect(sentences).toContain('Next: run this line.')
+        expect(sentences).toContain('Next: run console.log("a line of code that is long but not too long to say", 1 + 1).')
+    })
+
+    it('prints a long text whole, and says how it starts', () => {
         const code = 'console.log("ab".repeat(1500))\n'
         const steps = runEngine(code)
         expect(createStepViews(steps, code).at(steps.length - 1)?.output[0]).toBe('ab'.repeat(1500))
+        expect(sentencesOf(code)).toContain(`Print ${'ab'.repeat(30)}… on the screen, 3,000 letters in all.`)
+        expect(sentencesOf('console.log("ab".repeat(60))\n')).toContain(`Print ${'ab'.repeat(60)} on the screen.`)
     })
 })
