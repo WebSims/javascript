@@ -189,7 +189,7 @@ describe('a built-in whose answer is not what the code seems to ask for', () => 
 
     it('says nothing more where the answer is kept, or where the method changes the array', () => {
         const sentences = sentencesOf('let name = "ana"\nname = name.toUpperCase()\nconst nums = [2, 1]\nconst rest = nums.slice(1)\nnums.reverse()\n')
-        expect(sentences).toContain('"ana".toUpperCase() is "ANA".')
+        expect(sentences).toContain('"ana".toUpperCase() is "ANA": a new text in capital letters.')
         expect(sentences).toContain('nums.slice(1) is [1].')
         expect(sentences).toContain('nums.reverse() turns the order of nums around. No new array is made.')
         expect(sentences.join(' ')).not.toContain('nothing keeps it')
@@ -200,7 +200,7 @@ describe('a built-in whose answer is not what the code seems to ask for', () => 
         expect(sentences).toContain('parseInt("abc") is NaN: "abc" does not start with a number.')
         expect(sentences).toContain('Number("12px") is NaN: "12px" is not a number.')
         expect(sentences).toContain('parseFloat("x1") is NaN: "x1" does not start with a number.')
-        expect(sentences).toContain('Number("12") is 12.')
+        expect(sentences).toContain('Number("12") is 12: the text turned into a number.')
     })
 })
 

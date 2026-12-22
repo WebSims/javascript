@@ -641,6 +641,15 @@ const readMember = (tools: Tools, moment: Moment) => {
         const place = /^\d+$/.test(key) ? `[${key}]` : /^[A-Za-z_$][\w$]*$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`
         note.sentence = `${text} is ${src(expression.object)}${place} here: ${formatHeld(value, heap)}.`
     }
+    // `word.length` and `word[0]`: what the number counts, and that a text has places too.
+    const count = key === 'length' && value?.type === 'primitive' && typeof value.value === 'number' ? value.value : null
+    if (isShown && count !== null && target?.type === 'string') {
+        note.sentence = `${text} is ${count}: the text has ${count === 1 ? '1 character' : `${count} characters`}.`
+    } else if (isShown && count !== null && target?.type === 'array') {
+        note.sentence = `${text} is ${count}: the array has ${count === 1 ? '1 item' : `${count} items`}.`
+    } else if (isShown && target?.type === 'string' && key !== null && /^\d+$/.test(key) && value?.type === 'primitive' && typeof value.value === 'string') {
+        note.sentence = note.sentence.replace(/\.$/, `, the character at place ${key} of the text.`)
+    }
     const isMissing = value?.type === 'primitive' && value.value === undefined
     if (target?.type === 'string' && isMissing && key !== null && !/^\d+$/.test(key)) {
         note.sentence = `${text} is undefined: a text has no ${key}.${suggestKey(memory, { type: 'primitive', value: '' }, key)}`
@@ -921,7 +930,7 @@ const readValue: Reader = (tools, moment) => {
         else if (!readNative(tools, moment, before)) {
             const said = describeNative(step.nativeCall, before, moment.valueText)
             // A plain "… is …" can say why the answer is not what the code seems to ask for.
-            const hint = said === null && expression.type === 'CallExpression' ? explainNative(readAnswer(tools, moment, expression)) : ''
+            const hint = said === null && expression.type === 'CallExpression' ? explainNative(readAnswer(tools, moment, expression), () => moment.valueText) : ''
             if (said !== null || expression.type !== 'CallExpression' || !readArrayChange(tools, moment, expression, before, isOnItsOwn(frame, node.range), hint)) {
                 note.sentence = said ?? describeItemsAnswer(step.nativeCall, value, moment.valueText, heap) ?? describeAnswer(expression, before, moment.valueText, src)
                 if (hint) note.sentence = note.sentence.replace(/\.$/, hint)
@@ -1107,8 +1116,40 @@ const readValue: Reader = (tools, moment) => {
         // `role === "admin" || "owner"`: the mistake shows when the lone value is the answer.
         note.sentence = `Careful: the right side is only ${src(expression.right)}, not a comparison, so the answer is ${moment.valueText}. To compare both, ${adviseSecondTest(expression, src)}.`
     } else {
-        note.sentence = `${before} is ${moment.valueText}.`
+        note.sentence = `${before} is ${moment.valueText}.${explainPlain(tools, moment)}`.replace(/\.:/, ':')
     }
+}
+
+// Why a small sign gave its answer, where the sentence would only say "x is y": typeof, a !
+// before a value that is no true or false, and a ||, && or ?? after a value written as it is.
+// It starts with ':' to take the place of the full stop. '' when the answer needs no word.
+const explainPlain = ({ src }: Tools, { node, frame, value }: Moment): string => {
+    const expression = node as ESTree.Expression
+    if (expression.type === 'UnaryExpression' && expression.operator === 'typeof' && value?.type === 'primitive') {
+        const side = sideOf(frame, expression.argument)
+        if (value.value === 'string') return ': "string" is JavaScript\'s word for a text.'
+        if (value.value === 'boolean') return ': "boolean" is JavaScript\'s word for true or false.'
+        if (value.value === 'object' && side?.type === 'null') return ': null is no object, but typeof has always said so.'
+        if (value.value === 'object' && side?.type === 'array') return ': an array is a kind of object. Array.isArray tells them apart.'
+        return ''
+    }
+    if (expression.type === 'UnaryExpression' && expression.operator === '!') {
+        const side = sideOf(frame, expression.argument)
+        const held = frame.subs.get(rangeKey((expression.argument as RangedNode).range))?.text ?? src(expression.argument)
+        if (!side || side.type === 'boolean' || value?.type !== 'primitive' || held.length > MAX_QUOTE / 2) return ''
+        return `: ${held} counts as ${value.value ? 'false' : 'true'}, and ! turns that around.`
+    }
+    if (expression.type === 'LogicalExpression' && expression.left.type === 'Literal' && value) {
+        const left = src(expression.left)
+        const { operator } = expression
+        const held = (expression.left as ESTree.Literal).value
+        if (left.length > MAX_QUOTE / 2 || 'regex' in expression.left) return ''
+        if (operator === '??') return held === null ? `: ${left} is no value, so ?? takes the right side.` : `: ${left} is a value, so ?? stops there.`
+        const goesOn = operator === '||' ? !held : !!held
+        const counts = typeof held === 'boolean' ? `${left} is ${left}` : `${left} counts as ${held ? 'true' : 'false'}`
+        return `: ${counts}, so ${operator} ${goesOn ? 'takes the right side' : 'stops there'}.`
+    }
+    return ''
 }
 
 // A statement has run.

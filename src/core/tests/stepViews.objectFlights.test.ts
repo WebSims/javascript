@@ -111,7 +111,7 @@ const copy = [...list]
 `)
 
     it('flies nothing for the length of an array or a text', () => {
-        expect(findView(views, 'list.length is').sentence).toBe('list.length is 2.')
+        expect(findView(views, 'list.length is').sentence).toBe('list.length is 2: the array has 2 items.')
         expect(findView(views, 'list.length is').flights).toEqual([])
         expect(findView(views, 'word.length is').flights).toEqual([])
     })
