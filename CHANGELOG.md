@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.154.0 (2026-12-22)
+
+Nine mistakes with classes, promises and maps get help where they show: a getter that is called, a static method called on an object, name = name in a constructor, a #private field read from outside, a promise that never gets a value, a then without return, forEach with an async function, a map written like an object, and a JSON text read like an object.
+
+### New
+
+- **core:** help for mistakes with classes, promises and maps (262cf19)
+
 ## 2.153.0 (2026-12-22)
 
 Lists and objects are two units now. Objects has its own reading, puzzle, bug hunt and project.
