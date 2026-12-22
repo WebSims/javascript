@@ -284,7 +284,7 @@ const LearnPage: React.FC = () => {
                                                 'relative flex size-12 items-center justify-center rounded-full border-4 text-lg font-bold shadow-sm lg:size-14',
                                                 isDone && 'border-blue-700 bg-blue-700 text-white',
                                                 isNext && 'border-blue-600 bg-white text-blue-700',
-                                                !isDone && !isNext && 'border-slate-300 bg-white text-slate-400',
+                                                !isDone && !isNext && 'border-slate-300 bg-white text-slate-500',
                                             )}
                                         >
                                             {isDone ? <CheckIcon aria-hidden='true' className='size-6' strokeWidth={3} /> : index + 1}

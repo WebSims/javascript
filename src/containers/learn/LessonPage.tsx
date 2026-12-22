@@ -43,24 +43,25 @@ const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
     // A small screen is all lesson: no header, and a small player. The card has its own way out.
     if (!isDesktop) {
         return (
-            <div className='h-dvh'>
+            <main className='h-dvh'>
+                <h1 className='sr-only'>{lesson.title}</h1>
                 <RunMode quietSteps={quietSteps} player={<LessonPlayer />} isTight>
                     <LessonPanel run={run} isCompact />
                 </RunMode>
-            </div>
+            </main>
         )
     }
 
     return (
         <MainLayout headerActions={allLessons}>
-            <div className='flex h-full'>
+            <main className='flex h-full'>
                 <div className='w-96 shrink-0'>
                     <LessonPanel run={run} isCompact={false} />
                 </div>
                 <div className='min-w-0 flex-1'>
                     <RunMode quietSteps={quietSteps} />
                 </div>
-            </div>
+            </main>
         </MainLayout>
     )
 }

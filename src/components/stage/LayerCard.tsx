@@ -320,9 +320,9 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                             className='flex items-center gap-3 px-4 transition-colors duration-500'
                             style={{ height: CARD.header, backgroundColor: color.backgroundColor, color: color.textColor }}
                         >
-                            <h3 data-title='' className={cn('min-w-0 truncate text-lg font-bold', layer.depth > 0 && 'font-code')}>
+                            <h2 data-title='' className={cn('min-w-0 truncate text-lg font-bold', layer.depth > 0 && 'font-code')}>
                                 {shorten(layer.title, MAX_TITLE_LENGTH)}
-                            </h3>
+                            </h2>
                             <span className='ml-auto shrink-0'>
                                 <Status layer={layer} isOver={isOver} />
                             </span>

@@ -8,6 +8,7 @@ import Coach from '@/components/learn/Coach'
 import LessonPlayer from '@/components/learn/LessonPlayer'
 import ProjectPanel from '@/components/learn/ProjectPanel'
 import { SimulatorProvider } from '@/contexts/SimulatorContext'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { useResponsive } from '@/hooks/useResponsive'
 import { useProjectVoice } from '@/containers/learn/useExtraVoice'
 import { useProjectRun } from '@/containers/learn/useProjectRun'
@@ -16,6 +17,7 @@ import { Project } from '@/lessons/types'
 
 const ProjectRoom: React.FC<{ project: Project, unitNumber: number }> = ({ project, unitNumber }) => {
     const { isDesktop } = useResponsive()
+    usePageTitle(project.title, `Unit ${unitNumber} project`, 'Lessons')
     const run = useProjectRun(project)
     const { replay } = useProjectVoice(run)
     // a narrow screen shows the code or the run, not both
@@ -30,13 +32,14 @@ const ProjectRoom: React.FC<{ project: Project, unitNumber: number }> = ({ proje
 
     if (!isDesktop) {
         return (
-            <div className='h-dvh'>
+            <main className='h-dvh'>
+                <h1 className='sr-only'>{project.title}</h1>
                 {hasCanvas && isWatching ? (
                     <RunMode player={<LessonPlayer />} isTight isRecordedOnly>
                         <ProjectPanel run={run} unitNumber={unitNumber} view='watch' onCheck={handleCheck} onWrite={() => setIsWatching(false)} onReplay={replay} />
                     </RunMode>
                 ) : <ProjectPanel run={run} unitNumber={unitNumber} view='write' onCheck={handleCheck} onReplay={replay} />}
-            </div>
+            </main>
         )
     }
 
@@ -51,7 +54,7 @@ const ProjectRoom: React.FC<{ project: Project, unitNumber: number }> = ({ proje
 
     return (
         <MainLayout headerActions={allLessons}>
-            <div className='flex h-full'>
+            <main className='flex h-full'>
                 <div className='w-[28rem] shrink-0'>
                     <ProjectPanel run={run} unitNumber={unitNumber} view='side' onCheck={handleCheck} onReplay={replay} />
                 </div>
@@ -68,7 +71,7 @@ const ProjectRoom: React.FC<{ project: Project, unitNumber: number }> = ({ proje
                         </div>
                     )}
                 </div>
-            </div>
+            </main>
         </MainLayout>
     )
 }

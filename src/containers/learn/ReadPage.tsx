@@ -7,6 +7,7 @@ import RunMode from '@/containers/simulator/components/RunMode'
 import ReadPanel from '@/components/learn/ReadPanel'
 import LessonPlayer from '@/components/learn/LessonPlayer'
 import { SimulatorProvider } from '@/contexts/SimulatorContext'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { useResponsive } from '@/hooks/useResponsive'
 import { useReadRun } from '@/containers/learn/useReadRun'
 import { useReadVoice } from '@/containers/learn/useExtraVoice'
@@ -15,6 +16,7 @@ import { Reading } from '@/lessons/types'
 
 const ReadRoom: React.FC<{ reading: Reading, unitNumber: number }> = ({ reading, unitNumber }) => {
     const { isDesktop } = useResponsive()
+    usePageTitle(reading.title, `Unit ${unitNumber} reading`, 'Lessons')
     const run = useReadRun(reading)
     const { replay } = useReadVoice(run)
 
@@ -23,11 +25,12 @@ const ReadRoom: React.FC<{ reading: Reading, unitNumber: number }> = ({ reading,
         // fit above the question on a small phone.
         const isReading = run.phase === 'ask' && !run.hasStarted
         return (
-            <div className='h-dvh'>
+            <main className='h-dvh'>
+                <h1 className='sr-only'>{reading.title}</h1>
                 <RunMode player={isReading ? <></> : <LessonPlayer />} isTight isRecordedOnly>
                     <ReadPanel run={run} unitNumber={unitNumber} isCompact onReplay={replay} />
                 </RunMode>
-            </div>
+            </main>
         )
     }
 
@@ -42,14 +45,14 @@ const ReadRoom: React.FC<{ reading: Reading, unitNumber: number }> = ({ reading,
 
     return (
         <MainLayout headerActions={allLessons}>
-            <div className='flex h-full'>
+            <main className='flex h-full'>
                 <div className='w-[26rem] shrink-0'>
                     <ReadPanel run={run} unitNumber={unitNumber} isCompact={false} onReplay={replay} />
                 </div>
                 <div className='min-w-0 flex-1'>
                     <RunMode isRecordedOnly />
                 </div>
-            </div>
+            </main>
         </MainLayout>
     )
 }

@@ -11,6 +11,7 @@ import LessonPlayer from '@/components/learn/LessonPlayer'
 import PracticePanel from '@/components/learn/PracticePanel'
 import { throwConfetti } from '@/components/learn/confetti'
 import { SimulatorProvider } from '@/contexts/SimulatorContext'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { useResponsive } from '@/hooks/useResponsive'
 import { usePracticeRound } from '@/containers/learn/usePracticeRound'
 import { Progress, XP, getDay, getStreak, useProgress } from '@/lessons/progress'
@@ -50,20 +51,21 @@ const PracticeRoom: React.FC<RoomProps> = ({ item, combo, onAnswer, ...panel }) 
         // away: the whole program has to fit above the question on a small phone.
         const isReading = item.kind === 'read' && !round.answer
         return (
-            <div className='h-dvh'>
+            <main className='h-dvh'>
+                <h1 className='sr-only'>Practice</h1>
                 <RunMode quietSteps={quietSteps} player={isReading ? <></> : <LessonPlayer />} isTight>{card}</RunMode>
-            </div>
+            </main>
         )
     }
 
     return (
         <MainLayout headerActions={allLessons}>
-            <div className='flex h-full'>
+            <main className='flex h-full'>
                 <div className='w-96 shrink-0'>{card}</div>
                 <div className='min-w-0 flex-1'>
                     <RunMode quietSteps={quietSteps} />
                 </div>
-            </div>
+            </main>
         </MainLayout>
     )
 }
@@ -137,6 +139,7 @@ const startSession = (progress: Progress) => {
 // Practice: a few questions of earlier lessons and readings, the ones that went wrong or wait
 // longest first. Every question gets a simulator of its own, with the program it is about.
 const PracticePage: React.FC = () => {
+    usePageTitle('Practice', 'Lessons')
     const { progress, stats, earnXp } = useProgress()
     const [session, setSession] = useState(() => startSession(progress))
     const [round, setRound] = useState(0)

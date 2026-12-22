@@ -8,6 +8,7 @@ import Coach from '@/components/learn/Coach'
 import LessonPlayer from '@/components/learn/LessonPlayer'
 import PuzzlePanel from '@/components/learn/PuzzlePanel'
 import { SimulatorProvider } from '@/contexts/SimulatorContext'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { useResponsive } from '@/hooks/useResponsive'
 import { usePuzzleVoice } from '@/containers/learn/useExtraVoice'
 import { usePuzzleRun } from '@/containers/learn/usePuzzleRun'
@@ -16,6 +17,7 @@ import { Puzzle } from '@/lessons/types'
 
 const PuzzleRoom: React.FC<{ puzzle: Puzzle, unitNumber: number }> = ({ puzzle, unitNumber }) => {
     const { isDesktop } = useResponsive()
+    usePageTitle(puzzle.title, `Unit ${unitNumber} puzzle`, 'Lessons')
     const run = usePuzzleRun(puzzle)
     const { replay } = usePuzzleVoice(run)
     // a narrow screen shows the lines or the run, not both
@@ -30,13 +32,14 @@ const PuzzleRoom: React.FC<{ puzzle: Puzzle, unitNumber: number }> = ({ puzzle, 
 
     if (!isDesktop) {
         return (
-            <div className='h-dvh'>
+            <main className='h-dvh'>
+                <h1 className='sr-only'>{puzzle.title}</h1>
                 {hasCanvas && isWatching ? (
                     <RunMode player={<LessonPlayer />} isTight isRecordedOnly>
                         <PuzzlePanel run={run} unitNumber={unitNumber} view='watch' onCheck={handleCheck} onBuild={() => setIsWatching(false)} onReplay={replay} />
                     </RunMode>
                 ) : <PuzzlePanel run={run} unitNumber={unitNumber} view='build' onCheck={handleCheck} onReplay={replay} />}
-            </div>
+            </main>
         )
     }
 
@@ -51,7 +54,7 @@ const PuzzleRoom: React.FC<{ puzzle: Puzzle, unitNumber: number }> = ({ puzzle, 
 
     return (
         <MainLayout headerActions={allLessons}>
-            <div className='flex h-full'>
+            <main className='flex h-full'>
                 <div className='w-[26rem] shrink-0'>
                     <PuzzlePanel run={run} unitNumber={unitNumber} view='side' onCheck={handleCheck} onReplay={replay} />
                 </div>
@@ -68,7 +71,7 @@ const PuzzleRoom: React.FC<{ puzzle: Puzzle, unitNumber: number }> = ({ puzzle, 
                         </div>
                     )}
                 </div>
-            </div>
+            </main>
         </MainLayout>
     )
 }
