@@ -302,6 +302,11 @@ export const warnOfCounting = (test: ESTree.Node, value: JSValue, heap: Heap, sr
     if (held?.type === 'array' && held.elements.length === 0 && (test.type === 'Identifier' || test.type === 'MemberExpression')) {
         return ` Careful: an array counts as true, an empty one too. To check for items, ${written.length <= MAX_ADVICE ? `write ${written}.length > 0` : 'check its length'}.`
     }
+    // `if (age => 18)`: an arrow function where >= is meant
+    if (test.type === 'ArrowFunctionExpression' && test.body.type !== 'BlockStatement' && test.params.length === 1 && test.params[0].type === 'Identifier') {
+        const meant = `${test.params[0].name} >= ${src(test.body)}`
+        return ` Careful: => makes a function, and a function counts as true. Greater or equal is written >=${meant.length <= MAX_ADVICE ? `: ${meant}` : ''}.`
+    }
     const method = test.type === 'CallExpression' && test.callee.type === 'MemberExpression' && test.callee.property.type === 'Identifier' ? test.callee.property.name : undefined
     if (method && GIVES_PLACE.includes(method) && value.type === 'primitive' && (value.value === 0 || value.value === -1)) {
         const advice = written.length <= MAX_ADVICE ? `Write ${written} !== -1.` : 'Compare the answer with -1.'

@@ -46,6 +46,17 @@ const PLAIN: Plain[] = [
     [/^unrecognized Unicode character/, () => 'The computer cannot read this sign in code.'],
     [/^unexpected token after (assignment|yield)/, () => 'Two values stand side by side here. A sign like + may be missing between them.'],
     [/^the private name "(#[\w$]+)" was not declared/, match => `The class has no private field ${match[1]}. Check its spelling.`],
+    [/^(empty private identifier|Private name can only be used)/, () => 'JavaScript does not know # here. A comment starts with //.'],
+    [/^non-terminated block comment/, () => 'A comment that starts with /* is missing its */.'],
+    [/^non-terminated regular expression/, () => 'A pattern that starts with / is missing its closing /.'],
+    [/^invalid property name/, () => 'A name is missing here. Is there a comma too many, or a bracket missing?'],
+    [/^unexpected token in type annotation/, () => 'A : after a name does not work here. A value is given with =.'],
+    [/^duplicate constructors in class/, () => 'A class can have only one constructor.'],
+    [/^super not allowed here/, () => 'super only works inside a class that extends another class.'],
+    [/^':' expected after 'case/, () => 'A colon is missing: a case ends with one, like case 1: or default:'],
+    [/^'case' or 'default' expected/, () => 'Inside a switch, each part starts with case or default, like case 1:'],
+    [/^'\{' expected after '(\w+)/, match => `After ${match[1]}, the code goes inside { }.`],
+    [/^Mixing '\?\?'/, () => '?? cannot stand beside || or && without ( ). Put ( ) around one of the pairs.'],
 ]
 
 // A bracket that is opened and never closed: what the parser expected, and the bracket.

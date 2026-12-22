@@ -52,9 +52,23 @@ describe('reading code with an await at the top level', () => {
     })
 
     it('tells a mistake for the code as written', () => {
-        expect(() => parseCode('const v = await p\nlet = ]')).toThrow(/\(1:16\)/)
         expect(() => parseCode('function f() { await p }')).toThrow(/\(1:21\)/)
-        expect(() => parseCode('await 1 })(); (() => {')).toThrow(/\(1:6\)/)
+        expect(() => parseCode('await 1 })(); (() => {')).toThrow(/\(1:8\)/)
+    })
+
+    it('tells the mistake that is not the await', () => {
+        // the parser itself stops at the await of the top level, which is no mistake
+        expect(() => parseCode('const v = await p\nlet = ]')).toThrow(/^invalid expression \(2:6\)/)
+        expect(() => parseCode('await p\nlet a = (1 + 2\nlet b = 3')).toThrow(/^'\)' expected.*\(3:0\)[^]*note: .*\(2:8\)/)
+    })
+
+    it('tells an await in a function that is not async, also after one at the top level', () => {
+        expect(() => parseCode('await p\nfunction f() {\n  await p\n}')).toThrow(/^';' expected \(3:8\)$/)
+        expect(() => parseCode('const a = await p; function f() { await p }')).toThrow(/^';' expected \(1:40\)$/)
+    })
+
+    it('tells a return outside a function with its place', () => {
+        expect(() => parseCode('await p\nreturn 2')).toThrow(/^'return' not in a function \(2:0\)/)
     })
 
     it('keeps a return outside a function a mistake', () => {

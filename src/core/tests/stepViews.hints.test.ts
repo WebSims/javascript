@@ -683,3 +683,20 @@ describe('code that waits, written so that nothing waits', () => {
         expect(sentences).toContain('forEach is done. It gives nothing back.')
     })
 })
+
+describe('an arrow where greater or equal is meant', () => {
+    it('says that => makes a function, which counts as true', () => {
+        const sentences = sentencesOf('const age = 12\nif (age => 18) {\n  console.log("adult")\n}\n')
+        expect(sentences).toContain('A new function is made: age => 18. Its code does not run yet. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: age >= 18. Run the code inside the if.')
+    })
+
+    it('says so for the test of a loop too', () => {
+        const sentences = sentencesOf('for (let i = 5; i => 0; i--) {\n  break\n}\n')
+        expect(sentences).toContain('A new function is made: i => 0. Its code does not run yet. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: i >= 0. Round 1 starts.')
+    })
+
+    it('leaves a function that a test calls alone', () => {
+        const sentences = sentencesOf('const nums = [1, 5]\nif (nums.some(n => n > 3)) {\n  console.log("big")\n}\n')
+        expect(sentences.filter(sentence => sentence.includes('Careful'))).toEqual([])
+    })
+})

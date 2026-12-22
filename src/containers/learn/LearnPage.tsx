@@ -125,12 +125,26 @@ const LearnPage: React.FC = () => {
         if (isMotionReduced()) return
         // Back at a place down the path, the lessons are there at once: the ones near the end
         // would come in seconds after the first.
-        const isBack = (rootRef.current?.scrollTop ?? 0) > 0
+        const root = rootRef.current
+        const isBack = (root?.scrollTop ?? 0) > 0
+        // Only what is on the first screen comes in, from the top down. One after another down
+        // the whole path, the headings and extras of every unit came before the first lesson:
+        // its card, the one that says "Start here", showed three seconds late.
+        const pickShown = (selector: string) => {
+            const bottom = root?.getBoundingClientRect().bottom ?? 0
+            return [...(root?.querySelectorAll<HTMLElement>(selector) ?? [])]
+                .map(element => ({ element, top: element.getBoundingClientRect().top }))
+                .filter(item => item.top < bottom)
+                .sort((one, other) => one.top - other.top)
+                .map(item => item.element)
+        }
         const context = gsap.context(() => {
             if (!isBack) {
+                const stops = pickShown('[data-stop]')
+                const cards = pickShown('[data-card]')
                 gsap.from('[data-hero]', { y: 16, opacity: 0, duration: 0.5, ease: 'power2.out', stagger: 0.08 })
-                gsap.from('[data-stop]', { scale: 0, duration: 0.5, ease: 'back.out(2.2)', stagger: 0.07, delay: 0.25 })
-                gsap.from('[data-card]', { y: 18, opacity: 0, duration: 0.45, ease: 'power2.out', stagger: 0.07, delay: 0.3 })
+                if (stops.length > 0) gsap.from(stops, { scale: 0, duration: 0.5, ease: 'back.out(2.2)', stagger: 0.07, delay: 0.25 })
+                if (cards.length > 0) gsap.from(cards, { y: 18, opacity: 0, duration: 0.45, ease: 'power2.out', stagger: 0.07, delay: 0.3 })
             }
             const pulse = rootRef.current?.querySelector('[data-pulse]')
             if (pulse) gsap.to(pulse, { scale: 1.55, opacity: 0, duration: 1.5, ease: 'power1.out', repeat: -1, delay: 1.2 })

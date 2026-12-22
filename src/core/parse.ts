@@ -28,7 +28,11 @@ const moveBack = (value: unknown, seen: Set<object>, inFunction: boolean) => {
     }
     const part = value as Placed & { type?: string }
     // A return outside every function is a mistake, which the wrapper would hide.
-    if (part.type === 'ReturnStatement' && !inFunction) throw new SyntaxError('return outside of a function')
+    // The words and the place are told as the parser tells them.
+    if (part.type === 'ReturnStatement' && !inFunction) {
+        const at = part.loc?.start
+        throw Object.assign(new SyntaxError(`'return' not in a function${at ? ` (${at.line}:${at.column})` : ''}`), at ? { loc: at } : null)
+    }
     if (part.range) part.range = [part.range[0] - BEFORE.length, part.range[1] - BEFORE.length]
     if (part.loc) {
         // Only the first line holds the wrapper's first part.
@@ -70,6 +74,30 @@ const parseWrapped = (code: string): ESTree.Program => {
     return program as ESTree.Program
 }
 
+const PLACE = /\((\d+):(\d+)\)$/
+
+// The mistake of the wrapped code, with its places moved back to the code as written.
+// undefined when it has no place, or when it is the mistake of the code as written: an await
+// in a function that is not async stops both.
+const moveError = (inside: unknown, code: string, written: unknown): Error | undefined => {
+    const lines = code.split('\n')
+    const move = (line: number, column: number): Place => line > lines.length
+        ? { line: lines.length, column: lines[lines.length - 1].length }
+        : { line, column: line === 1 ? Math.max(0, column - BEFORE.length) : column }
+    const texts = inside instanceof Error ? inside.message.split('\n') : []
+    const first = PLACE.exec(texts[0] ?? '')
+    if (!first) return undefined
+    const at = move(Number(first[1]), Number(first[2]))
+    const stop = (written as { loc?: Place } | null)?.loc
+    if (stop?.line === at.line && stop.column === at.column) return undefined
+    // The parser's pictures of the code show the wrapper, so only its words are kept.
+    const told = texts.filter((text, index) => index === 0 || text.startsWith('note:')).map(text => text.replace(PLACE, (_, line: string, column: string) => {
+        const place = move(Number(line), Number(column))
+        return `(${place.line}:${place.column})`
+    }))
+    return Object.assign(new SyntaxError(told.join('\n')), { loc: at })
+}
+
 // The code as it is written, or inside the wrapper when it has an await at its top level.
 const parseWhole = (code: string): Parsed => {
     try {
@@ -78,9 +106,13 @@ const parseWhole = (code: string): Parsed => {
         if (!/\bawait\b/.test(code)) throw error
         try {
             return parseWrapped(code) as Parsed
-        } catch {
-            // The mistake is told for the code as written.
-            throw error
+        } catch (inside) {
+            // The parser stops at the first await of the top level, which is no mistake. What
+            // else is wrong shows when each await is another word that fits in its place:
+            // `void ` is as long, so every place stays where it is.
+            if (!/\bfor\s+await\b/.test(code)) parse(code.replace(/\bawait\b/g, 'void '), { tokens: true })
+            // Nothing else: an await is in a place of its own where it does not work.
+            throw moveError(inside, code, error) ?? error
         }
     }
 }

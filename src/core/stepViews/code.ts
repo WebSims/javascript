@@ -93,8 +93,9 @@ export const findHeads = (program: ESTree.Node) => {
             return
         }
         const item = node as ESTree.Node
-        if (typeof item.type !== 'string' || FUNCTIONS.includes(item.type)) return
+        if (typeof item.type !== 'string') return
         heads.set(item, statement)
+        if (FUNCTIONS.includes(item.type)) return
         for (const [key, value] of Object.entries(item)) {
             if (key !== 'parent' && key !== 'loc' && key !== 'range') markHead(value, statement)
         }

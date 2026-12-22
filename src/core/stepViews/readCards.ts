@@ -2,14 +2,14 @@ import * as ESTree from 'estree'
 import type { JSValue, RunStop, Scope } from '@/core/types'
 import type { Anchor, Layer } from '@/core/stepViews/types'
 import { Memory, formatError, formatShort, formatSaid, isEmptyScope, isFunctionValue, isSameValue, isTdz } from '@/core/stepViews/values'
-import { RangedNode, lineStart } from '@/core/stepViews/code'
+import { RangedNode, lineStart, rangeKey } from '@/core/stepViews/code'
 import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
 import { describeLoopOut, nameLoop } from '@/core/stepViews/readLoops'
 import { Moment, PendingCall, Reader, Tools, functionOf, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
-import { ItemCall, describeItemCall, describeItemEnd, readItemCall } from '@/core/stepViews/readItems'
+import { CompareCall, ItemCall, describeCompareCall, describeCompareEnd, describeItemCall, describeItemEnd, readCompareCall, readItemCall } from '@/core/stepViews/readItems'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -91,6 +91,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
             argRanges: call.argRanges,
             calledBy: call.calledBy,
             itemCall: call.itemCall,
+            compare: call.compare,
             accessor: call.accessor,
             keepsCode: call.keepsCode,
             isAsync: call.isAsync,
@@ -191,7 +192,8 @@ export const readHoisting: Reader = (tools, moment) => {
             note.flights.push({
                 kind: 'argument',
                 ...show(param.initialValue, memory),
-                from: findItemRow(frame.itemCall, position, param.initialValue, memory) ?? { layerId: caller.id, place: 'summary', range: from },
+                from: findItemRow(frame.itemCall, position, param.initialValue, memory) ?? findComparedRow(frame.compare, position, param.initialValue, memory)
+                    ?? { layerId: caller.id, place: 'summary', range: from },
                 to: { layerId: frame.id, place: 'memory', name: param.variableName, scope: memory.scopes[param.scopeIndex]?.id },
             })
         })
@@ -340,10 +342,14 @@ export const readCall: Reader = (tools, moment) => {
         name = holder.length <= MAX_TITLE_HOLDER && !/[\s(]/.test(holder) ? `${holder}.${src(callee.property)}` : src(callee.property)
     }
     const title = `${name}(${args.join(', ')})`
+    const params = fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : []
+    // the array a sort works on: the object before the dot
+    const sorted = !calledAs && callNode.type === 'CallExpression' && callee.type === 'MemberExpression' ? frame.subs.get(rangeKey((callee.object as RangedNode).range))?.ref : undefined
+    const compare = calledAs ? null : readCompareCall(calledBy, given, params, sorted, heap)
 
     reading.pendingCall = {
         title,
-        params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
+        params,
         args,
         argRanges,
         // A callback starts where its function starts, a method (like a toString() JavaScript calls) at its name.
@@ -352,6 +358,7 @@ export const readCall: Reader = (tools, moment) => {
         callRange: node.range,
         calledBy,
         itemCall: itemCall ?? undefined,
+        compare: compare ?? undefined,
         isAsync: Boolean(fnNode?.async && !fnNode.generator),
         isAsyncGenerator: Boolean(fnNode?.async && fnNode.generator),
         made,
@@ -376,7 +383,9 @@ export const readCall: Reader = (tools, moment) => {
         note.sentence = describeSuper(title, fnObject, frame)
     } else {
         const waits = `${nameOf(frame, true)} waits until ${calledBy} is done.`
-        const forItem = itemCall ? describeItemCall(itemCall, title, args, writtenArgs.length > 1, waits) : ''
+        // The first call of a sort comes after the code of the line, a later one after a card that closed.
+        const forItem = itemCall ? describeItemCall(itemCall, title, args, writtenArgs.length > 1, waits)
+            : compare ? describeCompareCall(compare, title, waits, moment.before?.type !== 'pop_scope') : ''
         note.sentence = forItem || (calledBy
             ? `${calledBy} calls ${title}. ${waits}`
             : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`)
@@ -393,6 +402,15 @@ const findItemRow = (call: ItemCall | undefined, position: number, value: JSValu
     const array = memory.heap[call.ref]
     if (index < 0 || array?.type !== 'array' || !isSameValue(array.elements[index] as JSValue | undefined, value)) return null
     return findRow(memory, call.ref, index)
+}
+
+// A function that a sort calls gets two items of the array: the rows they fly from. null when
+// their places are not certain.
+const findComparedRow = (call: CompareCall | undefined, position: number, value: JSValue, memory: Moment['memory']): Anchor | null => {
+    const spot = call?.spots?.[position]
+    const array = spot ? memory.heap[spot.ref] : undefined
+    if (!spot || array?.type !== 'array' || !isSameValue(array.elements[spot.index] as JSValue | undefined, value)) return null
+    return findRow(memory, spot.ref, spot.index)
 }
 
 // The built-ins that work with the answer of the function they call for each item.
@@ -427,6 +445,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         }
         frames.pop()
         note.itemSpot = finished.itemCall
+        note.compared = finished.compare?.spots
         note.focusOverride = caller.waitingAt
         // A generator's last answer goes back inside { value, done }, in the next step.
         // An async function's answer goes into its promise.
@@ -475,7 +494,8 @@ export const readScopeClosing: Reader = (tools, moment) => {
                 ? `The ${finished.title} card is finished. It has no return, so ${finished.calledBy} gets undefined.`
                 : finished.itemCall && step.bubbleUp !== 'throw'
                     ? describeItemEnd(finished.itemCall, finished.title, value, finished.result ?? moment.valueText, step.bubbleUp === 'return' && !isShort)
-                    : `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${finished.calledBy}.`
+                    : (finished.compare && step.bubbleUp !== 'throw' ? describeCompareEnd(finished.compare, finished.title, value, finished.result ?? moment.valueText) : null)
+                        ?? `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${finished.calledBy}.`
         } else {
             note.sentence = gaveBack
                 ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${nameOf(caller)}.`

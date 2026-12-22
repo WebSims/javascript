@@ -4,7 +4,7 @@ import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/s
 import { Memory, formatSaid } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, LoopNode, LoopPlace, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
-import type { ItemCall, ItemSpot } from '@/core/stepViews/readItems'
+import type { CompareCall, ItemCall, ItemSpot } from '@/core/stepViews/readItems'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
 // steps in order: `Reading` is what it knows so far, `StepNote` is what it says about one step.
@@ -30,6 +30,8 @@ export type FrameState = {
     calledBy?: string
     // The item of an array this call is for, when a built-in like map made it.
     itemCall?: ItemCall
+    // The two items this call compares, when a sort made it.
+    compare?: CompareCall
     // A getter or a setter: the code never calls it by name, a read or a write of a property does.
     accessor?: 'get' | 'set'
     // The answer does not take the place of the code that made the call (a setter, a read with no place of its own).
@@ -132,6 +134,7 @@ export type PendingCall = {
     callRange: [number, number]
     calledBy?: string
     itemCall?: ItemCall
+    compare?: CompareCall
     accessor?: 'get' | 'set'
     keepsCode?: boolean
     isAsync?: boolean
@@ -183,6 +186,8 @@ export type StepNote = {
     sentence: string
     // the item of an array that the call which closes in this step was for
     itemSpot?: ItemSpot
+    // the two items that the call which closes in this step compared for a sort
+    compared?: ItemSpot[]
     flights: Flight[]
     leaving: Layer | null
     focusOverride: [number, number] | null
