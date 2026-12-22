@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.132.1 (2026-12-22)
+
+Reading, puzzle, bug hunt, project and practice pages name their browser tab, and a screen reader finds their main part and heading.
+
+### Fixes
+
+- **a11y:** name every lesson page in the tab, give it a main landmark and a heading (d604959)
+
 ## 2.132.0 (2026-12-22)
 
 More mistakes get their reason. `name` in a method of a class: "name is a property of the object, not a variable. Inside a method, write this.name." `user.key` where key is a variable: "write user[key]." `let total` and then `total += 5`: "total has no value yet. Give it one to start from, like total = 0." `nums.push(3).push(4)`: "nums.push(3) is 3, a number, and has no method push." `nums.includes("2")`, `user.length` of an object and a call that gives no value to `function show({ name })` say why too.
