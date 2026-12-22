@@ -818,6 +818,9 @@ const readMember = (tools: Tools, moment: Moment) => {
     }
 }
 
+// How many rows a shorter `length` may cut off and still show them leaving.
+const MAX_CUT_ROWS = 6
+
 const describeResize = (change: ExecStep['memoryChange'], moment: Moment): string => {
     const { heap, before } = moment
     if (change.type !== 'write_property') return ''
@@ -828,7 +831,11 @@ const describeResize = (change: ExecStep['memoryChange'], moment: Moment): strin
     const now = array.elements.length
     if (change.property === 'length') {
         if (now > was) return ` The array gets longer: ${namePlaces(was, now - 1)} ${now - was === 1 ? 'is' : 'are'} empty.`
-        if (now < was) return now === 0 ? ' The array loses all its items.' : ` The array is cut: it keeps its first ${now === 1 ? 'item' : `${now} items`}.`
+        if (now < was) {
+            // the rows that are cut off stay on the stage for this one step
+            if (was - now <= MAX_CUT_ROWS) moment.note.taken = { ref: change.ref, index: now, values: old.elements.slice(now) }
+            return now === 0 ? ' The array loses all its items.' : ` The array is cut: it keeps its first ${now === 1 ? 'item' : `${now} items`}.`
+        }
         return ''
     }
     const index = Number(change.property)
@@ -1280,6 +1287,9 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = object?.type === 'array' && /^\d+$/.test(String(property))
             ? `${name} is taken out. Place ${property} stays, empty: the array keeps its length, ${object.elements.length}.`
             : `${name} is taken out of the object.`
+        // The row of the property stays on the stage for this one step.
+        const old = moment.before?.memorySnapshot.heap[ref]
+        if (old?.type === 'object' && !old.kind && listRowKeys(old).includes(String(property))) note.dropped = { ref, key: String(property) }
         // Another name that leads to the object loses the property too.
         if (expression.argument.type === 'MemberExpression' && expression.argument.object.type !== 'Super') {
             note.sentence += describeSharedChange(ref, memory, expression.argument.object, src)

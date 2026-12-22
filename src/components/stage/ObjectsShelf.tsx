@@ -130,7 +130,7 @@ const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
             data-leaving={entry.isLeaving || undefined}
         >
             <span className='flex shrink-0 items-center gap-1 font-code text-xs font-semibold text-slate-600'>
-                {entry.isLeaving && <ArrowUpRight aria-label='this item is taken out' className='-ml-1 h-3.5 w-3.5 text-slate-500' />}
+                {entry.isLeaving && <ArrowUpRight aria-label='taken out in this step' className='-ml-1 h-3.5 w-3.5 text-slate-500' />}
                 {entry.isCurrent && <ChevronsRight aria-label='the loop is at this item' className='-ml-1 h-3.5 w-3.5 text-sky-600' />}
                 {entry.isPrivate && <EyeOff aria-label='private' className='h-3 w-3 text-slate-400' />}
                 {entry.isReadonly && <Lock aria-label='cannot change' className='h-3 w-3 text-slate-400' />}

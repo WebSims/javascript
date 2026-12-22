@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { buildStepViews, createStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
 
-// pop, shift and splice take items out of an array. Their rows stay on the stage for that one
-// step, marked as leaving. The item flies from its row into the code that uses it, and what a
+// pop, shift, splice and a shorter length take items out of an array, and delete takes a
+// property out of an object. Their rows stay on the stage for that one step, marked as leaving. The item flies from its row into the code that uses it, and what a
 // splice took out flies into the new array it gives back.
 
 const viewsOf = (code: string) => buildStepViews(runEngine(code), code)
@@ -164,5 +164,71 @@ describe('the items a splice takes out', () => {
         for (const index of [inOrder.length - 1, 3, 0, inOrder.length - 2, 5, 4, 2, 1]) {
             if (index < inOrder.length) expect(views.at(index)).toEqual(inOrder[index])
         }
+    })
+})
+
+// The object or array with this many rows before the step whose sentence holds `words`.
+const leavingAt = (code: string, words: string) => {
+    const views = viewsOf(code)
+    const at = views.findIndex(view => view.sentence.includes(words))
+    const rows = (index: number) => views[index].objects.map(object => ({
+        rows: object.entries.map(entry => `${entry.key}: ${entry.text}`),
+        leaving: object.entries.filter(entry => entry.isLeaving).map(entry => entry.key),
+        changed: object.entries.filter(entry => entry.changed).map(entry => entry.key),
+    }))
+    return { now: rows(at), next: rows(at + 1) }
+}
+
+describe('the property a delete takes out', () => {
+    const code = 'const user = { name: "Ana", age: 30, city: "Rome" }\ndelete user.age\nconsole.log(user)\n'
+    const { now, next } = leavingAt(code, 'user.age is taken out of the object.')
+
+    it('keeps its row, at its old place, for the step that takes it out', () => {
+        expect(now[0].rows).toEqual(['name: "Ana"', 'age: 30', 'city: "Rome"'])
+        expect(now[0].leaving).toEqual(['age'])
+        expect(now[0].changed).toEqual([])
+    })
+
+    it('is gone one step later', () => {
+        expect(next[0].rows).toEqual(['name: "Ana"', 'city: "Rome"'])
+        expect(next[0].leaving).toEqual([])
+    })
+
+    it('works through a path and with [ ]', () => {
+        const deep = leavingAt('const todos = [{ id: 4, done: false }]\ndelete todos[0]["done"]\n', 'is taken out of the object.')
+        const object = deep.now.find(item => item.rows.includes('id: 4'))
+        expect(object?.leaving).toEqual(['done'])
+    })
+
+    it('leaves an array place as it was: the place stays, empty', () => {
+        const hole = leavingAt('const list = [1, 2, 3]\ndelete list[1]\n', 'list[1] is taken out.')
+        expect(hole.now[0].leaving).toEqual([])
+        expect(hole.now[0].changed).toEqual(['1'])
+    })
+
+    it('marks nothing when there was no such property', () => {
+        const views = viewsOf('const user = { name: "Ana" }\ndelete user.age\n')
+        expect(views.every(view => view.objects.every(object => object.entries.every(entry => !entry.isLeaving)))).toBe(true)
+    })
+})
+
+describe('the items a shorter length cuts off', () => {
+    it('keep their rows for the step that cuts them', () => {
+        const { now, next } = leavingAt('const list = [10, 20, 30, 40]\nlist.length = 2\nconsole.log(list)\n', 'The array is cut')
+        expect(now[0].rows).toEqual(['0: 10', '1: 20', '2: 30', '3: 40'])
+        expect(now[0].leaving).toEqual(['2', '3'])
+        expect(next[0].rows).toEqual(['0: 10', '1: 20'])
+    })
+
+    it('all leave when the length is 0', () => {
+        const { now, next } = leavingAt('const list = [10, 20]\nlist.length = 0\nconsole.log(list)\n', 'The array loses all its items.')
+        expect(now[0].leaving).toEqual(['0', '1'])
+        expect(next[0].rows).toEqual([])
+    })
+
+    it('shows a cut of more than 6 items as before', () => {
+        const { now } = leavingAt('const list = [1, 2, 3, 4, 5, 6, 7, 8]\nlist.length = 1\nconsole.log(list)\n', 'The array is cut')
+        expect(now[0].rows).toEqual(['0: 1'])
+        expect(now[0].leaving).toEqual([])
     })
 })
