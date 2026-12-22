@@ -44,6 +44,10 @@ export const WORDS: Record<string, Word[]> = {
         { name: 'logical operator', means: '`&&` (and) and `||` (or): they join two booleans into one.' },
         { name: 'strict equality', means: '`===` asks: are these two values the same?' },
     ],
+    chains: [
+        { name: 'branch', means: 'One of the ways a program can go, like one block of an `if`.' },
+        { name: 'control flow', means: 'The order in which the lines of a program run.' },
+    ],
     loops: [
         { name: 'loop', means: 'Code that runs again and again.' },
         { name: 'iteration', means: 'One round of a loop.' },

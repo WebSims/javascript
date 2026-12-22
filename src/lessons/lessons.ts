@@ -510,6 +510,95 @@ let isFree = age < 5 || age > 64
     },
 }
 
+const CHAINS: Lesson = {
+    id: 'chains',
+    title: 'More than two ways',
+    summary: 'Pick one of many ways with else if.',
+    words: ['else if'],
+    code: `let score = 72
+let medal = "none"
+if (score >= 90) {
+  medal = "gold"
+} else if (score >= 50) {
+  medal = "silver"
+} else if (score >= 10) {
+  medal = "bronze"
+} else {
+  medal = "paper"
+}
+let prize = medal + " medal"
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'An `if` with an `else` picks one of two ways. Often there are more: gold, silver, bronze. `else if` adds one more way, with a question of its own.',
+        },
+        {
+            at: { on: 'if (score >= 90) {' },
+            say: 'This is a **chain** of questions. The computer asks them from the top down. The first one: is `score >= 90`? Right now `score` holds 72.',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: '72 is not 90 or more, so the gold block is skipped. The computer goes on to the next question of the chain.',
+            },
+        },
+        {
+            at: { on: 'if (score >= 50) {' },
+            say: 'The first answer was no, so the second question is asked: is `score >= 50`? Think ahead. 72 is 50 or more. It is also 10 or more.',
+            question: {
+                kind: 'choice',
+                ask: 'Which blocks of the chain will run?',
+                choices: ['Silver, then bronze too', 'Only silver', 'Only bronze: it comes last'],
+                inWords: true,
+                answer: 'Only silver',
+                why: 'A chain runs **one** block: the first one whose question says yes. Then the computer leaves the chain. The questions further down are never asked.',
+                proof: { variable: 'medal', value: '"silver"' },
+            },
+        },
+        {
+            at: { on: 'medal = "silver"' },
+            say: 'The answer was yes, so the silver block runs. More lines of the chain come after it.',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run after this one?',
+                why: 'The chain has found its block. The computer jumps over all the rest of it, to the first line after the chain.',
+            },
+        },
+        {
+            at: { on: 'let prize = medal + " medal"' },
+            say: 'The chain is over. Nobody asked the question about 10, and the last `else` did not run. That `else` is for when every answer is no.',
+        },
+        {
+            at: 'end',
+            say: '`medal` holds "silver". In a chain the **order** matters. Ask the hardest question first: with `score >= 10` at the top, every good score would get bronze.',
+        },
+    ],
+    learned: [
+        '`else if` adds one more way to an `if`, with a question of its own.',
+        'The questions are asked from the top down. The first yes wins, and the rest is skipped.',
+        'The last `else` runs when every answer was no.',
+    ],
+    challenge: {
+        task: 'Make `medal` end as "bronze". Pick a score.',
+        hint: 'Bronze is the third way. The first two answers must be no, and the third one yes.',
+        goal: { variable: 'medal', equals: '"bronze"' },
+        template: `let score = ___
+let medal = "none"
+if (score >= 90) {
+  medal = "gold"
+} else if (score >= 50) {
+  medal = "silver"
+} else if (score >= 10) {
+  medal = "bronze"
+} else {
+  medal = "paper"
+}
+`,
+        tiles: ['50', '30', '5', '90'],
+        answer: ['30'],
+    },
+}
+
 const LOOPS: Lesson = {
     id: 'loops',
     title: 'Do it again',
@@ -1795,7 +1884,7 @@ let result = fib(___)
 // The path is cut into units: a few lessons that build one idea, each on the one before.
 export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], reading: VALUES_READING, puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
-    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
+    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, CHAINS, LOOPS, WHILE], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
