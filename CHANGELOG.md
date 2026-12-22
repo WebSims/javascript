@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.168.0 (2026-12-22)
+
+A deleted property and the items a shorter length cuts off stay in view for one step, marked as leaving.
+
+### New
+
+- **stage:** a deleted property and cut array items leave in view (1dafde0)
+
 ## 2.167.0 (2026-12-22)
 
 The items a splice takes out keep their rows for one step and fly into the new array.
