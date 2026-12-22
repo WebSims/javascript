@@ -467,6 +467,7 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const does = isUp ? `adds 1 to ${name}` : `takes 1 away from ${name}`
         const math = isNumber(old) ? `: ${oldText} ${isUp ? '+' : '-'} 1 is ${newText}` : ''
         note.sentence = `${src(expression)} ${does}${math}. ${holds}`
+        if (old?.type === 'primitive' && old.value === undefined) note.sentence += ` ${name} had no value yet. Give it one to start from, like ${name} = 0.`
         // Where the line goes on with the value, it matters which one: the old or the new.
         if (!isOnItsOwn(frame, node.range)) {
             note.sentence += expression.prefix ? ' The line goes on with this new value.' : ` The line goes on with the old value, ${oldText}.`
@@ -478,7 +479,10 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const written = src(expression)
         const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${src(expression.right)}. `
         const plain = describeBinary(operator, oldText, right, newText)
-        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right))
+        // `let total` and then `total += 5`: the sum starts from undefined.
+        const isText = change.value.type === 'primitive' && typeof change.value.value === 'string'
+        const noStart = old?.type === 'primitive' && old.value === undefined ? `${name} has no value yet. Give it one to start from, like ${name} = ${isText ? '""' : 0}.` : ''
+        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right) || noStart)
         // An answer that needs a why, like "03" for 0 + '3', gets the room of the first sentence.
         note.sentence = told === plain ? `${meaning}${plain.slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}` : `${told} ${holds}`
     }
@@ -554,6 +558,22 @@ const warnOfNewName = (name: string, { before, memory }: Moment): string => {
     return close && `Careful: this makes a new variable, ${name}.${close}`
 }
 
+// `user.key` where key is a variable that holds the name of a property: the dot reads the
+// property that is called "key". And `user.length` for an object, which has no length.
+const warnOfNamedKey = ({ src }: Tools, { memory, heap }: Moment, expression: ESTree.MemberExpression, ref: number): string => {
+    if (expression.computed || expression.property.type !== 'Identifier') return ''
+    const { name } = expression.property
+    const holder = src(expression.object)
+    const held = memory.scopes[findScopeIndexOf(memory.scopes, name)]?.variables[name]?.value
+    const object = heap[ref]
+    if (held?.type === 'primitive' && (typeof held.value === 'string' || typeof held.value === 'number')) {
+        const isKey = object?.type === 'array' ? typeof held.value === 'number' && held.value in object.elements : Object.prototype.hasOwnProperty.call(object?.properties ?? {}, String(held.value))
+        if (isKey) return ` To use the variable ${name}, which holds ${formatValue(held, heap)}, write ${holder}[${name}].`
+    }
+    if (name === 'length' && object?.type === 'object' && !object.kind) return ` Only arrays and texts have a length. For the number of properties, write Object.keys(${holder}).length.`
+    return ''
+}
+
 const readMember = (tools: Tools, moment: Moment) => {
     const { src, show } = tools
     const { frame, node, memory, heap, value, note, isShown } = moment
@@ -593,7 +613,7 @@ const readMember = (tools: Tools, moment: Moment) => {
         // A name that is one or two letters off a name the object does have is most likely a typing mistake.
         note.sentence = target.type === 'array' && /^\d+$/.test(key)
             ? `${text} is undefined: the array has no item ${key}.`
-            : `${text} is undefined: the ${target.type} has no ${key}.${suggestKey(memory, { type: 'reference', ref: target.ref }, key)}`
+            : `${text} is undefined: the ${target.type} has no ${key}.${warnOfNamedKey(tools, moment, expression, target.ref) || suggestKey(memory, { type: 'reference', ref: target.ref }, key)}`
     }
 }
 
@@ -1193,7 +1213,7 @@ export const readExecuted: Reader = (tools, moment) => {
             const around: [string, string] = [tools.code.slice(0, from).trimEnd().slice(-1), tools.code.slice(to).replace(/^[ \t]+/, '').charAt(0)]
             // Two lines read as one explain any error the line gives.
             const joined = frame.root ? findJoined(tools, frame.root.range) : undefined
-            const help = joined ? `N${joined.slice(1)}` : explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, needsAsync: frame !== frames[0] && !frame.isAsync })
+            const help = joined ? `N${joined.slice(1)}` : explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, needsAsync: frame !== frames[0] && !frame.isAsync, shown: part => frame.subs.get(rangeKey((part as RangedNode).range)) })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
             // The error comes from a call this line made, or from inside this statement.

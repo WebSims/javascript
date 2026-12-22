@@ -61,6 +61,16 @@ export const explainNative = ({ name, call, holder, given, givenList, value, hea
     if (isOf('Array') && isAlone && LEAVES_ARRAY.includes(method)) {
         return owner ? `, but nothing keeps it. ${method} does not change ${owner}.` : ', but nothing keeps it.'
     }
+    // `nums.includes("2")` where the array holds the number 2, or the other way round.
+    const array = holder?.ref !== undefined ? heap[holder.ref] : undefined
+    const isMiss = value?.type === 'primitive' && (value.value === false || value.value === -1)
+    if (isOf('Array') && (method === 'includes' || method === 'indexOf') && isMiss && array?.type === 'array' && given !== undefined && call.arguments.length === 1) {
+        const holds = (wanted: string | number) => array.elements.some(item => item.type === 'primitive' && item.value === wanted)
+        if (isText(given) && given.length > 2 && !Number.isNaN(Number(given.slice(1, -1))) && holds(Number(given.slice(1, -1)))) {
+            return `: ${given} is a text, and the array holds the number ${Number(given.slice(1, -1))}.`
+        }
+        if (/^-?\d+(\.\d+)?$/.test(given) && holds(given)) return `: ${given} is a number, and the array holds the text "${given}".`
+    }
     const isNaN = value?.type === 'primitive' && Number.isNaN(value.value)
     if (isNaN && givenList && (name === 'Math.max' || name === 'Math.min') && call.arguments.length === 1) {
         const first = call.arguments[0]

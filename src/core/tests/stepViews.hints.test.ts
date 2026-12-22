@@ -514,3 +514,33 @@ describe('a sign that stands in the wrong place', () => {
         expect(sentences.filter(sentence => sentence.includes('Careful'))).toHaveLength(2)
     })
 })
+
+describe('a value that is missing where the code reads it', () => {
+    it('says that a dot reads the property of that name, not the one a variable holds', () => {
+        const sentences = sentencesOf('const key = "name"\nconst user = { name: "Ana" }\nconsole.log(user.key)\n')
+        expect(sentences).toContain('user.key is undefined: the object has no key. To use the variable key, which holds "name", write user[key].')
+        expect(sentencesOf('const i = 1\nconst list = ["a", "b"]\nconsole.log(list.i)\n')).toContain('list.i is undefined: the array has no i. To use the variable i, which holds 1, write list[i].')
+        // a variable that holds no name of the object gets no word
+        expect(sentencesOf('const key = "age"\nconst user = { name: "Ana" }\nconsole.log(user.key)\n')).toContain('user.key is undefined: the object has no key.')
+    })
+
+    it('says that an object has no length', () => {
+        const sentences = sentencesOf('const user = { name: "Ana", age: 3 }\nconsole.log(user.length)\n')
+        expect(sentences).toContain('user.length is undefined: the object has no length. Only arrays and texts have a length. For the number of properties, write Object.keys(user).length.')
+    })
+
+    it('says that a sum has no value to start from', () => {
+        const sentences = sentencesOf('let total\ntotal += 5\nlet text\ntext += "a"\nlet count\ncount++\n')
+        expect(sentences).toContain('undefined + 5 is NaN: total has no value yet. Give it one to start from, like total = 0. total now holds NaN.')
+        expect(sentences).toContain('undefined + "a" is "undefineda": text has no value yet. Give it one to start from, like text = "". text now holds "undefineda".')
+        expect(sentences).toContain('count++ adds 1 to count. count now holds NaN. count had no value yet. Give it one to start from, like count = 0.')
+    })
+
+    it('says that a text is not found among numbers, and a number not among texts', () => {
+        const sentences = sentencesOf('const nums = [1, 2, 3]\nconsole.log(nums.includes("2"), nums.indexOf("3"), nums.includes(5))\nconsole.log(["1", "2"].includes(2))\n')
+        expect(sentences).toContain('nums.includes("2") is false: "2" is a text, and the array holds the number 2.')
+        expect(sentences).toContain('nums.indexOf("3") is -1: "3" is a text, and the array holds the number 3.')
+        expect(sentences).toContain('nums.includes(5) is false.')
+        expect(sentences).toContain('["1", "2"].includes(2) is false: 2 is a number, and the array holds the text "2".')
+    })
+})
