@@ -520,6 +520,17 @@ describe('step views of regular expressions and dates', () => {
     })
 })
 
+describe('step views of a text with holes', () => {
+    const sentences = viewsOf('const name = "Ada"\nconst hello = `Hi ${name}`\nconst note = `${name} has ${3 * 2} points`\nconst plain = `Hi`').map(view => view.sentence)
+
+    it('says what became of the text once its holes are filled', () => {
+        expect(sentences).toContain('Work out `Hi ${name}`.')
+        expect(sentences).toContain('The hole is filled: the text is "Hi Ada".')
+        expect(sentences).toContain('The holes are filled: the text is "Ada has 6 points".')
+        expect(sentences.filter(sentence => sentence.includes('filled'))).toHaveLength(2)
+    })
+})
+
 describe('step views of a tagged template', () => {
     const code = 'function tag(texts, value) {\n  return texts[0] + value\n}\nconst who = "Ana"\nlet a = tag`Hi ${who}`\nlet b = String.raw`a\\n${who}`'
     const views = viewsOf(code)

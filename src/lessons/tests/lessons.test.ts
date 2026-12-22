@@ -7,16 +7,16 @@ import { addDay, countStars, getDay, getStreak, mergeProgress } from '@/lessons/
 import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, getNextLine, getUncaughtError, isCodeLine, isGoalReached, isPickComplete, isPickRight, readVariable, shuffle } from '@/lessons/beats'
 
 describe('the beginner path', () => {
-    it('has 21 lessons, each with its own id', () => {
-        expect(LESSONS).toHaveLength(21)
-        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(21)
+    it('has 22 lessons, each with its own id', () => {
+        expect(LESSONS).toHaveLength(22)
+        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(22)
         expect(getLesson('loops')?.title).toBe('Do it again')
         expect(getLesson('nope')).toBeUndefined()
         expect(getLessonNumber('variables')).toBe(1)
     })
 
     it('is cut into units that hold every lesson once', () => {
-        expect(UNITS.map(unit => unit.lessons.length)).toEqual([5, 4, 2, 5, 3, 2])
+        expect(UNITS.map(unit => unit.lessons.length)).toEqual([5, 4, 2, 5, 4, 2])
         expect(new Set(UNITS.map(unit => unit.id)).size).toBe(UNITS.length)
         expect(UNITS.flatMap(unit => unit.lessons)).toEqual(LESSONS)
         expect(LESSONS[0].id).toBe('variables')

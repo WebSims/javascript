@@ -876,6 +876,9 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = thisWords
     } else if (expression.type === 'MemberExpression') {
         readMember(tools, moment)
+    } else if (expression.type === 'TemplateLiteral' && expression.expressions.length > 0) {
+        // `Hi ${"Ada"}` reads like its own answer: said is what became of the text.
+        note.sentence = `The ${expression.expressions.length === 1 ? 'hole is' : 'holes are'} filled: the text is ${valueText}.`
     } else {
         note.sentence = `${before} is ${valueText}.`
     }

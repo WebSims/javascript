@@ -1376,6 +1376,77 @@ const total = price * count
     },
 }
 
+const TEMPLATES: Lesson = {
+    id: 'templates',
+    title: 'Text with holes',
+    summary: 'Put values into a text without gluing pieces.',
+    words: ['${ }'],
+    code: 'let name = "Ada"\nconst count = 3\n\nconst hello = `Hi ${name}`\nconst note = `${name} has ${count * 2} points`\n\nname = "Bo"\nconst late = `Hi ${name}`\n',
+    beats: [
+        {
+            at: 'start',
+            say: 'You can glue text with `+`. With many pieces that gets hard to read. A **template** is a text with holes in it, and the computer fills the holes.',
+        },
+        {
+            at: { on: 'const hello = `Hi ${name}`' },
+            say: 'This text stands between two **backticks**, not between quotes. Inside it, a dollar sign and two braces make a hole: `${name}`. The computer puts the value of `name` there.',
+            question: {
+                kind: 'boxes',
+                ask: 'What will `hello` hold?',
+                boxes: ['hello'],
+                extras: ['"Hi name"', '"Hi ${name}"'],
+                at: { on: 'const note = `${name} has ${count * 2} points`' },
+                why: 'The hole is filled with what `name` holds now, "Ada". The dollar sign and the braces are gone: only the value stays.',
+            },
+        },
+        {
+            at: { on: 'const note = `${name} has ${count * 2} points`' },
+            say: 'A text can have many holes. And a hole can hold more than a name: any code that gives a value, like `count * 2`. The computer works it out first.',
+            question: {
+                kind: 'boxes',
+                ask: 'What will `note` hold?',
+                boxes: ['note'],
+                extras: ['"Ada has 3 points"', '"Ada has count * 2 points"'],
+                at: { on: 'name = "Bo"' },
+                why: 'The first hole takes the value of `name`. The second one takes the value of `count * 2`, and that is 6.',
+            },
+        },
+        {
+            at: { on: 'name = "Bo"' },
+            say: 'Now `name` gets a new value. Think about `hello`: it was made from `name` three lines up.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['name', 'hello'],
+                extras: ['"Hi Bo"'],
+                at: { on: 'const late = `Hi ${name}`' },
+                why: 'A hole is filled **once**, when its line runs. After that `hello` is a plain text. It has no link to `name`.',
+            },
+        },
+        {
+            at: { on: 'const late = `Hi ${name}`' },
+            say: 'This is the same template as on line 4. But it runs now, so its hole is filled with what `name` holds now.',
+        },
+        {
+            at: 'end',
+            say: 'Same template, two texts: `hello` holds "Hi Ada" and `late` holds "Hi Bo". Each one was filled at its own moment.',
+        },
+    ],
+    learned: [
+        'A template is a text between backticks. A dollar sign and two braces make a hole in it.',
+        'The computer works out the code in a hole and puts the value into the text.',
+        'A hole is filled once, when the line runs. Later changes do not reach the text.',
+    ],
+    challenge: {
+        task: 'Make `tag` end as "tea costs 4". Pick what goes in the first hole.',
+        hint: 'A hole takes code. Which box holds the word tea?',
+        goal: { variable: 'tag', equals: '"tea costs 4"' },
+        template: 'const item = "tea"\nconst price = 4\nconst tag = `${___} costs ${price}`\n',
+        tiles: ['"item"', 'item', 'tea', 'price'],
+        answer: ['item'],
+    },
+}
+
 const ARROWS: Lesson = {
     id: 'arrows',
     title: 'Short functions',
@@ -1727,7 +1798,7 @@ export const UNITS: Unit[] = [
     { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
-    { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, short functions, and new lists from old ones.', lessons: [CONST, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
+    { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
     { id: 'together', title: 'Going deeper', summary: 'Functions that remember, and functions that call themselves.', lessons: [CLOSURES, RECURSION], reading: DEEPER_READING, puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
 ]
 
