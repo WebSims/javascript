@@ -11,6 +11,7 @@ import SolvedNote from '@/components/learn/SolvedNote'
 import { ProjectRun } from '@/containers/learn/useProjectRun'
 import { XP } from '@/lessons/progress'
 import VoiceButton from '@/voice/VoiceButton'
+import { getPathPlace } from '@/lessons/path'
 
 type ProjectPanelProps = {
     run: ProjectRun
@@ -190,7 +191,7 @@ const ProjectPanel: React.FC<ProjectPanelProps> = ({ run, unitNumber, view, onCh
         return (
             <section aria-label={`${label}: ${project.title}`} className={cn('flex flex-col bg-white', isWatching ? 'max-h-[56dvh] shrink-0 border-t border-slate-200' : 'h-full')}>
                 <div className='flex items-center gap-1 pl-1 pr-3 pt-1'>
-                    <Link to='/learn' aria-label='Leave the project: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
+                    <Link to={getPathPlace(project.id)} aria-label='Leave the project: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />
                     </Link>
                     <p className='min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-violet-700'>{label}: <span className='text-slate-700'>{project.title}</span></p>

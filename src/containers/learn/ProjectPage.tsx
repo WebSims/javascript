@@ -14,6 +14,7 @@ import { useProjectVoice } from '@/containers/learn/useExtraVoice'
 import { useProjectRun } from '@/containers/learn/useProjectRun'
 import { UNITS } from '@/lessons/lessons'
 import { Project } from '@/lessons/types'
+import { getPathPlace } from '@/lessons/path'
 
 const ProjectRoom: React.FC<{ project: Project, unitNumber: number }> = ({ project, unitNumber }) => {
     const { isDesktop } = useResponsive()
@@ -45,7 +46,7 @@ const ProjectRoom: React.FC<{ project: Project, unitNumber: number }> = ({ proje
 
     const allLessons = (
         <Button asChild variant='outline' size='sm'>
-            <Link to='/learn'>
+            <Link to={getPathPlace(project.id)}>
                 <MapIcon aria-hidden='true' />
                 All lessons
             </Link>

@@ -13,6 +13,7 @@ import { useReadRun } from '@/containers/learn/useReadRun'
 import { useReadVoice } from '@/containers/learn/useExtraVoice'
 import { UNITS } from '@/lessons/lessons'
 import { Reading } from '@/lessons/types'
+import { getPathPlace } from '@/lessons/path'
 
 const ReadRoom: React.FC<{ reading: Reading, unitNumber: number }> = ({ reading, unitNumber }) => {
     const { isDesktop } = useResponsive()
@@ -36,7 +37,7 @@ const ReadRoom: React.FC<{ reading: Reading, unitNumber: number }> = ({ reading,
 
     const allLessons = (
         <Button asChild variant='outline' size='sm'>
-            <Link to='/learn'>
+            <Link to={getPathPlace(reading.id)}>
                 <MapIcon aria-hidden='true' />
                 All lessons
             </Link>

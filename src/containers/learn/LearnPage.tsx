@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router'
 import gsap from 'gsap'
 import { ArrowRightIcon, BookAIcon, BugIcon, CheckIcon, CodeIcon, DumbbellIcon, FlameIcon, GlassesIcon, HammerIcon, PlayIcon, PuzzleIcon, StarIcon, ZapIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -86,6 +86,16 @@ const LearnPage: React.FC = () => {
     const { isDesktop } = useResponsive()
     const { progress, stats } = useProgress()
     const rootRef = useRef<HTMLDivElement>(null)
+    const { hash } = useLocation()
+    // A step's own way out names the step in the address: the list opens with that step in the
+    // middle. It comes before the place a return finds again, which wins.
+    useLayoutEffect(() => {
+        const root = rootRef.current
+        const step = hash.length > 1 ? root?.querySelector(`[data-step="${CSS.escape(decodeURIComponent(hash.slice(1)))}"]`) : null
+        if (!root || !step) return
+        const place = step.getBoundingClientRect()
+        root.scrollTop += place.top - root.getBoundingClientRect().top - (root.clientHeight - place.height) / 2
+    }, [hash])
     useScrollPlace(rootRef)
     const sizes = isDesktop ? WIDE : NARROW
     // What to do next on the path: a lesson, a reading, a puzzle, a bug hunt or a project. undefined when all is done.
@@ -234,7 +244,7 @@ const LearnPage: React.FC = () => {
                             const isSolved = !!progress[id]?.done
                             const isNext = id === nextStep?.id
                             return (
-                                <li key={id} className='absolute left-0 right-0 flex items-center justify-center' style={{ top, height: sizes.extra }}>
+                                <li key={id} data-step={id} className='absolute left-0 right-0 flex items-center justify-center' style={{ top, height: sizes.extra }}>
                                     {/* The card comes in on the wrapper: the link has a transition of its own. */}
                                     <div data-card='' className='relative z-20 w-full max-w-lg'>
                                         <Link
@@ -270,6 +280,7 @@ const LearnPage: React.FC = () => {
                             return (
                                 <li
                                     key={lesson.id}
+                                    data-step={lesson.id}
                                     className='absolute left-0 right-0'
                                     style={{ top, height: sizes.row }}
                                 >

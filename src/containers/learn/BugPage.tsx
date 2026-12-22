@@ -13,6 +13,7 @@ import { useBugRun } from '@/containers/learn/useBugRun'
 import { useBugVoice } from '@/containers/learn/useExtraVoice'
 import { UNITS } from '@/lessons/lessons'
 import { BugHunt } from '@/lessons/types'
+import { getPathPlace } from '@/lessons/path'
 
 const BugRoom: React.FC<{ bug: BugHunt, unitNumber: number }> = ({ bug, unitNumber }) => {
     const { isDesktop } = useResponsive()
@@ -33,7 +34,7 @@ const BugRoom: React.FC<{ bug: BugHunt, unitNumber: number }> = ({ bug, unitNumb
 
     const allLessons = (
         <Button asChild variant='outline' size='sm'>
-            <Link to='/learn'>
+            <Link to={getPathPlace(bug.id)}>
                 <MapIcon aria-hidden='true' />
                 All lessons
             </Link>

@@ -14,6 +14,7 @@ import { useLessonRun } from '@/containers/learn/useLessonRun'
 import { getLesson } from '@/lessons/lessons'
 import { Lesson } from '@/lessons/types'
 import { isOnControl } from '@/lib/keyboard'
+import { getPathPlace } from '@/lessons/path'
 
 const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
     const { isDesktop } = useResponsive()
@@ -33,7 +34,7 @@ const LessonRoom: React.FC<{ lesson: Lesson }> = ({ lesson }) => {
 
     const allLessons = (
         <Button asChild variant='outline' size='sm'>
-            <Link to='/learn'>
+            <Link to={getPathPlace(lesson.id)}>
                 <MapIcon aria-hidden='true' />
                 All lessons
             </Link>

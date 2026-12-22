@@ -14,6 +14,7 @@ import { READ_MISSED, READ_QUESTION, READ_RIGHT, getReadLead } from '@/lessons/l
 import { XP } from '@/lessons/progress'
 import VoiceButton from '@/voice/VoiceButton'
 import { isOnControl } from '@/lib/keyboard'
+import { getPathPlace } from '@/lessons/path'
 
 type ReadPanelProps = {
     run: ReadRun
@@ -145,7 +146,7 @@ const ReadPanel: React.FC<ReadPanelProps> = ({ run, unitNumber, isCompact, onRep
         return (
             <section aria-label={`${label}: ${reading.title}`} className='flex max-h-[56dvh] shrink-0 flex-col border-t border-slate-200 bg-white'>
                 <div className='flex items-center gap-1 pl-1 pr-3 pt-1'>
-                    <Link to='/learn' aria-label='Leave the reading: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
+                    <Link to={getPathPlace(reading.id)} aria-label='Leave the reading: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />
                     </Link>
                     {/* While a program waits to be read, the question stands in the top row: the program needs the room. */}
