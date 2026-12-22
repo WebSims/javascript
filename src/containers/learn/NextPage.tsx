@@ -116,10 +116,11 @@ const NextPage: React.FC = () => {
                     <section aria-labelledby='next-watch' className={CARD}>
                         <h2 id='next-watch' className={HEADING}>Watch these next</h2>
                         <p className='mt-1 text-sm leading-relaxed text-slate-600'>JavaScript goes on after the path. These programs run in the same view you know, one small step at a time.</p>
+                        {/* They open in the run view, as the heading says: an example opens as code otherwise. */}
                         <ol className='mt-3 space-y-2'>
                             {NEXT_TOPICS.map((topic, index) => (
                                 <li key={topic.exampleId}>
-                                    <Link to={`/examples/${topic.exampleId}`} className='group flex items-center gap-3 rounded-xl border-2 border-slate-200 bg-white px-3 py-2.5 outline-none transition-colors hover:border-amber-400 hover:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-300'>
+                                    <Link to={{ pathname: `/examples/${topic.exampleId}`, search: '?mode=run' }} className='group flex items-center gap-3 rounded-xl border-2 border-slate-200 bg-white px-3 py-2.5 outline-none transition-colors hover:border-amber-400 hover:bg-amber-50 focus-visible:ring-2 focus-visible:ring-amber-300'>
                                         <span aria-hidden='true' className='flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-400 text-sm font-bold text-slate-950'>{index + 1}</span>
                                         <span className='min-w-0 flex-1'>
                                             <span className='block text-sm font-bold text-slate-950'>{topic.title}</span>
