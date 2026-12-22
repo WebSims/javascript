@@ -100,9 +100,9 @@ describe('a pattern in the head of a for...of loop', () => {
         expect(flights.map(flight => [flight.from, flight.to].map(end => 'key' in end ? end.key : 'name' in end ? end.name : ''))).toEqual([['0', 'num'], ['1', 'letter']])
     })
 
-    it('does not name an array that is not in a variable', () => {
+    it('names what the loop goes through as the code writes it', () => {
         const sentences = sentencesOf('const user = { name: "Ana" }\nfor (const [key, value] of Object.entries(user)) {\n  console.log(key, value)\n}\n')
-        expect(sentences).toContain('Next: take key and value out of the first item.')
+        expect(sentences).toContain('Next: take key and value out of the first item of Object.entries(user).')
         expect(sentences).toContain('From the first item, key gets "name" and value gets "Ana".')
     })
 })

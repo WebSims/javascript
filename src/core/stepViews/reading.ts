@@ -256,6 +256,8 @@ export type Tools = {
     heads: Map<ESTree.Node, ESTree.Node>
     // the if or the `? :` that each test decides
     tests: Map<ESTree.Node, ChoiceNode>
+    // the loop or the switch that each `break` and each `continue` leaves
+    jumps: Map<ESTree.Node, ESTree.Node>
     // the left sides of `&&`, `||`, `??` and the values of the cases of every switch
     deciders: Deciders
     // the functions written as a method, a getter or a setter
