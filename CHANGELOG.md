@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.122.0 (2026-12-22)
+
+A missing `await` is named. When code uses a promise as if it were the value, the step says so: "user.name is undefined: user is a promise, not the value in it. To take the value out, write await getUser()." The same goes for sums, comparisons, texts with holes, loops and array methods on a promise.
+
+### New
+
+- **views:** say when a promise is used as its value (0b23db0)
+
 ## 2.121.2 (2026-12-22)
 
 Code that cannot run, like an array with a billion places, shows the line it stopped on again.
