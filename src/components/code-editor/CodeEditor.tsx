@@ -10,6 +10,9 @@ import { onEditorJump, takeEditorJump } from '@/lib/editorJump'
 import CodeOrigin from './CodeOrigin'
 import type { EditorHandle } from './editorWords'
 import { Spinner } from '@/components/ui/spinner'
+import { CircleAlertIcon } from 'lucide-react'
+import { useResponsive } from '@/hooks/useResponsive'
+import { useMistake } from './useMistake'
 
 // The editor is a download of its own: the parts beside it and the run view do not wait for it.
 const EditorField = lazy(() => import('./EditorField'))
@@ -37,6 +40,11 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
     const navigate = useNavigate()
     const { isOwn, ownPath } = useCodeAddress()
     const { toggleMode } = useModeToggle()
+    // On a phone the parts are not beside the editor, so the editor's own row says that there
+    // is a mistake. A tap goes to it, and its note opens there.
+    const { isDesktop } = useResponsive()
+    const mistake = useMistake()
+    const hasMistakeWord = !isDesktop && !!mistake
 
     const editorRef = useRef<EditorHandle | null>(null)
     // Texts the editor reported that the store has not shown back yet, oldest first.
@@ -135,7 +143,20 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                         </TabsTrigger>
                     ))}
                 </TabsList>
-                <CodeOrigin />
+                <p role='status' className={cn('ml-auto flex h-full min-w-0', !hasMistakeWord && 'sr-only')}>
+                    {hasMistakeWord && (
+                        <button
+                            type='button'
+                            disabled={!mistake.place}
+                            onClick={() => mistake.place && editorRef.current?.goTo(mistake.place)}
+                            className='flex h-full min-w-0 items-center gap-1.5 bg-rose-50 px-3 text-xs font-medium text-rose-700 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-rose-600 animate-in fade-in duration-200 motion-reduce:animate-none'
+                        >
+                            <CircleAlertIcon aria-hidden='true' className='h-3.5 w-3.5 flex-none' />
+                            <span className='truncate'>{mistake.place ? `Mistake on line ${mistake.place.line}` : 'There is a mistake'}</span>
+                        </button>
+                    )}
+                </p>
+                {!hasMistakeWord && <CodeOrigin />}
             </div>
             <TabsContent value={activeFile} tabIndex={-1} className="relative min-h-0 grow">
                 <Suspense fallback={<EditorLoading />}>

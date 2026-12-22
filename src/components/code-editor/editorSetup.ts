@@ -1,7 +1,7 @@
 // How the editor is put together: its look, its keys and the list of names it offers.
 // The editor is CodeMirror, which works with a touch keyboard as well as with a real one.
 import { EditorState, Annotation, Prec, type Extension } from '@codemirror/state'
-import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, type Rect } from '@codemirror/view'
+import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, type Rect } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { HighlightStyle, LanguageSupport, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { javascriptLanguage, localCompletionSource, snippets } from '@codemirror/lang-javascript'
@@ -37,6 +37,7 @@ const look = EditorView.theme({
     '.cm-line': { padding: '0 12px 0 4px' },
     '.cm-gutters': { backgroundColor: '#ffffff', color: '#64748b', border: 'none' },
     '.cm-lineNumbers .cm-gutterElement': { minWidth: '3ch', padding: '0 8px 0 12px' },
+    '.cm-placeholder': { color: '#64748b' },
     '.cm-activeLine': { backgroundColor: '#f8fafc' },
     '.cm-activeLineGutter': { backgroundColor: '#f8fafc', color: '#0f172a' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: '#bfdbfe' },
@@ -48,8 +49,6 @@ const look = EditorView.theme({
     '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: '#dbeafe', color: '#0f172a' },
     '.cm-completionDetail': { color: '#64748b', fontStyle: 'normal', marginLeft: '1em' },
     '.cm-tooltip.cm-completionInfo': { padding: '6px 10px', maxWidth: '18rem', margin: '0 4px', fontFamily: 'ui-sans-serif, system-ui, sans-serif', fontSize: '13px', lineHeight: '1.4', color: '#334155' },
-    '.cm-tooltip-lint': { fontFamily: 'ui-sans-serif, system-ui, sans-serif', fontSize: '13px', lineHeight: '1.4', maxWidth: '22rem' },
-    '.cm-diagnostic': { padding: '6px 10px', whiteSpace: 'pre-wrap' },
     '.cm-panels': { backgroundColor: '#f8fafc', color: '#1e293b', fontFamily: 'ui-sans-serif, system-ui, sans-serif' },
     '.cm-panels.cm-panels-top': { borderBottom: '1px solid #e2e8f0' },
     '.cm-panel.cm-search': { padding: '8px 36px 8px 12px', fontSize: '13px' },
@@ -120,6 +119,7 @@ export const getEditorSetup = ({ onRun, onToggle, onSave }: Keys): Extension[] =
     indentOnInput(),
     bracketMatching(),
     closeBrackets(),
+    placeholder('Type JavaScript here'),
     search({ top: true }),
     language,
     autocompletion({ icons: false, positionInfo: placeNote }),

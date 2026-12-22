@@ -16,6 +16,9 @@ import { askEditorJump, hasEditorJump, type EditorPlace } from '@/lib/editorJump
 
 type PhoneTab = 'EDITOR' | 'PARSED'
 
+// The tab of the phone layout that was open last, kept while the page is.
+let lastTab: PhoneTab = 'EDITOR'
+
 const CodeMode: React.FC = () => {
   const { isDesktop } = useResponsive()
   const { updateFileContent, activeFile, files } = useSimulatorStore()
@@ -23,9 +26,14 @@ const CodeMode: React.FC = () => {
   const codeEditorRef = useRef<CodeEditorRef>(null)
 
   const [isCheatSheetOpen, setIsCheatSheetOpen] = useState(true)
-  // On a phone the parts show first. When the run view sent the learner to a place in the code,
-  // the editor shows first.
-  const [tab, setTab] = useState<PhoneTab>(() => hasEditorJump() ? 'EDITOR' : 'PARSED')
+  // On a phone the editor shows first: the whole program is there to read and to change. Later
+  // in the visit, code mode opens on the tab the learner was on, unless the run view sent them
+  // to a place in the code.
+  const [tab, setShownTab] = useState<PhoneTab>(() => hasEditorJump() ? 'EDITOR' : lastTab)
+  const setTab = (next: PhoneTab) => {
+    lastTab = next
+    setShownTab(next)
+  }
   // On a phone the editor needs the room, so the cheat sheet starts shut there. It belongs with
   // the parts: a tap on a part opens its entry. Each tab keeps what the learner chose for it.
   const [isSheetOpenIn, setIsSheetOpenIn] = useState<Record<PhoneTab, boolean>>({ EDITOR: false, PARSED: true })
