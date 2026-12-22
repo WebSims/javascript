@@ -2,14 +2,14 @@ import * as ESTree from 'estree'
 import type { JSValue, RunStop, Scope } from '@/core/types'
 import type { Anchor, Layer } from '@/core/stepViews/types'
 import { Memory, formatError, formatShort, formatSaid, isEmptyScope, isFunctionValue, isSameValue, isTdz } from '@/core/stepViews/values'
-import { RangedNode, lineStart } from '@/core/stepViews/code'
+import { RangedNode, lineStart, rangeKey } from '@/core/stepViews/code'
 import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
 import { describeLoopOut, nameLoop } from '@/core/stepViews/readLoops'
 import { Moment, PendingCall, Reader, Tools, functionOf, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
-import { ItemCall, describeCompareCall, describeCompareEnd, describeItemCall, describeItemEnd, readCompareCall, readItemCall } from '@/core/stepViews/readItems'
+import { CompareCall, ItemCall, describeCompareCall, describeCompareEnd, describeItemCall, describeItemEnd, readCompareCall, readItemCall } from '@/core/stepViews/readItems'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -192,7 +192,8 @@ export const readHoisting: Reader = (tools, moment) => {
             note.flights.push({
                 kind: 'argument',
                 ...show(param.initialValue, memory),
-                from: findItemRow(frame.itemCall, position, param.initialValue, memory) ?? { layerId: caller.id, place: 'summary', range: from },
+                from: findItemRow(frame.itemCall, position, param.initialValue, memory) ?? findComparedRow(frame.compare, position, param.initialValue, memory)
+                    ?? { layerId: caller.id, place: 'summary', range: from },
                 to: { layerId: frame.id, place: 'memory', name: param.variableName, scope: memory.scopes[param.scopeIndex]?.id },
             })
         })
@@ -342,7 +343,9 @@ export const readCall: Reader = (tools, moment) => {
     }
     const title = `${name}(${args.join(', ')})`
     const params = fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : []
-    const compare = calledAs ? null : readCompareCall(calledBy, given, params, heap)
+    // the array a sort works on: the object before the dot
+    const sorted = !calledAs && callNode.type === 'CallExpression' && callee.type === 'MemberExpression' ? frame.subs.get(rangeKey((callee.object as RangedNode).range))?.ref : undefined
+    const compare = calledAs ? null : readCompareCall(calledBy, given, params, sorted, heap)
 
     reading.pendingCall = {
         title,
@@ -401,6 +404,15 @@ const findItemRow = (call: ItemCall | undefined, position: number, value: JSValu
     return findRow(memory, call.ref, index)
 }
 
+// A function that a sort calls gets two items of the array: the rows they fly from. null when
+// their places are not certain.
+const findComparedRow = (call: CompareCall | undefined, position: number, value: JSValue, memory: Moment['memory']): Anchor | null => {
+    const spot = call?.spots?.[position]
+    const array = spot ? memory.heap[spot.ref] : undefined
+    if (!spot || array?.type !== 'array' || !isSameValue(array.elements[spot.index] as JSValue | undefined, value)) return null
+    return findRow(memory, spot.ref, spot.index)
+}
+
 // The built-ins that work with the answer of the function they call for each item.
 const USES_ANSWER = ['map', 'filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some', 'every', 'reduce', 'reduceRight', 'flatMap', 'sort', 'toSorted', 'Array.from']
 
@@ -433,6 +445,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         }
         frames.pop()
         note.itemSpot = finished.itemCall
+        note.compared = finished.compare?.spots
         note.focusOverride = caller.waitingAt
         // A generator's last answer goes back inside { value, done }, in the next step.
         // An async function's answer goes into its promise.

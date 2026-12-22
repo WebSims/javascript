@@ -186,6 +186,8 @@ export type StepNote = {
     sentence: string
     // the item of an array that the call which closes in this step was for
     itemSpot?: ItemSpot
+    // the two items that the call which closes in this step compared for a sort
+    compared?: ItemSpot[]
     flights: Flight[]
     leaving: Layer | null
     focusOverride: [number, number] | null

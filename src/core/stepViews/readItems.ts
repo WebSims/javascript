@@ -1,7 +1,7 @@
 import { Heap, JSValue } from '@/core/types'
 import type { HeapItem } from '@/core/stepViews/types'
 import type { Reading, StepNote } from '@/core/stepViews/reading'
-import { formatSaid, isTaken } from '@/core/stepViews/values'
+import { formatSaid, isSameValue, isTaken } from '@/core/stepViews/values'
 
 // A built-in like map, filter or reduce calls a function once for each item of an array. The
 // sentences say which item a call is for, what the built-in does with the answer, and what
@@ -23,9 +23,11 @@ export type ItemCall = ItemSpot & {
 // The items a loop or a built-in is at: the item of each for...of loop that runs, of each
 // call made for an item, and of the call that closes in this step.
 export const findCurrentItems = (reading: Reading, note: StepNote): ItemSpot[] => {
-    const spots: ItemSpot[] = reading.frames.flatMap(frame => [...(frame.itemCall ? [frame.itemCall] : []), ...(frame.loops ?? []).flatMap(loop => loop.item ? [loop.item] : [])])
+    const spots: ItemSpot[] = reading.frames.flatMap(frame => [...(frame.itemCall ? [frame.itemCall] : []), ...(frame.compare?.spots ?? []), ...(frame.loops ?? []).flatMap(loop => loop.item ? [loop.item] : [])])
     if (reading.pendingCall?.itemCall) spots.push(reading.pendingCall.itemCall)
+    if (reading.pendingCall?.compare?.spots) spots.push(...reading.pendingCall.compare.spots)
     if (note.itemSpot) spots.push(note.itemSpot)
+    if (note.compared) spots.push(...note.compared)
     return spots
 }
 
@@ -115,17 +117,30 @@ export type CompareCall = {
     // what a sentence calls the two: the values when they are short, else the names the
     // function gives them, like a and b
     names: [string, string]
+    // where the two items are in the array, when that is certain
+    spots?: ItemSpot[]
+}
+
+// Where two values are in an array: each at its one place, or the same value at its two
+// places. Undefined when a value is there more often: then nobody can say which one is meant.
+const findCompared = (values: JSValue[], ref: number | undefined, heap: Heap): ItemSpot[] | undefined => {
+    const array = ref === undefined ? undefined : heap[ref]
+    if (ref === undefined || array?.type !== 'array') return undefined
+    const [first, second] = values.map(value => array.elements.flatMap((item, index) => isSameValue(item as JSValue | undefined, value) ? [index] : []))
+    const places = first.length === 1 && second.length === 1 ? [first[0], second[0]]
+        : first.length === 2 && second.length === 2 ? first : []
+    return places.length === 2 && places[0] !== places[1] ? places.map(index => ({ ref, index })) : undefined
 }
 
 // `values` is everything the built-in hands to the function, `params` the names the function
-// gives them. null when it is not a sort.
-export const readCompareCall = (calledBy: string | undefined, values: JSValue[], params: string[], heap: Heap): CompareCall | null => {
+// gives them, `ref` the array that is sorted. null when it is not a sort.
+export const readCompareCall = (calledBy: string | undefined, values: JSValue[], params: string[], ref: number | undefined, heap: Heap): CompareCall | null => {
     if (!calledBy || !SORTS.includes(calledBy) || values.length !== 2) return null
     const texts = values.map(value => formatSaid(value, heap))
     const isShort = values.every(value => value.type === 'primitive') && texts.every(text => text.length <= MAX_COMPARED)
     const pair: [string, string] | undefined = isShort ? [texts[0], texts[1]] : undefined
     const isNamed = params.length >= 2 && params.slice(0, 2).every(name => /^[\w$]+$/.test(name))
-    return { method: calledBy, pair, names: pair ?? (isNamed ? [params[0], params[1]] : ['the first item', 'the second item']) }
+    return { method: calledBy, pair, names: pair ?? (isNamed ? [params[0], params[1]] : ['the first item', 'the second item']), spots: findCompared(values, ref, heap) }
 }
 
 // The step that makes such a call. `isFirst`: the first call of this sort, `waits` is the

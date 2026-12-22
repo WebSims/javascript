@@ -76,3 +76,57 @@ describe('a sort that calls a function', () => {
         expect(sentences.filter(sentence => /comes (first|before)/.test(sentence))).toEqual([])
     })
 })
+
+describe('the two items a sort compares', () => {
+    const viewsOf = (code: string) => buildStepViews(runEngine(code), code)
+    const marksOf = (code: string) => viewsOf(code).map(view => ({
+        sentence: view.sentence,
+        current: view.objects.flatMap(object => object.entries.filter(entry => entry.isCurrent).map(entry => entry.key)),
+        from: view.flights.map(flight => flight.from.place === 'object' && flight.from.key),
+    }))
+
+    it('are marked in the array from the call until its card closes', () => {
+        const steps = marksOf('const nums = [10, 9, 1]\nnums.sort((a, b) => a - b)\n')
+        const call = steps.findIndex(step => step.sentence.startsWith('sort asks which comes first, 9 or 1'))
+        const end = steps.findIndex(step => step.sentence.startsWith('The function(9, 1) card is finished.'))
+        expect(end).toBeGreaterThan(call)
+        steps.slice(call, end + 1).forEach(step => { expect(step.current).toEqual(['1', '2']) })
+        expect(steps[call - 1].current).toEqual([])
+    })
+
+    it('fly from their rows into the card', () => {
+        const steps = marksOf('const nums = [10, 9, 1]\nnums.sort((a, b) => a - b)\n')
+        const filled = steps.find(step => step.sentence === 'function(9, 1) gets its own memory: a = 9 and b = 1.')
+        expect(filled?.from).toEqual(['1', '2'])
+    })
+
+    it('are marked when they are objects', () => {
+        const steps = marksOf('const people = [{ age: 30 }, { age: 20 }]\npeople.sort((a, b) => a.age - b.age)\n')
+        const call = steps.find(step => step.sentence.startsWith('sort asks which of two items comes first'))
+        expect([...(call?.current ?? [])].sort()).toEqual(['0', '1'])
+    })
+
+    it('are both marked when the same value is there twice', () => {
+        const steps = marksOf('const nums = [5, 5]\nnums.sort((a, b) => a - b)\n')
+        const call = steps.find(step => step.sentence.startsWith('sort asks which comes first, 5 or 5'))
+        expect(call?.current).toEqual(['0', '1'])
+    })
+
+    it('are not marked when nobody can say which of the same values is meant', () => {
+        const steps = marksOf('const nums = [9, 1, 9]\nnums.sort((a, b) => a - b)\n')
+        // 9 is there twice: a call that compares a 9 with the 1 cannot say which 9 it has
+        const calls = steps.filter(step => step.sentence.startsWith('sort asks') && step.sentence.includes(' 1'))
+        expect(calls.length).toBeGreaterThan(0)
+        calls.forEach(step => { expect(step.current).toEqual([]) })
+        const filled = steps.filter(step => /gets its own memory: a = (1 and b = 9|9 and b = 1)\./.test(step.sentence))
+        expect(filled.length).toBeGreaterThan(0)
+        filled.forEach(step => { expect(step.from).toEqual([false, false]) })
+    })
+
+    it('are marked in the array before the dot of a chain', () => {
+        const steps = marksOf('const nums = [3, 1]\nconst sorted = nums.slice().sort((a, b) => a - b)\n')
+        const call = steps.find(step => step.sentence.startsWith('sort asks which comes first, 3 or 1'))
+        expect(call?.current).toEqual(['0', '1'])
+    })
+})
+
