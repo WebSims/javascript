@@ -77,6 +77,9 @@ describe('calling what is not a function', () => {
         ['a built-in that is given no function', 'const list = [1, 2, 3]\nlist.forEach(5)', 'TypeError: number 5 is not a function. list.forEach needs a function to call, and got 5.'],
         ['new on an arrow function', 'const make = () => ({})\nnew make()', 'TypeError: make is not a constructor. make is a function. new only works on a class, or on a function written with the word function.'],
         ['a class without new', 'class Animal {}\nAnimal()', "TypeError: Class constructor Animal cannot be invoked without 'new'. A class makes an object only with new: write new Animal(...)."],
+        ['a getter that is called', 'class Temp {\n  constructor(c) { this.c = c }\n  get f() { return this.c + 1 }\n}\nconst t = new Temp(10)\nt.f()', 'TypeError: t.f is not a function. f is a getter: reading t.f gives its value, 11. A getter is read, not called. Write t.f without ( ).'],
+        ['a static method called on an object', 'class User {\n  static create() { return new User() }\n}\nconst u = new User()\nu.create()', 'TypeError: u.create is not a function. u has no method create. create is a static method: it belongs to the class User, not to the objects it makes. Write User.create(...).'],
+        ['a method of the objects called on the class', 'class User {\n  greet() { return "hi" }\n}\nUser.greet()', 'TypeError: User.greet is not a function. User has no method greet. greet is a method of the objects that User makes, not of the class itself. Make an object first: new User(...).greet().'],
     ])('%s', (_, code, sentence) => expect(thrownSentence(code)).toBe(sentence))
 })
 

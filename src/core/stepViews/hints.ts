@@ -2,6 +2,7 @@ import * as ESTree from 'estree'
 import { Heap, JSValue } from '@/core/types'
 import type { Sub } from '@/core/stepViews/types'
 import type { Side } from '@/core/stepViews/words'
+import { isPrivateKey, keyLabel } from '@/core/keys'
 
 // Hints at the answer of a built-in function, where that answer is most likely not what a
 // beginner expects. The step is the moment the mistake shows, so its sentence says the rule.
@@ -309,4 +310,45 @@ export const warnOfCounting = (test: ESTree.Node, value: JSValue, heap: Heap, sr
             : ` Careful: -1, "not found", counts as true. ${advice}`
     }
     return ''
+}
+
+// `s.name` where s is a text in JSON that has a name: the text must be turned into an object first.
+export const warnOfJsonText = (shown: string, key: string, code: string): string => {
+    try {
+        const text: unknown = JSON.parse(shown)
+        const data: unknown = typeof text === 'string' && /^\s*[{[]/.test(text) ? JSON.parse(text) : undefined
+        const has = typeof data === 'object' && data !== null && Object.prototype.hasOwnProperty.call(data, key)
+        return has ? ` ${code} is a text in JSON, not an object yet. JSON.parse(${code}) turns it into one.` : ''
+    } catch {
+        return ''
+    }
+}
+
+// A read that finds nothing because the value is kept another way: a #private field of a class,
+// a key or the size of a map or a set. The words that end "x is undefined: ". '' when it is
+// none of these.
+export const warnOfOtherKey = (object: Heap[number] | undefined, key: string, code: string): string => {
+    if (object?.type !== 'object') return ''
+    const name = key.replace(/^#/, '')
+    if (Object.keys(object.properties).some(own => isPrivateKey(own) && keyLabel(own) === `#${name}`)) {
+        return `#${name} is private. Only the code inside the class can read it, as this.#${name}.`
+    }
+    if (!object.kind || code.length > MAX_ADVICE / 2) return ''
+    const kind = object.kind.replace('weak', '')
+    if (key === 'length') return object.kind.startsWith('weak') ? '' : `a ${kind} has no length. Its number of items is ${code}.size.`
+    if (kind === 'map') return `a map keeps its keys apart from its properties. To read a key, write ${code}.get(${/^\d+$/.test(key) ? key : JSON.stringify(key)}).`
+    return /^\d+$/.test(key) ? `a set has no places. [...${code}][${key}] gives item ${key}.` : ''
+}
+
+// `new Promise(resolve => { return 5 })`: a promise only gets its value when the function calls
+// its first input, or an error when it calls its second. The words for a function that uses
+// neither, so that the promise stays pending for good. '' when it can still get a value.
+export const warnOfNoResolve = (executor: ESTree.Node | undefined, src: Src): string => {
+    if (executor?.type !== 'ArrowFunctionExpression' && executor?.type !== 'FunctionExpression') return ''
+    const names = executor.params.slice(0, 2).map(param => param.type === 'Identifier' ? param.name : null)
+    if (names.includes(null) || executor.params.some(param => param.type === 'RestElement')) return ''
+    if (names.length === 0) return ' Careful: the function takes no input to call, so nothing can ever give this promise a value.'
+    const body = src(executor.body)
+    if (names.some(name => new RegExp(`(^|[^\\w$.])${name}([^\\w$]|$)`).test(body))) return ''
+    return ` Careful: the function never calls ${names[0]}, so this promise stays pending for good.`
 }

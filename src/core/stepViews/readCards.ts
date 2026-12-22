@@ -448,7 +448,8 @@ export const readScopeClosing: Reader = (tools, moment) => {
         caller.endedBare = isBare && !finished.calledBy && !finished.made && !finished.accessor && !isPausable && !finished.isAsync
             ? { name: functionOf(finished.title), missedNew: finished.missedNew, returns: tools.deciders.returns.get(finished.codeRange[1]) }
             : undefined
-        const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? moment.valueText)
+        const isLost = isBare && tools.deciders.chained.has(finished.codeRange[1]) && !tools.deciders.returns.has(finished.codeRange[1])
+        const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? moment.valueText, isLost)
         if (finished.accessor === 'set') {
             note.sentence = `The ${finished.title} card is finished. A setter gives no answer back.`
         } else if (finished.isAsync) {

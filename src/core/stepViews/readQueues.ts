@@ -4,6 +4,7 @@ import type { QueueItem, QueuesView } from '@/core/stepViews/types'
 import { formatError, formatPrint, formatShort, formatSaid } from '@/core/stepViews/values'
 import { FrameState, Moment, Reader, Reading, Tools } from '@/core/stepViews/reading'
 import { MAX_QUOTE } from '@/core/stepViews/code'
+import { warnOfNoResolve } from '@/core/stepViews/hints'
 
 // The steps of code that runs later: something waits in a queue, a job that waited starts,
 // a promise gets its value. And the queues themselves, as the stage lists them.
@@ -258,7 +259,7 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
         const made = code.length > MAX_QUOTE ? 'new Promise made a promise.' : `${code} is a new promise.`
         if (state?.status === 'fulfilled') note.sentence = `${made} It is fulfilled already, with ${formatSaid(state.value, heap)}.`
         else if (state?.status === 'rejected') note.sentence = `${made} It is rejected already, with ${formatError(state.value, heap)}.`
-        else note.sentence = `${made} It is pending: it has no value yet.`
+        else note.sentence = `${made} It is pending: it has no value yet.${warnOfNoResolve(firstArgument, tools.src)}`
     } else if (native === 'Promise.prototype.then' || native === 'Promise.prototype.catch' || native === 'Promise.prototype.finally') {
         const method = native.slice('Promise.prototype.'.length)
         const back = `${method} gives back a new promise`
@@ -320,11 +321,13 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
 
 // The card of a function that was called from a queue, or by new Promise, closes: where its
 // answer or its error goes. undefined for any other card.
-export const describeCallbackEnd = (finished: FrameState, step: ExecStep, answer: string): string | undefined => {
+// `isLost`: the function has no return, and another then waits for its answer.
+export const describeCallbackEnd = (finished: FrameState, step: ExecStep, answer: string, isLost = false): string | undefined => {
     const { title, calledBy } = finished
     const failed = step.bubbleUp === 'throw'
     if (calledBy === 'then' || calledBy === 'catch' || calledBy === 'finally') {
         if (failed) return `An error ends ${title}. It goes into the promise that ${calledBy} gave back.`
+        if (isLost && calledBy === 'then') return `The ${title} card is finished. It has no return, so the next then gets undefined.`
         return calledBy === 'finally'
             ? `The ${title} card is finished. finally does not use its answer: it passes on what the promise had.`
             : `The ${title} card is finished. Its answer, ${answer}, goes into the promise that ${calledBy} gave back.`

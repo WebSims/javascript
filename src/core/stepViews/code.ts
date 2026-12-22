@@ -159,9 +159,12 @@ export type Deciders = {
     // 'own' when a `return` with a value is in its own code, 'inner' when the only ones are in a
     // function written inside it. A function without such a return has no entry.
     returns: Map<number, 'own' | 'inner'>
+    // The functions given to a `then` whose answer the next `then` of the chain gets, by the
+    // place their code ends.
+    chained: Set<number>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map(), returns: new Map() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map(), returns: new Map(), chained: new Set() })
 
 // The statements that leave a case: the code does not run on into the next one.
 const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
@@ -223,6 +226,8 @@ const findSlips = (item: ESTree.Node, deciders: Deciders, code?: string) => {
     }
 }
 
+const isThen = (call: ESTree.CallExpression) => call.callee.type === 'MemberExpression' && !call.callee.computed && call.callee.property.type === 'Identifier' && call.callee.property.name === 'then'
+
 // Where the returns with a value stand in the body of a function.
 const findReturns = (body: ESTree.Node): 'own' | 'inner' | undefined => {
     let found: 'own' | 'inner' | undefined
@@ -277,6 +282,11 @@ export const findDeciders = (program: ESTree.Node, code?: string): Deciders => {
         const body = item.type === 'FunctionDeclaration' || item.type === 'FunctionExpression' || item.type === 'ArrowFunctionExpression' ? item.body : undefined
         const returns = body?.type === 'BlockStatement' ? findReturns(body) : undefined
         if (returns) deciders.returns.set((item as RangedNode).range[1], returns)
+        // `p.then(a).then(b)`: what a gives back is what b gets
+        const next = item.type === 'CallExpression' && isThen(item) ? item.arguments[0] as ESTree.Node | undefined : undefined
+        const takesAnswer = (next?.type === 'ArrowFunctionExpression' || next?.type === 'FunctionExpression') && next.params.length > 0
+        const first = takesAnswer ? ((item as ESTree.CallExpression).callee as ESTree.MemberExpression).object : undefined
+        if (first?.type === 'CallExpression' && isThen(first) && first.arguments.length > 0) deciders.chained.add((first.arguments[0] as RangedNode).range[1])
         for (const [key, value] of Object.entries(item)) {
             if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, isFunction ? undefined : guard, !isFunction && isTried)
         }
