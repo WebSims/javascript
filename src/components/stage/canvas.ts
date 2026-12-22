@@ -201,7 +201,8 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
 
     // The calls it made come into view under it once the first of them has been made.
     const hasCalls = call.children.some(id => (tree.calls.get(id)?.firstStep ?? Infinity) <= index)
-    const focus = getFocusRect(place, size, call.parentId !== null, hasCalls)
+    // On a narrow screen the card keeps its size: the calls show as far as there is room.
+    const focus = getFocusRect(place, size, call.parentId !== null, hasCalls && !metrics.isNarrow)
     // A card whose memory is not open yet stands at the left of its room, or at the top of it
     // on a narrow screen. The camera keeps the card in the middle, as big as it is with memory:
     // opening memory moves the view, and does not zoom it.
@@ -264,7 +265,14 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     const own = isNear ? wide : alone
 
     // The objects come into view with the first of them: until then the main program is alone.
-    if (!shelfRect || view.objects.length === 0) return fitCamera(own, stage, margins, maxZoom)
+    if (!shelfRect || view.objects.length === 0) {
+        const close = fitCamera(own, stage, margins, maxZoom)
+        if (!metrics.isNarrow || !hasCalls || own !== alone) return close
+        // The room that is left under the card shows the top of the calls it made.
+        const room = (stage.height - margins.top - margins.bottom) / close.zoom
+        const withCalls = getFocusRect(place, size, call.parentId !== null, true).height - focus.height
+        return fitCamera({ ...alone, height: Math.min(Math.max(alone.height, room), alone.height + withCalls) }, stage, margins, maxZoom)
+    }
     const objects = layoutShelf(view.objects)
 
     // A call has the objects in view that it reads or changes while it runs: a value that flies
