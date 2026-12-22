@@ -1780,6 +1780,91 @@ const big = prices.filter(n => ___)
     },
 }
 
+const CATCH: Lesson = {
+    id: 'catch',
+    title: 'Catch the error',
+    summary: 'Let a program go on after an error, with try and catch.',
+    words: ['try', 'catch'],
+    code: `let pet = { name: "Rex" }
+let city = "unknown"
+let note = "start"
+try {
+  note = "looking"
+  city = pet.owner.city
+  note = "found"
+} catch (error) {
+  note = "no owner"
+}
+let label = pet.name + ": " + note
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'You have seen a program stop with an error. A program can also **catch** an error and go on. That takes two blocks: `try` and `catch`.',
+        },
+        {
+            at: { on: 'try {' },
+            say: '`try` says: run these lines, and be ready for trouble. Remember this pet: it has a name, but no owner.',
+        },
+        {
+            at: { on: 'city = pet.owner.city' },
+            say: '`pet.owner` is `undefined`, so reading a detail of it is an error. Without `try`, the program would stop right here.',
+            question: {
+                kind: 'line',
+                ask: 'The error happens on this line. Tap the line the computer runs next.',
+                why: 'An error inside `try` makes the computer **jump** to the `catch` block. The rest of the `try` block is skipped. What ran before the error stays done: `note` holds "looking".',
+            },
+        },
+        {
+            at: { on: 'note = "no owner"' },
+            say: 'The `catch` block runs only when something went wrong in the `try` block. It gets the error in a box of its own, here called `error`.',
+            question: {
+                kind: 'line',
+                ask: 'Tap the line the computer runs after this one.',
+                why: 'The computer does not go back into the `try` block. After `catch`, it goes on with the line below the two blocks.',
+            },
+        },
+        {
+            at: { on: 'let label = pet.name + ": " + note' },
+            say: 'The program is still running. The error was caught, so it stopped nothing.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `label` hold?',
+                choices: ['"Rex: found"', '"Rex: looking"', '"Rex: no owner"'],
+                answer: '"Rex: no owner"',
+                why: 'The line `note = "found"` was skipped, and the `catch` block put "no owner" in `note`.',
+                proof: { variable: 'label', value: '"Rex: no owner"' },
+            },
+        },
+        {
+            at: 'end',
+            say: 'Use `try` around a line that can fail, and say in `catch` what to do then. When nothing fails, the `catch` block is skipped.',
+        },
+    ],
+    learned: [
+        'An error inside `try { }` does not stop the program.',
+        'The computer jumps to `catch`. The rest of the `try` block is skipped.',
+        'After `catch`, the program goes on below the two blocks.',
+        'When nothing fails, the `catch` block does not run.',
+    ],
+    challenge: {
+        task: 'This pet has no owner. Make `label` end as "Rex from nowhere". Fill the `catch` block.',
+        hint: 'The `catch` block runs after the error. Put "nowhere" in the box `city` there.',
+        goal: { variable: 'label', equals: '"Rex from nowhere"' },
+        template: `let pet = { name: "Rex" }
+let city = "unknown"
+try {
+  city = pet.owner.city
+} catch (error) {
+  ___
+}
+let label = pet.name + " from " + city
+`,
+        tiles: ['"nowhere"', 'pet.owner', '=', 'city', 'error'],
+        answer: ['city', '=', '"nowhere"'],
+    },
+}
+
 const CLOSURES: Lesson = {
     id: 'closures',
     title: 'A function that remembers',
@@ -1979,7 +2064,7 @@ export const UNITS: Unit[] = [
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, STRINGS, OBJECTS, RECORDS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
-    { id: 'together', title: 'Going deeper', summary: 'Functions that remember, and functions that call themselves.', lessons: [CLOSURES, RECURSION], reading: DEEPER_READING, puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
+    { id: 'together', title: 'Going deeper', summary: 'Errors you catch, functions that remember, and functions that call themselves.', lessons: [CATCH, CLOSURES, RECURSION], reading: DEEPER_READING, puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
 ]
 
 export const LESSONS: Lesson[] = UNITS.flatMap(unit => unit.lessons)
