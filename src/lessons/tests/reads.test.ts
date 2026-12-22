@@ -6,7 +6,7 @@ import { LESSONS, UNITS } from '@/lessons/lessons'
 import { READ_AGAIN_LINE, READ_FIRST_LINE, READ_NEXT_LINE, READ_QUESTION, getReadLead, getReadTexts, getReadVerdict } from '@/lessons/lines'
 import { PROJECTS } from '@/lessons/projects'
 import { PUZZLES } from '@/lessons/puzzles'
-import { READINGS } from '@/lessons/reads'
+import { READINGS, moveOn } from '@/lessons/reads'
 
 describe('the readings', () => {
     it('come after the lessons of a unit, each with an id of its own', () => {
@@ -19,6 +19,13 @@ describe('the readings', () => {
         expect(getReadLead(0, false)).toBe(READ_FIRST_LINE)
         expect(getReadLead(1, false)).toBe(READ_NEXT_LINE)
         expect(getReadLead(3, true)).toBe(READ_AGAIN_LINE)
+    })
+
+    it('bring a program that was read wrong back after the others, until all are read right', () => {
+        expect(moveOn([0, 1, 2], true)).toEqual([1, 2])
+        expect(moveOn([0, 1, 2], false)).toEqual([1, 2, 0])
+        expect(moveOn([2], false)).toEqual([2])
+        expect(moveOn([2], true)).toEqual([])
     })
 
     it('show no program that a lesson of its unit has shown', () => {

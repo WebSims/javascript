@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { shuffle } from '@/lessons/beats'
 import { XP, useProgress } from '@/lessons/progress'
+import { moveOn } from '@/lessons/reads'
 import { ReadCard, Reading } from '@/lessons/types'
 import { playSound } from '@/components/learn/sounds'
 
@@ -109,7 +110,7 @@ export const useReadRun = (reading: Reading): ReadRun => {
         play,
         goOn: () => {
             if (phase !== 'told') return
-            const left = isRight ? queue.slice(1) : [...queue.slice(1), cardIndex]
+            const left = moveOn(queue, isRight)
             setLastIndex(cardIndex)
             setQueue(left)
             if (left.length === 0) return

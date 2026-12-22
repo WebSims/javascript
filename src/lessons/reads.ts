@@ -273,4 +273,8 @@ let result = repeat(jump, 4)
     learned: 'A function is a value too: it can go into a call and come back out of one. Follow where it goes, as you follow a number.',
 }
 
+// The programs still to read after an answer, by their place in the reading, the one on show
+// first: a program that was read wrong goes to the end of the line.
+export const moveOn = (queue: number[], isRight: boolean) => isRight ? queue.slice(1) : [...queue.slice(1), queue[0]]
+
 export const READINGS: Reading[] = [VALUES_READING, FLOW_READING, FUNCTIONS_READING, DATA_READING, MODERN_READING, DEEPER_READING]
