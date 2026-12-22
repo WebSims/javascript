@@ -48,6 +48,7 @@ import {
 import { execHandlers } from './execution'
 import { declaresNames, hoistDeclarations, isModuleStatement, usesArguments } from './hoisting'
 import { coerceHandlers } from './coercion'
+import { noteHeapChanges } from './heapChanges'
 import { BUILTIN_FUNCTIONS, BUILTIN_OBJECTS, COLLECTION_NAMES, CONSTRUCTORS, ERROR_TYPES, NATIVES } from './builtins'
 import { findKeptScopes } from './reach'
 import { ASYNC_ITERATOR_KEY, ASYNC_ITERATOR_METHOD, ENTRY_KEY, ENTRY_VALUE, ITERATOR_KEY, ITERATOR_METHOD, TO_STRING_TAG_KEY, WELL_KNOWN_KEYS, isSpecialKey, isSymbolKey, keyLabel, privateKey, symbolKey } from './keys'
@@ -656,6 +657,7 @@ class Simulator {
             this.keptValues += countKeys(copy.properties) + (copy.type === HEAP_OBJECT_TYPE.ARRAY ? copy.elements.length : 0)
         }
         this.keptValues += this.snapshotObjects
+        noteHeapChanges(heap, last, this.changedRefs)
         return heap
     }
 

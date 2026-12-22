@@ -2,6 +2,7 @@ import * as ESTree from 'estree'
 import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope, isHole } from '@/core/types'
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
+import { listHeapChanges } from '@/core/heapChanges'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
 import { MAX_ITEMS, Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findTargets, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
@@ -382,6 +383,8 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
 
     const tree: RunTree = { rootId: null, calls }
     const shelfLoads: ShelfLoad[] = []
+    // The objects that stand beside the main program at the step that is read, and the rows of each.
+    let shelf = { objects: 0, rows: 0, rowsOf: new Map<number, number>() }
     // how many variables each call keeps in scopes that have ended
     const keptCells = new Map<number, number>()
     const keys: { index: number, reading: Reading }[] = []
@@ -575,16 +578,19 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             keep()
         }
 
-        // The objects at their fullest.
+        // The objects at their fullest. Only the objects this step made or changed are counted again.
         if (!before || heap !== before.memorySnapshot.heap) {
-            let objects = 0
-            let rows = 0
-            for (const ref of Object.keys(heap)) {
-                const objectRows = countObjectRows(heap[Number(ref)], heap)
-                if (objectRows === 0) continue
-                objects++
-                rows += objectRows
+            const changed = before ? listHeapChanges(heap, before.memorySnapshot.heap) : null
+            if (!changed) shelf = { objects: 0, rows: 0, rowsOf: new Map() }
+            for (const ref of changed ?? Object.keys(heap).map(Number)) {
+                const objectRows = countObjectRows(heap[ref], heap)
+                const counted = shelf.rowsOf.get(ref) ?? 0
+                if (objectRows === counted) continue
+                shelf.rowsOf.set(ref, objectRows)
+                shelf.objects += Number(objectRows > 0) - Number(counted > 0)
+                shelf.rows += objectRows - counted
             }
+            const { objects, rows } = shelf
             const last = shelfLoads[shelfLoads.length - 1]
             if (last && last.objects === objects) last.rows = Math.max(last.rows, rows)
             else if (objects > 0) shelfLoads.push({ objects, rows })
