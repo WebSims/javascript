@@ -24,6 +24,9 @@ export type MemoryCell = {
     keeps?: number
     changed: boolean
     read: boolean
+    // Set while the line the card is on is the one that puts a value in this variable, like
+    // `apples` for `let apples = 3` or `total = total + 1`: the box the line is about.
+    isTarget?: true
     // Set at the step that changes the variable, when it held another value until then: that
     // value. The stage shows it crossed out beside the new one.
     was?: Shown

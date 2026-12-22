@@ -3,7 +3,7 @@ import { Backpack, Brain, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
-import { EMPTY, Held, MAX_NAME_LENGTH, fitCell, fitWas, getCaption, getWasRoom, isBig, layNarrowCells, toShown } from '@/components/stage/memoryFit'
+import { EMPTY, Held, MAX_NAME_LENGTH, fitCell, fitWas, getCaption, getWasRoom, isBig, layNarrowCells, layWideCells, toShown } from '@/components/stage/memoryFit'
 import { EASING, TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
 import { getKeptColor } from '@/components/stage/colors'
 import Token, { KeptBadge, TokenText } from '@/components/stage/Token'
@@ -132,12 +132,15 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow, wid
             ref={rowRef}
             {...(isKept ? { 'data-kept': cell.kept } : {})}
             data-cell={cell.name}
+            {...(cell.isTarget ? { 'data-target': '' } : {})}
             title={`Every value ${cell.name} has held`}
             className={cn(
                 'relative flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg bg-slate-100 pr-1',
                 cell.block ? 'pl-3' : 'pl-2',
                 isNarrow && 'shrink-0',
                 (cell.read || cell.changed) && 'ring-2 ring-amber-400',
+                // the box the line is about, before its value arrives
+                cell.isTarget && !cell.read && !cell.changed && 'outline-2 -outline-offset-2 outline-dashed outline-amber-400',
                 cell.changed && 'bg-amber-100',
             )}
             style={{ height: MEMORY.row - 6, ...(isHidden ? { opacity: HIDDEN_OPACITY } : null) }}
@@ -193,7 +196,7 @@ const toSlots = (memory: MemoryCell[]) => {
 const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, width, rows = 1, style, ref }) => {
     const headRef = useRef<HTMLHeadingElement>(null)
     const narrow = isNarrow ? layNarrowCells(layer.memory, width, rows) : null
-    const bounds = narrow ? narrow.bounds : [Math.max(0, layer.memory.length - MEMORY.maxRows), layer.memory.length]
+    const bounds = narrow ? narrow.bounds : layWideCells(layer.memory, MEMORY.maxRows)
     const [first, end] = [bounds[0], bounds[bounds.length - 1]]
     // the variables a new row starts with, on a narrow screen
     const rowStarts = bounds.slice(1, -1)

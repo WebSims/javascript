@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryCell, Shown } from '@/core/stepViews'
 import { MEMORY } from '@/components/stage/geometry'
-import { NARROW_WAS_ROOM, fitCell, fitWas, getCaption, getMemoryWidth, getWasRoom, layNarrowCells } from '@/components/stage/memoryFit'
+import { NARROW_WAS_ROOM, fitCell, fitWas, getCaption, getMemoryWidth, getWasRoom, layNarrowCells, layWideCells } from '@/components/stage/memoryFit'
 
 const cell = (name: string, value: string, more: Partial<MemoryCell> = {}): MemoryCell =>
     ({ name, value, type: value === '' ? 'empty' : 'number', changed: false, read: false, scope: 0, ...more })
@@ -193,5 +193,35 @@ describe('the small words over the name of a variable', () => {
         const [first] = lay(plain, 312)
         const inLoop = plain.map(item => ({ ...item, block: 'while loop' }))
         expect(lay(inLoop, 312)[0]).toBeGreaterThan(first)
+    })
+})
+
+describe('the variable a line puts its value in', () => {
+    const names = ['apples', 'pears', 'fruit', 'double', 'jam']
+    const cells = (more: Record<string, Partial<MemoryCell>> = {}) => names.map(name => cell(name, '', more[name]))
+
+    it('stays in view on a narrow screen, where the newest variables would push it out', () => {
+        expect(lay(cells(), 312, 2)[0]).toBeGreaterThan(0)
+        expect(lay(cells({ apples: { isTarget: true } }), 312, 2)[0]).toBe(0)
+    })
+
+    it('changes nothing when it is in view anyway', () => {
+        expect(lay(cells({ jam: { isTarget: true } }), 312, 2)).toEqual(lay(cells(), 312, 2))
+    })
+
+    it('gives way to the variable the step reads, when both do not fit', () => {
+        const many = Array.from({ length: 12 }, (_, index) => cell(`name${index}`, '', index === 0 ? { isTarget: true } : index === 9 ? { read: true } : {}))
+        const bounds = lay(many, 312, 2)
+        expect(bounds[0]).toBeGreaterThan(0)
+        expect(bounds[bounds.length - 1]).toBeGreaterThan(9)
+    })
+
+    it('stays in view in a wide memory with more variables than rows', () => {
+        const many = (more: Partial<MemoryCell>[] = []) => Array.from({ length: 15 }, (_, index) => cell(`name${index}`, '1', more[index]))
+        expect(layWideCells(many(), 12)).toEqual([3, 15])
+        expect(layWideCells(many([{ isTarget: true }]), 12)).toEqual([0, 12])
+        expect(layWideCells(many([{}, { read: true }]), 12)).toEqual([1, 13])
+        expect(layWideCells(many([{ isTarget: true }, { read: true }]), 12)).toEqual([0, 12])
+        expect(layWideCells(many().slice(0, 5), 12)).toEqual([0, 5])
     })
 })

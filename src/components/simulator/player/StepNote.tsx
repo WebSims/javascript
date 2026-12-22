@@ -11,20 +11,26 @@ type StepNoteProps = {
 // What the step does, in one sentence, on a line of its own. It is the player's note on a phone
 // or a tablet, where there is no room for it under the slider. It keeps the room of two lines,
 // so the player keeps its height from step to step. A longer sentence is cut: a tap opens it,
-// and a small "more" under the step count says so.
+// and a small "more" under the step count says so. At the step where an error is thrown, the
+// whole sentence opens by itself: JavaScript's own words fill the two lines, and the plain
+// help comes after them.
 const StepNote: React.FC<StepNoteProps> = ({ className }) => {
-    const { steps, stepViews, currentStep, astError, isRunning } = useSimulatorStore()
+    const { steps, stepViews, currentStep, astError, isRunning, isPlaying } = useSimulatorStore()
     const textRef = useRef<HTMLSpanElement>(null)
     const [isCut, setIsCut] = useState(false)
     // the step whose whole sentence is open: the next step starts cut again
     const [openStep, setOpenStep] = useState<number | null>(null)
+    // the step whose sentence opened by itself and was shut by the learner, in which run
+    const [shut, setShut] = useState<{ steps: unknown, index: number } | null>(null)
 
     const index = currentStep?.index ?? -1
     const hasStep = !!currentStep && !astError && !isRunning
     const sentence = currentStep && hasStep
         ? stepViews.at(currentStep.index)?.sentence || getStepTooltip(currentStep.type)
         : astError ? 'Fix the syntax error to run the code' : isRunning ? '' : 'No steps to show'
-    const isOpen = hasStep && openStep === index
+    // Not while the run plays: the sentence would flash by over the canvas.
+    const opensItself = hasStep && isCut && currentStep.bubbleUp === 'throw' && !isPlaying && !(shut?.steps === steps && shut.index === index)
+    const isOpen = hasStep && (openStep === index || opensItself)
 
     useLayoutEffect(() => {
         const text = textRef.current
@@ -32,8 +38,12 @@ const StepNote: React.FC<StepNoteProps> = ({ className }) => {
     }, [sentence])
 
     const handleToggle = () => {
-        if (isOpen) setOpenStep(null)
-        else if (isCut) setOpenStep(index)
+        if (isOpen) {
+            setOpenStep(null)
+            setShut({ steps, index })
+        } else if (isCut) {
+            setOpenStep(index)
+        }
     }
 
     const stepTag = currentStep && hasStep ? getStepTag(currentStep.type, currentStep) : ''
