@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.149.1 (2026-12-22)
+
+Leaving a lesson with its X or "All lessons" opens the list at that lesson, not at the top.
+
+### Fixes
+
+- **learn:** open the list of lessons at the step that was left (492c931)
+
 ## 2.149.0 (2026-12-22)
 
 Decisions and loops are two units now. Decisions has its own reading, puzzle, bug hunt and project.
