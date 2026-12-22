@@ -19,6 +19,24 @@ export const VALUES_PUZZLE: Puzzle = {
     learned: 'The computer runs the lines from the top down. A line can only read a box that a line above it has filled.',
 }
 
+export const CHOICES_PUZZLE: Puzzle = {
+    id: 'puzzle-choices',
+    title: 'Not enough coins',
+    task: 'A game costs 8 coins. You pay only when you have enough. Put the lines in order so that `coins` ends as 5 and `note` ends as "too little".',
+    hint: 'The line that pays may run only when the question is true: it belongs in the first block. The line with "too little" belongs in the `else` block.',
+    lines: [
+        'let coins = 5',
+        'let note = "bought"',
+        'if (coins >= 8) {',
+        '  coins = coins - 8',
+        '} else {',
+        '  note = "too little"',
+        '}',
+    ],
+    goals: [{ variable: 'coins', equals: '5' }, { variable: 'note', equals: '"too little"' }],
+    learned: 'An `if` with `else` runs one of its two blocks, never both. A line inside a block runs only when its block is picked.',
+}
+
 export const FLOW_PUZZLE: Puzzle = {
     id: 'puzzle-flow',
     title: 'Five days of coins',
@@ -103,7 +121,7 @@ export const DEEPER_PUZZLE: Puzzle = {
     learned: 'A function that calls itself has to ask first whether it is done. When the call comes before that question, the calls never end.',
 }
 
-export const PUZZLES: Puzzle[] = [VALUES_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, DATA_PUZZLE, MODERN_PUZZLE, DEEPER_PUZZLE]
+export const PUZZLES: Puzzle[] = [VALUES_PUZZLE, CHOICES_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, DATA_PUZZLE, MODERN_PUZZLE, DEEPER_PUZZLE]
 
 export const getPuzzle = (id: string | undefined) => PUZZLES.find(puzzle => puzzle.id === id)
 

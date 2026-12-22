@@ -55,6 +55,82 @@ let note = "Each pays " + share`,
     learned: 'A program works its answers out from its boxes. Change a number at the top, and every line below it gives a new answer.',
 }
 
+export const CHOICES_PROJECT: Project = {
+    id: 'project-choices',
+    title: 'The cinema ticket',
+    task: 'A cinema sells tickets. The price depends on your age and on the hour. Write the program that works out what you pay and where you sit.',
+    given: `let age = 15
+let hour = 21
+`,
+    otherGiven: `let age = 8
+let hour = 14
+`,
+    jobs: [
+        {
+            say: 'A ticket costs 12. Children under 12 pay only 6. Make a box `price` that holds the right price for `age`. Here it ends as 12.',
+            variable: 'price',
+            equals: '12',
+            otherEquals: '6',
+            hint: 'Start with `let price = 12`. Then an `if` asks whether `age` is below 12, and its block puts 6 in `price`.',
+            how: `let price = 12
+if (age < 12) {
+  price = 6
+}`,
+        },
+        {
+            say: 'A show that starts at 20 or later is a late show. Make a box `late` that holds true for a late show, and false for any other. Here it ends as true.',
+            variable: 'late',
+            equals: 'true',
+            otherEquals: 'false',
+            hint: 'A question like `hour >= 20` gives true or false. Its answer can go straight into a box.',
+            how: `let price = 12
+if (age < 12) {
+  price = 6
+}
+let late = hour >= 20`,
+        },
+        {
+            say: 'A late show costs 2 more. Make a box `total` that holds `price`, plus 2 when the show is late. Here it ends as 14.',
+            variable: 'total',
+            equals: '14',
+            otherEquals: '6',
+            hint: 'Start with `let total = price`. A box that holds true or false can stand alone in the round brackets: `if (late) {`.',
+            how: `let price = 12
+if (age < 12) {
+  price = 6
+}
+let late = hour >= 20
+let total = price
+if (late) {
+  total = total + 2
+}`,
+        },
+        {
+            say: 'Pick the seat. Make a box `seat` that holds "front" when `total` is below 8, "middle" when it is below 14, and "back" in every other case. Here it ends as "back".',
+            variable: 'seat',
+            equals: '"back"',
+            otherEquals: '"front"',
+            hint: 'Three ways need a chain: `if`, then `else if`, then `else`. The first question that gets a yes wins.',
+            how: `let price = 12
+if (age < 12) {
+  price = 6
+}
+let late = hour >= 20
+let total = price
+if (late) {
+  total = total + 2
+}
+let seat = "back"
+if (total < 8) {
+  seat = "front"
+} else if (total < 14) {
+  seat = "middle"
+}`,
+        },
+    ],
+    learned: 'One decision can build on another. A program asks a question, keeps the answer in a box, and asks the next question with it.',
+}
+
 export const FLOW_PROJECT: Project = {
     id: 'project-flow',
     title: 'Saving up',
@@ -326,4 +402,4 @@ let other = bank2(gift)`,
     learned: 'Every call of `makeBank` makes a new kept box. A function carries the memory it was made in, and no other code can reach it.',
 }
 
-export const PROJECTS: Project[] = [VALUES_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, DATA_PROJECT, MODERN_PROJECT, DEEPER_PROJECT]
+export const PROJECTS: Project[] = [VALUES_PROJECT, CHOICES_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, DATA_PROJECT, MODERN_PROJECT, DEEPER_PROJECT]

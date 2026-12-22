@@ -17,7 +17,7 @@ describe('the beginner path', () => {
     })
 
     it('is cut into units that hold every lesson once', () => {
-        expect(UNITS.map(unit => unit.lessons.length)).toEqual([5, 7, 2, 7, 4, 3])
+        expect(UNITS.map(unit => unit.lessons.length)).toEqual([5, 3, 4, 2, 7, 4, 3])
         expect(new Set(UNITS.map(unit => unit.id)).size).toBe(UNITS.length)
         expect(UNITS.flatMap(unit => unit.lessons)).toEqual(LESSONS)
         expect(LESSONS[0].id).toBe('variables')
@@ -186,7 +186,7 @@ describe('what the learner earned', () => {
 
     it('is one line of steps: the lessons of a unit, then its reading, its puzzle, its bug hunt and its project', () => {
         expect(PATH_STEPS.slice(0, 10).map(step => step.id)).toEqual(['variables', 'math', 'text', 'copies', 'errors', 'read-values', 'puzzle-values', 'bug-values', 'project-values', 'decisions'])
-        expect(PATH_STEPS).toHaveLength(LESSONS.length + 24)
+        expect(PATH_STEPS).toHaveLength(LESSONS.length + 28)
         expect(new Set(PATH_STEPS.map(step => step.to)).size).toBe(PATH_STEPS.length)
         expect(PATH_STEPS[PATH_STEPS.length - 1].id).toBe('project-deeper')
     })

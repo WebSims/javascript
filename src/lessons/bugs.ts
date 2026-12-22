@@ -23,6 +23,26 @@ right = left
     learned: 'A line reads what a box holds **now**, not what it held before. To keep an old value, copy it to a spare box first, and read the spare box later.',
 }
 
+export const CHOICES_BUG: BugHunt = {
+    id: 'bug-choices',
+    title: 'Too small for the ride',
+    story: 'You may go on the ride when you are 10 or older and also 130 or taller. Sam is 12 and 120 tall, so `ride` should end as false. But it ends as true.',
+    hint: 'There are two questions in the round brackets. Which of them gets a yes for Sam? And what joins the two?',
+    code: `let age = 12
+let height = 120
+let ride = false
+if (age >= 10 || height >= 130) {
+  ride = true
+}
+`,
+    line: 3,
+    fix: 'if (age >= 10 && height >= 130) {',
+    wrong: ['if (age > 10 || height > 130) {', 'if (age >= 12 || height >= 130) {'],
+    goals: [{ variable: 'ride', equals: 'false' }],
+    found: 'Yes. With `||`, one yes is enough, and Sam is old enough. The rule wants a yes from both questions.',
+    learned: '`&&` is true only when both sides are true. `||` is true when at least one side is. Mix them up, and the program lets in what should stay out.',
+}
+
 export const FLOW_BUG: BugHunt = {
     id: 'bug-flow',
     title: 'One round short',
@@ -115,7 +135,7 @@ let result = fact(3)
     learned: 'The call that stops a recursion gives the first real answer, and every other answer is built on it. One wrong value there spoils them all.',
 }
 
-export const BUGS: BugHunt[] = [VALUES_BUG, FLOW_BUG, FUNCTIONS_BUG, DATA_BUG, MODERN_BUG, DEEPER_BUG]
+export const BUGS: BugHunt[] = [VALUES_BUG, CHOICES_BUG, FLOW_BUG, FUNCTIONS_BUG, DATA_BUG, MODERN_BUG, DEEPER_BUG]
 
 // The lines of the program, as they are shown.
 export const getBugLines = (bug: BugHunt) => bug.code.replace(/\n$/, '').split('\n')

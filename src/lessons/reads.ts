@@ -45,6 +45,52 @@ let result = sum / 2
     learned: 'Reading code is more than following it line by line. Ask what the lines do **together**. Then run it and see if you were right.',
 }
 
+export const CHOICES_READING: Reading = {
+    id: 'read-choices',
+    title: 'What does it decide?',
+    cards: [
+        {
+            code: `let first = 4
+let second = 9
+let gap = first - second
+if (gap < 0) {
+  gap = second - first
+}
+`,
+            answer: 'It finds how far apart the two numbers are',
+            wrong: ['It finds the smaller of the two numbers', 'It checks whether the first number is larger'],
+            why: '`gap` starts as the first number minus the second. When that is below 0, the program takes it the other way around. So `gap` always ends as the distance between the two: here 5.',
+            goals: [{ variable: 'gap', equals: '5' }],
+        },
+        {
+            code: `let age = 15
+let ticket = "full"
+if (age >= 6 && age < 18) {
+  ticket = "child"
+}
+`,
+            answer: 'It gives a child ticket to ages 6 to 17',
+            wrong: ['It gives a child ticket to everyone under 18', 'It gives a full ticket to ages 6 to 17'],
+            why: 'Both questions must be true: 6 or older, and younger than 18. So only the ages from 6 to 17 get the child ticket. Everyone else keeps the full one.',
+            goals: [{ variable: 'ticket', equals: '"child"' }],
+        },
+        {
+            code: `let volume = 14
+if (volume > 10) {
+  volume = 10
+} else if (volume < 0) {
+  volume = 0
+}
+`,
+            answer: 'It keeps the number between 0 and 10',
+            wrong: ['It sets the number to 10 or to 0', 'It finds the larger of the number and 10'],
+            why: 'A number above 10 is pulled down to 10, and a number below 0 is pushed up to 0. A number in between gets a no from both questions and stays as it is.',
+            goals: [{ variable: 'volume', equals: '10' }],
+        },
+    ],
+    learned: 'A decision has a job. To find it, ask which values get a yes from the question, and what changes for them.',
+}
+
 export const FLOW_READING: Reading = {
     id: 'read-flow',
     title: 'What is the loop for?',
@@ -277,4 +323,4 @@ let result = repeat(jump, 4)
 // first: a program that was read wrong goes to the end of the line.
 export const moveOn = (queue: number[], isRight: boolean) => isRight ? queue.slice(1) : [...queue.slice(1), queue[0]]
 
-export const READINGS: Reading[] = [VALUES_READING, FLOW_READING, FUNCTIONS_READING, DATA_READING, MODERN_READING, DEEPER_READING]
+export const READINGS: Reading[] = [VALUES_READING, CHOICES_READING, FLOW_READING, FUNCTIONS_READING, DATA_READING, MODERN_READING, DEEPER_READING]

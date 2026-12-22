@@ -1,7 +1,7 @@
-import { DATA_BUG, DEEPER_BUG, FLOW_BUG, FUNCTIONS_BUG, MODERN_BUG, VALUES_BUG } from '@/lessons/bugs'
-import { DATA_PROJECT, DEEPER_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, MODERN_PROJECT, VALUES_PROJECT } from '@/lessons/projects'
-import { DATA_READING, DEEPER_READING, FLOW_READING, FUNCTIONS_READING, MODERN_READING, VALUES_READING } from '@/lessons/reads'
-import { DATA_PUZZLE, DEEPER_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, MODERN_PUZZLE, VALUES_PUZZLE } from '@/lessons/puzzles'
+import { CHOICES_BUG, DATA_BUG, DEEPER_BUG, FLOW_BUG, FUNCTIONS_BUG, MODERN_BUG, VALUES_BUG } from '@/lessons/bugs'
+import { CHOICES_PROJECT, DATA_PROJECT, DEEPER_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, MODERN_PROJECT, VALUES_PROJECT } from '@/lessons/projects'
+import { CHOICES_READING, DATA_READING, DEEPER_READING, FLOW_READING, FUNCTIONS_READING, MODERN_READING, VALUES_READING } from '@/lessons/reads'
+import { CHOICES_PUZZLE, DATA_PUZZLE, DEEPER_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, MODERN_PUZZLE, VALUES_PUZZLE } from '@/lessons/puzzles'
 import { Lesson, Unit } from '@/lessons/types'
 
 // The beginner path, in order. Every lesson is a short program that the run view plays, cut
@@ -2322,7 +2322,8 @@ let result = fib(___)
 // The path is cut into units: a few lessons that build one idea, each on the one before.
 export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], reading: VALUES_READING, puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
-    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, CHAINS, LOOPS, REMAINDER, WHILE, BREAK], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
+    { id: 'choices', title: 'Decisions', summary: 'Code that picks a way.', lessons: [DECISIONS, LOGIC, CHAINS], reading: CHOICES_READING, puzzle: CHOICES_PUZZLE, bug: CHOICES_BUG, project: CHOICES_PROJECT },
+    { id: 'flow', title: 'Loops', summary: 'Code that repeats.', lessons: [LOOPS, REMAINDER, WHILE, BREAK], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, STRINGS, OBJECTS, RECORDS, METHODS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
