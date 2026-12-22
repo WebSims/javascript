@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.129.0 (2026-12-22)
+
+A new lesson, Catch the error: try and catch let a program go on after an error. On small phones, Your turn shows its pieces and the line list follows the current line.
+
+### New
+
+- **learn:** add a lesson on try and catch (7d109c5)
+
 ## 2.128.0 (2026-12-22)
 
 break and continue now say which loop or switch they leave and in which round, and a loop over a text or an object says which letter or property name each round takes.
