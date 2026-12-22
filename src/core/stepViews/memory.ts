@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { ExecStep, HeapObject, JSValue, Scope, isHole } from '@/core/types'
-import type { Anchor, HeapItem, MemoryCell, ObjectEntry, Shown } from '@/core/stepViews/types'
+import type { Anchor, Flight, HeapItem, MemoryCell, ObjectEntry, Shown } from '@/core/stepViews/types'
 import { EMPTY_PLACE, KeptNumbers, Memory, accessorWords, classOf, errorName, formatShort, isBuiltin, isTdz, isWritten, listRowKeys, showValue, writtenObject } from '@/core/stepViews/values'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, keyLabel } from '@/core/keys'
 
@@ -80,9 +80,39 @@ export const toCell = (name: string, value: JSValue, scope: number, memory: Memo
     return { name, value: text, type, ref, keeps, changed, read, scope }
 }
 
+// An object with more rows than `MAX_ROWS` does not draw them all: a card of thousands of rows
+// would shrink everything else on the stage to dots. It shows its first and last `EDGE_ROWS`,
+// the rows the step works with, and a row that counts the ones left out between them.
+export const MAX_ROWS = 20
+const EDGE_ROWS = 6
+// More rows in the middle than this are not kept for one step.
+const MAX_NEEDED = 4
+// The most rows a long object draws: its edges, the needed rows, and the counting rows around them.
+const MAX_SHOWN_ROWS = 2 * EDGE_ROWS + 2 * MAX_NEEDED + 1
+
+// The rows left out between two rows that are drawn: the place of the first, and how many.
+export type RowGap = { from: number, more: number }
+
+// Which rows of an object with `count` rows are drawn, in order. `needed` are the places of
+// the rows the step works with.
+export const pickRows = (count: number, needed: number[] = []): (number | RowGap)[] => {
+    if (count <= MAX_ROWS) return Array.from({ length: count }, (_, place) => place)
+    const middle = [...new Set(needed)].filter(place => place >= EDGE_ROWS && place < count - EDGE_ROWS).sort((a, b) => a - b).slice(0, MAX_NEEDED)
+    const shown = [...Array.from({ length: EDGE_ROWS }, (_, place) => place), ...middle, ...Array.from({ length: EDGE_ROWS }, (_, place) => count - EDGE_ROWS + place)]
+    return shown.flatMap((place, position) => {
+        const from = position === 0 ? 0 : shown[position - 1] + 1
+        const more = place - from
+        // One row left out takes as much room as the row that says so: it is drawn.
+        return more === 0 ? [place] : more === 1 ? [from, place] : [{ from, more }, place]
+    })
+}
+
+const toGapRow = (gap: RowGap): ObjectEntry => ({ id: `more:${gap.from}`, key: '…', text: '', type: 'undefined', changed: false, more: gap.more })
+
 // The rows of one object, as the stage draws it. A property that is a getter or setter shows
 // that in place of a value. A Map shows its keys and values, a Set its values.
-const toRows = (ref: number, object: HeapObject, step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers): ObjectEntry[] => {
+// `needed` names the rows the step works with, by their key: a long object draws them too.
+const toRows = (ref: number, object: HeapObject, step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers, needed: Set<string> | undefined): ObjectEntry[] => {
     const change = step.memoryChange
     // delete leaves the row of an array's place, empty: that row changed too.
     const changedKey = (change.type === 'write_property' || change.type === 'delete_property') && change.ref === ref ? String(change.property) : null
@@ -93,8 +123,13 @@ const toRows = (ref: number, object: HeapObject, step: ExecStep, before: ExecSte
         const was = showWas(findProperty(before.memorySnapshot, ref, changedKey), entry, before, numbers)
         return was ? { ...entry, was } : entry
     }
+    // The rows of a long object that are drawn: the ones at its edges, the one that changed,
+    // and the ones the step works with.
+    const wanted = [...(needed ?? []), ...(changedKey === null ? [] : [changedKey])]
+    const pick = <Row>(rows: Row[], placeOf: (key: string) => number, toRow: (row: Row, place: number) => ObjectEntry) =>
+        pickRows(rows.length, rows.length > MAX_ROWS ? wanted.map(placeOf) : []).map(place => typeof place === 'number' ? toRow(rows[place], place) : toGapRow(place))
     if (object.type === 'array') {
-        return object.elements.map((element, index) => {
+        return pick(object.elements, key => /^\d+$/.test(key) ? Number(key) : -1, (element, index) => {
             const changed = changedKey === String(index)
             // A place that holds nothing: `[1, , 3]`, or what `delete list[1]` leaves.
             if (isHole(element)) return withWas({ key: String(index), text: EMPTY_PLACE, type: 'undefined', isEmpty: true, changed })
@@ -102,14 +137,16 @@ const toRows = (ref: number, object: HeapObject, step: ExecStep, before: ExecSte
         })
     }
     if (object.type === 'object' && object.kind) {
-        return Object.keys(object.properties).filter(isEntryKey).map(id => {
+        const ids = Object.keys(object.properties).filter(isEntryKey)
+        return pick(ids, key => ids.indexOf(key), id => {
             const key = object.properties[id]
             const value = object.properties[ENTRY_VALUE + id.slice(ENTRY_KEY.length)]
             return { id, key: value ? formatShort(key, step.memorySnapshot.heap) : '', ...show(value ?? key), changed: changedKey === id }
         })
     }
     const isFrozen = object.locked === 'frozen'
-    return listRowKeys(object).map(id => {
+    const keys = listRowKeys(object)
+    return pick(keys, key => keys.indexOf(key), id => {
         const flags = object.flags?.[id]
         const entry: ObjectEntry = flags?.accessor
             ? { id, key: keyLabel(id), text: accessorWords(flags, 'getter', 'setter', ' + '), type: 'function', accessor: accessorWords(flags, 'get', 'set', ' ') as ObjectEntry['accessor'], changed: changedKey === id }
@@ -134,7 +171,20 @@ const describeOrigin = (origin: ESTree.Node | undefined, src: (node: ESTree.Node
     return `${src(callee)}()`
 }
 
-export const collectObjects = (step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers, src: (node: ESTree.Node) => string): HeapItem[] => {
+// The rows a step works with, by the ref of their object: the rows a value flies to or from,
+// and the items a loop or a built-in is at.
+export const findNeededRows = (flights: Flight[], spots: { ref: number, index: number }[]): Map<number, Set<string>> => {
+    const needed = new Map<number, Set<string>>()
+    const add = (ref: number, key: string) => needed.set(ref, (needed.get(ref) ?? new Set<string>()).add(key))
+    for (const flight of flights) {
+        for (const anchor of [flight.from, flight.to]) if (anchor.place === 'object') add(anchor.ref, anchor.key)
+    }
+    for (const spot of spots) add(spot.ref, String(spot.index))
+    return needed
+}
+
+// `needed` holds, for an object by its ref, the keys of the rows the step works with.
+export const collectObjects = (step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers, src: (node: ESTree.Node) => string, needed?: Map<number, Set<string>>): HeapItem[] => {
     const { heap } = step.memorySnapshot
     return Object.entries(heap)
         .filter(([, object]) => object.type !== 'function' && !object.builtin && !writtenObject(object) && !object.made)
@@ -153,7 +203,7 @@ export const collectObjects = (step: ExecStep, before: ExecStep | undefined, num
             const item: HeapItem = {
                 ref,
                 type: object.type === 'object' && object.kind ? ITEM_TYPES[object.kind] : object.type as 'object' | 'array',
-                entries: toRows(ref, object, step, before, numbers),
+                entries: toRows(ref, object, step, before, numbers, needed?.get(ref)),
             }
             if (object.locked) item.locked = object.locked
             // An object a class made says so: `new Dog`. An error says its kind: `TypeError`.
@@ -190,11 +240,12 @@ export const getReadScope = (step: ExecStep) => {
     return scopes[findScopeIndexOf(scopes, (step.node as ESTree.Identifier).name)]?.id ?? -1
 }
 
-// How many rows an object takes beside the main program, or 0 when it is not drawn there.
+// How many rows an object takes beside the main program at most, or 0 when it is not drawn there.
 export const countRows = (object: HeapObject) => {
     if (object.type === 'function' || object.builtin || writtenObject(object) || object.made) return 0
     if (object.promise) return 1
-    if (object.type === 'array') return Math.max(1, object.elements.length)
-    if (object.type === 'object' && object.kind) return Math.max(1, Object.keys(object.properties).filter(isEntryKey).length)
-    return Math.max(1, listRowKeys(object).length)
+    const rows = object.type === 'array' ? object.elements.length
+        : object.type === 'object' && object.kind ? Object.keys(object.properties).filter(isEntryKey).length
+            : listRowKeys(object).length
+    return rows > MAX_ROWS ? MAX_SHOWN_ROWS : Math.max(1, rows)
 }

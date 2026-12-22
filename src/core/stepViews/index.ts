@@ -5,13 +5,13 @@ import { findKeptScopes } from '@/core/reach'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
 import { MAX_ITEMS, Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
-import { collectObjects, countRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
+import { collectObjects, countRows, findNeededRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepMoment, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
 import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/core/stepViews/readLines'
 import { readJob, readSettle, viewQueues } from '@/core/stepViews/readQueues'
 import { readPause, readResume } from '@/core/stepViews/readPauses'
-import { markCurrentItems } from '@/core/stepViews/readItems'
+import { findCurrentItems, markCurrentItems } from '@/core/stepViews/readItems'
 
 // Turns the engine's steps into what the stage shows at each step:
 // one layer per running part of the code (the main program, then one per function call),
@@ -360,13 +360,14 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                 }
             }
         }
+        const spots = findCurrentItems(reading, note)
         return {
             index: step.index,
             sentence: note.sentence,
             layers: reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null)),
             leaving: note.leaving,
             flights: note.flights,
-            objects: markCurrentItems(collectObjects(step, steps[step.index - 1], numbers, src), reading, note),
+            objects: markCurrentItems(collectObjects(step, steps[step.index - 1], numbers, src, findNeededRows(note.flights, spots)), spots),
             output,
             kept,
             paused,

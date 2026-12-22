@@ -146,6 +146,8 @@ export type ObjectEntry = Shown & {
     isEmpty?: boolean
     // a for...of loop, or a built-in like map, is at this item of the array right now
     isCurrent?: boolean
+    // This row stands for rows of a long object that are not drawn: how many. It has no value.
+    more?: number
 }
 
 // What kind of thing an object is. A WeakMap shows as a 'map' and a WeakSet as a 'set'.

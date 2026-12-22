@@ -20,12 +20,17 @@ export type ItemCall = ItemSpot & {
     item?: string
 }
 
-// Marks the rows a loop or a built-in is at: the item of each for...of loop that runs, of each
+// The items a loop or a built-in is at: the item of each for...of loop that runs, of each
 // call made for an item, and of the call that closes in this step.
-export const markCurrentItems = (objects: HeapItem[], reading: Reading, note: StepNote): HeapItem[] => {
+export const findCurrentItems = (reading: Reading, note: StepNote): ItemSpot[] => {
     const spots: ItemSpot[] = reading.frames.flatMap(frame => [...(frame.itemCall ? [frame.itemCall] : []), ...(frame.loops ?? []).flatMap(loop => loop.item ? [loop.item] : [])])
     if (reading.pendingCall?.itemCall) spots.push(reading.pendingCall.itemCall)
     if (note.itemSpot) spots.push(note.itemSpot)
+    return spots
+}
+
+// Marks the rows of those items.
+export const markCurrentItems = (objects: HeapItem[], spots: ItemSpot[]): HeapItem[] => {
     if (spots.length === 0) return objects
     return objects.map(object => {
         const places = spots.filter(spot => spot.ref === object.ref).map(spot => String(spot.index))

@@ -8,6 +8,7 @@ import type { EditorHandle } from './editorWords'
 import EditorLink from './EditorLink'
 import EditorMistake from './EditorMistake'
 import EditorLeave from './EditorLeave'
+import EditorKeys from './EditorKeys'
 
 type EditorFieldProps = {
     // the text the editor opens with; later texts from outside come through the handle
@@ -106,6 +107,7 @@ const EditorField = ({ text, onText, onRun, onToggle, onSave, onReady }: EditorF
             {view && <EditorLink view={view} />}
             {view && <EditorMistake view={view} />}
             {view && <EditorLeave view={view} />}
+            {view && <EditorKeys view={view} />}
         </>
     )
 }

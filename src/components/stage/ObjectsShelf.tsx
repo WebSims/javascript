@@ -64,6 +64,26 @@ const EntryValue: React.FC<{ entry: ObjectEntry, isNow: boolean }> = ({ entry, i
     )
 }
 
+// What the rows of each kind of object hold, for the row that counts the ones left out.
+const ROW_WORDS: Record<HeapItem['type'], [string, string]> = {
+    array: ['item', 'items'],
+    object: ['property', 'properties'],
+    map: ['entry', 'entries'],
+    set: ['value', 'values'],
+    promise: ['value', 'values'],
+}
+
+// The rows of a long object that are not drawn, as one row that counts them.
+const MoreRows: React.FC<{ count: number, word: [string, string] }> = ({ count, word }) => (
+    <li
+        className='flex items-center justify-center rounded-lg border border-dashed border-slate-300 font-code text-xs text-slate-500'
+        style={{ height: SHELF.row - 6 }}
+        data-more={count}
+    >
+        … {count.toLocaleString('en-US')} more {count === 1 ? word[0] : word[1]}
+    </li>
+)
+
 // One entry of an object: a slot with its name on it, like a variable in memory.
 const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
     const valueRef = useRef<HTMLSpanElement>(null)
@@ -213,14 +233,17 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
             {!object.status && (
                 <ul className='flex flex-col gap-1.5'>
                     {object.entries.map(entry => {
+                        if (entry.more !== undefined) return <MoreRows key={entry.id} count={entry.more} word={ROW_WORDS[object.type]} />
                         const old = before?.entries.find(item => (item.id ?? item.key) === (entry.id ?? entry.key))
+                        // A row of a long object that was not drawn in the step before is new only when the step changed it.
+                        const isNew = !old && (entry.changed || !before?.entries.some(item => item.more !== undefined))
                         return (
                             <Entry
                                 key={entry.id ?? entry.key}
                                 objectRef={object.ref}
                                 entry={entry}
                                 before={old}
-                                isFresh={before !== null && (!old || old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)}
+                                isFresh={before !== null && (isNew || (!!old && (old.text !== entry.text || old.type !== entry.type || old.ref !== entry.ref)))}
                             />
                         )
                     })}

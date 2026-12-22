@@ -14,6 +14,22 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.115.0 (2026-12-22)
+
+A long array or object shows its first and last rows, the rows the step works with, and a row that counts the rest, so the cards stay readable.
+
+### New
+
+- **run-view:** count the rows in the middle of a long array (d51caf7)
+
+## 2.114.0 (2026-12-22)
+
+On a phone, a row of keys over the keyboard types the signs of code; Home and End go to the first and last step of a run.
+
+### New
+
+- **phone:** put the signs of code in a row of keys over the keyboard (ece6b27)
+
 ## 2.113.0 (2026-12-22)
 
 Every lesson ends with the words programmers use for what it taught, and a new page lists all 62 with search.
