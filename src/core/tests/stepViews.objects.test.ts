@@ -33,7 +33,7 @@ describe('step views of getters and setters', () => {
     }
 
     it('says what a getter and a setter are, where they are made', () => {
-        expect(sentences).toContain('Read the getter area.')
+        expect(sentences).not.toContain('Read the getter area.')
         expect(sentences).toContain('area is a getter: a function that runs when the code reads this property.')
         expect(sentences).toContain('size is a setter: a function that runs when the code gives this property a value.')
     })

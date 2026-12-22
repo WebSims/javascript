@@ -15,8 +15,9 @@ const PROGRAMS = {
     objects: 'const user = { name: "Ana", tags: ["a"] }\nuser.tags[1] = "b"\nconst { name } = user\ndelete user.name',
 }
 
-// The parts of the code that take one step, with no step that says they start.
-const ONE_STEP = ['Identifier', 'ThisExpression', 'MemberExpression', 'CallExpression', 'AssignmentExpression', 'UpdateExpression']
+// The parts of the code that take one step, with no step that says they start. An array or an
+// object is one of them when it is written out in plain values.
+const ONE_STEP = ['Identifier', 'ThisExpression', 'MemberExpression', 'CallExpression', 'AssignmentExpression', 'UpdateExpression', 'FunctionExpression', 'ArrowFunctionExpression', 'ArrayExpression', 'ObjectExpression']
 
 // The one value a statement is about: it starts with the step of the statement.
 const VALUES_OF: Record<string, (node: never) => (ESTree.Node | null | undefined)[]> = {
@@ -120,6 +121,26 @@ describe('steps that would show nothing', () => {
             'executing VariableDeclaration', 'executed VariableDeclaration',
         ])
         expect(shapeOf('let a = [1, -2, null]').filter(step => /Literal|Unary/.test(step))).toEqual([])
+    })
+
+    it('makes a function, and an array or an object written in plain values, in one step', () => {
+        expect(shapeOf('[1, 2].forEach(n => n)').filter(step => step.includes('ArrowFunction'))).toEqual(['evaluated ArrowFunctionExpression'])
+        expect(shapeOf('const user = { hi() {} }').filter(step => step.includes('FunctionExpression'))).toEqual(['evaluated FunctionExpression'])
+        expect(shapeOf('let list\nlist = []')).toEqual(['executing VariableDeclaration', 'executed VariableDeclaration', 'executing ExpressionStatement', 'evaluated ArrayExpression', 'evaluated AssignmentExpression'])
+        expect(shapeOf('const cart = [{ name: "pen", qty: -3 }, {}]').filter(step => step.includes('Expression'))).toEqual(['evaluated ObjectExpression', 'evaluated ObjectExpression', 'evaluated ArrayExpression'])
+    })
+
+    it('starts an array or an object with a step when a part of it must be worked out', () => {
+        const shape = shapeOf('const n = 2\nconst lists = [[n], { n }, { [n]: 1 }, [...[1]], { get a() { return 1 } }]')
+        expect(shape.filter(step => step === 'evaluating ArrayExpression')).toHaveLength(2)
+        expect(shape.filter(step => step === 'evaluating ObjectExpression')).toHaveLength(3)
+    })
+
+    it('calls a function built into JavaScript by its name in one step', () => {
+        expect(shapeOf('const n = 4\nconst big = [Math.max(n, 2), Number("5"), parseInt("7")]').filter(step => step.includes('CallExpression'))).toEqual(['evaluated CallExpression', 'evaluated CallExpression', 'evaluated CallExpression'])
+        // a method of a value, and a function of the program, still start with a step
+        expect(shapeOf('const list = [3]\nconst big = [list.includes(3)]')).toContain('evaluating CallExpression')
+        expect(shapeOf('function Number() {}\nconst big = [Number("5")]')).toContain('evaluating CallExpression')
     })
 
     it('still works a minus out when it is not in front of a number', () => {

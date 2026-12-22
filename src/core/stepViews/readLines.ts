@@ -665,7 +665,7 @@ const readChoice = (tools: Tools, moment: Moment) => {
     const { tests, src, code } = tools
     const { step, frame, value, note } = moment
     const choice = tests.get(step.node as ESTree.Node)
-    if (!choice || !value || step.bubbleUp) return
+    if (!choice || !value || step.bubbleUp === 'throw') return
     const isYes = isTaken(value)
     const isPlain = value.type === 'primitive' && typeof value.value === 'boolean'
     const passed = (isYes ? choice.alternate : choice.consequent) as RangedNode | null | undefined
@@ -687,7 +687,7 @@ const readChoice = (tools: Tools, moment: Moment) => {
 const readLeftSide = (tools: Tools, moment: Moment) => {
     const { step, frame, value, note } = moment
     const logic = tools.deciders.lefts.get(step.node as ESTree.Node)
-    if (!logic || !value || step.bubbleUp) return
+    if (!logic || !value || step.bubbleUp === 'throw') return
     const isYes = isTaken(value)
     const isEmpty = value.type === 'primitive' && (value.value === null || value.value === undefined)
     const isDecided = logic.operator === '&&' ? !isYes : logic.operator === '||' ? isYes : !isEmpty
@@ -706,7 +706,7 @@ const readCase = (tools: Tools, moment: Moment) => {
     const { step, frame, node, value, note } = moment
     const found = tools.deciders.cases.get(step.node as ESTree.Node)
     const asked = found && frame.subs.get(rangeKey((found.statement.discriminant as RangedNode).range))
-    if (!found || !asked || !value || step.bubbleUp) return
+    if (!found || !asked || !value || step.bubbleUp === 'throw') return
     const shown = tools.show(value, moment.memory)
     const isMatch = shown.type === asked.type && shown.text === asked.text && shown.ref === asked.ref && shown.text !== 'NaN'
     // The value of the case stays as written: the code of a switch is not an equation to solve.
@@ -755,7 +755,7 @@ const readLoopTest = (tools: Tools, moment: Moment) => {
     const loop = tools.heads.get(step.node as ESTree.Node)
     const isTest = loop && (loop.type === 'ForStatement' || loop.type === 'WhileStatement' || loop.type === 'DoWhileStatement') && loop.test === (step.node as ESTree.Node)
     const entry = [...(frame.loops ?? [])].reverse().find(item => item.node === loop)
-    if (!isTest || !entry || !value || step.bubbleUp) return
+    if (!isTest || !entry || !value || step.bubbleUp === 'throw') return
     const isYes = isTaken(value)
     const counts = value.type === 'primitive' && typeof value.value === 'boolean' ? '' : ` That counts as ${isYes}.`
     if (isYes) {
@@ -947,6 +947,9 @@ const readValue: Reader = (tools, moment) => {
             ? `Back in ${nameOf(frame)}: ${before} is done. It gives nothing back.`
             : bare.missedNew ? `${before} gives undefined: without new, no object is made.`
                 : `${before} gives undefined, because ${bare.name} has no return.`
+    } else if (expression.type === 'CallExpression' && expression.callee.type === 'Super') {
+        // super(...) on a line of its own gives no answer the line uses: it filled the new object.
+        note.sentence = `Back in ${nameOf(frame)}: ${before} is done. From here on, this is the new object: ${moment.valueText}.`
     } else if (isCall || gotten) {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${moment.valueText}.`
     } else if (wasSet) {

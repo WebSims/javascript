@@ -52,6 +52,8 @@ export const describeThis = (frame: FrameState, caller: FrameState | undefined, 
     frame.saidThis = true
     const method = frame.title.slice(0, frame.title.indexOf('('))
     if (frame.calledOn === 'this') return `this is the same object as in ${nameOf(caller)}: ${method} was called on it.`
+    // `rex.eat(2).learn("sit")`: the object is the answer of a call, and has no name.
+    if (frame.calledOn.includes('(')) return `this is the object that ${frame.calledOn.length <= 24 ? frame.calledOn : 'the call before it'} gave back: ${method} was called on it.`
     return `this is ${frame.calledOn} here: the object that ${method} was called on.`
 }
 
