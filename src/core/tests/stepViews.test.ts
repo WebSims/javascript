@@ -265,7 +265,7 @@ describe('step views of built-ins and classes', () => {
     it('names built-in things instead of spelling them out', () => {
         const sentences = sentencesOf('let r = Math.max(2, 7)\nconst list = [1]\nlist.push(r)')
         expect(sentences).toContain('Math.max(2, 7) is 7.')
-        expect(sentences).toContain('list.push(7) is 2.')
+        expect(sentences).toContain('list.push(7) adds 7 to the end of list. It now has 2 items.')
         expect(sentencesOf('const list = [1]\nconst add = list.push')).toContain('list.push is a function built into JavaScript.')
         // a name built into JavaScript, and a function read from it, take no step
         expect(sentences.filter(sentence => sentence.includes('Math'))).toEqual(['Next: put the value of Math.max(2, 7) in r.', 'Get ready to call Math.max.', 'Math.max(2, 7) is 7.'])

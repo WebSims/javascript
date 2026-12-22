@@ -99,6 +99,12 @@ export const describeBinary = (operator: string, left: string, right: string, va
 export const listAll = (names: string[]) =>
     names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 
+// The places from `from` up to `to`, as a sentence names them: "place 3", "places 3 and 4", "places 3 to 6".
+export const namePlaces = (from: number, to: number) =>
+    from === to ? `place ${from}` : `places ${from} ${to === from + 1 ? 'and' : 'to'} ${to}`
+
+// What a write to an array does to its length, in words: a write past the end leaves empty
+// places before it, a new length makes the array longer or cuts it. '' when the length stays.
 // Up to three names in a sentence: `count`, `count and step`, `count, step and more`.
 export const listNames = (names: string[]) => {
     if (names.length <= 2) return names.join(' and ')
