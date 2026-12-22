@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.164.0 (2026-12-22)
+
+Pasted code in another language (HTML, Python, Java, C, CSS) is called by its name, with what to do, in place of a remark about one sign.
+
+### New
+
+- **playground:** tell pasted code in another language by its name (c77e7a1)
+
 ## 2.163.0 (2026-12-22)
 
 The item that pop or shift takes out of an array keeps its row for one step and flies from it into the code.
