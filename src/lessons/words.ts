@@ -116,6 +116,11 @@ export const WORDS: Record<string, Word[]> = {
         { name: 'map', means: 'Makes a new array: every element, changed by the callback.' },
         { name: 'filter', means: 'Makes a new array: only the elements the callback says `true` to.' },
     ],
+    catch: [
+        { name: 'exception', means: 'An error that happens while a program runs.' },
+        { name: 'try...catch', means: 'Two blocks: one with code that can fail, one that runs when it did.' },
+        { name: 'error handling', means: 'Catching an error and saying what to do then, so the program can go on.' },
+    ],
     closures: [
         { name: 'closure', means: 'A function together with the variables it remembers from the call that made it.' },
         { name: 'state', means: 'What a program remembers between calls, like `count`.' },

@@ -191,7 +191,9 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
         return (
             // The card is as tall as what it says, so the canvas above it gets all the room that
             // is left. It never takes much more than half of the screen: longer things scroll.
-            <section aria-label={`Lesson ${number}: ${lesson.title}`} className='flex max-h-[56dvh] shrink-0 flex-col border-t border-slate-200 bg-white'>
+            // While the learner builds their code, it may take more: on a small phone the task,
+            // the gap, the pieces and the button have to show together.
+            <section aria-label={`Lesson ${number}: ${lesson.title}`} className={cn('flex shrink-0 flex-col border-t border-slate-200 bg-white', phase === 'try' && !hasReached ? 'max-h-[72dvh]' : 'max-h-[56dvh]')}>
                 <div className='flex items-center gap-2.5 pl-1 pr-3 pt-1'>
                     <Link to='/learn' aria-label='Leave the lesson: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { CheckIcon, PlayIcon, XIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -15,7 +15,17 @@ type LineExerciseProps = ExerciseProps<LineQuestion, number> & {
 
 // Tap the line the computer runs next: the learner is the computer for one step.
 const LineExercise: React.FC<LineExerciseProps> = ({ pick, isOpen, isCompact, lines, nowLine, truth, onPick }) => {
+    const listRef = useRef<HTMLDivElement>(null)
     const canPick = (line: number) => isOpen && line !== nowLine && isCodeLine(lines[line] ?? '')
+
+    // On a narrow screen the list is low and scrolls by itself. It opens with the line the
+    // computer is on in its middle: the next line is mostly close by, above or below.
+    useLayoutEffect(() => {
+        const list = listRef.current
+        const now = list?.children[nowLine] as HTMLElement | undefined
+        if (!list || !now || !isCompact) return
+        list.scrollTop = now.offsetTop - list.offsetTop - (list.clientHeight - now.offsetHeight) / 2
+    }, [isCompact, nowLine, lines])
 
     useHotkeys('1, 2, 3, 4, 5, 6, 7, 8, 9', event => {
         const line = Number(event.key) - 1
@@ -23,7 +33,16 @@ const LineExercise: React.FC<LineExerciseProps> = ({ pick, isOpen, isCompact, li
     }, { enabled: isOpen }, [lines, nowLine, isOpen, onPick])
 
     return (
-        <div role='group' aria-label='The lines of the code' className='overflow-x-auto rounded-xl bg-slate-900 py-1.5 font-code text-[13px] text-slate-100 [font-variant-ligatures:none]'>
+        <div
+            ref={listRef}
+            role='group'
+            aria-label='The lines of the code'
+            className={cn(
+                'overflow-x-auto rounded-xl bg-slate-900 py-1.5 font-code text-[13px] text-slate-100 [font-variant-ligatures:none]',
+                // what the low card of a small phone leaves for the list, so the card itself does not scroll
+                isCompact && 'max-h-[calc(56dvh-11.5rem)] min-h-28 overflow-y-auto',
+            )}
+        >
             {lines.map((line, index) => {
                 const isNow = index === nowLine
                 const isPicked = index === pick

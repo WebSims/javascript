@@ -9,7 +9,6 @@ export type NextTopic = {
 }
 
 export const NEXT_TOPICS: NextTopic[] = [
-    { exampleId: 'try', title: 'Catch an error', why: 'An error does not have to stop the program. `try` and `catch` let it go on.' },
     { exampleId: 'class', title: 'Classes', why: 'A blueprint that makes many objects of one kind, each with its own details.' },
     { exampleId: 'lost-this', title: 'The word this', why: 'Inside a method, `this` is the object the method was called on. Not always: watch when.' },
     { exampleId: 'map-set', title: 'Map and Set', why: 'Two more ways to keep many values: one with keys, one that keeps each value once.' },

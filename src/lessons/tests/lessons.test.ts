@@ -8,16 +8,16 @@ import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, g
 import { shuffle } from '@/lessons/shuffle'
 
 describe('the beginner path', () => {
-    it('has 24 lessons, each with its own id', () => {
-        expect(LESSONS).toHaveLength(24)
-        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(24)
+    it('has 25 lessons, each with its own id', () => {
+        expect(LESSONS).toHaveLength(25)
+        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(25)
         expect(getLesson('loops')?.title).toBe('Do it again')
         expect(getLesson('nope')).toBeUndefined()
         expect(getLessonNumber('variables')).toBe(1)
     })
 
     it('is cut into units that hold every lesson once', () => {
-        expect(UNITS.map(unit => unit.lessons.length)).toEqual([5, 5, 2, 6, 4, 2])
+        expect(UNITS.map(unit => unit.lessons.length)).toEqual([5, 5, 2, 6, 4, 3])
         expect(new Set(UNITS.map(unit => unit.id)).size).toBe(UNITS.length)
         expect(UNITS.flatMap(unit => unit.lessons)).toEqual(LESSONS)
         expect(LESSONS[0].id).toBe('variables')
@@ -39,7 +39,9 @@ describe.each(LESSONS)('lesson $id', lesson => {
     it('can be drawn at every step, and stops with an error only when the lesson is about one', () => {
         const views = buildStepViews(steps, lesson.code)
         expect(views).toHaveLength(steps.length)
-        expect(views.some(view => /error/i.test(view.sentence))).toBe(!!lesson.stops)
+        // a lesson that catches its error talks about one, and still runs to its end
+        const catches = /\bcatch\b/.test(lesson.code)
+        expect(views.some(view => /error/i.test(view.sentence))).toBe(!!lesson.stops || catches)
         expect(!!getUncaughtError(steps[steps.length - 1])).toBe(!!lesson.stops)
     })
 

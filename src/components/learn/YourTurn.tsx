@@ -35,7 +35,8 @@ const findTiles = (texts: string[], tiles: string[]) => {
 // runs it and says whether the goal is reached, and the canvas shows the new run.
 const YourTurn: React.FC<YourTurnProps> = ({ lesson, draft, tryState, isCompact, onChange }) => {
     const editorId = useId()
-    const slotRef = useRef<HTMLSpanElement>(null)
+    const tilesRef = useRef<HTMLDivElement>(null)
+    const statusRef = useRef<HTMLDivElement>(null)
     const { challenge } = lesson
     const [mode, setMode] = useState<'tiles' | 'type'>('tiles')
     const [help, setHelp] = useState<'none' | 'hint'>('none')
@@ -53,10 +54,17 @@ const YourTurn: React.FC<YourTurnProps> = ({ lesson, draft, tryState, isCompact,
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [status])
 
-    // On a low card the gap may be below what shows: it is brought into view.
+    // On a low card the pieces may be below what shows: they are brought into view, with the gap
+    // right above them. (Their margin keeps them clear of the button that stays at the bottom.)
     useEffect(() => {
-        if (isCompact) slotRef.current?.scrollIntoView({ block: 'center' })
+        if (isCompact) tilesRef.current?.scrollIntoView({ block: 'nearest' })
     }, [isCompact, mode])
+
+    // What a check says may be below what shows, too.
+    useEffect(() => {
+        if (isCompact && status !== 'building') statusRef.current?.scrollIntoView({ block: 'nearest' })
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [status])
 
     const handlePlace = (tile: number) => setPlaced(now => now.includes(tile) ? now : [...now, tile])
     const handleRemove = (tile: number) => setPlaced(now => now.filter(item => item !== tile))
@@ -73,18 +81,19 @@ const YourTurn: React.FC<YourTurnProps> = ({ lesson, draft, tryState, isCompact,
     }
     const handleType = (event: React.ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value)
 
-    // A low card shows the lines around the gap only: the whole code is on the canvas.
+    // A low card shows three lines only, the gap among them: the whole code is on the canvas.
     const lines = challenge.template.replace(/\n$/, '').split('\n')
     const slotLine = lines.findIndex(line => line.includes(SLOT))
-    const from = isCompact ? Math.max(0, slotLine - 2) : 0
+    const from = isCompact ? Math.max(0, slotLine - (slotLine + 1 < lines.length ? 1 : 2)) : 0
     const to = isCompact ? Math.min(lines.length, slotLine + 2) : lines.length
     const [before, after] = lines.slice(from, to).join('\n').split(SLOT)
-    const more = <span aria-label='More code is here' className='block leading-4 text-slate-500'>⋯</span>
+    const more = <span aria-label='More code is here' className='block leading-3 text-slate-500'>⋯</span>
     const rows = Math.max(4, draft.split('\n').length)
 
     return (
         <div>
-            <h2 className='text-xs font-semibold uppercase tracking-wide text-amber-700'>Your turn</h2>
+            {/* On a low card the row above, with the way back to the lesson, says where the learner is. */}
+            <h2 className={cn('text-xs font-semibold uppercase tracking-wide text-amber-700', isCompact && 'sr-only')}>Your turn</h2>
             <p className='mt-1 text-sm font-medium leading-relaxed text-slate-900'><RichText text={challenge.task} /></p>
 
             {mode === 'tiles' ? (
@@ -98,7 +107,7 @@ const YourTurn: React.FC<YourTurnProps> = ({ lesson, draft, tryState, isCompact,
                     >
                         {from > 0 && more}
                         {before}
-                        <span ref={slotRef} role='group' aria-label='Your piece of the code' className={cn('inline-flex min-h-7 items-center gap-1 rounded-lg border-2 border-dashed px-1 align-middle', placed.length > 0 ? 'border-amber-300/70 bg-amber-300/10' : 'min-w-14 border-slate-500 bg-slate-800')}>
+                        <span role='group' aria-label='Your piece of the code' className={cn('inline-flex min-h-7 items-center gap-1 rounded-lg border-2 border-dashed px-1 align-middle', placed.length > 0 ? 'border-amber-300/70 bg-amber-300/10' : 'min-w-14 border-slate-500 bg-slate-800')}>
                             {placed.map(tile => (
                                 <button
                                     key={tile}
@@ -115,7 +124,7 @@ const YourTurn: React.FC<YourTurnProps> = ({ lesson, draft, tryState, isCompact,
                         {to < lines.length && more}
                     </pre>
 
-                    <div role='group' aria-label='Pieces to build with' className='mt-2.5 flex flex-wrap gap-2'>
+                    <div ref={tilesRef} role='group' aria-label='Pieces to build with' className='mt-2.5 flex scroll-mb-16 flex-wrap gap-2'>
                         {challenge.tiles.map((tile, index) => {
                             const isUsed = placed.includes(index)
                             return (
@@ -156,7 +165,7 @@ const YourTurn: React.FC<YourTurnProps> = ({ lesson, draft, tryState, isCompact,
                 </>
             )}
 
-            <div role='status' className={cn('mt-2 text-sm leading-relaxed', !isCompact && 'min-h-10')}>
+            <div ref={statusRef} role='status' className={cn('mt-2 scroll-mb-16 text-sm leading-relaxed', !isCompact && 'min-h-10')}>
                 {status === 'building' && !isCompact && <span className='text-slate-500'>Tap the pieces to fill the gap. Then check.</span>}
                 {status === 'checking' && <span className='flex items-center gap-2 text-slate-500'><Spinner />Running your code…</span>}
                 {status === 'broken' && tryState.status === 'broken' && <span className='text-rose-700'>{tryState.message}</span>}
@@ -178,7 +187,7 @@ const YourTurn: React.FC<YourTurnProps> = ({ lesson, draft, tryState, isCompact,
 
             {/* The button stays in sight when the code is longer than the panel. */}
             {mode === 'tiles' && !isReached && (
-                <div className='sticky bottom-0 z-10 -mx-1 bg-white px-1 pb-1 pt-2'>
+                <div className={cn('sticky z-10 -mx-1 bg-white px-1 pt-2', isCompact ? '-bottom-2 pb-2' : 'bottom-0 pb-1')}>
                     <Button onClick={handleCheck} disabled={placed.length === 0 || status === 'checking'} className={cn(CHECK, 'disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100')}>Check</Button>
                 </div>
             )}
