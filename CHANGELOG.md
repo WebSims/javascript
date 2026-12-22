@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.110.0 (2026-12-22)
+
+A new lesson, Text with holes: template literals, and what happens to the text when a variable changes later.
+
+### New
+
+- **learn:** add a lesson on template literals (b97aa8e)
+
 ## 2.109.0 (2026-12-22)
 
 map, filter, find, reduce and forEach say which item each call is for and what they do with its answer: "Its answer is false, so filter leaves 5 out."
