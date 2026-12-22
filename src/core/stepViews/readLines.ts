@@ -264,6 +264,8 @@ export const readEvaluating: Reader = (tools, moment) => {
     const expression = node as ESTree.Expression
     const member = members.get(step.node as ESTree.Node)
     goToHead(tools, moment)
+    // The rest is only said: a step nobody looks at needs no words.
+    if (!moment.isShown) return
     const loopPart = describeLoopPart(tools, moment)
     if (loopPart) {
         note.sentence = loopPart
@@ -461,44 +463,47 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
     const old = change.type === 'write_variable'
         ? findVariable(before.memorySnapshot, change.scopeId, change.variableName)
         : findProperty(before.memorySnapshot, change.ref, change.property)
-    const oldText = formatSaid(old, before.memorySnapshot.heap)
-    const newText = formatSaid(change.value, heap)
     const ownerId = change.type === 'write_variable' ? findOwner(frames, step, change.scopeIndex, change.scopeId) : undefined
-    // a variable of another card: said where it lives, like a read says where it was found
-    const owner = frames.find(item => item.id === ownerId)
-    const where = change.type !== 'write_variable' || ownerId === undefined ? ''
-        : change.scopeIndex < 0 ? `, in ${keptPlace(ownerId, reading)}`
-            : owner && owner !== frame ? `, in ${nameOf(owner)}'s memory` : ''
-    const holds = `${name} now holds ${newText}${where}.`
+    // only said: a step nobody looks at needs no words
+    if (moment.isShown) {
+        const oldText = formatSaid(old, before.memorySnapshot.heap)
+        const newText = formatSaid(change.value, heap)
+        // a variable of another card: said where it lives, like a read says where it was found
+        const owner = frames.find(item => item.id === ownerId)
+        const where = change.type !== 'write_variable' || ownerId === undefined ? ''
+            : change.scopeIndex < 0 ? `, in ${keptPlace(ownerId, reading)}`
+                : owner && owner !== frame ? `, in ${nameOf(owner)}'s memory` : ''
+        const holds = `${name} now holds ${newText}${where}.`
 
-    if (isUpdate) {
-        const isUp = expression.operator === '++'
-        const does = isUp ? `adds 1 to ${name}` : `takes 1 away from ${name}`
-        const math = isNumber(old) ? `: ${oldText} ${isUp ? '+' : '-'} 1 is ${newText}` : ''
-        note.sentence = `${src(expression)} ${does}${math}. ${holds}`
-        if (old?.type === 'primitive' && old.value === undefined) note.sentence += ` ${name} had no value yet. Give it one to start from, like ${name} = 0.`
-        // Where the line goes on with the value, it matters which one: the old or the new.
-        if (!isOnItsOwn(frame, node.range)) {
-            note.sentence += expression.prefix ? ' The line goes on with this new value.' : ` The line goes on with the old value, ${oldText}.`
-        }
-    } else {
-        const operator = expression.operator.slice(0, -1)
-        const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
-        // A long line is not said twice: the sum alone tells what happens.
-        const written = src(expression)
-        const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${src(expression.right)}. `
-        const plain = describeBinary(operator, oldText, right, newText)
-        // `let total` and then `total += 5`: the sum starts from undefined.
-        const isText = change.value.type === 'primitive' && typeof change.value.value === 'string'
-        const noStart = old?.type === 'primitive' && old.value === undefined ? `${name} has no value yet. Give it one to start from, like ${name} = ${isText ? '""' : 0}.` : ''
-        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right) || noStart)
-        // An answer that needs a why, like "03" for 0 + '3', gets the room of the first sentence.
-        note.sentence = told === plain ? `${meaning}${plain.slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}` : `${told} ${holds}`
-        // A long text that grows: the sentence does not write it out three times.
-        const grown = change.value.type === 'primitive' && typeof change.value.value === 'string' ? change.value.value : undefined
-        if (operator === '+' && grown !== undefined && old?.type === 'primitive' && typeof old.value === 'string' && grown.length > MAX_QUOTE && told === plain) {
-            const added = right.length <= MAX_QUOTE / 2 ? right : src(expression.right).length <= MAX_QUOTE / 2 ? src(expression.right) : 'the right side'
-            note.sentence = `${written.length <= MAX_QUOTE / 2 ? written : 'This line'} adds ${added} to the end of ${name}. ${name} now has ${grown.length.toLocaleString('en-US')} letters${where}.`
+        if (isUpdate) {
+            const isUp = expression.operator === '++'
+            const does = isUp ? `adds 1 to ${name}` : `takes 1 away from ${name}`
+            const math = isNumber(old) ? `: ${oldText} ${isUp ? '+' : '-'} 1 is ${newText}` : ''
+            note.sentence = `${src(expression)} ${does}${math}. ${holds}`
+            if (old?.type === 'primitive' && old.value === undefined) note.sentence += ` ${name} had no value yet. Give it one to start from, like ${name} = 0.`
+            // Where the line goes on with the value, it matters which one: the old or the new.
+            if (!isOnItsOwn(frame, node.range)) {
+                note.sentence += expression.prefix ? ' The line goes on with this new value.' : ` The line goes on with the old value, ${oldText}.`
+            }
+        } else {
+            const operator = expression.operator.slice(0, -1)
+            const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
+            // A long line is not said twice: the sum alone tells what happens.
+            const written = src(expression)
+            const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${src(expression.right)}. `
+            const plain = describeBinary(operator, oldText, right, newText)
+            // `let total` and then `total += 5`: the sum starts from undefined.
+            const isText = change.value.type === 'primitive' && typeof change.value.value === 'string'
+            const noStart = old?.type === 'primitive' && old.value === undefined ? `${name} has no value yet. Give it one to start from, like ${name} = ${isText ? '""' : 0}.` : ''
+            const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right) || noStart)
+            // An answer that needs a why, like "03" for 0 + '3', gets the room of the first sentence.
+            note.sentence = told === plain ? `${meaning}${plain.slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}` : `${told} ${holds}`
+            // A long text that grows: the sentence does not write it out three times.
+            const grown = change.value.type === 'primitive' && typeof change.value.value === 'string' ? change.value.value : undefined
+            if (operator === '+' && grown !== undefined && old?.type === 'primitive' && typeof old.value === 'string' && grown.length > MAX_QUOTE && told === plain) {
+                const added = right.length <= MAX_QUOTE / 2 ? right : src(expression.right).length <= MAX_QUOTE / 2 ? src(expression.right) : 'the right side'
+                note.sentence = `${written.length <= MAX_QUOTE / 2 ? written : 'This line'} adds ${added} to the end of ${name}. ${name} now has ${grown.length.toLocaleString('en-US')} letters${where}.`
+            }
         }
     }
     const to: Anchor | null = change.type === 'write_property'
@@ -885,7 +890,8 @@ const readValue: Reader = (tools, moment) => {
     // A call already shows its answer, put there when its layer closed.
     const isCall = expression.type === 'CallExpression' || expression.type === 'TaggedTemplateExpression'
     if (isCall || gotten) frame.subs.delete(rangeKey(node.range))
-    const before = renderInWords(code, node.range, frame.subs.values())
+    // The code with the values it has by now. Only said, so a step nobody looks at does not need it.
+    const before = moment.isShown ? renderInWords(code, node.range, frame.subs.values()) : ''
     const isFunction = isFunctionValue(value, heap)
     const builtIn = isBuiltin(value, heap)
     const isPrint = step.nativeCall?.startsWith('console.')
