@@ -282,15 +282,15 @@ describe('step views of built-ins and classes', () => {
     it('opens a card for each call that map makes, and sends the answer back to map', () => {
         const code = 'const doubled = [1, 2].map(n => n * 2)'
         const sentences = sentencesOf(code)
-        expect(sentences).toContain('map calls function(1). The main program waits until map is done.')
-        expect(sentences).toContain('The function(1) card is finished. Its answer, 2, goes back to map.')
-        expect(sentences).toContain('[1, 2].map(n => n * 2) is [2, 4].')
+        expect(sentences).toContain('map takes the first item, 1, and calls function(1). The main program waits until map is done.')
+        expect(sentences).toContain('The function(1) card is finished. map puts its answer, 2, in the new array.')
+        expect(sentences).toContain('map is done. It made a new array from the answers: [2, 4].')
         expect(sentences[sentences.length - 1]).toBe('Done! doubled is [2, 4].')
     })
 
     it('names a callback by the name it was passed with', () => {
         const sentences = sentencesOf('function square(n) { return n * n }\nconst r = [3].map(square)')
-        expect(sentences).toContain('map calls square(3). The main program waits until map is done.')
+        expect(sentences).toContain('map takes the first item, 3, and calls square(3). The main program waits until map is done.')
     })
 
     it('says what a class and its fields do', () => {
@@ -653,7 +653,7 @@ describe('empty places of an array', () => {
     it('says that forEach and map pass over the empty places', () => {
         const sentences = viewsOf(CODE).map(view => view.sentence)
         expect(sentences).toContain('forEach is done. It gives nothing back. It passed over the empty places.')
-        expect(viewsOf('const twice = [1, , 3].map(n => n * 2)').map(view => view.sentence)).toContain('[1, , 3].map(n => n * 2) is [2, empty, 6]. It passed over the empty places.')
+        expect(viewsOf('const twice = [1, , 3].map(n => n * 2)').map(view => view.sentence)).toContain('map is done. It made a new array from the answers: [2, empty, 6]. It passed over the empty places.')
         const full = viewsOf('[1, 2].forEach(n => n)').map(view => view.sentence)
         expect(full[full.length - 2]).toBe('forEach is done. It gives nothing back.')
     })

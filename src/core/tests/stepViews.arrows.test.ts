@@ -39,7 +39,7 @@ describe('an arrow function without { }', () => {
     it('says it for a callback too', () => {
         const sentences = runOf('const more = [1, 2].map(n => n + 1)\n').views.map(view => view.sentence)
         expect(sentences).toContain('1 + 1 is 2. No { }, so the arrow function gives that back.')
-        expect(sentences).toContain('The function(1) card is finished. Its answer, 2, goes back to map.')
+        expect(sentences).toContain('The function(1) card is finished. map puts its answer, 2, in the new array.')
     })
 
     it('gives back a value that is only read', () => {

@@ -52,9 +52,9 @@ describe('a function without a return', () => {
 
     it('leaves forEach alone, and an arrow without { }', () => {
         const sentences = sentencesOf('const nums = [1]\nnums.forEach(x => { x * 2 })\nconst same = nums.map(x => undefined)\nconst twice = nums.map(x => x * 2)\n')
-        expect(sentences).toContain('The function(1) card is finished. Its answer, undefined, goes back to forEach.')
-        expect(sentences).toContain('The function(1) card is finished. Its answer, undefined, goes back to map.')
-        expect(sentences).toContain('The function(1) card is finished. Its answer, 2, goes back to map.')
+        expect(sentences).toContain('The function(1) card is finished. forEach needs no answer.')
+        expect(sentences).toContain('The function(1) card is finished. map puts its answer, undefined, in the new array.')
+        expect(sentences).toContain('The function(1) card is finished. map puts its answer, 2, in the new array.')
     })
 })
 
@@ -184,7 +184,7 @@ describe('a built-in whose answer is not what the code seems to ask for', () => 
     it('says so for a new array too', () => {
         const sentences = sentencesOf('const nums = [1, 2, 3]\nnums.slice(1)\nnums.filter(n => n > 1)\n')
         expect(sentences).toContain('nums.slice(1) is [2, 3], but nothing keeps it. slice does not change nums.')
-        expect(sentences).toContain('nums.filter(n => n > 1) is [2, 3], but nothing keeps it. filter does not change nums.')
+        expect(sentences).toContain('filter is done. It made a new array of the items it kept: [2, 3], but nothing keeps it. filter does not change nums.')
     })
 
     it('says nothing more where the answer is kept, or where the method changes the array', () => {
