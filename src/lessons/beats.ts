@@ -1,5 +1,6 @@
 import { ExecStep, JS_VALUE_TDZ } from '@/core/types'
 import { formatValue } from '@/core/stepViews'
+import { shuffle } from '@/lessons/shuffle'
 import { Anchor, Challenge, Goal, Lesson, Picked, Question } from '@/lessons/types'
 
 // Ties the parts of a lesson to the steps of its run, and reads what a run left in memory.
@@ -137,20 +138,6 @@ export const getNextLine = (steps: ExecStep[], code: string, from: number): numb
         if (line !== now) return line
     }
     return -1
-}
-
-// The same order every time for the same seed, so tiles don't jump when the page draws again.
-export const shuffle = <Item>(items: Item[], seed: number): Item[] => {
-    const mixed = [...items]
-    let state = seed + 1
-    for (let index = mixed.length - 1; index > 0; index--) {
-        state = (state * 1103515245 + 12345) % 2147483648
-        const other = state % (index + 1)
-        const kept = mixed[index]
-        mixed[index] = mixed[other]
-        mixed[other] = kept
-    }
-    return mixed
 }
 
 // A question as it is asked in a run: the right answer, taken from the engine where the

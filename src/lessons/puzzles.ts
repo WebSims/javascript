@@ -1,4 +1,4 @@
-import { shuffle } from '@/lessons/beats'
+import { shuffle } from '@/lessons/shuffle'
 import { Puzzle } from '@/lessons/types'
 
 // The puzzle of each unit: a program of what the unit taught, with its lines mixed up.

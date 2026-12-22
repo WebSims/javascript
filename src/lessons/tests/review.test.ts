@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { getReadQuestion } from '@/lessons/lines'
-import { shuffle } from '@/lessons/beats'
 import { LESSONS, UNITS } from '@/lessons/lessons'
 import { Progress } from '@/lessons/progress'
 import { REVIEW_ITEMS, Review, ReviewItem, SESSION_SIZE, WAITS, addDays, countReady, getQuestionKey, getReadKey, grade, isReady, pickSession } from '@/lessons/review'
+import { shuffle } from '@/lessons/shuffle'
 
 const TODAY = '2026-12-21'
 const DONE = { done: true, sharp: false, turn: false }

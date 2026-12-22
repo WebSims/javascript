@@ -4,7 +4,8 @@ import { buildStepViews } from '@/core/stepViews'
 import { LESSONS, UNITS, getLesson, getLessonNumber } from '@/lessons/lessons'
 import { PATH_STEPS, getNextStep, getStepAfter } from '@/lessons/path'
 import { addDay, countStars, getDay, getStreak, mergeProgress } from '@/lessons/progress'
-import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, getNextLine, getUncaughtError, isCodeLine, isGoalReached, isPickComplete, isPickRight, readVariable, shuffle } from '@/lessons/beats'
+import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, getNextLine, getUncaughtError, isCodeLine, isGoalReached, isPickComplete, isPickRight, readVariable } from '@/lessons/beats'
+import { shuffle } from '@/lessons/shuffle'
 
 describe('the beginner path', () => {
     it('has 24 lessons, each with its own id', () => {

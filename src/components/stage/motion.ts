@@ -1,5 +1,5 @@
 import { createContext, useContext, useInsertionEffect, useLayoutEffect, useRef } from 'react'
-import { Anchor } from '@/core/stepViews'
+import type { Anchor } from '@/core/stepViews'
 
 // How long each kind of movement takes, in milliseconds, at normal speed.
 export const TIMING = {
