@@ -9,6 +9,7 @@ import { PartInfo, findPartAt, isUnder, readMarked, readPart } from '@/component
 import { RangedNode } from '@/components/code-view/source'
 import StartChoices from '@/components/simulator/start/StartChoices'
 import MistakeLines from '@/components/simulator/start/MistakeLines'
+import { useRestedError } from '@/components/code-editor/useMistake'
 import { cn } from '@/lib/utils'
 import { getCodeExcerpt, readCodeError, toFriendlyError } from '@/lib/codeError'
 import type { EditorPlace } from '@/lib/editorJump'
@@ -43,17 +44,21 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
         setShown({ code, program: astOfCode })
     }
     const isEmpty = !astError && code.trim() === ''
-    const mistake = astError ? readCodeError(astError, code) : null
+    // The mistake is told once the typing rests: a line that is half typed does not parse, and a
+    // note that came and went at every such key would call the learner wrong while they write.
+    const rested = useRestedError()
+    const mistake = rested ? readCodeError(rested.error, rested.code) : null
+    const mistakeLines = rested ? rested.code.split('\n') : []
     // past the end of the code, the place is the end of its last line
     const mistakePlace = mistake && mistake.line !== null
-        ? mistake.line > code.split('\n').length
-            ? { line: code.split('\n').length, column: code.split('\n').slice(-1)[0].length + 1 }
+        ? mistake.line > mistakeLines.length
+            ? { line: mistakeLines.length, column: mistakeLines.slice(-1)[0].length + 1 }
             : { line: mistake.line, column: mistake.column ?? 1 }
         : null
     const shownCode = !isEmpty && shown ? shown.code : ''
     // code that worked and has something in it
     const hasShown = shownCode.trim() !== ''
-    const excerpt = mistake && !hasShown ? getCodeExcerpt(code, mistake, 4, 3) : null
+    const excerpt = rested && mistake && !hasShown ? getCodeExcerpt(rested.code, mistake, 4, 3) : null
 
     // Tell the cheat sheet and the editor which parts are on screen.
     useLayoutEffect(() => {
@@ -114,7 +119,7 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
             <div role='region' aria-label='Parts of the code' tabIndex={0} className='min-h-0 w-full flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600'>
                 {mistake && (
                     <div role='alert' className='sticky left-0 top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rose-100 bg-rose-50 px-4 py-2 text-sm text-rose-700 animate-in fade-in slide-in-from-top-2 duration-200'>
-                        <p className='min-w-0'>{toFriendlyError(astError ?? '', code)}</p>
+                        <p className='min-w-0'>{toFriendlyError(rested?.error ?? '', rested?.code)}</p>
                         {mistakePlace && onShowPlace && (
                             <button
                                 type='button'
@@ -126,7 +131,7 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
                         )}
                     </div>
                 )}
-                <div ref={codeAreaRef} className={cn('min-h-full min-w-fit px-4 pb-6 pt-7 transition-opacity', astError && hasShown && 'opacity-40')} onClick={handleBlankClick}>
+                <div ref={codeAreaRef} className={cn('min-h-full min-w-fit px-4 pb-6 pt-7 transition-opacity', mistake && hasShown && 'opacity-40')} onClick={handleBlankClick}>
                     {isEmpty && (
                         <div className='flex max-w-md flex-col gap-4 font-sans'>
                             <div>
