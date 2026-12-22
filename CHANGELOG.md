@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.133.0 (2026-12-22)
+
+An if or a loop whose test is a call, like `if (isBig(n))`, now says which way the code goes ("Skip to the else."), fades the side that does not run and counts its rounds. Before, the run was silent there. A function, `[]`, `{ name: "pen" }` and `Math.max(a, b)` take one step, not two. After `super(name)` the run says that `this` is the new object from here on.
+
+### Fixes
+
+- **core:** let a call that returned decide an if or a loop, and cut three start steps (6761a24)
+
 ## 2.132.2 (2026-12-22)
 
 On small phones, puzzles show long lines in full, bug hunts show every line, and an error message no longer covers the Continue button.
