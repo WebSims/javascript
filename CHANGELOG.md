@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.116.0 (2026-12-22)
+
+A new lesson, More than two ways: else if, and why only the first yes of a chain runs.
+
+### New
+
+- **learn:** add a lesson on else if (d5c20f0)
+
 ## 2.115.0 (2026-12-22)
 
 A long array or object shows its first and last rows, the rows the step works with, and a row that counts the rest, so the cards stay readable.
