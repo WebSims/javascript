@@ -180,7 +180,7 @@ describe('the code on a card', () => {
 
 describe('the tab of a waiting call', () => {
     it('shows the line the layer stopped on, with the call it waits for in focus', () => {
-        const view = findView('fib(3) gets its own memory: n = 3.')
+        const view = findView('fib(3) gets its own memory: n = 3. fib(4) keeps its own n.')
         const summary = toSummary(FIBONACCI, view.layers[1])
         expect(summary.map(piece => piece.text).join('')).toBe('return fib(3) + fib(n - 2)')
         expect(summary.filter(piece => piece.inFocus).map(piece => piece.text).join('')).toBe('fib(3)')

@@ -54,6 +54,9 @@ export type FrameState = {
     endedBare?: { name: string, missedNew?: boolean }
     // The inputs of this call that the call gave no value for: they are undefined.
     missing?: string[]
+    // The inputs that take the value after their = (`b = 10`): the call gave none, or gave
+    // undefined (`isGiven`).
+    defaults?: { name: string, isGiven: boolean }[]
     // Set once this call has used `this` to build an object, though it was called without `new`.
     missedNew?: boolean
     // `let a = 1, b = 2` makes its variables one after the other: the statement, and which
@@ -134,6 +137,9 @@ export type PendingCall = {
     made?: 'new' | 'super'
     calledOn?: string
     missing?: string[]
+    // The inputs that take the value after their = (`b = 10`): the call gave none, or gave
+    // undefined (`isGiven`).
+    defaults?: { name: string, isGiven: boolean }[]
 }
 
 // What the reader knows after a step, and needs to read the next one.

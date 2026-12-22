@@ -271,7 +271,7 @@ export const readEvaluating: Reader = (tools, moment) => {
     } else if (expression.type === 'Literal') {
         note.sentence = tools.deciders.cases.has(expression) ? `Look at case ${src(expression)}.` : `Read the value ${src(expression)}.`
     } else if (expression.type === 'CallExpression') {
-        note.sentence = `Get ready to call ${src(expression.callee)}.`
+        note.sentence = `${describeWaitingCall(tools, moment)}Get ready to call ${src(expression.callee)}.`
     } else if (expression.type === 'AwaitExpression') {
         note.sentence = `An await: work out ${src(expression.argument)} first, then wait for it.`
     } else if (expression.type === 'TaggedTemplateExpression') {
@@ -285,7 +285,9 @@ export const readEvaluating: Reader = (tools, moment) => {
         note.sentence = `Read the ${MEMBER_WORDS[member.kind]} ${member.name}.`
     } else {
         const words = renderInWords(code, node.range, frame.subs.values())
-        note.sentence = `Work out ${words.length > MAX_QUOTE ? nameLongCode(expression) ?? 'this part of the line' : words}.`
+        const isFunction = expression.type === 'FunctionExpression' || expression.type === 'ArrowFunctionExpression'
+        note.sentence = isFunction ? `Look at ${words.length > MAX_QUOTE / 2 ? 'this function' : nameFunction(words)}.`
+            : `Work out ${words.length > MAX_QUOTE ? nameLongCode(expression) ?? 'this part of the line' : words}.`
     }
 }
 
@@ -294,8 +296,37 @@ const describeRightSide = (init: ESTree.Expression, src: Tools['src']) => {
     const written = src(init)
     // a value written as it is, like 12 or "hi", is no sum to work out
     if (init.type === 'Literal' && written.length <= MAX_QUOTE) return written
+    // a function is no value to work out either: it is made as it is written
+    if (init.type === 'FunctionExpression' || init.type === 'ArrowFunctionExpression') return written.length <= MAX_QUOTE / 2 ? nameFunction(written) : 'this function'
     if (written.length <= MAX_QUOTE) return `the value of ${written}`
     return nameLongCode(init) ?? 'the value of the right side'
+}
+
+// A function as its code writes it, said as one: "the function n => n * 2", "function (n) { … }".
+const nameFunction = (written: string) => written.startsWith('function') ? written : `the function ${written}`
+
+// A call that is written as an input of another call runs first: "add needs its inputs first. "
+// Said for the first such call among the inputs.
+const describeWaitingCall = (tools: Tools, { node, frame }: Moment) => {
+    let found = ''
+    const visit = (item: unknown) => {
+        if (found || !item || typeof item !== 'object') return
+        if (Array.isArray(item)) {
+            item.forEach(visit)
+            return
+        }
+        const part = item as ESTree.Node
+        if (typeof part.type !== 'string') return
+        if ((part.type === 'CallExpression' || part.type === 'NewExpression') && part.arguments.includes(node as ESTree.Expression)) {
+            const callee = tools.src(part.callee)
+            const isFirst = !part.arguments.slice(0, part.arguments.indexOf(node as ESTree.Expression)).some(argument => argument.type === 'CallExpression')
+            if (isFirst && callee.length <= MAX_QUOTE / 2) found = `${callee} needs its ${part.arguments.length > 1 ? 'inputs' : 'input'} first. `
+            return
+        }
+        for (const [key, value] of Object.entries(part)) if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+    }
+    visit(frame.root)
+    return found
 }
 
 // What a return gives back, as its "Next:" sentence says it. Long code is not quoted.
@@ -970,7 +1001,10 @@ const readValue: Reader = (tools, moment) => {
         const holder = expression.type === 'MemberExpression' ? frame.subs.get(rangeKey((expression.object as RangedNode).range))?.ref : undefined
         // The code of a long function is on the line that runs: it is not quoted.
         const isLong = before.length > MAX_QUOTE && (expression.type === 'ArrowFunctionExpression' || expression.type === 'FunctionExpression')
-        note.sentence = isLong ? 'This function is made. Its code does not run yet.' : `${before} is a function.${expression.type === 'MemberExpression' ? warnOfNoCall(tools, moment) || describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
+        const isMade = expression.type === 'ArrowFunctionExpression' || expression.type === 'FunctionExpression'
+        note.sentence = isLong ? 'This function is made. Its code does not run yet.'
+            : isMade ? `A new function is made: ${before}. Its code does not run yet.`
+                : `${before} is a function.${expression.type === 'MemberExpression' ? warnOfNoCall(tools, moment) || describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
     } else if (thisWords !== undefined) {
         note.sentence = thisWords
     } else if (expression.type === 'MemberExpression') {

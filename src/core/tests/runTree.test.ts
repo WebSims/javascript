@@ -56,7 +56,7 @@ describe('the tree of calls of a run', () => {
 
 describe('the calls on the canvas at one step', () => {
     it('shows only the calls made so far', () => {
-        const view = views.find(item => item.sentence === 'fib(2) gets its own memory: n = 2.')
+        const view = views.find(item => item.sentence === 'fib(2) gets its own memory: n = 2. fib(3) keeps its own n.')
         expect(view && callsAt(view).map(layer => layer.title)).toEqual(['Main program', 'fib(4)', 'fib(3)', 'fib(2)'])
     })
 
