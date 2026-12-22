@@ -929,6 +929,8 @@ execHandlers["UpdateExpression"] = function* (astNode, options) {
     this.addEvaluatedStep(astNode)
 }
 
+const LOGICAL_ASSIGNMENTS = ['||=', '&&=', '??=']
+
 execHandlers["AssignmentExpression"] = function* (astNode, options) {
     const isLine = !this.addEvaluatingStep(astNode)
     const left = astNode.left
@@ -937,9 +939,9 @@ execHandlers["AssignmentExpression"] = function* (astNode, options) {
     let usedRight = isPlain
     const getRight = function* (this: Simulator): Run<JSValue> {
         usedRight = true
-        // `total = total + n` as a whole line: "Next: run total = total + n." has said that
-        // the right side comes first.
-        if (isLine && isPlain && left.type === 'Identifier') this.startValue(astNode.right)
+        // `total = total + n` or `total += n * 2` as a whole line: "Next: run total += n * 2."
+        // has said that the right side comes first. `a ||= b` may skip it, so there it has its step.
+        if (isLine && left.type === 'Identifier' && !LOGICAL_ASSIGNMENTS.includes(astNode.operator)) this.startValue(astNode.right)
         yield* this.traverseExec(astNode.right, options)
         return this.popMemval()
     }
@@ -1169,13 +1171,18 @@ execHandlers["ChainExpression"] = function* (astNode, options) {
     }
 }
 
+const CALLS: ESTree.Node['type'][] = ['CallExpression', 'NewExpression', 'TaggedTemplateExpression']
+
 execHandlers["CallExpression"] = function* (astNode, options) {
     const callee = astNode.callee
     // `Math.max(a, b)`, `Number(text)`: a function built into JavaScript, known by its name. The
     // call runs in one step, which says what it does.
     const known = callee.type === 'Identifier' && this.takesNoStep(callee) ? this.getGlobal(callee.name) : undefined
     const isBuiltIn = callee.type === 'MemberExpression' ? readBuiltInFunction.call(this, callee) !== null : known !== undefined && this.isNativeFunction(known)
-    this.addEvaluatingStep(astNode, isBuiltIn)
+    // A method call starts with its object, read from left to right: `words.join(", ")`, and each
+    // link of a chain like `text.trim().split(" ")`. A start step would name the last call first.
+    const isLine = this.startsLine(astNode)
+    this.addEvaluatingStep(astNode, isBuiltIn || callee.type === 'MemberExpression')
     if (callee.type === 'Super') {
         yield* callSuper.call(this, astNode, options)
         return
@@ -1195,6 +1202,13 @@ execHandlers["CallExpression"] = function* (astNode, options) {
         throw SHORT_CIRCUIT
     }
 
+    // `console.log(a + b)` as a whole line, or as the one value of its line: "Next: run
+    // console.log(a + b)." has said that the one value in it comes first. A call in there
+    // keeps its step: it says why that call runs before this one.
+    if (isLine && isBuiltIn) {
+        const worked = astNode.arguments.filter(argument => argument.type !== 'Identifier' && !this.takesNoStep(argument))
+        if (worked.length === 1 && worked[0].type !== 'SpreadElement' && !CALLS.includes(worked[0].type)) this.startValue(worked[0])
+    }
     const given = yield* evaluateArguments.call(this, astNode.arguments, options)
     const called = this.popMemval()
     if (!this.isCallable(called)) {

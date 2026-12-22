@@ -4,6 +4,8 @@ import { runEngine } from '@/core/tests/run'
 
 const viewsOf = (code: string) => buildStepViews(runEngine(code), code)
 
+const sentencesOf = (code: string) => viewsOf(code).map(view => view.sentence)
+
 const findView = (views: StepView[], start: string) => {
     const view = views.find(item => item.sentence.startsWith(start))
     if (!view) throw new Error(`No step starts with: ${start}`)
@@ -28,6 +30,12 @@ score = 8
         const view = findView(views, 'score += 2')
         expect(view.sentence).toBe('score += 2 means score = score + 2. 5 + 2 is 7, so score now holds 7.')
         expect(findView(views, 'text += "b"').sentence).toBe('text += "b" means text = text + "b". "a" + "b" is "ab", so text now holds "ab".')
+    })
+
+    it('puts ( ) around a right side that is worked out as a whole', () => {
+        expect(sentencesOf('let total = 2\ntotal *= total + 1\n')).toContain('total *= total + 1 means total = total * (total + 1). 2 * 3 is 6, so total now holds 6.')
+        expect(sentencesOf('let line = "a"\nline += 1 + 2\n')).toContain('line += 1 + 2 means line = line + (1 + 2). "a" + 3 is "a3", so line now holds "a3".')
+        expect(sentencesOf('const n = 4\nlet sum = 1\nsum += n\n')).toContain('sum += n means sum = sum + n. 1 + 4 is 5, so sum now holds 5.')
     })
 
     it('spells out what ++ and -- do', () => {
@@ -147,7 +155,6 @@ counter()
 })
 
 describe('a name the line reads twice', () => {
-    const sentencesOf = (code: string) => buildStepViews(runEngine(code), code).map(view => view.sentence)
 
     it('says "here too" the second time', () => {
         const sentences = sentencesOf('let n = 3\nlet square = n * n\n')

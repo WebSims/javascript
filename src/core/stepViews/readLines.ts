@@ -4,7 +4,7 @@ import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces, sayPromise } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
-import type { Anchor } from '@/core/stepViews/types'
+import type { Anchor, Sub } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
@@ -449,6 +449,9 @@ const isNumber = (value: JSValue | undefined) => value?.type === 'primitive' && 
 // `count++`, `count += 2` and the like: the step takes the old value, works the new one out and
 // puts it back, all at once. The sentence spells that out, and the new value flies to its place.
 // Returns false when the step is not such a change.
+// A right side of these kinds needs ( ) when `a += right` is written out as `a = a + right`.
+const WHOLES: ESTree.Node['type'][] = ['BinaryExpression', 'LogicalExpression', 'ConditionalExpression', 'AssignmentExpression', 'ArrowFunctionExpression', 'YieldExpression', 'SequenceExpression']
+
 const readChange = (tools: Tools, moment: Moment): boolean => {
     const { code, src, show, findOwner, keptPlace } = tools
     const { reading, frames, step, before, frame, node, memory, heap, note } = moment
@@ -490,7 +493,9 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
             const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
             // A long line is not said twice: the sum alone tells what happens.
             const written = src(expression)
-            const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${src(expression.right)}. `
+            // `total *= a + b` is total * (a + b): the right side is worked out first, as a whole.
+            const asWhole = WHOLES.includes(expression.right.type) ? `(${src(expression.right)})` : src(expression.right)
+            const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${asWhole}. `
             const plain = describeBinary(operator, oldText, right, newText)
             // `let total` and then `total += 5`: the sum starts from undefined.
             const isText = change.value.type === 'primitive' && typeof change.value.value === 'string'
@@ -869,6 +874,20 @@ const describePropertyWrite = (tools: Tools, moment: Moment, left: ESTree.Member
     return `${holds}${same ? ' Nothing is copied.' : ''}${shared}`
 }
 
+// `text.split("").reverse().join("")`: each call of a chain works on what the call before it
+// gave. A short array of plain values is written out, as it was before this step: "array.join"
+// tells less than `["l", "e"].join`. undefined for every other value.
+const sayChainLink = ({ node, heap, before }: Moment, sub: Sub): string | undefined => {
+    const call = node as ESTree.Node
+    const holder = call.type === 'CallExpression' && call.callee.type === 'MemberExpression' ? call.callee.object : undefined
+    if (holder?.type !== 'CallExpression' || sub.ref === undefined || rangeKey(sub.range) !== rangeKey((holder as RangedNode).range)) return undefined
+    const then = before?.memorySnapshot.heap ?? heap
+    const array = then[sub.ref]
+    if (array?.type !== 'array' || !array.elements.every(item => item.type === 'primitive')) return undefined
+    const text = formatSaid({ type: 'reference', ref: sub.ref }, then)
+    return text.length <= MAX_QUOTE / 2 ? text : undefined
+}
+
 const readValue: Reader = (tools, moment) => {
     const { code, members, src, show, setSub, findOwner, keptPlace } = tools
     const { reading, frames, step, frame, node, memory, heap, value, note } = moment
@@ -891,7 +910,7 @@ const readValue: Reader = (tools, moment) => {
     const isCall = expression.type === 'CallExpression' || expression.type === 'TaggedTemplateExpression'
     if (isCall || gotten) frame.subs.delete(rangeKey(node.range))
     // The code with the values it has by now. Only said, so a step nobody looks at does not need it.
-    const before = moment.isShown ? renderInWords(code, node.range, frame.subs.values()) : ''
+    const before = moment.isShown ? renderInWords(code, node.range, frame.subs.values(), sub => sayChainLink(moment, sub)) : ''
     const isFunction = isFunctionValue(value, heap)
     const builtIn = isBuiltin(value, heap)
     const isPrint = step.nativeCall?.startsWith('console.')

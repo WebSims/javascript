@@ -103,6 +103,73 @@ describe('the built-ins of the first weeks', () => {
     })
 })
 
+describe('a text cut into an array, and an array joined into a text', () => {
+    it('says where split cuts', () => {
+        expect(sentencesOf('const word = "level"\nconst letters = word.split("")\n')).toContain('"level".split("") is ["l", "e", "v", "e", "l"]: a new array with each character of the text.')
+        expect(sentencesOf('const line = "hello big world"\nconst words = line.split(" ")\n')).toContain('"hello big world".split(" ") is ["hello", "big", "world"]: a new array of the pieces between the spaces.')
+        expect(sentencesOf('const row = "a,b"\nconst cells = row.split(",")\n')).toContain('"a,b".split(",") is ["a", "b"]: a new array of the pieces between each ",".')
+    })
+
+    it('says what join puts between the items', () => {
+        expect(sentencesOf('const names = ["Ana", "Ben"]\nconst line = names.join(", ")\n')).toContain('names.join(", ") is "Ana, Ben": the items joined into one text, with ", " between them.')
+        expect(sentencesOf('const words = ["hi", "you"]\nconst line = words.join(" ")\n')).toContain('words.join(" ") is "hi you": the items joined into one text, with a space between them.')
+        expect(sentencesOf('const letters = ["a", "b"]\nconst word = letters.join("")\n')).toContain('letters.join("") is "ab": the items joined into one text.')
+        expect(sentencesOf('const nums = [1, 2]\nconst text = nums.join()\n')).toContain('nums.join() is "1,2": the items joined into one text, with a comma between them.')
+    })
+
+    it('says nothing more for one item: nothing is put between', () => {
+        expect(sentencesOf('const names = ["Ana"]\nconst line = names.join(", ")\n')).toContain('names.join(", ") is "Ana".')
+    })
+})
+
+describe('a chain of methods', () => {
+    const REVERSE = 'const word = "abc"\nconst back = word.split("").reverse().join("")\n'
+
+    it('reads from left to right, with no step that names the last call first', () => {
+        const sentences = sentencesOf(REVERSE)
+        expect(sentences.some(sentence => sentence.startsWith('Get ready to call'))).toBe(false)
+        expect(sentences.slice(sentences.indexOf('word is "abc".'))).toEqual([
+            'word is "abc".',
+            '"abc".split("") is ["a", "b", "c"]: a new array with each character of the text.',
+            '["a", "b", "c"].reverse() turns the order of the array around: ["c", "b", "a"].',
+            '["c", "b", "a"].join("") is "cba": the items joined into one text.',
+            'back now holds "cba".',
+            'Done! word is "abc", back is "cba".',
+        ])
+    })
+
+    it('writes out the short array a call gave, not the word array', () => {
+        expect(sentencesOf('const nums = [1, 2]\nconst text = nums.map(n => n * 2).join("-")\n')).toContain('[2, 4].join("-") is "2-4": the items joined into one text, with "-" between them.')
+    })
+
+    it('keeps the word for a long array, and for one that holds objects', () => {
+        const long = sentencesOf('const text = "one two three four five six seven"\nconst line = text.split(" ").join("+")\n')
+        expect(long).toContain('text.split(" ").join("+") is "one+two+three+four+five+six+seven": the items joined into one text, with "+" between them.')
+        const users = sentencesOf('const users = [{ id: 1 }]\nconst n = users.filter(user => user.id).indexOf(4)\n')
+        expect(users).toContain('array.indexOf(4) is -1.')
+    })
+
+    it('joins the lines of a chain without a space in front of the dot', () => {
+        const sentences = sentencesOf('const text = " a b "\nconst parts = text\n  .trim()\n  .split(" ")\nconsole.log(text\n  .trim()\n  .toUpperCase())\n')
+        expect(sentences).toContain('Next: put the value of text.trim().split(" ") in parts.')
+        expect(sentences).toContain('"a b".split(" ") is ["a", "b"]: a new array of the pieces between the spaces.')
+        expect(sentences).toContain('Next: run console.log(text.trim().toUpperCase()).')
+    })
+})
+
+describe('the spaces of a text in quotes', () => {
+    it('stay as they are written', () => {
+        const sentences = sentencesOf('const clean = "  hi  you  ".trim()\nconst wide = "a  b"\n')
+        expect(sentences).toContain('"  hi  you  ".trim() is "hi  you": a new text without the spaces at its ends.')
+        expect(sentences).toContain('Next: put "a  b" in wide.')
+    })
+
+    it('still puts code that runs over lines on one line', () => {
+        expect(sentencesOf('const sum = 1 +\n    2\n')).toContain('Next: put the value of 1 + 2 in sum.')
+        expect(sentencesOf('const list = [\n  ...[1],\n  2,\n]\n')).toContain('Next: put the array [ ...[1], 2, ] in list.')
+    })
+})
+
 describe('decimals that come out a tiny bit off', () => {
     it('says so for a sum someone works out in their head', () => {
         expect(sentencesOf('const sum = 0.1 + 0.2\n')).toContain('0.1 + 0.2 is 0.30000000000000004, not 0.3: computers keep decimals a tiny bit off.')

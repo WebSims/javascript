@@ -138,9 +138,30 @@ describe('steps that would show nothing', () => {
 
     it('calls a function built into JavaScript by its name in one step', () => {
         expect(shapeOf('const n = 4\nconst big = [Math.max(n, 2), Number("5"), parseInt("7")]').filter(step => step.includes('CallExpression'))).toEqual(['evaluated CallExpression', 'evaluated CallExpression', 'evaluated CallExpression'])
-        // a method of a value, and a function of the program, still start with a step
-        expect(shapeOf('const list = [3]\nconst big = [list.includes(3)]')).toContain('evaluating CallExpression')
+        // a function of the program still starts with a step
         expect(shapeOf('function Number() {}\nconst big = [Number("5")]')).toContain('evaluating CallExpression')
+    })
+
+    it('starts a method call with its object: no step names the call first', () => {
+        expect(shapeOf('const list = [3]\nconst big = [list.includes(3)]')).not.toContain('evaluating CallExpression')
+        // each link of a chain, read from left to right
+        expect(shapeOf('const text = " a b "\nconsole.log(text.trim().split(" ").join("-"))')).toEqual([
+            'executing VariableDeclaration', 'executed VariableDeclaration', 'executing ExpressionStatement',
+            'evaluated Identifier', 'evaluated CallExpression', 'evaluated CallExpression', 'evaluated CallExpression', 'evaluated CallExpression',
+        ])
+        // a method of the program's own object too
+        expect(shapeOf('const user = { hi() { return 1 } }\nconst all = [user.hi()]')).not.toContain('evaluating CallExpression')
+    })
+
+    it('does not start the one value of a console.log line, or the right side of a += line, with a step', () => {
+        expect(shapeOf('const a = 1\nconsole.log(a + 2)').slice(2)).toEqual(['executing ExpressionStatement', 'evaluated Identifier', 'evaluated BinaryExpression', 'evaluated CallExpression'])
+        expect(shapeOf('const a = 1\nconsole.log("Sum:", a + 2)')).not.toContain('evaluating BinaryExpression')
+        expect(shapeOf('let a = 1\na += a * 2').slice(2)).toEqual(['executing ExpressionStatement', 'evaluated Identifier', 'evaluated BinaryExpression', 'evaluated AssignmentExpression'])
+        // two values to work out: each one starts with its step, so the order shows
+        expect(shapeOf('const a = 1\nconsole.log(a + 2, a * 2)').filter(step => step === 'evaluating BinaryExpression')).toHaveLength(2)
+        // a call in there says why it runs first, and `a ||= b` may skip its right side
+        expect(shapeOf('function two() { return 2 }\nconsole.log(two())')).toContain('evaluating CallExpression')
+        expect(shapeOf('let a = 0\na ||= a + 2')).toContain('evaluating BinaryExpression')
     })
 
     it('still works a minus out when it is not in front of a number', () => {
