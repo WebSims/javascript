@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Check, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, Telescope, X } from 'lucide-react'
+import { Check, ChevronsRight, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, Telescope, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
 import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
@@ -42,7 +42,7 @@ type EntryProps = {
 // The room beside an entry's value for the value it held before, in pixels.
 const getWasRoom = (entry: ObjectEntry, text: string) => {
     const row = SHELF.width - 2 * 10 - 12
-    const marks = (entry.isPrivate ? 16 : 0) + (entry.isReadonly ? 16 : 0)
+    const marks = (entry.isPrivate ? 16 : 0) + (entry.isReadonly ? 16 : 0) + (entry.isCurrent ? 14 : 0)
     const name = Math.min(entry.key.length, MAX_KEY_LENGTH) * 7.2 + marks
     const held = text.length * (text.length > 5 || entry.ref !== undefined ? 7.2 : 8.4) + 18 + (entry.ref !== undefined ? 16 : 0)
     return row - name - held - 10
@@ -92,11 +92,13 @@ const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
         <li
             className={cn(
                 'flex items-center justify-between gap-2 rounded-lg pl-2 pr-1',
-                entry.changed ? 'bg-amber-100 ring-2 ring-amber-400' : entry.isEmpty ? 'border border-dashed border-slate-300' : 'bg-slate-100',
+                entry.changed ? 'bg-amber-100 ring-2 ring-amber-400' : entry.isCurrent ? 'bg-sky-100 ring-2 ring-sky-400' : entry.isEmpty ? 'border border-dashed border-slate-300' : 'bg-slate-100',
             )}
             style={{ height: SHELF.row - 6 }}
+            data-current={entry.isCurrent || undefined}
         >
             <span className='flex shrink-0 items-center gap-1 font-code text-xs font-semibold text-slate-600'>
+                {entry.isCurrent && <ChevronsRight aria-label='the loop is at this item' className='-ml-1 h-3.5 w-3.5 text-sky-600' />}
                 {entry.isPrivate && <EyeOff aria-label='private' className='h-3 w-3 text-slate-400' />}
                 {entry.isReadonly && <Lock aria-label='cannot change' className='h-3 w-3 text-slate-400' />}
                 {shorten(entry.key, MAX_KEY_LENGTH)}

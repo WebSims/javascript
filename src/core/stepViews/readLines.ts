@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isTaken, readDialog } from '@/core/stepViews/values'
+import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, namePlaces } from '@/core/stepViews/words'
@@ -22,9 +22,6 @@ import { describeItemsAnswer } from '@/core/stepViews/readItems'
 // The for...of loop that gives this variable its value each round, when the call is in one.
 const findLoopOf = (frame: FrameState, left: ESTree.Node) => [...(frame.loops ?? [])].reverse().find(loop => (loop.node.type === 'ForOfStatement' || loop.node.type === 'ForInStatement') && loop.node.left === left)
 
-const isSameValue = (a: JSValue | undefined, b: JSValue) =>
-    !!a && (a.type === 'reference' ? b.type === 'reference' && a.ref === b.ref : b.type === 'primitive' && Object.is(a.value, b.value))
-
 // Where the item of this round of a for...of loop comes from: the item of the array the loop
 // goes through, when that array is in a variable and still holds the item there.
 const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory'], written: JSValue) => {
@@ -42,7 +39,7 @@ const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Mo
     const isAwaited = state?.status === 'fulfilled' && isSameValue(state.value, written)
     if (!isAwaited && !isSameValue(held, written)) return null
     const row = findRow(memory, list.ref, index)
-    return row && { row, index, name: right.name, isAwaited }
+    return row && { row, ref: list.ref, index, name: right.name, isAwaited }
 }
 
 export const readExecuting: Reader = (tools, moment) => {
@@ -62,6 +59,7 @@ export const readExecuting: Reader = (tools, moment) => {
         const loop = findLoopOf(frame, statement)
         if (loop) {
             loop.rounds++
+            loop.item = undefined
             forgetTraces(frame, (loop.node as RangedNode).range)
         }
     }
@@ -383,7 +381,7 @@ const MAX_MADE_FLIGHTS = 6
 // into its row. Returns false when the step is not that.
 const readMade = (tools: Tools, moment: Moment): boolean => {
     const { show } = tools
-    const { step, frame, node, memory, heap, valueText, note } = moment
+    const { step, frame, node, memory, heap, note } = moment
     const expression = node as ESTree.Expression
     const change = step.memoryChange
     if (change.type !== 'create_heap_object') return false
@@ -391,7 +389,7 @@ const readMade = (tools: Tools, moment: Moment): boolean => {
     const made = heap[change.ref]
     const word = expression.type === 'ArrayExpression' ? 'array' : 'object'
     const parts: (ESTree.Node | null)[] = expression.type === 'ArrayExpression' ? expression.elements : expression.properties
-    note.sentence = parts.length === 0 ? `A new, empty ${word} is made.` : `A new ${word} is made: ${valueText}.`
+    note.sentence = parts.length === 0 ? `A new, empty ${word} is made.` : `A new ${word} is made: ${moment.valueText}.`
     note.sentence += describeSpread(expression, change.ref, memory, tools.src)
     if (!made || parts.length > MAX_MADE_FLIGHTS || parts.some(part => part?.type === 'SpreadElement')) return true
 
@@ -441,14 +439,15 @@ const warnOfNewName = (name: string, { before, memory }: Moment): string => {
 
 const readMember = (tools: Tools, moment: Moment) => {
     const { src, show } = tools
-    const { frame, node, memory, heap, value, note } = moment
+    const { frame, node, memory, heap, value, note, isShown } = moment
     const expression = node as ESTree.MemberExpression
     const text = src(expression)
-    note.sentence = `${text} is ${formatHeld(value, heap)}.`
+    // The value is written out only for the step on the screen: it can be a long array.
+    if (isShown) note.sentence = `${text} is ${formatHeld(value, heap)}.`
     const target = frame.subs.get(rangeKey((expression.object as RangedNode).range))
     const key = getMemberKey(expression, frame)
     // `cat[key]`: which property that is this time.
-    if (expression.computed && expression.property.type !== 'Literal' && key !== null && text.length <= MAX_QUOTE / 2) {
+    if (isShown && expression.computed && expression.property.type !== 'Literal' && key !== null && text.length <= MAX_QUOTE / 2) {
         const place = /^\d+$/.test(key) ? `[${key}]` : /^[A-Za-z_$][\w$]*$/.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`
         note.sentence = `${text} is ${src(expression.object)}${place} here: ${formatHeld(value, heap)}.`
     }
@@ -563,7 +562,7 @@ const readLeftSide = (tools: Tools, moment: Moment) => {
 // The value after a `case` is read: the switch compares it with its own value. A case that
 // does not match is passed over. The sentence says whether it matches, and what runs if none does.
 const readCase = (tools: Tools, moment: Moment) => {
-    const { step, frame, node, value, valueText, note } = moment
+    const { step, frame, node, value, note } = moment
     const found = tools.deciders.cases.get(step.node as ESTree.Node)
     const asked = found && frame.subs.get(rangeKey((found.statement.discriminant as RangedNode).range))
     if (!found || !asked || !value || step.bubbleUp) return
@@ -572,14 +571,14 @@ const readCase = (tools: Tools, moment: Moment) => {
     // The value of the case stays as written: the code of a switch is not an equation to solve.
     frame.subs.delete(rangeKey(node.range))
     if (isMatch) {
-        note.sentence = `${asked.text} is ${valueText}: this case matches. The code runs from here.`
+        note.sentence = `${asked.text} is ${moment.valueText}: this case matches. The code runs from here.`
         return
     }
     frame.choices = [...(frame.choices ?? []), { node: found.statement, skipped: (found.case as RangedNode).range, isOver: false }]
     const tested = found.statement.cases.filter(part => part.test)
     const isLast = tested[tested.length - 1] === found.case
     const hasDefault = found.statement.cases.some(part => !part.test)
-    note.sentence = `${asked.text} is not ${valueText}. ${!isLast ? 'Try the next case.' : hasDefault ? 'No case matches, so default runs.' : 'No case matches, so the switch does nothing.'}`
+    note.sentence = `${asked.text} is not ${moment.valueText}. ${!isLast ? 'Try the next case.' : hasDefault ? 'No case matches, so default runs.' : 'No case matches, so the switch does nothing.'}`
 }
 
 // From this many letters on, a sentence gets no more explanation added.
@@ -589,11 +588,11 @@ const LONG_SENTENCE = 80
 // the call, as if a return had given it back. Not when it is undefined: then there is no
 // answer to show, as after a function that ends without a return.
 const readShortAnswer = (tools: Tools, moment: Moment) => {
-    const { step, frame, node, memory, value, valueText, note } = moment
+    const { step, frame, node, memory, value, note } = moment
     if (!tools.deciders.shorts.has(step.node as ESTree.Node) || step.bubbleUp || !value || frame.id === 0) return
     if (value.type === 'primitive' && value.value === undefined) return
     frame.status = 'returning'
-    frame.result = valueText
+    frame.result = moment.valueText
     frame.resultShown = tools.show(value, memory)
     tools.noteType(frame.resultShown.type)
     frame.resultRange = node.range
@@ -664,7 +663,7 @@ const describePropertyWrite = (tools: Tools, moment: Moment, left: ESTree.Member
 
 const readValue: Reader = (tools, moment) => {
     const { code, members, src, show, setSub, findOwner, keptPlace } = tools
-    const { reading, frames, step, frame, node, memory, heap, value, valueText, note } = moment
+    const { reading, frames, step, frame, node, memory, heap, value, note } = moment
     const expression = node as ESTree.Expression
     if (expression.type === 'YieldExpression') {
         readYielded(tools, moment)
@@ -706,7 +705,7 @@ const readValue: Reader = (tools, moment) => {
 
     // What `this` is in a constructor or a method, when there is something to say about it.
     const thisWords = expression.type === 'ThisExpression' && !isGlobalObject(value, heap) && value?.type === 'reference'
-        ? describeThis(frame, frames[frames.length - 2], valueText)
+        ? describeThis(frame, frames[frames.length - 2], moment.valueText)
         : undefined
 
     if (dialog) {
@@ -720,13 +719,13 @@ const readValue: Reader = (tools, moment) => {
         // `new Error("no")`: said like any other object that is made
         const made = step.memoryChange.type === 'create_heap_object' && value?.type === 'reference' ? heap[value.ref] : undefined
         const isError = made?.type === 'object' && errorName(made, heap) !== undefined
-        if (isError) note.sentence = `A new error object is made: ${valueText}.`
+        if (isError) note.sentence = `A new error object is made: ${moment.valueText}.`
         else if (!readNative(tools, moment, before)) {
-            const said = describeNative(step.nativeCall, before, valueText)
+            const said = describeNative(step.nativeCall, before, moment.valueText)
             // A plain "… is …" can say why the answer is not what the code seems to ask for.
             const hint = said === null && expression.type === 'CallExpression' ? explainNative(readAnswer(tools, moment, expression)) : ''
             if (said !== null || expression.type !== 'CallExpression' || !readArrayChange(tools, moment, expression, before, isOnItsOwn(frame, node.range), hint)) {
-                note.sentence = said ?? describeItemsAnswer(step.nativeCall, value, valueText, heap) ?? describeAnswer(expression, before, valueText, src)
+                note.sentence = said ?? describeItemsAnswer(step.nativeCall, value, moment.valueText, heap) ?? describeAnswer(expression, before, moment.valueText, src)
                 if (hint) note.sentence = note.sentence.replace(/\.$/, hint)
             }
         }
@@ -778,21 +777,25 @@ const readValue: Reader = (tools, moment) => {
                 to: { layerId: frame.id, place: 'code', range: node.range },
             })
         }
-        const kind = isClassValue(value, heap) ? 'class' : 'function'
-        // `n * n`: the line has read this name already, and its value is the same.
-        const shown = show(value, memory).text
-        const isAgain = [...frame.subs.values()].some(sub => rangeKey(sub.range) !== rangeKey(node.range) && !!frame.root && isInside(sub.range, frame.root.range)
-            && code.slice(...sub.range) === expression.name && sub.text === shown)
-        note.sentence = isFunction
-            ? `${expression.name} is a ${kind}${where || ' in memory'}.${kind === 'function' ? warnOfNoCall(tools, moment) : ''}`
-            : isAgain ? `${expression.name} is ${formatHeld(value, heap)} here too.`
-                : `${expression.name} is ${formatHeld(value, heap)}${where}.`
+        if (moment.isShown) {
+            const kind = isClassValue(value, heap) ? 'class' : 'function'
+            // `n * n`: the line has read this name already, and its value is the same.
+            const shown = show(value, memory).text
+            const isAgain = [...frame.subs.values()].some(sub => rangeKey(sub.range) !== rangeKey(node.range) && !!frame.root && isInside(sub.range, frame.root.range)
+                && code.slice(...sub.range) === expression.name && sub.text === shown)
+            note.sentence = isFunction
+                ? `${expression.name} is a ${kind}${where || ' in memory'}.${kind === 'function' ? warnOfNoCall(tools, moment) : ''}`
+                : isAgain ? `${expression.name} is ${formatHeld(value, heap)} here too.`
+                    : `${expression.name} is ${formatHeld(value, heap)}${where}.`
+        }
     } else if (expression.type === 'Literal') {
-        note.sentence = `It is ${valueText}.`
+        note.sentence = `It is ${moment.valueText}.`
+    } else if (expression.type === 'BinaryExpression' && !moment.isShown) {
+        // only said: a step nobody looks at needs no words
     } else if (expression.type === 'BinaryExpression') {
         const left = renderInWords(code, (expression.left as RangedNode).range, frame.subs.values())
         const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
-        note.sentence = describeBinary(expression.operator, left, right, valueText, [sideOf(frame, expression.left), sideOf(frame, expression.right)])
+        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, [sideOf(frame, expression.left), sideOf(frame, expression.right)])
     } else if (isCall && bare !== undefined && value?.type === 'primitive' && value.value === undefined) {
         // The function has no return. Where the line needs the answer, that is most likely a mistake.
         note.sentence = isOnItsOwn(frame, node.range)
@@ -800,7 +803,7 @@ const readValue: Reader = (tools, moment) => {
             : bare.missedNew ? `${before} gives undefined: without new, no object is made.`
                 : `${before} gives undefined, because ${bare.name} has no return.`
     } else if (isCall || gotten) {
-        note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
+        note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${moment.valueText}.`
     } else if (wasSet) {
         note.sentence = `Back in ${nameOf(frame)}: the setter ${step.accessor?.name} did the work for ${src(expression)}.`
     } else if (readChange(tools, moment)) {
@@ -861,7 +864,7 @@ const readValue: Reader = (tools, moment) => {
             : `${name} is taken out of the object.`
     } else if (expression.type === 'ThisExpression' && value?.type === 'reference' && heap[value.ref]?.wraps !== undefined) {
         // A function that is not strict gets a plain value as an object: kind.call("hi").
-        note.sentence = `this is ${valueText}, an object that holds ${formatValue({ type: 'primitive', value: heap[value.ref].wraps }, heap)}.`
+        note.sentence = `this is ${moment.valueText}, an object that holds ${formatValue({ type: 'primitive', value: heap[value.ref].wraps }, heap)}.`
     } else if (readMade(tools, moment)) {
         // the sentence and the flights are noted
     } else if (isFunction) {
@@ -875,9 +878,9 @@ const readValue: Reader = (tools, moment) => {
         readMember(tools, moment)
     } else if (expression.type === 'TemplateLiteral' && expression.expressions.length > 0) {
         // `Hi ${"Ada"}` reads like its own answer: said is what became of the text.
-        note.sentence = `The ${expression.expressions.length === 1 ? 'hole is' : 'holes are'} filled: the text is ${valueText}.`
+        note.sentence = `The ${expression.expressions.length === 1 ? 'hole is' : 'holes are'} filled: the text is ${moment.valueText}.`
     } else {
-        note.sentence = `${before} is ${valueText}.`
+        note.sentence = `${before} is ${moment.valueText}.`
     }
 }
 
@@ -892,7 +895,7 @@ const saysLoopEnds = (step: ExecStep, loop: ESTree.Statement) => {
 
 export const readExecuted: Reader = (tools, moment) => {
     const { show, noteType, findOwner } = tools
-    const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
+    const { frames, step, frame, node, memory, heap, value, note } = moment
     const statement = node as ESTree.Statement
     // A loop is over. What its last round left behind goes: the other rounds may have gone
     // another way. The loop leaves its number of rounds, and its body when that never ran.
@@ -932,11 +935,11 @@ export const readExecuted: Reader = (tools, moment) => {
         // a return inside a finally puts an end to an error on its way out
         frame.failedAt = undefined
         frame.status = 'returning'
-        frame.result = valueText
+        frame.result = moment.valueText
         frame.resultShown = show(value, memory)
         noteType(frame.resultShown.type)
         frame.resultRange = statement.argument ? (statement.argument as RangedNode).range : undefined
-        note.sentence = frame.id === 0 ? `Give back ${valueText}.` : `${frame.title} is done. It gives back ${valueText}.`
+        note.sentence = frame.id === 0 ? `Give back ${moment.valueText}.` : `${frame.title} is done. It gives back ${moment.valueText}.`
         if (frame.resultRange && frame.id !== 0) {
             note.flights.push({
                 kind: 'answer',
@@ -961,7 +964,8 @@ export const readExecuted: Reader = (tools, moment) => {
         // The variable of a for...of loop gets the item of this round: it comes out of the array.
         const loop = declarator && !declarator.init ? findLoopOf(frame, statement) : undefined
         const item = loop ? findLoopItem(loop, memory, written) : null
-        if (item) {
+        if (item && loop) {
+            loop.item = { ref: item.ref, index: item.index }
             const place = item.index === 0 ? 'first' : 'next'
             note.sentence = item.isAwaited
                 ? `${variableName} now holds ${formatHeld(written, heap)}, the value of the ${place} item of ${item.name}, a promise.`

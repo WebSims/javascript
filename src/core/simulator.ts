@@ -90,6 +90,9 @@ export const MAX_NESTED_RUNS = 64
 // From this many calls inside each other on, a run that fills memory is told why.
 const DEEP_CALLS = 100
 
+// How many letters of a text weigh as much as one kept value.
+const LETTERS_PER_VALUE = 16
+
 export type Limits = {
     maxSteps: number
     memoryBudget: number
@@ -153,8 +156,9 @@ const MAX_ARRAY_LENGTH = 100_000
 // How many boxes one run asks the person: a loop that never ends would ask forever.
 const MAX_QUESTIONS = 20
 
-// The limit a run went over. A run that gets too long is no such run: it is kept and ends with
-// a step that says so (see stopRun).
+// The limit a run went over. A run that gets too long, or whose steps keep too much, is no
+// such run: it is kept and ends with a step that says so (see stopRun). 'memory' is left for
+// one array too big to make.
 export type Limit = 'memory' | 'depth'
 
 // A run that was stopped because it went over a limit. Nothing is wrong with the simulator or,
@@ -671,12 +675,11 @@ class Simulator {
         if (this.isStopped) throw RUN_STOPPED
         if (this.stepCounter >= maxSteps) this.stopRun({ reason: 'steps' })
         const memorySnapshot = this.createMemorySnapshot()
-        if (this.keptValues > memoryBudget) {
-            // Every call that waits stays in the memory of each later step, so deep calls fill it fast.
-            throw new LimitError('memory', this.callDepth > DEEP_CALLS
-                ? `This code has ${this.callDepth.toLocaleString('en-US')} calls waiting inside each other, and every step keeps all of them. That is more than the simulator can keep, so it was stopped. Is there a function that calls itself without end? If not, try it with a smaller number.`
-                : 'This code changes a lot of data in a lot of steps, more than the simulator can keep, so it was stopped. Try it with fewer items or fewer rounds.', astNode.loc?.start.line ?? null)
-        }
+        // A text that is written is a new text, and the steps keep every one of them.
+        const written = this.stepMemoryChange.type === 'write_variable' || this.stepMemoryChange.type === 'write_property' ? this.stepMemoryChange.value : undefined
+        if (written?.type === 'primitive' && typeof written.value === 'string') this.keptValues += Math.floor(written.value.length / LETTERS_PER_VALUE)
+        // Every call that waits stays in the memory of each later step, so deep calls fill it fast.
+        if (this.keptValues > memoryBudget) this.stopRun({ reason: 'memory', ...(this.callDepth > DEEP_CALLS ? { calls: this.callDepth } : null) })
         const step: ExecStep = {
             index: this.stepCounter++,
             node: astNode,
@@ -738,7 +741,7 @@ class Simulator {
     leaveLoop(signal: unknown, astNode: ESTree.Node, watch: LoopWatch, options: TraverseASTOptions) {
         if (signal !== RUN_STOPPED) return
         const stopped = this.steps[this.steps.length - 1].stopped
-        if (!stopped || stopped.loop || stopped.reason !== 'steps') return
+        if (!stopped || stopped.loop || stopped.reason === 'same' || stopped.calls) return
         const isLong = (this.stepCounter - watch.since) * 2 >= this.stepCounter
         const isAsked = options.generator === true && (this.yields - watch.yields) * 2 >= watch.rounds
         if (isLong && !isAsked) stopped.loop = { node: astNode, rounds: watch.rounds }

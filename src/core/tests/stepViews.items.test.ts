@@ -99,3 +99,55 @@ describe('forEach', () => {
         expect(sentences).toContain('forEach calls function(9). The main program waits until forEach is done.')
     })
 })
+
+// The rows that are marked as the item a loop or a built-in is at, per step: "ref:key".
+const currentOf = (code: string) => buildStepViews(runEngine(code), code).map(view => ({
+    sentence: view.sentence,
+    flights: view.flights,
+    current: view.objects.flatMap(object => object.entries.filter(entry => entry.isCurrent).map(entry => entry.key)),
+}))
+
+describe('the item a call is for', () => {
+    const views = currentOf('const prices = [5, 12]\nconst big = prices.filter(price => price > 6)\nconsole.log(big)\n')
+    const at = (start: string) => {
+        const view = views.find(item => item.sentence.startsWith(start))
+        if (!view) throw new Error(`No step starts with: ${start}`)
+        return view
+    }
+
+    it('flies from its row in the array into the function', () => {
+        const flight = at('function(12) gets its own memory').flights[0]
+        expect(flight.kind).toBe('argument')
+        expect(flight.text).toBe('12')
+        expect(flight.from).toMatchObject({ place: 'object', key: '1' })
+    })
+
+    it('is marked in the array from the call to the end of its card', () => {
+        expect(at('Next: put').current).toEqual([])
+        expect(at('filter takes the first item').current).toEqual(['0'])
+        expect(at('Is 5 greater than 6?').current).toEqual(['0'])
+        expect(at('The function(5) card is finished').current).toEqual(['0'])
+        expect(at('filter takes the next item').current).toEqual(['1'])
+        expect(at('filter is done').current).toEqual([])
+    })
+
+    it('flies both values of the first call of a reduce without a start value', () => {
+        const calls = currentOf('const sum = [5, 12, 8].reduce((a, b) => a + b)\n').filter(view => view.sentence.includes('gets its own memory'))
+        expect(calls[0].flights.map(flight => flight.from.place === 'object' && flight.from.key)).toEqual(['0', '1'])
+        expect(calls[1].flights.map(flight => flight.from.place === 'object' && flight.from.key)).toEqual([false, '2'])
+    })
+})
+
+describe('the item a for...of loop is at', () => {
+    it('is marked from the step that hands it over until the next round starts', () => {
+        const views = currentOf('const list = [4, 7]\nfor (const n of list) {\n  console.log(n)\n}\nconsole.log(list)\n')
+        const marks = views.map(view => view.current.join())
+        const first = views.findIndex(view => view.sentence === 'n now holds 4, the first item of list.')
+        const second = views.findIndex(view => view.sentence === 'n now holds 7, the next item of list.')
+        expect(marks[first - 1]).toBe('')
+        expect(marks.slice(first, second - 1).every(mark => mark === '0')).toBe(true)
+        expect(marks[second - 1]).toBe('')
+        expect(marks[second]).toBe('1')
+        expect(marks[marks.length - 1]).toBe('')
+    })
+})

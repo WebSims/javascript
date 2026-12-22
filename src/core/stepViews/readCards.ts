@@ -1,14 +1,14 @@
 import * as ESTree from 'estree'
-import type { RunStop } from '@/core/types'
-import type { Layer } from '@/core/stepViews/types'
-import { formatError, formatShort, formatValue, isEmptyScope, isFunctionValue } from '@/core/stepViews/values'
+import type { JSValue, RunStop } from '@/core/types'
+import type { Anchor, Layer } from '@/core/stepViews/types'
+import { Memory, formatError, formatShort, formatValue, isEmptyScope, isFunctionValue, isSameValue } from '@/core/stepViews/values'
 import { RangedNode, lineStart } from '@/core/stepViews/code'
-import { getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
+import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
 import { Moment, PendingCall, Reader, Tools, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
-import { describeItemCall, describeItemEnd, readItemCall } from '@/core/stepViews/readItems'
+import { ItemCall, describeItemCall, describeItemEnd, readItemCall } from '@/core/stepViews/readItems'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -144,7 +144,7 @@ export const readHoisting: Reader = (tools, moment) => {
             note.flights.push({
                 kind: 'argument',
                 ...show(param.initialValue, memory),
-                from: { layerId: caller.id, place: 'summary', range: from },
+                from: findItemRow(frame.itemCall, position, param.initialValue, memory) ?? { layerId: caller.id, place: 'summary', range: from },
                 to: { layerId: frame.id, place: 'memory', name: param.variableName, scope: memory.scopes[param.scopeIndex]?.id },
             })
         })
@@ -323,13 +323,25 @@ export const readCall: Reader = (tools, moment) => {
     }
 }
 
+// A function that map, filter or the like calls for an item of an array gets that item from
+// the array: the row it flies from. null for any other value, or when the row holds something
+// else by now. With no start value, the first call of reduce takes its first value from the
+// array too.
+const findItemRow = (call: ItemCall | undefined, position: number, value: JSValue, memory: Moment['memory']): Anchor | null => {
+    if (!call) return null
+    const index = position === call.at ? call.index : call.method === 'reduce' && position === 0 && call.index === 1 ? 0 : -1
+    const array = memory.heap[call.ref]
+    if (index < 0 || array?.type !== 'array' || !isSameValue(array.elements[index] as JSValue | undefined, value)) return null
+    return findRow(memory, call.ref, index)
+}
+
 // The built-ins that work with the answer of the function they call for each item.
 const USES_ANSWER = ['map', 'filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some', 'every', 'reduce', 'reduceRight', 'flatMap', 'sort', 'toSorted', 'Array.from']
 
 // A scope closes: the card of a call that is over, or a block.
 export const readScopeClosing: Reader = (tools, moment) => {
     const { numbers, show, setSub, findKept, toLayer } = tools
-    const { reading, frames, step, frame, before, node, memory, heap, value, valueText, wantsLeaving, note } = moment
+    const { reading, frames, step, frame, before, node, memory, heap, value, wantsLeaving, note } = moment
     const change = step.memoryChange
     if (change.type !== 'pop_scope') return
     const closed = frame.title
@@ -354,6 +366,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
             note.leaving = leaving
         }
         frames.pop()
+        note.itemSpot = finished.itemCall
         note.focusOverride = caller.waitingAt
         // A generator's last answer goes back inside { value, done }, in the next step.
         // An async function's answer goes into its promise.
@@ -375,23 +388,23 @@ export const readScopeClosing: Reader = (tools, moment) => {
         caller.endedBare = isBare && !finished.calledBy && !finished.made && !finished.accessor && !isPausable && !finished.isAsync
             ? { name: finished.title.replace(/\(.*$/s, ''), missedNew: finished.missedNew }
             : undefined
-        const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? valueText)
+        const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? moment.valueText)
         if (finished.accessor === 'set') {
             note.sentence = `The ${finished.title} card is finished. A setter gives no answer back.`
         } else if (finished.isAsync) {
             reading.closedAsync = finished.title
             note.sentence = step.bubbleUp === 'throw'
                 ? `An error ends ${finished.title}. It goes into the promise of ${finished.title}, not to the code that called it.`
-                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes into the promise of ${finished.title}.`
+                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes into the promise of ${finished.title}.`
         } else if (callbackEnd) {
             note.sentence = callbackEnd
         } else if (isPausable) {
-            const answer = finished.result ?? valueText
+            const answer = finished.result ?? moment.valueText
             note.sentence = step.bubbleUp === 'throw'
                 ? `The ${finished.title} card is finished: the error ends this generator.`
                 : `The ${finished.title} card is finished: this generator has nothing more to hand over.${answer === 'undefined' ? '' : ` Its last answer is ${answer}.`}`
         } else if (asksItself) {
-            const answer = finished.result ?? valueText
+            const answer = finished.result ?? moment.valueText
             note.sentence = step.bubbleUp === 'return'
                 ? `The ${finished.title} card is finished. JavaScript uses its answer, ${answer}, ${finished.title.startsWith(HAS_INSTANCE) ? 'to answer instanceof' : 'in place of the object'}.`
                 : `The ${finished.title} card is finished.`
@@ -400,11 +413,11 @@ export const readScopeClosing: Reader = (tools, moment) => {
             note.sentence = isBare && USES_ANSWER.includes(finished.calledBy)
                 ? `The ${finished.title} card is finished. It has no return, so ${finished.calledBy} gets undefined.`
                 : finished.itemCall && step.bubbleUp !== 'throw'
-                    ? describeItemEnd(finished.itemCall, finished.title, value, finished.result ?? valueText)
-                    : `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${finished.calledBy}.`
+                    ? describeItemEnd(finished.itemCall, finished.title, value, finished.result ?? moment.valueText)
+                    : `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${finished.calledBy}.`
         } else {
             note.sentence = gaveBack
-                ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? valueText}, goes back to ${nameOf(caller)}.`
+                ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${nameOf(caller)}.`
                 : step.bubbleUp === 'throw'
                     ? `The error ends ${finished.title} and goes back to ${nameOf(caller)}.`
                     : finished.made ? describeNewEnd(finished, caller) : `The ${finished.title} card is finished.`
@@ -444,12 +457,52 @@ export const readScopeClosing: Reader = (tools, moment) => {
 // The tests that ask a question, like `i < 3` or `!done`: their answer is true or false.
 const ASKS = ['BinaryExpression', 'UnaryExpression', 'LogicalExpression']
 
+// An array or a number of objects from this size on is what fills the steps.
+const BIG = 500
+// A text from this length on does.
+const LONG = 5000
+
+// Why the steps keep more than the simulator has room for: calls that wait inside each other,
+// one big array that is copied at each change, or a great many objects.
+const explainFull = (memory: Memory, calls: number | undefined): string => {
+    const count = (n: number) => n.toLocaleString('en-US')
+    if (calls) return `${count(calls)} calls wait inside each other, and every step keeps them all. Does a function call itself without end?`
+    let biggest: { ref: number, size: number } | null = null
+    let objects = 0
+    for (const key of Object.keys(memory.heap)) {
+        const object = memory.heap[Number(key)]
+        if (object.type === 'function') continue
+        objects++
+        if (object.type === 'array' && object.elements.length > (biggest?.size ?? 0)) biggest = { ref: Number(key), size: object.elements.length }
+    }
+    if (biggest && biggest.size >= BIG) {
+        const { ref, size } = biggest
+        const holders = memory.scopes.flatMap(scope => Object.keys(scope.variables).filter(name => {
+            const held = scope.variables[name].value
+            return held.type === 'reference' && held.ref === ref
+        }))
+        return `${holders[0] ?? 'an array'} has ${count(size)} items, and every change keeps a copy of it. Try it with fewer items.`
+    }
+    let longest: { name: string, size: number } | null = null
+    for (const scope of memory.scopes) {
+        for (const name of Object.keys(scope.variables)) {
+            const held = scope.variables[name].value
+            if (held.type === 'primitive' && typeof held.value === 'string' && held.value.length > (longest?.size ?? 0)) longest = { name, size: held.value.length }
+        }
+    }
+    if (longest && longest.size >= LONG) return `${longest.name} has ${count(longest.size)} letters, and every change keeps a copy of it. Try it with fewer rounds.`
+    if (objects >= BIG) return `the program has ${count(objects)} objects, and every step keeps track of them all. Try it with fewer.`
+    return 'this code changes more data, step by step, than the simulator can keep. Try it with fewer items or fewer rounds.'
+}
+
 // The simulator stopped the program in the middle. The cards stay as they are: nothing has
 // finished. A phone shows two lines of a sentence, so the reason comes first, and the round
 // is left to the card.
-const readStop = ({ src }: Tools, { frame, step, note }: Moment, { reason, loop }: RunStop) => {
+const readStop = ({ src }: Tools, { frame, step, memory, note }: Moment, { reason, loop, calls }: RunStop) => {
     const test = loop && 'test' in loop.node ? loop.node.test : null
-    if (reason === 'same') {
+    if (reason === 'memory') {
+        note.sentence = `Stopped: ${explainFull(memory, calls)}`
+    } else if (reason === 'same') {
         // `while (true)` and `for (;;)` have no test that could turn false.
         const why = !test || test.type === 'Literal' ? 'Nothing changes and no break ends the loop'
             : `Nothing changes, so ${src(test)} ${ASKS.includes(test.type) ? 'stays true forever' : 'keeps the loop going'}`

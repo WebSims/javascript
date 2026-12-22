@@ -1,10 +1,10 @@
 import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
-import { Memory } from '@/core/stepViews/values'
+import { Memory, formatValue } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, LoopNode, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
-import type { ItemCall } from '@/core/stepViews/readItems'
+import type { ItemCall, ItemSpot } from '@/core/stepViews/readItems'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
 // steps in order: `Reading` is what it knows so far, `StepNote` is what it says about one step.
@@ -58,7 +58,8 @@ export type FrameState = {
     // of its variables is being made now.
     declaring?: { node: ESTree.Node, index: number }
     // The loops it is in, the inner one last: for each, how many rounds it has started.
-    loops?: { node: LoopNode, rounds: number }[]
+    // `item` is set while a for...of loop works on an item of an array: where that item is.
+    loops?: { node: LoopNode, rounds: number, item?: ItemSpot }[]
     // The ifs and the `? :` whose test has its value while the code they decide is still running.
     choices?: Choice[]
     // What the ifs, switches, tries and loops that are over left behind (see Trace).
@@ -168,6 +169,8 @@ export const copyReading = (reading: Reading): Reading => ({
 // What one step does: in words, and as values that move.
 export type StepNote = {
     sentence: string
+    // the item of an array that the call which closes in this step was for
+    itemSpot?: ItemSpot
     flights: Flight[]
     leaving: Layer | null
     focusOverride: [number, number] | null
@@ -199,8 +202,49 @@ export type Moment = {
     valueText: string
     // The card of a call that closes is only built when asked for.
     wantsLeaving: boolean
+    // The step is the one on the screen. Every other step is read for what it changes in the
+    // cards only, so a reader may skip the work that goes into its words alone.
+    isShown: boolean
     // What the step does. Its reader fills it in.
     note: StepNote
+}
+
+// The moment of one step, as its reader gets it. The text of the value is written out when a
+// reader first asks for it: most steps say nothing of it, and a long run has a million steps.
+export class StepMoment implements Moment {
+    reading: Reading
+    frames: FrameState[]
+    frame: FrameState
+    step: ExecStep
+    before: ExecStep | undefined
+    node: RangedNode
+    memory: Memory
+    heap: Heap
+    value: JSValue | undefined
+    wantsLeaving: boolean
+    isShown: boolean
+    note: StepNote
+    private text: string | undefined = undefined
+
+    constructor(reading: Reading, frame: FrameState, step: ExecStep, before: ExecStep | undefined, value: JSValue | undefined, wantsLeaving: boolean, note: StepNote) {
+        this.reading = reading
+        this.frames = reading.frames
+        this.frame = frame
+        this.step = step
+        this.before = before
+        this.node = step.node as RangedNode
+        this.memory = step.memorySnapshot
+        this.heap = step.memorySnapshot.heap
+        this.value = value
+        this.wantsLeaving = wantsLeaving
+        this.isShown = wantsLeaving
+        this.note = note
+    }
+
+    get valueText(): string {
+        this.text ??= formatValue(this.value, this.heap)
+        return this.text
+    }
 }
 
 // What a reader can use of the run as a whole.

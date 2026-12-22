@@ -144,6 +144,8 @@ export type ObjectEntry = Shown & {
     isReadonly?: boolean
     // a place of an array that holds nothing at all, not even undefined
     isEmpty?: boolean
+    // a for...of loop, or a built-in like map, is at this item of the array right now
+    isCurrent?: boolean
 }
 
 // What kind of thing an object is. A WeakMap shows as a 'map' and a WeakSet as a 'set'.

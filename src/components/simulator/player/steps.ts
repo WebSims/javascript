@@ -206,4 +206,5 @@ export const getStripColumns = (steps: ExecStep[], width: number): string[] => {
 // the last one. The last step says why in its own sentence.
 export const getStopNotice = (stopped: RunStop) => stopped.reason === 'same'
     ? 'This program has a loop that never ends, so the simulator stops it.'
+    : stopped.reason === 'memory' ? 'This program changes more data than the simulator can keep, so the simulator stops it.'
     : 'This program is too long to follow to its end, so the simulator stops it.'

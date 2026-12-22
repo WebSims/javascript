@@ -34,12 +34,27 @@ export const writtenObject = (object: HeapObject | undefined): string | undefine
     return undefined
 }
 
+// A sentence or a printed line shows this many items of an array, entries of a Map or
+// properties of an object, and this many letters of a text. Then it says how many more there
+// are: nobody reads 6,000 items in a sentence, and writing them out at every step takes long.
+export const MAX_ITEMS = 100
+export const MAX_LETTERS = 1000
+
+const countMore = (count: number) => count.toLocaleString('en-US')
+
+// The first `MAX_ITEMS` of a list of things, and how many more there are.
+const cutList = <Item>(items: Item[], write: (item: Item) => string): string[] => items.length <= MAX_ITEMS
+    ? items.map(write)
+    : [...items.slice(0, MAX_ITEMS).map(write), `… ${countMore(items.length - MAX_ITEMS)} more`]
+
 // `asPrinted`: the way console.log writes it, where #private fields stay out.
 export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, asPrinted = false): string => {
     if (!value) return 'undefined'
     if (value.type === 'primitive') {
         const raw = value.value
-        if (typeof raw === 'string') return JSON.stringify(raw)
+        if (typeof raw === 'string') {
+            return raw.length <= MAX_LETTERS ? JSON.stringify(raw) : `${JSON.stringify(raw.slice(0, MAX_LETTERS))}… ${countMore(raw.length - MAX_LETTERS)} more letters`
+        }
         if (raw === null) return 'null'
         if (raw === undefined) return 'undefined'
         if (typeof raw === 'bigint') return `${raw}n`
@@ -80,15 +95,15 @@ export const formatValue = (value: JSValue | undefined, heap: Heap, depth = 0, a
     if (object.type === 'object' && object.kind) {
         const name = COLLECTION_WORDS[object.kind]
         if (object.kind === 'weakmap' || object.kind === 'weakset') return `${name} { … }`
-        const entries = listEntries(object).map(([key, value]) =>
+        const all = listEntries(object)
+        const entries = cutList(all, ([key, value]) =>
             value ? `${formatValue(key, heap, depth + 1, asPrinted)} => ${formatValue(value, heap, depth + 1, asPrinted)}` : formatValue(key, heap, depth + 1, asPrinted))
-        return entries.length ? `${name}(${entries.length}) { ${entries.join(', ')} }` : `${name}(0) {}`
+        return all.length ? `${name}(${all.length}) { ${entries.join(', ')} }` : `${name}(0) {}`
     }
     // As the console writes an object: the properties a loop would list and the ones named by a
     // symbol, a getter without running it. A sentence also names the #private fields.
-    const entries = listRowKeys(object)
-        .filter(key => !object.flags?.[key]?.hidden && !(asPrinted && isPrivateKey(key)))
-        .map(key => `${keyLabel(key)}: ${object.flags?.[key]?.accessor ? `[${accessorWords(object.flags[key], 'Getter', 'Setter', '/')}]` : formatValue(object.properties[key], heap, depth + 1, asPrinted)}`)
+    const keys = listRowKeys(object).filter(key => !object.flags?.[key]?.hidden && !(asPrinted && isPrivateKey(key)))
+    const entries = cutList(keys, key => `${keyLabel(key)}: ${object.flags?.[key]?.accessor ? `[${accessorWords(object.flags[key], 'Getter', 'Setter', '/')}]` : formatValue(object.properties[key], heap, depth + 1, asPrinted)}`)
     if (entries.length === 0) return '{}'
     return `{ ${entries.join(', ')} }`
 }
@@ -163,13 +178,18 @@ const formatItems = (elements: JSValue[], format: (element: JSValue) => string):
         if (empty > 0) texts.push(empty === 1 ? EMPTY_PLACE : `${EMPTY_PLACE} × ${empty}`)
         empty = 0
     }
-    for (const element of elements) {
+    for (let index = 0; index < elements.length; index++) {
+        const element = elements[index]
         if (isHole(element)) {
             empty++
-        } else {
-            closeRun()
-            texts.push(format(element))
+            continue
         }
+        closeRun()
+        if (texts.length >= MAX_ITEMS) {
+            texts.push(`… ${countMore(elements.length - index)} more`)
+            return texts
+        }
+        texts.push(format(element))
     }
     closeRun()
     return texts
@@ -241,6 +261,10 @@ export const formatEntry = (entry: ConsoleEntry, heap: Heap): string => {
     const space = '  '.repeat(entry.indent)
     return text.split('\n').map(line => space + line).join('\n')
 }
+
+// Whether two values are the same one: the same plain value, or links to the same object.
+export const isSameValue = (a: JSValue | undefined, b: JSValue) =>
+    !!a && (a.type === 'reference' ? b.type === 'reference' && a.ref === b.ref : b.type === 'primitive' && Object.is(a.value, b.value))
 
 // What JavaScript takes for false where it needs a yes or a no. Everything else is taken for true.
 export const isTaken = (value: JSValue) =>
