@@ -126,6 +126,29 @@ export type BugHunt = {
     learned: string
 }
 
+// One small program to read. The learner says what the whole of it is for before it runs, and
+// the run shows whether they read it right.
+export type ReadCard = {
+    code: string
+    // what the program is for, and what it is not for, in plain words
+    answer: string
+    wrong: string[]
+    // said once the learner has answered: how the code tells
+    why: string
+    // where the program ends: what the run shows
+    goals: Goal[]
+}
+
+// A few small programs to read, after the lessons of a unit: tracing a program line by line
+// is one skill, saying what all its lines do together is the next one.
+export type Reading = {
+    // its own among the lessons, puzzles, bug hunts and projects: what was earned is kept under it
+    id: string
+    title: string
+    cards: ReadCard[]
+    learned: string
+}
+
 // One thing the program of a project has to do. It is done when `variable` ends with the right
 // value: `equals` with the project's given lines, `otherEquals` with its other given lines.
 export type Job = {
@@ -169,6 +192,7 @@ export type Unit = {
     // one line for the path
     summary: string
     lessons: Lesson[]
+    reading?: Reading
     puzzle?: Puzzle
     bug?: BugHunt
     project?: Project

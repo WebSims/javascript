@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import gsap from 'gsap'
-import { ArrowRightIcon, BugIcon, CheckIcon, CodeIcon, DumbbellIcon, FlameIcon, HammerIcon, PlayIcon, PuzzleIcon, StarIcon, ZapIcon } from 'lucide-react'
+import { ArrowRightIcon, BugIcon, CheckIcon, CodeIcon, DumbbellIcon, FlameIcon, GlassesIcon, HammerIcon, PlayIcon, PuzzleIcon, StarIcon, ZapIcon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -23,11 +23,11 @@ import { SESSION_SIZE, countReady, pickSession, readReview } from '@/lessons/rev
 const SWING = [1, -1]
 // The sizes of the trail, in pixels: how tall a lesson's row is, how wide the trail's own
 // column is, and how far a stop swings. A wide screen has cards on both sides of the trail.
-// `head` is how tall the row of a unit's heading is, `extra` the row of its puzzle, bug hunt or project.
+// `head` is how tall the row of a unit's heading is, `extra` the row of its reading, puzzle, bug hunt or project.
 const WIDE = { row: 152, column: 208, swing: 60, head: 112, extra: 104 }
 const NARROW = { row: 176, column: 64, swing: 7, head: 104, extra: 152 }
 
-// What a unit has after its lessons: its puzzle, its bug hunt and its project.
+// What a unit has after its lessons: its reading, its puzzle, its bug hunt and its project.
 type Extra = {
     // what was earned is kept under it
     id: string
@@ -40,7 +40,7 @@ type Extra = {
 }
 
 // Where everything on the path stands, from the top down: the heading of each unit, then its
-// lessons, then its puzzle, its bug hunt and its project. `top` is in pixels, `index` is the place of a lesson among all lessons.
+// lessons, then its reading, its puzzle, its bug hunt and its project. `top` is in pixels, `index` is the place of a lesson among all lessons.
 const layoutPath = (sizes: typeof WIDE) => {
     const heads: { unit: Unit, number: number, top: number }[] = []
     const stops: { lesson: Lesson, index: number, top: number }[] = []
@@ -54,8 +54,9 @@ const layoutPath = (sizes: typeof WIDE) => {
             stops.push({ lesson, index: stops.length, top })
             top += sizes.row
         })
-        const { puzzle, bug, project } = unit
+        const { reading, puzzle, bug, project } = unit
         const found: Omit<Extra, 'top'>[] = []
+        if (reading) found.push({ id: reading.id, title: reading.title, to: `/learn/read/${unit.id}`, label: `Unit ${number} reading`, blurb: 'Say what a program is for, before it runs.', icon: GlassesIcon })
         if (puzzle) found.push({ id: puzzle.id, title: puzzle.title, to: `/learn/puzzle/${unit.id}`, label: `Unit ${number} puzzle`, blurb: 'Put the lines of a program in order.', icon: PuzzleIcon })
         if (bug) found.push({ id: bug.id, title: bug.title, to: `/learn/bug/${unit.id}`, label: `Unit ${number} bug hunt`, blurb: 'Find the line that is wrong, and fix it.', icon: BugIcon })
         if (project) found.push({ id: project.id, title: project.title, to: `/learn/project/${unit.id}`, label: `Unit ${number} project`, blurb: 'Write a small program of your own.', icon: HammerIcon })
@@ -85,7 +86,7 @@ const LearnPage: React.FC = () => {
     const { progress, stats } = useProgress()
     const rootRef = useRef<HTMLDivElement>(null)
     const sizes = isDesktop ? WIDE : NARROW
-    // What to do next on the path: a lesson, a puzzle, a bug hunt or a project. undefined when all is done.
+    // What to do next on the path: a lesson, a reading, a puzzle, a bug hunt or a project. undefined when all is done.
     const nextStep = getNextStep(progress)
     const done = countDone(progress)
     const hasStarted = PATH_STEPS.some(step => progress[step.id]?.done)
@@ -99,7 +100,7 @@ const LearnPage: React.FC = () => {
     const lessonIds = LESSONS.map(lesson => lesson.id)
     const reached = Math.max(LESSONS.map(lesson => !!progress[lesson.id]?.done).lastIndexOf(true), nextStep ? lessonIds.indexOf(nextStep.id) : -1) + 1
     const lastLesson = LESSONS[LESSONS.length - 1]
-    const goOn = nextStep?.kind === 'lesson' ? `lesson ${lessonIds.indexOf(nextStep.id) + 1}` : nextStep?.kind === 'puzzle' ? 'the puzzle' : nextStep?.kind === 'bug' ? 'the bug hunt' : 'the project'
+    const goOn = nextStep?.kind === 'lesson' ? `lesson ${lessonIds.indexOf(nextStep.id) + 1}` : nextStep?.kind === 'read' ? 'the reading' : nextStep?.kind === 'puzzle' ? 'the puzzle' : nextStep?.kind === 'bug' ? 'the bug hunt' : 'the project'
 
     const path = layoutPath(sizes)
     const points: TrailPoint[] = path.stops.map(({ index, top }) => ({

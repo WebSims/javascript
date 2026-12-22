@@ -1,5 +1,6 @@
 import { DATA_BUG, DEEPER_BUG, FLOW_BUG, FUNCTIONS_BUG, MODERN_BUG, VALUES_BUG } from '@/lessons/bugs'
 import { DATA_PROJECT, DEEPER_PROJECT, FLOW_PROJECT, FUNCTIONS_PROJECT, MODERN_PROJECT, VALUES_PROJECT } from '@/lessons/projects'
+import { DATA_READING, DEEPER_READING, FLOW_READING, FUNCTIONS_READING, MODERN_READING, VALUES_READING } from '@/lessons/reads'
 import { DATA_PUZZLE, DEEPER_PUZZLE, FLOW_PUZZLE, FUNCTIONS_PUZZLE, MODERN_PUZZLE, VALUES_PUZZLE } from '@/lessons/puzzles'
 import { Lesson, Unit } from '@/lessons/types'
 
@@ -1722,12 +1723,12 @@ let result = fib(___)
 
 // The path is cut into units: a few lessons that build one idea, each on the one before.
 export const UNITS: Unit[] = [
-    { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
-    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
-    { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
-    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS, NOTHING], puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
-    { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, short functions, and new lists from old ones.', lessons: [CONST, ARROWS, MAP], puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
-    { id: 'together', title: 'Going deeper', summary: 'Functions that remember, and functions that call themselves.', lessons: [CLOSURES, RECURSION], puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
+    { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], reading: VALUES_READING, puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
+    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
+    { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
+    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
+    { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, short functions, and new lists from old ones.', lessons: [CONST, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
+    { id: 'together', title: 'Going deeper', summary: 'Functions that remember, and functions that call themselves.', lessons: [CLOSURES, RECURSION], reading: DEEPER_READING, puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
 ]
 
 export const LESSONS: Lesson[] = UNITS.flatMap(unit => unit.lessons)

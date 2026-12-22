@@ -10,7 +10,7 @@ type SolvedNoteProps = {
     learned: string
 }
 
-// What the learner gets back when a puzzle or a bug hunt is solved: a small party, the points,
+// What the learner gets back when a reading, a puzzle or a bug hunt is solved: a small party, the points,
 // and what it taught.
 const SolvedNote: React.FC<SolvedNoteProps> = ({ xp, learned }) => {
     const rootRef = useRef<HTMLDivElement>(null)

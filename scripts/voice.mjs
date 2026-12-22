@@ -34,14 +34,15 @@ const { LESSONS } = await load('/src/lessons/lessons.ts')
 const { PUZZLES } = await load('/src/lessons/puzzles.ts')
 const { BUGS } = await load('/src/lessons/bugs.ts')
 const { PROJECTS } = await load('/src/lessons/projects.ts')
-const { getLessonTexts, getPuzzleTexts, getBugTexts, getProjectTexts } = await load('/src/lessons/lines.ts')
+const { READINGS } = await load('/src/lessons/reads.ts')
+const { getLessonTexts, getReadTexts, getPuzzleTexts, getBugTexts, getProjectTexts } = await load('/src/lessons/lines.ts')
 const { toSpoken } = await load('/src/voice/speakable.ts')
 const { getRecordedName } = await load('/src/voice/recorded.ts')
 const { MODEL, VOICE, SPEED } = await load('/src/voice/protocol.ts')
 await server.close()
 
 // everything a lesson, a puzzle, a bug hunt or a project can say
-const texts = [...LESSONS.flatMap(getLessonTexts), ...PUZZLES.flatMap(getPuzzleTexts), ...BUGS.flatMap(getBugTexts), ...PROJECTS.flatMap(getProjectTexts)]
+const texts = [...LESSONS.flatMap(getLessonTexts), ...READINGS.flatMap(getReadTexts), ...PUZZLES.flatMap(getPuzzleTexts), ...BUGS.flatMap(getBugTexts), ...PROJECTS.flatMap(getProjectTexts)]
 const sentences = new Map()
 for (const text of texts) {
     for (const sentence of toSpoken(text)) sentences.set(getRecordedName(sentence), sentence)

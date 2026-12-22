@@ -1,0 +1,73 @@
+import React from 'react'
+import { Link, Navigate, useParams } from 'react-router'
+import { MapIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import MainLayout from '@/layouts/MainLayout'
+import RunMode from '@/containers/simulator/components/RunMode'
+import ReadPanel from '@/components/learn/ReadPanel'
+import LessonPlayer from '@/components/learn/LessonPlayer'
+import { SimulatorProvider } from '@/contexts/SimulatorContext'
+import { useResponsive } from '@/hooks/useResponsive'
+import { useReadRun } from '@/containers/learn/useReadRun'
+import { useReadVoice } from '@/containers/learn/useExtraVoice'
+import { UNITS } from '@/lessons/lessons'
+import { Reading } from '@/lessons/types'
+
+const ReadRoom: React.FC<{ reading: Reading, unitNumber: number }> = ({ reading, unitNumber }) => {
+    const { isDesktop } = useResponsive()
+    const run = useReadRun(reading)
+    const { replay } = useReadVoice(run)
+
+    if (!isDesktop) {
+        // While the program waits to be read, the player stays away: the whole program has to
+        // fit above the question on a small phone.
+        const isReading = run.phase === 'ask' && !run.hasStarted
+        return (
+            <div className='h-dvh'>
+                <RunMode player={isReading ? <></> : <LessonPlayer />} isTight isRecordedOnly>
+                    <ReadPanel run={run} unitNumber={unitNumber} isCompact onReplay={replay} />
+                </RunMode>
+            </div>
+        )
+    }
+
+    const allLessons = (
+        <Button asChild variant='outline' size='sm'>
+            <Link to='/learn'>
+                <MapIcon aria-hidden='true' />
+                All lessons
+            </Link>
+        </Button>
+    )
+
+    return (
+        <MainLayout headerActions={allLessons}>
+            <div className='flex h-full'>
+                <div className='w-[26rem] shrink-0'>
+                    <ReadPanel run={run} unitNumber={unitNumber} isCompact={false} onReplay={replay} />
+                </div>
+                <div className='min-w-0 flex-1'>
+                    <RunMode isRecordedOnly />
+                </div>
+            </div>
+        </MainLayout>
+    )
+}
+
+// The reading of a unit: small programs on the canvas that the learner reads before the run
+// view plays them.
+const ReadPage: React.FC = () => {
+    const { unitId } = useParams()
+    const unitIndex = UNITS.findIndex(unit => unit.id === unitId)
+    const reading = UNITS[unitIndex]?.reading
+
+    if (!reading) return <Navigate to='/learn' replace />
+
+    return (
+        <SimulatorProvider key={reading.id} mode='RUN'>
+            <ReadRoom reading={reading} unitNumber={unitIndex + 1} />
+        </SimulatorProvider>
+    )
+}
+
+export default ReadPage

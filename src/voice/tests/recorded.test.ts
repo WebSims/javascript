@@ -3,8 +3,9 @@ import path from 'path'
 import { describe, expect, it } from 'vitest'
 import { BUGS } from '@/lessons/bugs'
 import { LESSONS } from '@/lessons/lessons'
-import { getBugTexts, getLessonTexts, getProjectTexts, getPuzzleTexts } from '@/lessons/lines'
+import { getBugTexts, getLessonTexts, getProjectTexts, getPuzzleTexts, getReadTexts } from '@/lessons/lines'
 import { PROJECTS } from '@/lessons/projects'
+import { READINGS } from '@/lessons/reads'
 import { PUZZLES } from '@/lessons/puzzles'
 import names from '@/voice/recorded.json'
 import { getRecordedName, isRecorded } from '@/voice/recorded'
@@ -18,6 +19,7 @@ const SAID: [string, string[]][] = [
     ...LESSONS.map((lesson): [string, string[]] => [lesson.title, getLessonTexts(lesson)]),
     ...PUZZLES.map((puzzle): [string, string[]] => [`the puzzle ${puzzle.title}`, getPuzzleTexts(puzzle)]),
     ...BUGS.map((bug): [string, string[]] => [`the bug hunt ${bug.title}`, getBugTexts(bug)]),
+    ...READINGS.map((reading): [string, string[]] => [`the reading ${reading.title}`, getReadTexts(reading)]),
     ...PROJECTS.map((project): [string, string[]] => [`the project ${project.title}`, getProjectTexts(project)]),
 ]
 

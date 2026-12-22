@@ -1,17 +1,17 @@
 import React from 'react'
 import { Link } from 'react-router'
-import { ArrowRightIcon, BugIcon, HammerIcon, PuzzleIcon } from 'lucide-react'
+import { ArrowRightIcon, BugIcon, GlassesIcon, HammerIcon, PuzzleIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getStepAfter } from '@/lessons/path'
 import { useProgress } from '@/lessons/progress'
 
 type NextStepProps = {
-    // the lesson, puzzle or bug hunt the learner is in
+    // the lesson, reading, puzzle, bug hunt or project the learner is in
     after: string
     className?: string
 }
 
-// The big button at the end of a lesson, a puzzle, a bug hunt or a project: on to what comes
+// The big button at the end of a lesson, a reading, a puzzle, a bug hunt or a project: on to what comes
 // next on the path, or back to the path after its last step.
 const NextStep: React.FC<NextStepProps> = ({ after, className }) => {
     const { progress } = useProgress()
@@ -25,8 +25,8 @@ const NextStep: React.FC<NextStepProps> = ({ after, className }) => {
         )
     }
 
-    const Icon = { lesson: null, puzzle: PuzzleIcon, bug: BugIcon, project: HammerIcon }[next.kind]
-    const kind = { lesson: 'Next', puzzle: 'Puzzle', bug: 'Bug hunt', project: 'Project' }[next.kind]
+    const Icon = { lesson: null, read: GlassesIcon, puzzle: PuzzleIcon, bug: BugIcon, project: HammerIcon }[next.kind]
+    const kind = { lesson: 'Next', read: 'Read', puzzle: 'Puzzle', bug: 'Bug hunt', project: 'Project' }[next.kind]
 
     return (
         <Button asChild className={className}>

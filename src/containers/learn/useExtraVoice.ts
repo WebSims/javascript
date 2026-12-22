@@ -3,7 +3,8 @@ import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { BugRun } from '@/containers/learn/useBugRun'
 import { ProjectRun } from '@/containers/learn/useProjectRun'
 import { PuzzleRun } from '@/containers/learn/usePuzzleRun'
-import { HUNT_LINE, SOLVED_LINE, getFixVerdict, getMissLine, getPuzzleVerdict } from '@/lessons/lines'
+import { ReadRun } from '@/containers/learn/useReadRun'
+import { HUNT_LINE, READ_QUESTION, SOLVED_LINE, getFixVerdict, getMissLine, getPuzzleVerdict, getReadLead, getReadVerdict } from '@/lessons/lines'
 import { voice } from '@/voice/voice'
 
 export type ExtraVoice = {
@@ -11,7 +12,7 @@ export type ExtraVoice = {
     replay: () => void
 }
 
-// The voice of a puzzle, a bug hunt or a project, when the voice is on. What they say is recorded, like
+// The voice of a reading, a puzzle, a bug hunt or a project, when the voice is on. What they say is recorded, like
 // the lessons, so here the voice never asks for the model: see voice.setInLesson.
 const useExtraVoice = () => {
     const { holdPlayer, togglePlaying } = useSimulatorStore()
@@ -99,6 +100,22 @@ export const useBugVoice = (run: BugRun): ExtraVoice => {
         else if (fixStatus === 'broken' || fixStatus === 'not-yet') say(getFixVerdict(triedFix, tryState), true)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fixStatus, triedFix])
+
+    return { replay }
+}
+
+// A reading asks what each program is for, says how the answer did before the run shows it,
+// and what the reading taught at its end.
+export const useReadVoice = (run: ReadRun): ExtraVoice => {
+    const { say, replay } = useExtraVoice()
+    const { reading, card, phase, turn, isAgain, isRight } = run
+
+    useEffect(() => {
+        if (phase === 'ask') say(`${getReadLead(turn, isAgain)} ${READ_QUESTION}`)
+        else if (phase === 'told') say(getReadVerdict(card, isRight), true)
+        else say(`${SOLVED_LINE} ${reading.learned}`)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [phase, turn])
 
     return { replay }
 }

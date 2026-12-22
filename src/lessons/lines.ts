@@ -5,10 +5,10 @@ import { Asked, TryState, askQuestion, buildCode, getBeatSteps, getTryState } fr
 import { fixProgram, getBugLines } from '@/lessons/bugs'
 import { getHalfLine, getMissingLine } from '@/lessons/projects'
 import { buildProgram, getStartOrder, moveLine } from '@/lessons/puzzles'
-import { BugHunt, Goal, Lesson, Project, Puzzle, Question } from '@/lessons/types'
+import { BugHunt, Goal, Lesson, Project, Puzzle, Question, ReadCard, Reading } from '@/lessons/types'
 
-// What the coach says that is not written in a lesson, and everything a lesson, a puzzle or a
-// bug hunt can say at all. Their voice is recorded ahead (see scripts/voice.mjs), so every line
+// What the coach says that is not written in a lesson, and everything a lesson, a reading, a
+// puzzle or a bug hunt can say at all. Their voice is recorded ahead (see scripts/voice.mjs), so every line
 // that can be heard in them has to be known here.
 
 export const TRY_LINE = 'Now you are the programmer. Finish the code and I will run it for you.'
@@ -41,6 +41,23 @@ const getSentences = (code: string) => {
     }
     return { steps, sentences }
 }
+
+// ---- readings ----
+
+// the question of every program, and what leads up to it: for the first program, for each one
+// after it, and for a program the learner got wrong that comes back at the end
+export const READ_QUESTION = 'What is this program for?'
+export const READ_FIRST_LINE = 'This time you read before the program runs.'
+export const READ_NEXT_LINE = 'Here is the next program.'
+export const READ_AGAIN_LINE = 'This program once more.'
+export const READ_RIGHT = 'Right!'
+export const READ_MISSED = 'Not quite.'
+
+// What leads up to the question of a program: `turn` counts the programs shown so far, from 0.
+export const getReadLead = (turn: number, isAgain: boolean) => isAgain ? READ_AGAIN_LINE : turn === 0 ? READ_FIRST_LINE : READ_NEXT_LINE
+
+// What the learner hears back about their answer, before the run shows it.
+export const getReadVerdict = (card: ReadCard, isRight: boolean) => `${isRight ? READ_RIGHT : READ_MISSED} ${card.why} Watch it run.`
 
 // ---- puzzles and bug hunts ----
 
@@ -127,6 +144,14 @@ export const getBugTexts = (bug: BugHunt): string[] => {
         const code = fixProgram(bug, fix)
         texts.push(getFixVerdict(fix, tryCode(code, bug.goals).tryState), ...getSentences(code).sentences)
     }
+    return texts
+}
+
+// Every text that can be heard in a reading: what it asks, what it says about each answer, its
+// ending, and the steps of each of its programs.
+export const getReadTexts = (reading: Reading): string[] => {
+    const texts = [READ_QUESTION, READ_FIRST_LINE, READ_NEXT_LINE, READ_AGAIN_LINE, SOLVED_LINE, reading.learned]
+    for (const card of reading.cards) texts.push(getReadVerdict(card, true), getReadVerdict(card, false), ...getSentences(card.code).sentences)
     return texts
 }
 
