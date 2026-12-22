@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.140.0 (2026-12-22)
+
+A chain like text.trim().split(" ").join("-") now reads from left to right, one call after the other. The steps show the array each call works on, and say what split and join do: "["hello", "world"].join(" ") is "hello world": the items joined into one text, with a space between them." A text in quotes keeps its spaces in a sentence.
+
+### New
+
+- **core:** read a chain of methods from left to right (89b5e53)
+
 ## 2.139.1 (2026-12-22)
 
 The programs under "Watch these next" open in the run view, as the list says.
