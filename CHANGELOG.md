@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.146.0 (2026-12-22)
+
+A method call is named as the code calls it (rex.play(), super.play()), and a method taken off its object gets a warning about this.
+
+### New
+
+- **run-view:** name a method call with its object and warn when a method loses it (b3f0238)
+
 ## 2.145.0 (2026-12-22)
 
 The menu of examples has a fifth group, "Code that waits", for promises, async, await and the event loop, and each group is a column on a laptop.
