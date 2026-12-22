@@ -12,6 +12,7 @@ import { useModeToggle } from '@/hooks/useModeToggle'
 import useEmailReminderTrigger from '@/hooks/useEmailReminderTrigger'
 import { CodeLinkProvider } from '@/contexts/CodeLinkContext'
 import Welcome from '@/components/simulator/start/Welcome'
+import TryChange from '@/components/simulator/start/TryChange'
 import NoCode from '@/components/simulator/start/NoCode'
 import CodeMistake from '@/components/simulator/start/CodeMistake'
 import RunStopped from '@/components/simulator/start/RunStopped'
@@ -21,8 +22,8 @@ import ShareProgram from '@/components/simulator/share/ShareProgram'
 import { useCodeAddress } from '@/hooks/useCodeAddress'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { getExampleById } from '@/configs/examples'
-import { STARTER_FILE, getStarterFiles } from '@/configs/starter'
-import { isWelcomeSeen, markWelcomeSeen, readSavedFiles } from '@/lib/storage'
+import { STARTER_CHANGE, STARTER_CODE, STARTER_FILE, getStarterFiles } from '@/configs/starter'
+import { isWelcomeSeen, markTryChange, markWelcomeSeen, readSavedFiles, readTryChange } from '@/lib/storage'
 
 const exampleFiles = import.meta.glob('/src/examples/**', { query: '?raw', import: 'default', eager: true })
 
@@ -66,6 +67,20 @@ const SimulatorContainer: React.FC = () => {
   useEffect(() => {
     if (hasRun) markWelcomeSeen()
   }, [hasRun])
+
+  // "Your turn": the note after the first run. It is ready once the starter program was run
+  // as it came, and done for good once the learner ran a change of their own or closed it.
+  const isStarter = (files[activeFile] ?? '') === STARTER_CODE
+  const [tryChange, setTryChange] = useState(readTryChange)
+  const nextTryChange = !hasRun || !isOwn ? tryChange
+    : isStarter && tryChange === null ? 'ready'
+      : !isStarter && tryChange === 'ready' ? 'done'
+        : tryChange
+  if (nextTryChange !== tryChange) setTryChange(nextTryChange)
+  useEffect(() => {
+    if (tryChange) markTryChange(tryChange)
+  }, [tryChange])
+  const isTryOpen = tryChange === 'ready' && isOwn && !isWelcomeOpen && !isBlank
 
   // From a mistake the run view points at, the editor opens at that place.
   const handleFix = (place: EditorPlace | null) => {
@@ -117,6 +132,14 @@ const SimulatorContainer: React.FC = () => {
         {currentMode === 'CODE' && (
           <div className='flex h-full flex-col'>
             {isWelcomeOpen && !isBlank && <Welcome onRun={toggleMode} onClose={handleWelcomeClose} />}
+            {isTryOpen && (
+              <TryChange
+                isChanged={!isStarter}
+                onShow={() => askEditorJump({ line: STARTER_CHANGE.line, column: STARTER_CHANGE.column, length: STARTER_CHANGE.from.length })}
+                onRun={toggleMode}
+                onClose={() => setTryChange('done')}
+              />
+            )}
             <div className='min-h-0 flex-1'>
               <CodeLinkProvider><CodeMode /></CodeLinkProvider>
             </div>

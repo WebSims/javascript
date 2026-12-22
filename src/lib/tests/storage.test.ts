@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hasEarlierFiles, isPlayerUsed, isWelcomeSeen, keepEarlierFiles, markPlayerUsed, markWelcomeSeen, readSavedFiles, restoreEarlierFiles, saveFiles, subscribeEarlier } from '@/lib/storage'
+import { hasEarlierFiles, isPlayerUsed, isWelcomeSeen, keepEarlierFiles, markPlayerUsed, markTryChange, markWelcomeSeen, readSavedFiles, readTryChange, restoreEarlierFiles, saveFiles, subscribeEarlier } from '@/lib/storage'
 
 const createStorage = () => {
     const items = new Map<string, string>()
@@ -42,6 +42,17 @@ describe('storage', () => {
     ])('reads %s as no saved code', (_name, saved) => {
         localStorage.setItem('simulatorFiles', saved)
         expect(readSavedFiles()).toBeNull()
+    })
+
+    it('remembers where the "Your turn" note stands', () => {
+        expect(readTryChange()).toBe(null)
+        markTryChange('ready')
+        expect(readTryChange()).toBe('ready')
+        markTryChange('done')
+        expect(readTryChange()).toBe('done')
+        // anything else that is kept there reads as nothing
+        localStorage.setItem('tryChange', 'later')
+        expect(readTryChange()).toBe(null)
     })
 
     it('remembers that the welcome note was seen', () => {

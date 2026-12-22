@@ -78,12 +78,12 @@ const EditorField = ({ text, onText, onRun, onToggle, onSave, onReady }: EditorF
                     annotations: byProgram.of(true),
                 })
             },
-            goTo: ({ line, column }) => {
+            goTo: ({ line, column, length = 0 }) => {
                 const { doc } = opened.state
                 const at = doc.line(Math.min(Math.max(1, line), doc.lines))
                 const place = Math.min(at.from + Math.max(0, column - 1), at.to)
                 opened.dispatch({
-                    selection: { anchor: place },
+                    selection: { anchor: place, head: Math.min(place + length, at.to) },
                     effects: [EditorView.scrollIntoView(place, { y: 'nearest', yMargin: 66 }), askNote.of(null)],
                     annotations: byProgram.of(true),
                 })
