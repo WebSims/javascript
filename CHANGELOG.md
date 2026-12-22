@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.169.0 (2026-12-22)
+
+A call that never ends says why: "countDown calls itself every time it runs, and nothing stops it", or "sum(3) calls sum(3) again: the input never changes". A new value for an input says that it stays inside the function, a call with a value too many says which value is not used, a division by 0 says what it gives, and a run that only makes a function says that no line calls it.
+
+### New
+
+- **engine:** say why calls never end and hint at function call mistakes (5613f23)
+
 ## 2.168.1 (2026-12-22)
 
 The pane beside the editor no longer flashes a red mistake note at each half-typed line: it waits until the typing rests.
