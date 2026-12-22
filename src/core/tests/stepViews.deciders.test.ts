@@ -16,8 +16,11 @@ describe('the cases of a switch', () => {
         const code = `let d = "sat"\nlet p = ""\n${DAYS}`
         expect(sentencesOf(code, 'case')).toEqual([
             'Next: find the case that matches d.',
+            'Look at case "mon".',
             '"sat" is not "mon". Try the next case.',
+            'Look at case "sat".',
             '"sat" is "sat": this case matches. The code runs from here.',
+            'Next: break. It ends the switch, so the cases below do not run.',
         ])
     })
 

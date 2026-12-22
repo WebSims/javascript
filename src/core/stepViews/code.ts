@@ -238,6 +238,39 @@ const LOOP_WORDS: Record<string, string> = {
     DoWhileStatement: 'do-while loop',
 }
 
+// What a `break` or a `continue` can leave, in a word or two: "for loop", "switch".
+export const nameJumpTarget = (node: ESTree.Node): string | undefined => node.type === 'SwitchStatement' ? 'switch' : LOOP_WORDS[node.type]
+
+// What each `break` and each `continue` leaves: the loop or the switch around it, or the
+// statement its label names.
+export const findJumps = (program: ESTree.Node) => {
+    const jumps = new Map<ESTree.Node, ESTree.Node>()
+    // around: the loops and switches around the node in the same function, the nearest last
+    const visit = (node: unknown, around: ESTree.Node[], labels: Map<string, ESTree.Node>) => {
+        if (!node || typeof node !== 'object') return
+        if (Array.isArray(node)) {
+            node.forEach(part => { visit(part, around, labels) })
+            return
+        }
+        const item = node as ESTree.Node
+        if (typeof item.type !== 'string') return
+        if (item.type === 'BreakStatement' || item.type === 'ContinueStatement') {
+            const target = item.label ? labels.get(item.label.name)
+                : [...around].reverse().find(part => item.type === 'BreakStatement' || part.type !== 'SwitchStatement')
+            if (target) jumps.set(item, target)
+            return
+        }
+        const isFunction = FUNCTIONS.includes(item.type)
+        const named = item.type === 'LabeledStatement' ? new Map(labels).set(item.label.name, item.body) : labels
+        const inside = LOOPS.includes(item.type) || item.type === 'SwitchStatement' ? [...around, item] : around
+        for (const [key, value] of Object.entries(item)) {
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, isFunction ? [] : inside, isFunction ? new Map() : named)
+        }
+    }
+    visit(program, [], new Map())
+    return jumps
+}
+
 // The parts of the code that have variables of their own, each with what it is in a word or
 // two: a loop, the { } of an if, a catch. A { } block that stands alone is not listed.
 export const findBlockWords = (program: ESTree.Node) => {

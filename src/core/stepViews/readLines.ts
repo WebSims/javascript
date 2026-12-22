@@ -16,6 +16,7 @@ import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
 import { describeTaken, findPlace, followPlace } from '@/core/stepViews/readPatterns'
+import { describeJump, describeJumped, describeLoopSource, nameLoopItems } from '@/core/stepViews/readLoops'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -83,7 +84,7 @@ const startStatement = ({ node, frame }: Moment) => {
 
 export const readExecuting: Reader = (tools, moment) => {
     const { code, src } = tools
-    const { node, frame, note } = moment
+    const { node, frame, note, memory } = moment
     const statement = node as ESTree.Statement
     const lineBefore = frame.root
     startStatement(moment)
@@ -102,8 +103,8 @@ export const readExecuting: Reader = (tools, moment) => {
         const taken = declarator && declarator.id.type !== 'Identifier' ? listPatternNames(declarator.id) : []
         if (declarator && taken.length > 0) {
             const written = declarator.init ? src(declarator.init) : ''
-            const loop = findLoopOf(frame, statement)
-            const source = !declarator.init ? `the ${(loop?.rounds ?? 1) > 1 ? 'next' : 'first'} item${loop?.node.type === 'ForOfStatement' && loop.node.right.type === 'Identifier' ? ` of ${loop.node.right.name}` : ''}`
+            // In the head of a for...of loop they come out of the item of the round.
+            const source = !declarator.init ? describeLoopSource(findLoopOf(frame, statement), memory, src)
                 : written.length <= MAX_QUOTE ? written : nameLongCode(declarator.init) ?? 'the right side'
             note.sentence = `Next: take ${listAll(taken)} out of ${source}.${exportNote}`
         }
@@ -128,15 +129,13 @@ export const readExecuting: Reader = (tools, moment) => {
     } else if (statement.type === 'ForOfStatement') {
         note.sentence = statement.await
             ? `Next: go through each item of ${src(statement.right)}, and wait for each one.`
-            : `Next: go through each item of ${src(statement.right)}, one at a time.`
+            : `Next: go through each ${nameLoopItems(statement, memory, src)?.kind ?? 'item'} of ${src(statement.right)}, one at a time.`
     } else if (statement.type === 'ForInStatement') {
         note.sentence = `Next: go through each property name of ${src(statement.right)}, one at a time.`
     } else if (statement.type === 'SwitchStatement') {
         note.sentence = `Next: find the case that matches ${src(statement.discriminant)}.`
-    } else if (statement.type === 'BreakStatement') {
-        note.sentence = statement.label ? `Next: jump out of ${statement.label.name}.` : 'Next: jump out of the loop (or switch).'
-    } else if (statement.type === 'ContinueStatement') {
-        note.sentence = 'Next: skip the rest of this round of the loop.'
+    } else if (statement.type === 'BreakStatement' || statement.type === 'ContinueStatement') {
+        note.sentence = describeJump(tools, frame, statement)
     } else if (statement.type === 'ThrowStatement') {
         note.sentence = `Next: throw ${src(statement.argument)} as an error.`
     } else if (statement.type === 'TryStatement') {
@@ -262,7 +261,7 @@ export const readEvaluating: Reader = (tools, moment) => {
         // Only a name built into JavaScript that is a test, like `while (undefined)`.
         note.sentence = `Read ${expression.name}.`
     } else if (expression.type === 'Literal') {
-        note.sentence = `Read the value ${src(expression)}.`
+        note.sentence = tools.deciders.cases.has(expression) ? `Look at case ${src(expression)}.` : `Read the value ${src(expression)}.`
     } else if (expression.type === 'CallExpression') {
         note.sentence = `Get ready to call ${src(expression.callee)}.`
     } else if (expression.type === 'AwaitExpression') {
@@ -1093,6 +1092,25 @@ export const readExecuted: Reader = (tools, moment) => {
                     to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId },
                 })
             }
+        } else if (loop && declarator) {
+            // A letter of a text, or a property name of an object.
+            const items = nameLoopItems(loop.node, memory, tools.src)
+            const letters = written.type === 'primitive' && typeof written.value === 'string' ? written.value : null
+            if (items && items.kind !== 'item' && items.of && letters !== null) {
+                note.sentence = `${variableName} now holds ${formatHeld(written, heap)}, the ${loop.rounds > 1 ? 'next' : 'first'} ${items.kind} of ${items.of}.`
+                // It comes out of the text in its variable, or out of the row of the property.
+                const { right } = loop.node as ESTree.ForOfStatement
+                const fromIndex = right.type === 'Identifier' ? findScopeIndexOf(memory.scopes, right.name) : -1
+                const source = fromIndex < 0 ? undefined : memory.scopes[fromIndex]
+                const held = right.type === 'Identifier' ? source?.variables[right.name]?.value : undefined
+                const fromOwner = source ? findOwner(frames, step, fromIndex, source.id) : undefined
+                const from: Anchor | null = !source || right.type !== 'Identifier' || fromOwner === undefined ? null
+                    : held?.type === 'reference' ? findRow(memory, held.ref, letters)
+                        : { layerId: fromOwner, place: 'memory', name: right.name, scope: source.id }
+                if (from && ownerId !== undefined) {
+                    note.flights.push({ kind: 'write', ...show(written, memory), from, to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId } })
+                }
+            }
         }
     } else if (statement.type === 'ClassDeclaration') {
         note.sentence = describeClass(statement, tools.src)
@@ -1129,10 +1147,8 @@ export const readExecuted: Reader = (tools, moment) => {
                 ? 'The error arrives here, inside a try. Its catch is next.'
                 : 'The error arrives here. No try is around, so this code stops too.'
         }
-    } else if (step.bubbleUp === 'break') {
-        note.sentence = 'Jump out now.'
-    } else if (step.bubbleUp === 'continue') {
-        note.sentence = 'Skip to the next round of the loop.'
+    } else if (step.bubbleUp === 'break' || step.bubbleUp === 'continue') {
+        note.sentence = describeJumped(tools, frame, statement, step.bubbleUp)
     } else if (LOOPS.includes(statement.type)) {
         // The step before often said that the loop ends: its test was false, or its memory closed.
         note.sentence = moment.before && saysLoopEnds(moment.before, statement) ? 'Go on with the line after the loop.' : 'The loop is finished. Go to the next line.'

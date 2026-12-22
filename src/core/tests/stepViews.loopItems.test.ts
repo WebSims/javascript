@@ -85,8 +85,18 @@ for (const item of list) {
         const literal = writesOf('for (const n of [1, 2]) {\n  n\n}\n', 'n')
         expect(literal.map(write => write.sentence)).toEqual(['n now holds 1.', 'n now holds 2.'])
         expect(literal.flatMap(write => write.from)).toEqual([])
+    })
+
+    it('says which letter of a text the variable gets, and lets it fly out of the text', () => {
         const text = writesOf('const word = "hi"\nfor (const letter of word) {\n  letter\n}\n', 'letter')
-        expect(text.map(write => write.sentence)).toEqual(['letter now holds "h".', 'letter now holds "i".'])
+        expect(text.map(write => write.sentence)).toEqual(['letter now holds "h", the first letter of word.', 'letter now holds "i", the next letter of word.'])
+        expect(text.flatMap(write => write.from)).toMatchObject([{ place: 'memory', name: 'word' }, { place: 'memory', name: 'word' }])
+    })
+
+    it('says which property name of an object the variable gets, and lets it fly out of its row', () => {
+        const keys = writesOf('const user = { name: "Ana", age: 9 }\nfor (const key in user) {\n  key\n}\n', 'key')
+        expect(keys.map(write => write.sentence)).toEqual(['key now holds "name", the first property name of user.', 'key now holds "age", the next property name of user.'])
+        expect(keys.flatMap(write => write.from)).toMatchObject([{ place: 'object', key: 'name' }, { place: 'object', key: 'age' }])
     })
 
     it('says no more than before when the array changed under the loop', () => {

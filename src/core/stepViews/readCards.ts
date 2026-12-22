@@ -5,6 +5,7 @@ import { Memory, formatError, formatShort, formatValue, isEmptyScope, isFunction
 import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
+import { describeLoopOut } from '@/core/stepViews/readLoops'
 import { Moment, PendingCall, Reader, Tools, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
@@ -89,7 +90,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
     } else if (node.type === 'StaticBlock') {
         note.sentence = 'Go inside the static { } block. It runs once, now that the class is made.'
     } else {
-        note.sentence = 'Go inside the { } block.'
+        note.sentence = node.type === 'SwitchStatement' ? 'Go inside the switch.' : 'Go inside the { } block.'
     }
 }
 
@@ -430,16 +431,20 @@ export const readScopeClosing: Reader = (tools, moment) => {
         const names = loopScope ? Object.keys(loopScope.variables) : []
         const isKept = Object.values(memory.ended).some(scope => scope.parentId === loopScope?.parentId && scope.type === 'block' && names.every(name => name in scope.variables))
         const own = isKept ? [] : names
+        // A loop over items ends when none is left, unless a break ended it: the step before.
+        const out = step.bubbleUp || !before || before.bubbleUp === 'break' ? null : describeLoopOut(node, before.memorySnapshot, tools.src)
+        const finished = out ? `${out}, so the loop is finished.` : 'The loop is finished.'
         note.sentence = own.length > 0
-            ? `The loop is finished. ${listNames(own)} ${own.length > 1 ? 'are' : 'is'} gone from memory: ${own.length > 1 ? 'they' : 'it'} lived only inside the loop.`
-            : 'The loop is finished.'
+            ? `${finished} ${listNames(own)} ${own.length > 1 ? 'are' : 'is'} gone from memory: ${own.length > 1 ? 'they' : 'it'} lived only inside the loop.`
+            : finished
     } else if (node.type === 'ClassBody') {
         const closedScope = before?.memorySnapshot.scopes[change.scopeIndex]
         note.sentence = isFunctionValue(closedScope?.thisValue, heap) ? 'The static parts of the class are set.' : 'The fields are set.'
     } else if (node.type === 'StaticBlock') {
         note.sentence = 'Leave the static { } block.'
     } else {
-        note.sentence = step.bubbleUp === 'return' ? 'Leave the { } block, carrying the answer.' : `Leave the { } block.${describeGone(tools, moment)}`
+        const block = node.type === 'SwitchStatement' ? 'switch' : '{ } block'
+        note.sentence = step.bubbleUp === 'return' ? `Leave the ${block}, carrying the answer.` : `Leave the ${block}.${describeGone(tools, moment)}`
     }
     // The scope that ends here stays alive when a function made in it can still be reached.
     const ended = before?.memorySnapshot.scopes[change.scopeIndex]

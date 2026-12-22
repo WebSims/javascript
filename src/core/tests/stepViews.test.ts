@@ -185,7 +185,7 @@ describe('step views of loops, jumps and errors', () => {
         // the test already says it
         expect(sentencesOf('let n = 0\nwhile (n < 1) { n++ }').slice(-3, -1)).toEqual(['Is 1 less than 1? No, so it is false. The loop ends after 1 round.', 'Go on with the line after the loop.'])
         // a break does not
-        expect(sentencesOf('while (true) { break }').slice(-3, -1)).toEqual(['Jump out now.', 'The loop is finished. Go to the next line.'])
+        expect(sentencesOf('while (true) { break }').slice(-3, -1)).toEqual(['The while loop stops here, in round 1.', 'The loop is finished. Go to the next line.'])
         // a function still uses the loop's variable: it is not gone
         expect(sentencesOf('let f\nfor (let i = 0; i < 1; i++) { f = () => i }').filter(sentence => sentence.includes('gone from memory'))).toEqual([])
     })
@@ -219,10 +219,10 @@ describe('step views of loops, jumps and errors', () => {
 
     it('says what break and continue do', () => {
         const sentences = sentencesOf('for (let i = 0; i < 3; i++) { if (i === 0) continue; break }')
-        expect(sentences).toContain('Next: skip the rest of this round of the loop.')
-        expect(sentences).toContain('Skip to the next round of the loop.')
-        expect(sentences).toContain('Next: jump out of the loop (or switch).')
-        expect(sentences).toContain('Jump out now.')
+        expect(sentences).toContain('Next: continue. It skips the rest of round 1.')
+        expect(sentences).toContain('The rest of round 1 is skipped.')
+        expect(sentences).toContain('Next: break. It ends the for loop right away.')
+        expect(sentences).toContain('The for loop stops here, in round 2.')
     })
 
     it('says which error happened, and when nothing catches it', () => {

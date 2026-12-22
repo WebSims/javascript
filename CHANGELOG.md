@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.128.0 (2026-12-22)
+
+break and continue now say which loop or switch they leave and in which round, and a loop over a text or an object says which letter or property name each round takes.
+
+### New
+
+- **run-view:** say what break and continue leave, and what a loop over a text takes (b571083)
+
 ## 2.127.1 (2026-12-22)
 
 The list of lessons opens in less than half the time on a phone: it no longer downloads the engine it does not use.
