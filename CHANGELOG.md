@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.152.1 (2026-12-22)
+
+On a phone the running card is no longer cut at its sides when kept memory stands beside it.
+
+### Fixes
+
+- **run-view:** keep the running card whole on a phone when kept memory stands beside it (1f19cdd)
+
 ## 2.152.0 (2026-12-22)
 
 A copy made with three dots now says which property gets a new value after the copy: "Then price gets its new value, 8." A property written before the dots gets a warning, since the copy takes its place. An arrow function without { } starts its work one step sooner.
