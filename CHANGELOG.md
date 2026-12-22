@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.131.0 (2026-12-22)
+
+The run view says why an input holds the value after its =, why a call inside a call runs first, that each call of a function that calls itself has its own memory, and that a function that is made does not run yet.
+
+### New
+
+- **run-view:** explain default values, calls inside calls and functions that call themselves (e1a6227)
+
 ## 2.130.1 (2026-12-22)
 
 The browser's Back opens the list of lessons where you left it, not at the top.
