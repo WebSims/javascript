@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.104.0 (2026-12-22)
+
+A mistake in the code is said in plain words far more often. `cosnt x = 5`: "JavaScript does not know the word cosnt. Did you mean const?" A missing comma is no longer blamed on the bracket: "A , is missing at the end of this line." Also a bracket too many, a name in two words, two commands on one line, `if` without ( ), `else` without an if, curly quotes, and words of other languages like `elif`, `def` and `and`.
+
+### New
+
+- **playground:** say common slips in the code in plain words (cca721b)
+
 ## 2.102.1 (2026-12-22)
 
 The head of a finished loop or if turns back into code beside its mark, and a name that a line reads twice says "here too" the second time.
