@@ -74,7 +74,9 @@ export const readScopeOpening: Reader = (tools, moment) => {
         const tried = tools.deciders.catches.get(node as ESTree.Node)
         const rest: [number, number] | null = tried && frame.failedAt !== undefined ? [frame.failedAt, (tried.block as RangedNode).range[1] - 1] : null
         const isLeft = rest !== null && rest[0] >= (tried?.block as RangedNode).range[0] && /[^\s}]/.test(tools.code.slice(...rest))
-        if (tried) frame.choices = [...(frame.choices ?? []).filter(choice => choice.node !== tried), { node: tried, skipped: isLeft ? rest : null, isOver: false }]
+        // the line the error stopped keeps its mark while the catch runs
+        const failedAt = rest !== null && rest[0] >= (tried?.block as RangedNode).range[0] ? { failedAt: rest[0] } : null
+        if (tried) frame.choices = [...(frame.choices ?? []).filter(choice => choice.node !== tried), { node: tried, skipped: isLeft ? rest : null, isOver: false, ...failedAt }]
         frame.failedAt = undefined
         note.sentence = isLeft ? 'Jump to the catch block. The rest of the try is skipped.' : 'Jump to the catch block.'
     } else if (node.type === 'ClassBody') {

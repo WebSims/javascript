@@ -84,6 +84,8 @@ export type Choice = {
     isOver: boolean
     // What the test of an if came to, and where the test is written.
     answer?: { range: [number, number], isYes: boolean }
+    // A try whose catch took an error: the end of the line the error stopped.
+    failedAt?: number
 }
 
 // What stays of an if, a switch, a try or a loop that is over, so the card keeps showing
@@ -98,6 +100,10 @@ export type Trace = {
     answer?: Choice['answer']
     // a loop: how many rounds it ran
     rounds?: number
+    // a try whose catch took an error: the end of the line the error stopped
+    failedAt?: number
+    // the code after the line of an error that ends the card
+    isRest?: boolean
 }
 
 // Drops the traces of the code in `range`: that code starts again.

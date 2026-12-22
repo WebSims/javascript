@@ -236,6 +236,11 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             ...(frame.choices ?? []).flatMap(({ answer }) =>
                 answer && !subs.some(sub => sub.range[0] <= answer.range[0] && sub.range[1] >= answer.range[1]) ? [{ at: answer.range[1], isYes: answer.isYes }] : []),
         ]
+        const errors = [
+            ...traces.flatMap(trace => trace.failedAt === undefined ? [] : [{ at: trace.failedAt, isPast: true }]),
+            ...(frame.choices ?? []).flatMap(choice => choice.failedAt === undefined ? [] : [{ at: choice.failedAt }]),
+            ...(frame.failedAt === undefined ? [] : [{ at: frame.failedAt }]),
+        ]
         const passed = traces.flatMap(trace => trace.skipped ? [trace.skipped] : [])
         const endedLoops = traces.flatMap(trace => trace.rounds === undefined ? [] : [{ at: trace.range[0], rounds: trace.rounds }])
         const loops = (frame.loops ?? []).filter(loop => loop.rounds > 0).map(loop => ({ at: (loop.node as RangedNode).range[0], round: loop.rounds }))
@@ -244,6 +249,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             ...(skipped.length > 0 ? { skipped } : null),
             ...(answers.length > 0 ? { answers } : null),
             ...(loops.length > 0 ? { loops } : null),
+            ...(errors.length > 0 ? { errors } : null),
             ...(passed.length > 0 ? { passed } : null),
             ...(endedLoops.length > 0 ? { endedLoops } : null),
             id: frame.id,
@@ -280,7 +286,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const top = frames[frames.length - 1] as FrameState | undefined
         if (top?.choices?.some(choice => choice.isOver)) {
             const over = top.choices.filter(choice => choice.isOver && (choice.node.type === 'IfStatement' || choice.node.type === 'TryStatement'))
-            top.traces = [...(top.traces ?? []), ...over.map(({ node, skipped, answer }) => ({ range: (node as RangedNode).range, skipped, ...(answer ? { answer } : null) }))]
+            top.traces = [...(top.traces ?? []), ...over.map(({ node, skipped, answer, failedAt }) => ({ range: (node as RangedNode).range, skipped, ...(answer ? { answer } : null), ...(failedAt === undefined ? null : { failedAt }) }))]
             top.choices = top.choices.filter(choice => !choice.isOver)
         }
         READERS[step.type](tools, {

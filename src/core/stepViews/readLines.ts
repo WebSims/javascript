@@ -895,7 +895,16 @@ export const readExecuted: Reader = (tools, moment) => {
         frame.choices?.forEach(choice => { if (isInside((choice.node as RangedNode).range, node.range)) choice.isOver = true })
     }
     // The whole line stops, not only the call in it that failed.
-    if (step.bubbleUp === 'throw') frame.failedAt = frame.root && isInside(node.range, frame.root.range) ? frame.root.range[1] : node.range[1]
+    if (step.bubbleUp === 'throw') {
+        frame.failedAt = frame.root && isInside(node.range, frame.root.range) ? frame.root.range[1] : node.range[1]
+        // No try of this card is around: the error ends the card, and the code after this line
+        // never runs. Inside a loop that code may have run in a round before, so it stays.
+        const end = frame.codeRange[1] - (frame === frames[0] ? 0 : 1)
+        const isLeft = /[^\s}]/.test(tools.code.slice(frame.failedAt, end))
+        if (!tools.deciders.tried.has(statement) && !frame.loops?.length && isLeft) {
+            frame.traces = [...(frame.traces ?? []).filter(trace => !trace.isRest), { range: [frame.failedAt, end], skipped: [frame.failedAt, end], isRest: true }]
+        }
+    }
     if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
         // a return inside a finally puts an end to an error on its way out
         frame.failedAt = undefined

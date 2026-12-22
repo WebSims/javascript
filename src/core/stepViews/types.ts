@@ -82,6 +82,9 @@ export type Layer = {
     // code, and whether it was true. The step that works the test out shows its value instead.
     // `isPast` once that if is over: the mark stays, in a quiet look.
     answers?: { at: number, isYes: boolean, isPast?: boolean }[]
+    // Where an error stopped the code of this card: the end of each such line. `isPast` once
+    // the try that took the error is over.
+    errors?: { at: number, isPast?: boolean }[]
     // The code that an if, a switch, a try or a loop that is over did not run. It stays faded
     // until that code starts again, in the next round of a loop around it.
     passed?: [number, number][]

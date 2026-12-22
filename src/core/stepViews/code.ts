@@ -79,9 +79,12 @@ export type Deciders = {
     // The first statement of a case that the case above runs on into, since that one does not
     // end with a break: both cases.
     falls: Map<ESTree.Node, { from: ESTree.SwitchCase, to: ESTree.SwitchCase }>
+    // every piece of code inside a try, its catch or its finally, in the same function: an
+    // error there may not end the function
+    tried: Set<ESTree.Node>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set() })
 
 // The statements that leave a case: the code does not run on into the next one.
 const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
@@ -121,10 +124,10 @@ const findSlips = (item: ESTree.Node, deciders: Deciders) => {
 export const findDeciders = (program: ESTree.Node): Deciders => {
     const deciders = makeDeciders()
     // guard: the nearest try with a catch around the code, inside the same function
-    const visit = (node: unknown, guard: ESTree.TryStatement | undefined) => {
+    const visit = (node: unknown, guard: ESTree.TryStatement | undefined, isTried: boolean) => {
         if (!node || typeof node !== 'object') return
         if (Array.isArray(node)) {
-            node.forEach(part => { visit(part, guard) })
+            node.forEach(part => { visit(part, guard, isTried) })
             return
         }
         const item = node as ESTree.Node
@@ -132,23 +135,24 @@ export const findDeciders = (program: ESTree.Node): Deciders => {
         if (item.type === 'LogicalExpression') deciders.lefts.set(item.left, item)
         if (item.type === 'SwitchStatement') item.cases.forEach(part => { if (part.test) deciders.cases.set(part.test, { statement: item, case: part }) })
         if (guard) deciders.guards.set(item, guard)
+        if (isTried) deciders.tried.add(item)
         if (item.type === 'ArrowFunctionExpression' && item.body.type !== 'BlockStatement') deciders.shorts.add(item.body)
         findSlips(item, deciders)
         if (item.type === 'TryStatement') {
             if (item.handler) deciders.catches.set(item.handler, item).set(item.handler.body, item)
             if (item.finalizer?.body.length) deciders.finals.set(item.finalizer.body[0], item)
             // an error in a try without catch goes on to the next try around it, after its finally
-            visit(item.block, item.handler ? item : guard)
-            visit(item.handler, guard)
-            visit(item.finalizer, guard)
+            visit(item.block, item.handler ? item : guard, true)
+            visit(item.handler, guard, true)
+            visit(item.finalizer, guard, true)
             return
         }
-        const inside = FUNCTIONS.includes(item.type) ? undefined : guard
+        const isFunction = FUNCTIONS.includes(item.type)
         for (const [key, value] of Object.entries(item)) {
-            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, inside)
+            if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, isFunction ? undefined : guard, !isFunction && isTried)
         }
     }
-    visit(program, undefined)
+    visit(program, undefined, false)
     return deciders
 }
 
