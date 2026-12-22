@@ -503,6 +503,26 @@ const warnOfPromiseNamed = (site: ErrorSite, subject: string): string => {
         : warnOfPromise(site, named, name)
 }
 
+// A built-in was given something that is no function where it needs one. `got` is how
+// JavaScript names what it got, like "undefined" or "number 4".
+const explainGiven = (site: ErrorSite, call: ESTree.CallExpression | ESTree.NewExpression, got: string): string => {
+    const who = call.type === 'NewExpression' ? `new ${site.src(call.callee)}` : site.src(call.callee)
+    const value = got.replace(/^(number|string|boolean|bigint) /, '')
+    // new Promise(): JavaScript says "Promise resolver undefined".
+    if (/^Promise resolver /.test(got)) return 'new Promise needs a function to run: new Promise((resolve, reject) => { ... }).'
+    return explainGivenCall(site, call, who, `, ${value}`) ?? `${who} needs a function to call, and got ${value}.`
+}
+
+// `setTimeout(greet(), 1000)`: the ( ) run greet now, and its answer is handed over.
+// undefined when the first value of the call is no call of a function.
+const explainGivenCall = (site: ErrorSite, call: ESTree.CallExpression | ESTree.NewExpression, who: string, answer = ''): string | undefined => {
+    const given = call.arguments[0] as ESTree.Node | undefined
+    if (given?.type !== 'CallExpression' || given.callee.type === 'Super') return undefined
+    if (!isOwnFunction(site, given.callee) && !builtinOf(site, given.callee)) return undefined
+    const fix = given.arguments.length ? `() => ${site.src(given)}` : `${site.src(given.callee)} without ( )`
+    return `${site.src(given)} was called right here, and ${who} got its answer${answer}. To hand over the function itself, write ${fix}.`
+}
+
 const findHolder = (node: ESTree.Node): ESTree.Node | undefined => {
     if (node.type === 'MemberExpression') return node.object.type === 'Super' ? undefined : node.object
     if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression') return findHolder(node.left)
@@ -546,8 +566,8 @@ const HELP: Help[] = [
             if (!callee || callee.type === 'Super') return CALL_RULE
             const value = resolve(site, callee)
             // The function that is called is fine: it was given something else where it needs a function.
-            if (value?.type === 'reference' && site.memory.heap[value.ref]?.type === 'function') {
-                return `${site.src(callee)} needs a function to call, and got ${subject.replace(/^(number|string|boolean) /, '')}.`
+            if (site.node.type !== 'TaggedTemplateExpression' && ((value?.type === 'reference' && site.memory.heap[value.ref]?.type === 'function') || builtinOf(site, callee))) {
+                return explainGiven(site, site.node as ESTree.CallExpression | ESTree.NewExpression, subject)
             }
             // `load().map(...)` where load is async: the array is in the promise it gave.
             const promise = callee.type === 'MemberExpression' && callee.object.type !== 'Super' && !value ? warnOfPromise(site, callee.object) : ''
@@ -726,6 +746,27 @@ const HELP: Help[] = [
         name: 'RangeError',
         message: /^Invalid count value|digits argument must be between|precision .* out of range|radix must be|Invalid string length/,
         say: () => 'The built-in function got a number outside of what it accepts.',
+    },
+    {
+        name: 'TypeError',
+        message: /^The "callback" argument must be of type function\. Received (.+)$/,
+        say: (site, [, got]) => site.node.type === 'CallExpression' ? explainGiven(site, site.node, got) : 'A timer needs a function to call later.',
+    },
+    {
+        name: 'TypeError',
+        message: /^The comparison function must be either a function or undefined/,
+        say: site => (site.node.type === 'CallExpression' ? explainGivenCall(site, site.node, site.src(site.node.callee)) : undefined)
+            ?? 'sort takes a function that compares two items, like (a, b) => a - b. Without one it sorts as texts.',
+    },
+    {
+        name: 'TypeError',
+        message: /^Converting circular structure to JSON/,
+        say: () => 'An object in it links back to itself, so writing it all out would never end. JSON holds values inside values, but no link that goes round in a circle.',
+    },
+    {
+        name: 'SyntaxError',
+        message: /^Invalid regular expression: /,
+        say: () => 'The pattern is not complete, or a sign stands where it has no meaning. Every ( and [ needs its partner, and a sign like ( + * ? that is meant as itself needs a \\ in front.',
     },
     // The formatters of Intl. JavaScript on this computer writes these messages, so some browsers word them another way.
     {

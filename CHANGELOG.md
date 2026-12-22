@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.124.0 (2026-12-22)
+
+Two more typical mistakes get plain help. A call given where a function is meant: "greet() was called right here, and setTimeout got its answer, undefined. To hand over the function itself, write greet without ( )." A line that starts with [ or ( under a line with no ; at its end: "no ; ends the line above the [, so JavaScript reads both lines as one: 2[a, b]."
+
+### New
+
+- **views:** explain a call given as a function and two lines read as one (6a30efc)
+
 ## 2.123.0 (2026-12-22)
 
 Practice now brings back the programs of the readings too: one that was read wrong is asked again at once.

@@ -108,9 +108,13 @@ export type Deciders = {
     // the value each name is made with (`const found = list.find(...)`): null for a name the
     // code makes twice, gives another value later, or takes as a parameter
     inits: Map<string, ESTree.Expression | null>
+    // A `[` or `(` that starts a line and goes on from the line above, since no `;` ends that
+    // one: `let b = 2` and under it `[a, b] = [b, a]` are read as `let b = 2[a, b] = [b, a]`.
+    // By the code that got joined: the `2[a, b]`.
+    joined: Map<ESTree.Node, '[' | '('>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), joined: new Map() })
 
 // The statements that leave a case: the code does not run on into the next one.
 const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
@@ -140,7 +144,15 @@ const noteInit = (item: ESTree.Node, inits: Deciders['inits'], changed: Set<stri
 
 // Notes the two mistakes a list of statements can show: a line under a `return` that stands
 // alone, and a case that runs on into the next one.
-const findSlips = (item: ESTree.Node, deciders: Deciders) => {
+const findSlips = (item: ESTree.Node, deciders: Deciders, code?: string) => {
+    // A line that starts with [ or ( after a line with no ; at its end.
+    const head = item.type === 'MemberExpression' && item.computed ? item.object : item.type === 'CallExpression' && !item.optional ? item.callee : undefined
+    if (code !== undefined && head) {
+        const rest = code.slice((head as RangedNode).range[1], (item as RangedNode).range[1])
+        const gap = rest.length - rest.trimStart().length
+        const sign = rest[gap]
+        if (rest.slice(0, gap).includes('\n') && (sign === '[' || sign === '(')) deciders.joined.set(item, sign)
+    }
     const lists = item.type === 'Program' || item.type === 'BlockStatement' ? [item.body] : item.type === 'SwitchStatement' ? item.cases.map(part => part.consequent) : []
     for (const list of lists) {
         list.forEach((statement, index) => {
@@ -159,7 +171,8 @@ const findSlips = (item: ESTree.Node, deciders: Deciders) => {
     }
 }
 
-export const findDeciders = (program: ESTree.Node): Deciders => {
+// `code` is the text of the program: with it, the slips that only show in the text are found too.
+export const findDeciders = (program: ESTree.Node, code?: string): Deciders => {
     const deciders = makeDeciders()
     const changed = new Set<string>()
     // guard: the nearest try with a catch around the code, inside the same function
@@ -176,7 +189,7 @@ export const findDeciders = (program: ESTree.Node): Deciders => {
         if (guard) deciders.guards.set(item, guard)
         if (isTried) deciders.tried.add(item)
         if (item.type === 'ArrowFunctionExpression' && item.body.type !== 'BlockStatement') deciders.shorts.add(item.body)
-        findSlips(item, deciders)
+        findSlips(item, deciders, code)
         noteInit(item, deciders.inits, changed)
         if (item.type === 'TryStatement') {
             if (item.handler) deciders.catches.set(item.handler, item).set(item.handler.body, item)

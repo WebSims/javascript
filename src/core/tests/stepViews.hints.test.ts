@@ -415,3 +415,32 @@ describe('a promise used where its value is meant', () => {
         expect(sentences.filter(sentence => sentence.includes('not the value in it'))).toEqual([])
     })
 })
+
+describe('a line that starts with [ or ( under a line with no ;', () => {
+    it('says that the two lines are read as one, before the line runs and where it fails', () => {
+        const sentences = sentencesOf('let a = 1\nlet b = 2\n[a, b] = [b, a]\n')
+        expect(sentences).toContain('Careful: no ; ends the line above the [, so JavaScript reads both lines as one: 2[a, b]. Put a ; in front of the [.')
+        expect(sentences).toContain("ReferenceError: Cannot access 'b' before initialization. No ; ends the line above the [, so JavaScript reads both lines as one: 2[a, b]. Put a ; in front of the [.")
+    })
+
+    it('says so for a list that is looped over', () => {
+        const sentences = sentencesOf('const total = 5\n[1, 2].forEach(n => console.log(n))\n')
+        expect(sentences).toContain("TypeError: Cannot read properties of undefined (reading 'forEach'). No ; ends the line above the [, so JavaScript reads both lines as one: 5[1, 2]. Put a ; in front of the [.")
+    })
+
+    it('says so for a ( that calls the value of the line above', () => {
+        const sentences = sentencesOf('const name = "Ana"\n(function () { console.log(name) })()\n')
+        expect(sentences).toContain('Careful: no ; ends the line above the (, so JavaScript reads both lines as one. Put a ; in front of the (.')
+        expect(sentences).toContain('TypeError: "Ana" is not a function. No ; ends the line above the (, so JavaScript reads both lines as one. Put a ; in front of the (.')
+    })
+
+    it('says so when the joined line happens to work', () => {
+        const sentences = sentencesOf('const list = [10, 20]\nconst first = list\n[0]\n')
+        expect(sentences).toContain('Careful: no ; ends the line above the [, so JavaScript reads both lines as one: list[0]. Put a ; in front of the [.')
+    })
+
+    it('leaves code alone that goes on over lines on purpose, and lines that end with ;', () => {
+        const code = 'const grid = [[1, 2], [3, 4]]\nconst cell = grid[\n  1\n][0]\nconst most = Math.max(\n  1,\n  2\n)\nconst text = [1, 2]\n  .map(n => n * 2)\n  .join(", ");\n[cell, most].forEach(n => console.log(n))\n'
+        expect(sentencesOf(code).filter(sentence => sentence.includes('reads both lines as one'))).toEqual([])
+    })
+})

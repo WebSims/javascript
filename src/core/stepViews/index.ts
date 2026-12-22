@@ -79,7 +79,7 @@ const READERS: Record<ExecStepType, Reader> = {
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
     const tests = steps.length ? findTests(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ChoiceNode>()
-    const deciders: Deciders = steps.length ? findDeciders(steps[0].node as ESTree.Node) : makeDeciders()
+    const deciders: Deciders = steps.length ? findDeciders(steps[0].node as ESTree.Node, code) : makeDeciders()
     const members = steps.length ? findMembers(steps[0].node as ESTree.Node, code) : new Map<ESTree.Node, Member>()
     const blockWords = steps.length ? findBlockWords(steps[0].node as ESTree.Node) : new Map<ESTree.Node, string>()
     // Each printed line, written as it was when printed: a later change to the object does not change it.
