@@ -1114,6 +1114,97 @@ for (let price of prices) {
     },
 }
 
+const STRINGS: Lesson = {
+    id: 'strings',
+    title: 'What text can do',
+    summary: 'Call a method on a text, and keep what it gives back.',
+    words: ['replace', 'includes'],
+    code: `let word = "teapot"
+let other = word.replace("tea", "flower")
+
+word.replace("pot", "cup")
+let label = word + "s"
+
+word = word.replace("pot", "cup")
+let found = word.includes("cup")
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'A list has methods, like `push`. A text has methods too: jobs it can do for you, called with a dot. They hold one surprise.',
+        },
+        {
+            at: { on: 'let other = word.replace("tea", "flower")' },
+            say: '`replace` swaps a piece of the text for another piece. Here "tea" goes out and "flower" comes in.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['word', 'other'],
+                extras: ['"tea"', '"flower"'],
+                at: { on: 'word.replace("pot", "cup")' },
+                why: '`replace` did not touch `word`. It made a **new** text, and `=` put that new text in `other`.',
+            },
+        },
+        {
+            at: { on: 'word.replace("pot", "cup")' },
+            say: 'Look closely at this line. It calls the method, but nothing catches what comes back: there is no box on the left.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `label` hold after the next line?',
+                choices: ['"teacups"', '"teapots"', '"teapot"'],
+                answer: '"teapots"',
+                why: '`push` changes its list. A text is different: **no method can change it**. `replace` gave back a new text, nothing kept it, and `word` is still "teapot".',
+                proof: { variable: 'label', value: '"teapots"' },
+            },
+        },
+        {
+            at: { on: 'word = word.replace("pot", "cup")' },
+            say: 'To change what the box holds, put the new text **back in the box**.',
+            question: {
+                kind: 'boxes',
+                ask: 'Fill the boxes the way they will be after this line.',
+                boxes: ['word', 'label'],
+                extras: ['"teacups"', '"teapot"'],
+                at: { on: 'let found = word.includes("cup")' },
+                why: 'Now `word` holds the new text. `label` was made earlier, from the old text. It is a text of its own and does not follow.',
+            },
+        },
+        {
+            at: { on: 'let found = word.includes("cup")' },
+            say: '`includes` asks the text a question: is this piece inside you?',
+            question: {
+                kind: 'choice',
+                ask: 'What will `found` hold?',
+                choices: ['"cup"', 'true', 'false'],
+                answer: 'true',
+                why: '`word` holds "teacup" now, and "cup" is a piece of it. So `includes` answers `true`.',
+                proof: { variable: 'found', value: 'true' },
+            },
+        },
+        {
+            at: 'end',
+            say: 'A text never changes. Its methods hand you a new value, and you decide where to keep it.',
+        },
+    ],
+    learned: [
+        'A text has methods: `word.replace("pot", "cup")`, `word.includes("cup")`.',
+        'A method **never changes** the text. It gives back a new value.',
+        'Keep the new value with `=`, or it is lost: `word = word.replace("pot", "cup")`.',
+        '`includes` answers `true` or `false`.',
+    ],
+    challenge: {
+        task: 'The order must be "one ice tea". Change what `tea` holds on the empty line.',
+        hint: '`replace` alone changes nothing. Put what it gives back in the box `tea`.',
+        goal: { variable: 'order', equals: '"one ice tea"' },
+        template: `let tea = "hot tea"
+___
+let order = "one " + tea
+`,
+        tiles: ['tea.replace("hot", "ice")', '=', 'tea', 'let', 'cold'],
+        answer: ['tea', '=', 'tea.replace("hot", "ice")'],
+    },
+}
+
 const OBJECTS: Lesson = {
     id: 'objects',
     title: 'Things with details',
@@ -1886,7 +1977,7 @@ export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], reading: VALUES_READING, puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
     { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, CHAINS, LOOPS, WHILE], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
-    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
+    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, STRINGS, OBJECTS, RECORDS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
     { id: 'together', title: 'Going deeper', summary: 'Functions that remember, and functions that call themselves.', lessons: [CLOSURES, RECURSION], reading: DEEPER_READING, puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
 ]

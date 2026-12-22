@@ -80,6 +80,10 @@ export const WORDS: Record<string, Word[]> = {
         { name: 'for...of loop', means: 'A loop that visits every element of an array, one in each round.' },
         { name: 'accumulator', means: 'A variable that collects a result over the rounds, like `total`.' },
     ],
+    strings: [
+        { name: 'immutable', means: 'Not able to change. Every string is immutable: a method gives back a new one.' },
+        { name: 'substring', means: 'A piece of a string, like "cup" in "teacup".' },
+    ],
     objects: [
         { name: 'object', means: 'A thing with details, written inside `{ }`.' },
         { name: 'key', means: 'The name of a detail, like `age`. With its value it makes a property.' },
