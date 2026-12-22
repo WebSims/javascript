@@ -219,3 +219,41 @@ describe('step views where features meet', () => {
         expect(list?.locked).toBe('frozen')
     })
 })
+
+describe('a key that comes from a value', () => {
+    const COUNT = 'const counts = { cat: 1 }\nconst word = "hat"\n'
+
+    it('is said in quotes where the object does not have it, and no other name is offered', () => {
+        const sentences = sentencesOf(`${COUNT}const n = counts[word]\n`)
+        expect(sentences).toContain('counts[word] is undefined: the object has no property named "hat".')
+        // a name written in the code is most likely a typing mistake
+        expect(sentencesOf(`${COUNT}const n = counts.hat\n`)).toContain('counts.hat is undefined: the object has no hat. Did you mean cat?')
+    })
+
+    it('names the new property in quotes', () => {
+        expect(sentencesOf(`${COUNT}counts[word] = 1\n`)).toContain('counts gets a new property, "hat": it holds 1.')
+        expect(sentencesOf(`${COUNT}counts.hat = 1\n`)).toContain('counts gets a new property, hat: it holds 1.')
+    })
+
+    it('names the place it leads to when the property changes', () => {
+        const code = 'const counts = { cat: 1 }\nconst word = "cat"\n'
+        expect(sentencesOf(`${code}counts[word] = 5\n`)).toContain('counts.cat now holds 5.')
+        expect(sentencesOf(`${code}counts[word] += 2\n`)).toContain('counts[word] += 2 means counts[word] = counts[word] + 2. 1 + 2 is 3, so counts.cat now holds 3.')
+        expect(sentencesOf(`${code}counts[word]++\n`)).toContain('counts[word]++ adds 1 to counts[word]: 1 + 1 is 2. counts.cat now holds 2.')
+        expect(sentencesOf('const list = [1, 2, 3]\nconst i = 1\nlist[i + 1] = 9\n')).toContain('list[2] now holds 9.')
+        expect(sentencesOf('const prices = {}\nconst name = "ice cream"\nprices[name] = 2\nprices[name] = 3\n')).toContain('prices["ice cream"] now holds 3.')
+    })
+
+    it('fills in every key of a path', () => {
+        const code = 'const grid = [[1, 2], [3, 4]]\nconst row = 1\nconst col = 0\n'
+        expect(sentencesOf(`${code}const cell = grid[row][col]\n`)).toContain('grid[row][col] is grid[1][0] here: 3.')
+        expect(sentencesOf(`${code}grid[row][col] = 9\n`)).toContain('grid[1][0] now holds 9.')
+        expect(sentencesOf(`${code}grid[row][0] = 9\n`)).toContain('grid[1][0] now holds 9.')
+        expect(sentencesOf('const users = { ana: { age: 3 } }\nconst who = "ana"\nusers[who].age++\n')).toContain('users[who].age++ adds 1 to users[who].age: 3 + 1 is 4. users.ana.age now holds 4.')
+    })
+
+    it('keeps the code for a key written in the code', () => {
+        expect(sentencesOf('const list = [1, 2]\nlist[0] = 9\n')).toContain('list[0] now holds 9.')
+        expect(sentencesOf('const user = { name: "Ana" }\nuser.name = "Bo"\n')).toContain('user.name now holds "Bo".')
+    })
+})

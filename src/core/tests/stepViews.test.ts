@@ -507,7 +507,9 @@ describe('step views of regular expressions and dates', () => {
 
     it('says what they are in the sentences', () => {
         const sentences = views.map(view => view.sentence)
-        expect(sentences).toContain('Read the value /\\d+/g.')
+        // at the start of a line the step of the line says it; after another part it has its own step
+        expect(sentences).not.toContain('Read the value /\\d+/g.')
+        expect(viewsOf('const text = "a1"\nconst both = [text, /\\d+/g]').map(view => view.sentence)).toContain('Read the value /\\d+/g.')
         expect(sentences).toContain('digits now holds /\\d+/g.')
         expect(sentences).toContain('day now holds Date 2024-03-10.')
         expect(sentences).toContain('replace calls function("b"). The main program waits until replace is done.')
