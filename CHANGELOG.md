@@ -14,11 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.137.2 (2026-12-22)
+## 2.138.0 (2026-12-22)
 
-A long program opens faster after Run. A loop of 100,000 rounds is ready about a tenth sooner, and a program with two loops inside each other about a quarter sooner.
+A new lesson, Stop the loop early: break leaves the whole loop at once.
 
-No new features or fixes.
+### New
+
+- **learn:** add a lesson on leaving a loop with break (27be2a3)
 
 ## 2.137.1 (2026-12-22)
 

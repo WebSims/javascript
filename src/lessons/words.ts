@@ -59,6 +59,11 @@ export const WORDS: Record<string, Word[]> = {
         { name: 'modulo', means: 'The name programmers use for the sign `%`.' },
         { name: 'even and odd', means: 'An even number leaves 0 when divided by 2. An odd number leaves 1.' },
     ],
+    break: [
+        { name: 'break', means: 'A word that ends a loop at once, from inside the loop.' },
+        { name: 'early exit', means: 'Leaving a loop before its test turns false.' },
+        { name: 'linear search', means: 'Trying the candidates one by one until one fits.' },
+    ],
     while: [
         { name: 'while loop', means: 'A loop with only a test. It runs as long as the test is true.' },
         { name: 'infinite loop', means: 'A loop whose test never turns false. It never ends by itself.' },
