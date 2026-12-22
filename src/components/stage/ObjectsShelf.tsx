@@ -193,6 +193,17 @@ const PromiseSlot: React.FC<PromiseSlotProps> = ({ object, status, isFresh }) =>
     )
 }
 
+// The objects of a run with very many that are not drawn, as one card that counts them.
+const MoreObjects: React.FC<{ count: number }> = ({ count }) => (
+    <div
+        className='flex items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white/70 font-code text-xs text-slate-500'
+        style={{ height: SHELF.title + SHELF.pad }}
+        data-more-objects={count}
+    >
+        … {count.toLocaleString('en-US')} more {count === 1 ? 'object' : 'objects'}
+    </div>
+)
+
 type ObjectCardProps = {
     object: HeapItem
     // The same object one step earlier. undefined when it was not there yet, null when nothing moves.
@@ -279,9 +290,13 @@ const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, p
                     {peek ? 'Objects this call uses' : 'Objects'}
                 </h3>
                 <div className='relative flex flex-col' style={{ gap: SHELF.between }}>
-                    {objects.map(object => (
-                        <ObjectCard key={object.ref} object={object} before={previous ? previous.find(item => item.ref === object.ref) : null} />
-                    ))}
+                    {objects.map(object => {
+                        if (object.more !== undefined) return <MoreObjects key={object.ref} count={object.more} />
+                        const before = previous ? previous.find(item => item.ref === object.ref) : null
+                        // An object that was behind a counting card is not new: objects made later were drawn already.
+                        const wasHidden = before === undefined && !!previous?.some(item => item.ref > object.ref)
+                        return <ObjectCard key={object.ref} object={object} before={wasHidden ? null : before} />
+                    })}
                 </div>
             </div>
         </section>

@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { ExecStep, HeapObject, JSValue, Scope, isHole } from '@/core/types'
-import type { Anchor, Flight, HeapItem, MemoryCell, ObjectEntry, Shown } from '@/core/stepViews/types'
+import type { Anchor, Flight, HeapItem, Layer, MemoryCell, ObjectEntry, Shown } from '@/core/stepViews/types'
 import { EMPTY_PLACE, KeptNumbers, Memory, accessorWords, classOf, errorName, formatShort, isBuiltin, isTdz, isWritten, listRowKeys, showValue, writtenObject } from '@/core/stepViews/values'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, keyLabel } from '@/core/keys'
 
@@ -183,12 +183,104 @@ export const findNeededRows = (flights: Flight[], spots: { ref: number, index: n
     return needed
 }
 
-// `needed` holds, for an object by its ref, the keys of the rows the step works with.
-export const collectObjects = (step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers, src: (node: ESTree.Node) => string, needed?: Map<number, Set<string>>): HeapItem[] => {
+// The objects a step works with or shows a link to, by their refs, the most important first:
+// the one it makes or changes, the ones a value flies to or from, the items a loop or a
+// built-in is at, the value it worked out, and the ones the variables of the calls link to.
+export const findNeededObjects = (step: ExecStep, flights: Flight[], spots: { ref: number, index: number }[], layers: Layer[]): number[] => {
     const { heap } = step.memorySnapshot
-    return Object.entries(heap)
-        .filter(([, object]) => object.type !== 'function' && !object.builtin && !writtenObject(object) && !object.made)
-        .map(([refText, object]) => {
+    const refs: number[] = []
+    const change = step.memoryChange
+    if (change.type === 'create_heap_object' || change.type === 'write_property' || change.type === 'delete_property') refs.push(change.ref)
+    if (change.type === 'write_property' && change.value.type === 'reference') refs.push(change.value.ref)
+    if (step.settled !== undefined) refs.push(step.settled)
+    for (const flight of flights) {
+        for (const anchor of [flight.from, flight.to]) if (anchor.place === 'object') refs.push(anchor.ref)
+    }
+    for (const spot of spots) {
+        const array = heap[spot.ref] as HeapObject | undefined
+        const item = array?.type === 'array' ? array.elements[spot.index] as JSValue | undefined : undefined
+        refs.push(spot.ref)
+        if (item?.type === 'reference') refs.push(item.ref)
+    }
+    const value = step.type === 'evaluated' ? topOfMemval(step) as JSValue | undefined : undefined
+    if (value?.type === 'reference') refs.push(value.ref)
+    // The call that runs comes first, and in it the variables the step reads or changes.
+    for (const layer of [...layers].reverse()) {
+        const linked = layer.memory.filter(cell => cell.ref !== undefined)
+        for (const cell of [...linked.filter(item => item.read || item.changed), ...linked]) refs.push(cell.ref as number)
+        for (const part of layer.subs) if (part.ref !== undefined) refs.push(part.ref)
+    }
+    return refs
+}
+
+// The objects stand in one column. A column that is taller than this is not drawn whole: a
+// loop that makes 40 objects, or 3,000, would shrink the code to a dot. It is counted in rows:
+// an object takes its rows, and `OBJECT_HEAD` more for its title and the gap under it.
+export const MAX_SHELF_ROWS = 30
+export const OBJECT_HEAD = 2
+// Then the column draws the objects the step needs, the most important first: the first
+// `KEPT_OBJECTS` always, the next ones while there is room, no more than `MAX_NEEDED_OBJECTS`.
+const KEPT_OBJECTS = 2
+const MAX_NEEDED_OBJECTS = 6
+// With the room that is left it draws the newest objects, then the oldest: this many at most.
+const EDGE_OBJECTS = 3
+// The most rows a column takes that is not drawn whole, when its two tallest objects have
+// `tallest` rows together: the limit, or the objects it always draws, and one small object more.
+export const getCutRows = (tallest: number) => Math.max(MAX_SHELF_ROWS, tallest + KEPT_OBJECTS * OBJECT_HEAD) + 2 * OBJECT_HEAD
+// The room such a column is given for the cards that count the objects left out: this many.
+export const CUT_GAPS = 4
+
+// Which objects of a run are drawn, in order, and where a card counts the ones left out.
+// `costs` holds the rows each object takes, `wanted` the places of the ones the step needs.
+export const pickObjects = (costs: number[], wanted: number[] = []): (number | RowGap)[] => {
+    const count = costs.length
+    if (costs.reduce((sum, cost) => sum + cost, 0) <= MAX_SHELF_ROWS) return costs.map((_, place) => place)
+    const shown = new Set<number>()
+    let spent = 0
+    const take = (place: number, isKept = false) => {
+        if (shown.has(place)) return true
+        if (!isKept && spent + costs[place] > MAX_SHELF_ROWS) return false
+        shown.add(place)
+        spent += costs[place]
+        return true
+    }
+    for (const [position, place] of [...new Set(wanted)].slice(0, MAX_NEEDED_OBJECTS).entries()) take(place, position < KEPT_OBJECTS)
+    for (let place = count - 1; place >= Math.max(0, count - EDGE_OBJECTS) && take(place); place--);
+    for (let place = 0; place < Math.min(count, EDGE_OBJECTS) && take(place); place++);
+    const places = [...shown].sort((a, b) => a - b)
+    // One small object left out takes about as much room as the card that says so: it is
+    // drawn, once.
+    let isFilled = false
+    return [...places, count].flatMap((place, position) => {
+        const from = position === 0 ? 0 : places[position - 1] + 1
+        const more = place - from
+        const fills = more === 1 && !isFilled && costs[from] <= 2 * OBJECT_HEAD
+        if (fills) isFilled = true
+        const picks = more === 0 ? [] : fills ? [from] : [{ from, more }]
+        return place === count ? picks : [...picks, place]
+    })
+}
+
+const toGapCard = (gap: RowGap): HeapItem => ({ ref: -1 - gap.from, type: 'object', entries: [], more: gap.more })
+
+// `needed` holds, for an object by its ref, the keys of the rows the step works with.
+// `wanted` lists the objects a run with very many of them draws besides the first and last.
+export const collectObjects = (step: ExecStep, before: ExecStep | undefined, numbers: KeptNumbers, src: (node: ESTree.Node) => string, needed?: Map<number, Set<string>>, wanted: number[] = []): HeapItem[] => {
+    const { heap } = step.memorySnapshot
+    const drawn = Object.entries(heap).filter(([, object]) => object.type !== 'function' && !object.builtin && !writtenObject(object) && !object.made)
+    const places = new Map<number, number>()
+    for (const ref of wanted) if (!places.has(ref)) places.set(ref, drawn.findIndex(([refText]) => Number(refText) === ref))
+    // A long object draws its edges, a row that counts the others, and the rows the step works
+    // with, each with a counting row more.
+    const costOf = (ref: number, object: HeapObject) => {
+        const rows = countRows(object)
+        const middle = Math.min(MAX_NEEDED, (needed?.get(ref)?.size ?? 0) + 1)
+        return (rows < MAX_SHOWN_ROWS ? rows : Math.min(rows, 2 * EDGE_ROWS + 1 + 2 * middle)) + OBJECT_HEAD
+    }
+    return pickObjects(drawn.map(([refText, object]) => costOf(Number(refText), object)), wanted.flatMap(ref => (places.get(ref) ?? -1) < 0 ? [] : [places.get(ref) as number]))
+        .map(place => {
+            if (typeof place !== 'number') return toGapCard(place)
+            const [refText, object] = drawn[place]
             const ref = Number(refText)
             if (object.promise) {
                 // A promise shows what became of it, not keys. It changes once: when it gets its value.

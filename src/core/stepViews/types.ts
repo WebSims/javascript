@@ -169,6 +169,9 @@ export type HeapItem = {
     from?: string
     // Set when the object is closed for changes, by Object.freeze and the like.
     locked?: 'closed' | 'sealed' | 'frozen'
+    // This card stands for objects that are not drawn, because the run has very many: how many.
+    // It has no entries, and its ref is below zero.
+    more?: number
 }
 
 // Something that waits to run later, as the stage lists it.
@@ -225,6 +228,9 @@ export type ValueChange = {
 export type ShelfLoad = {
     objects: number
     rows: number
+    // Set when the column would be too tall then, so it is not drawn whole (pickObjects): the
+    // numbers are the most room a step takes then, not what the run has.
+    isCut?: true
 }
 
 // The views of a run. The steps are read once when it is made. That gives what belongs to the

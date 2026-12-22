@@ -6,7 +6,7 @@ import { listHeapChanges } from '@/core/heapChanges'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
 import { MAX_ITEMS, Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findTargets, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
-import { collectObjects, countRows, findNeededRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
+import { CUT_GAPS, MAX_SHELF_ROWS, OBJECT_HEAD, collectObjects, getCutRows, countRows, findNeededObjects, findNeededRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepMoment, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
 import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/core/stepViews/readLines'
@@ -365,13 +365,14 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             }
         }
         const spots = findCurrentItems(reading, note)
+        const layers = reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null))
         return {
             index: step.index,
             sentence: note.sentence,
-            layers: reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null)),
+            layers,
             leaving: note.leaving,
             flights: note.flights,
-            objects: markCurrentItems(collectObjects(step, steps[step.index - 1], numbers, src, findNeededRows(note.flights, spots)), spots),
+            objects: markCurrentItems(collectObjects(step, steps[step.index - 1], numbers, src, findNeededRows(note.flights, spots), findNeededObjects(step, note.flights, spots, layers)), spots),
             output,
             kept,
             paused,
@@ -384,7 +385,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const tree: RunTree = { rootId: null, calls }
     const shelfLoads: ShelfLoad[] = []
     // The objects that stand beside the main program at the step that is read, and the rows of each.
-    let shelf = { objects: 0, rows: 0, rowsOf: new Map<number, number>() }
+    let shelf = { objects: 0, rows: 0, rowsOf: new Map<number, number>(), sizes: [] as number[] }
     // how many variables each call keeps in scopes that have ended
     const keptCells = new Map<number, number>()
     const keys: { index: number, reading: Reading }[] = []
@@ -581,7 +582,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         // The objects at their fullest. Only the objects this step made or changed are counted again.
         if (!before || heap !== before.memorySnapshot.heap) {
             const changed = before ? listHeapChanges(heap, before.memorySnapshot.heap) : null
-            if (!changed) shelf = { objects: 0, rows: 0, rowsOf: new Map() }
+            if (!changed) shelf = { objects: 0, rows: 0, rowsOf: new Map(), sizes: [] }
             for (const ref of changed ?? Object.keys(heap).map(Number)) {
                 const objectRows = countObjectRows(heap[ref], heap)
                 const counted = shelf.rowsOf.get(ref) ?? 0
@@ -589,11 +590,29 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
                 shelf.rowsOf.set(ref, objectRows)
                 shelf.objects += Number(objectRows > 0) - Number(counted > 0)
                 shelf.rows += objectRows - counted
+                // how many objects have each number of rows (an object draws 21 rows at most)
+                shelf.sizes[counted] = (shelf.sizes[counted] ?? 0) - 1
+                shelf.sizes[objectRows] = (shelf.sizes[objectRows] ?? 0) + 1
             }
-            const { objects, rows } = shelf
+            let { objects, rows } = shelf
+            // A column that would be too tall is not drawn whole (pickObjects): it gets the
+            // room its steps take at most, with the cards that count the objects left out.
+            const isCut = rows + objects * OBJECT_HEAD > MAX_SHELF_ROWS
+            if (isCut) {
+                // the rows of its two tallest objects
+                let tallest = 0
+                let second = 0
+                for (let size = shelf.sizes.length - 1; size > 0 && second === 0; size--) {
+                    const count = shelf.sizes[size] ?? 0
+                    if (count > 0 && tallest === 0) tallest = size
+                    if (count > 1 || (count > 0 && size < tallest)) second = size
+                }
+                rows = getCutRows(tallest + second)
+                objects = 1 + CUT_GAPS
+            }
             const last = shelfLoads[shelfLoads.length - 1]
-            if (last && last.objects === objects) last.rows = Math.max(last.rows, rows)
-            else if (objects > 0) shelfLoads.push({ objects, rows })
+            if (last && last.objects === objects && !last.isCut === !isCut) last.rows = Math.max(last.rows, rows)
+            else if (objects > 0) shelfLoads.push(isCut ? { objects, rows, isCut } : { objects, rows })
         }
     }
     seen = null
