@@ -1,0 +1,125 @@
+import * as ESTree from 'estree'
+import { JSValue } from '@/core/types'
+import { MAX_QUOTE, RangedNode, rangeKey } from '@/core/stepViews/code'
+import { findRow } from '@/core/stepViews/memory'
+import { Moment, Tools } from '@/core/stepViews/reading'
+import { formatHeld, isFunctionValue } from '@/core/stepViews/values'
+import { listAll, namePlaces } from '@/core/stepViews/words'
+
+// A method that changes the array it is called on, like push, pop or sort. "list.push(4) is 3."
+// is true, but it is not what the line is for. The sentence says what happens to the array, and
+// a value that goes in flies from the code to its row.
+
+// The built-ins that change the array they are called on.
+export const CHANGES_ARRAY = ['push', 'pop', 'shift', 'unshift', 'sort', 'reverse', 'splice', 'fill', 'copyWithin'].map(method => `Array.prototype.${method}`)
+
+// More values than this do not fly into the array one by one.
+const MAX_FLIGHTS = 4
+
+// Longer than this, the values are counted, not spelled out.
+const MAX_ITEMS_TEXT = 40
+
+const countItems = (count: number) => count === 1 ? '1 item' : `${count} items`
+
+// A whole number given to the call, like the 1 of `list.splice(1, 2)`. null when it is not known.
+const readNumber = (argument: ESTree.Node | undefined, { src }: Tools, { frame }: Moment): number | null => {
+    if (!argument) return null
+    const text = frame.subs.get(rangeKey((argument as RangedNode).range))?.text ?? src(argument)
+    return /^-?\d+$/.test(text) ? Number(text) : null
+}
+
+// Returns false when the step is not such a change. `hint` is what the sentence of a sort has to
+// add, see hints.ts.
+export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallExpression, written: string, isAlone: boolean, hint: string): boolean => {
+    const { src, show } = tools
+    const { step, before, frame, memory, heap, value, valueText, note } = moment
+    const name = step.nativeCall ?? ''
+    const { callee } = call
+    if (!name.startsWith('Array.prototype.') || callee.type !== 'MemberExpression' || callee.object.type === 'Super') return false
+    const method = name.slice('Array.prototype.'.length)
+    if (callee.computed || callee.property.type !== 'Identifier' || callee.property.name !== method) return false
+    const ref = frame.subs.get(rangeKey((callee.object as RangedNode).range))?.ref
+    const array = ref !== undefined ? heap[ref] : undefined
+    const old = ref !== undefined ? before?.memorySnapshot.heap[ref] : undefined
+    if (ref === undefined || array?.type !== 'array' || old?.type !== 'array') return false
+
+    const ownerCode = src(callee.object)
+    // An array that has no name, like `[3, 1].sort()`, is not spelled out twice.
+    const isNamed = callee.object.type === 'Identifier' || callee.object.type === 'MemberExpression' || callee.object.type === 'ThisExpression'
+    const owner = isNamed && ownerCode.length <= MAX_QUOTE / 2 ? ownerCode : 'the array'
+    const does = written.length <= MAX_QUOTE ? written : method
+    const was = old.elements.length
+    const now = array.elements.length
+    const sayItems = (items: JSValue[]) => {
+        const text = listAll(items.map(item => formatHeld(item, heap)))
+        return text.length <= MAX_ITEMS_TEXT ? text : items.length === 1 ? 'the new item' : `${items.length} new items`
+    }
+    // The values that went in fly from where the code gives them to their rows.
+    const fly = (items: JSValue[], from: number) => {
+        const given = call.arguments.slice(call.arguments.length - items.length)
+        if (items.length > MAX_FLIGHTS || given.length !== items.length || call.arguments.some(item => item.type === 'SpreadElement')) return
+        items.forEach((item, index) => {
+            const to = findRow(memory, ref, from + index)
+            if (!to || isFunctionValue(item, heap)) return
+            note.flights.push({ kind: 'write', ...show(item, memory), from: { layerId: frame.id, place: 'code', range: (given[index] as RangedNode).range }, to })
+        })
+    }
+    // What a sort or a reverse adds: the array has no copy. An array without a name shows how it is now.
+    const sameArray = !isNamed ? `: ${valueText}.` : isAlone ? '. No new array is made.' : '. It gives back the same array, not a copy.'
+
+    switch (method) {
+        case 'push':
+        case 'unshift': {
+            if (now <= was) return false
+            const isPush = method === 'push'
+            const added = isPush ? array.elements.slice(was) : array.elements.slice(0, now - was)
+            const after = isAlone ? `It now has ${countItems(now)}.` : `It gives back the new length, ${valueText}, not the array.`
+            note.sentence = `${does} adds ${sayItems(added)} to the ${isPush ? 'end' : 'start'} of ${owner}. ${after}`
+            fly(added, isPush ? was : 0)
+            return true
+        }
+        case 'pop':
+        case 'shift': {
+            const side = method === 'pop' ? 'last' : 'first'
+            if (was === 0) {
+                note.sentence = `${isNamed ? owner : 'The array'} is empty, so ${method}() takes nothing out. It gives back undefined.`
+                return true
+            }
+            if (now !== was - 1) return false
+            const isShort = valueText.length <= MAX_ITEMS_TEXT
+            if (!isAlone) {
+                note.sentence = `${does} takes the ${side} item out of ${owner} and gives it back${isShort ? `: ${valueText}` : ''}.`
+                return true
+            }
+            const left = now === 0 ? `${owner} is empty now.` : `${countItems(now)} ${now === 1 ? 'is' : 'are'} left.`
+            note.sentence = `${does} takes the ${side} item${isShort ? `, ${valueText},` : ''} out of ${owner}. ${left}`
+            return true
+        }
+        case 'sort':
+            note.sentence = `${does} puts the items of ${owner} in order${hint || sameArray}`
+            return true
+        case 'reverse':
+            note.sentence = `${does} turns the order of ${owner} around${sameArray}`
+            return true
+        case 'splice': {
+            const taken = value?.type === 'reference' ? heap[value.ref] : undefined
+            const removed = taken?.type === 'array' ? taken.elements.length : 0
+            const inserted = now - was + removed
+            if (removed === 0 && inserted <= 0) return false
+            const given = readNumber(call.arguments[0], tools, moment)
+            const start = given === null ? null : given < 0 ? Math.max(was + given, 0) : Math.min(given, was)
+            const added = start === null ? [] : array.elements.slice(start, start + inserted)
+            const items = start === null ? countItems(inserted) : sayItems(added)
+            const where = start === null ? '' : ` at ${namePlaces(start, start + removed - 1)}`
+            const takes = start === null ? `takes ${countItems(removed)} out of ${owner}` : `takes the ${removed === 1 ? 'item' : 'items'}${where} out of ${owner}`
+            const back = isAlone || removed === 0 ? '' : ` It gives back what it took out, as a new array: ${valueText}.`
+            if (inserted === 0) note.sentence = `${does} ${takes}.${back}`
+            else if (removed === 0) note.sentence = `${does} puts ${items} into ${owner}${start === null ? '' : ` at place ${start}`}.`
+            else note.sentence = `${does} ${takes} and puts ${items} ${start === null ? 'in' : 'there'}.${back}`
+            if (start !== null) fly(added, start)
+            return true
+        }
+        default:
+            return false
+    }
+}

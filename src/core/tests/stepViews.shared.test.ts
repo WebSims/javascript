@@ -27,7 +27,7 @@ describe('two names for one object', () => {
 
     it('says so for a built-in that changes an array', () => {
         const sentences = sentencesOf('const list = [1]\nconst same = list\nsame.push(2)')
-        expect(sentences).toContain('same.push(2) is 2. list links to the same array, so it changes too.')
+        expect(sentences).toContain('same.push(2) adds 2 to the end of same. It now has 2 items. list links to the same array, so it changes too.')
     })
 
     it('does not say it for this: the method works on the object it was called on', () => {
@@ -63,7 +63,7 @@ describe('copies', () => {
     it('says that structuredClone shares nothing', () => {
         const sentences = sentencesOf('const user = { tags: ["admin"] }\nconst deep = structuredClone(user)\ndeep.tags.push("guest")')
         expect(sentences).toContain('structuredClone(user) makes a full copy: { tags: […] }. The copy shares nothing with the first one.')
-        expect(sentences).toContain('deep.tags.push("guest") is 2.')
+        expect(sentences).toContain('deep.tags.push("guest") adds "guest" to the end of deep.tags. It now has 2 items.')
     })
 })
 

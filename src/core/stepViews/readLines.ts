@@ -2,7 +2,7 @@ import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
-import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
+import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, namePlaces } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/stepViews/reading'
@@ -13,6 +13,7 @@ import { explainError, suggestBuiltinKey, suggestKey, suggestName } from '@/core
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
 import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
+import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -475,12 +476,6 @@ const readMember = (tools: Tools, moment: Moment) => {
     }
 }
 
-// The places from `from` up to `to`, as a sentence names them: "place 3", "places 3 and 4", "places 3 to 6".
-const namePlaces = (from: number, to: number) =>
-    from === to ? `place ${from}` : `places ${from} ${to === from + 1 ? 'and' : 'to'} ${to}`
-
-// What a write to an array does to its length, in words: a write past the end leaves empty
-// places before it, a new length makes the array longer or cuts it. '' when the length stays.
 const describeResize = (change: ExecStep['memoryChange'], moment: Moment): string => {
     const { heap, before } = moment
     if (change.type !== 'write_property') return ''
@@ -699,11 +694,15 @@ const readValue: Reader = (tools, moment) => {
     const box = step.nativeCall ? step.consoleAdded?.find(entry => entry.type === 'dialog') : undefined
     const dialog = box ? readDialog(box) : null
 
+    // A built-in that changed an object, like `list.push(4)` or `ages.set("Ana", 9)`.
+    const isChanger = !!step.nativeCall && isCall && (step.memoryChange.type === 'write_property' || step.memoryChange.type === 'delete_property' || CHANGES_ARRAY.includes(step.nativeCall))
+
     // Plain values stay as written. An assignment stays too: only its right side turns into a value.
     // console.log(…) stays too: what it prints goes to the screen, not into the code.
-    // So do `count++` and `delete user.age` on a line of their own: nothing uses their value.
+    // So do `count++`, `delete user.age` and `list.push(4)` on a line of their own: nothing uses their value.
     const staysAsCode = expression.type === 'Literal' || expression.type === 'AssignmentExpression' || isPrint || dialog?.[1] === 'alert'
         || ((expression.type === 'UpdateExpression' || (expression.type === 'UnaryExpression' && expression.operator === 'delete')) && isOnItsOwn(frame, node.range))
+        || (isChanger && isOnItsOwn(frame, node.range))
     if (!staysAsCode && ((!isFunction && !builtIn) || isCall || expression.type === 'NewExpression')) {
         setSub(frame, node.range, show(value, memory))
     }
@@ -727,10 +726,12 @@ const readValue: Reader = (tools, moment) => {
         if (isError) note.sentence = `A new error object is made: ${valueText}.`
         else if (!readNative(tools, moment, before)) {
             const said = describeNative(step.nativeCall, before, valueText)
-            note.sentence = said ?? describeAnswer(expression, before, valueText, src)
             // A plain "… is …" can say why the answer is not what the code seems to ask for.
             const hint = said === null && expression.type === 'CallExpression' ? explainNative(readAnswer(tools, moment, expression)) : ''
-            if (hint) note.sentence = note.sentence.replace(/\.$/, hint)
+            if (said !== null || expression.type !== 'CallExpression' || !readArrayChange(tools, moment, expression, before, isOnItsOwn(frame, node.range), hint)) {
+                note.sentence = said ?? describeAnswer(expression, before, valueText, src)
+                if (hint) note.sentence = note.sentence.replace(/\.$/, hint)
+            }
         }
         note.sentence += describeSkipped(expression, moment)
         // A built-in like push changed an object that another name leads to as well.
