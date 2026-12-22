@@ -499,8 +499,10 @@ export const readScopeClosing: Reader = (tools, moment) => {
             }
         }
         release(caller)
-        caller.endedBare = isBare && !finished.calledBy && !finished.made && !finished.accessor && !isPausable && !finished.isAsync
-            ? { name: functionOf(finished.title), missedNew: finished.missedNew, returns: tools.deciders.returns.get(finished.codeRange[1]) }
+        // A `return` with no value ends the call like the end of its code does: with no answer.
+        const isEmpty = !!finished.returnedNothing && step.bubbleUp === 'return'
+        caller.endedBare = (isBare || isEmpty) && !finished.calledBy && !finished.made && !finished.accessor && !isPausable && !finished.isAsync
+            ? { name: functionOf(finished.title), missedNew: finished.missedNew, returns: isEmpty ? 'empty' : tools.deciders.returns.get(finished.codeRange[1]) }
             : undefined
         const isLost = isBare && tools.deciders.chained.has(finished.codeRange[1]) && !tools.deciders.returns.has(finished.codeRange[1])
         const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? moment.valueText, isLost)
@@ -532,7 +534,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
                     : (finished.compare && step.bubbleUp !== 'throw' ? describeCompareEnd(finished.compare, finished.title, value, finished.result ?? moment.valueText) : null)
                         ?? `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${finished.calledBy}.`
         } else {
-            note.sentence = gaveBack
+            note.sentence = gaveBack && !isEmpty
                 ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${nameOf(caller)}.`
                 : step.bubbleUp === 'throw'
                     ? `The error ends ${finished.title} and goes back to ${nameOf(caller)}.`

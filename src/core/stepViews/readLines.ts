@@ -1209,7 +1209,8 @@ const readValue: Reader = (tools, moment) => {
             ? `Back in ${nameOf(frame)}: ${before} is done. It gives nothing back.`
             : bare.missedNew ? `${before} gives undefined: without new, no object is made.`
                 : bare.returns === 'inner' ? `${before} gives undefined: the return inside belongs to the inner function, not to ${bare.name}.`
-                    : bare.returns === 'own' ? `${before} gives undefined: ${bare.name} ended without running a return.`
+                    : bare.returns === 'empty' ? `${before} gives undefined: ${bare.name} stopped at a return with no value.`
+                        : bare.returns === 'own' ? `${before} gives undefined: ${bare.name} ended without running a return.`
                         : `${before} gives undefined, because ${bare.name} has no return.`
     } else if (expression.type === 'CallExpression' && expression.callee.type === 'Super') {
         // super(...) on a line of its own gives no answer the line uses: it filled the new object.
@@ -1334,7 +1335,9 @@ const explainPlain = ({ src }: Tools, { node, frame, value }: Moment): string =>
         const side = sideOf(frame, expression.argument)
         const held = frame.subs.get(rangeKey((expression.argument as RangedNode).range))?.text ?? src(expression.argument)
         if (!side || side.type === 'boolean' || value?.type !== 'primitive' || held.length > MAX_QUOTE / 2) return ''
-        return `: ${held} counts as ${value.value ? 'false' : 'true'}, and ! turns that around.`
+        // an object is said as what it is, not by the word on its badge
+        const named = side.type === 'object' ? 'an object' : side.type === 'array' ? 'an array' : side.type === 'function' ? 'a function' : held
+        return `: ${named} counts as ${value.value ? 'false' : 'true'}, and ! turns that around.`
     }
     if (expression.type === 'LogicalExpression' && expression.left.type === 'Literal' && value) {
         const left = src(expression.left)
@@ -1403,11 +1406,16 @@ export const readExecuted: Reader = (tools, moment) => {
         // a return inside a finally puts an end to an error on its way out
         frame.failedAt = undefined
         frame.status = 'returning'
-        frame.result = moment.valueText
-        frame.resultShown = show(value, memory)
-        noteType(frame.resultShown.type)
+        // `return` with nothing after it only stops the function: there is no answer to show.
+        frame.returnedNothing = !statement.argument && frame.id !== 0
+        if (!frame.returnedNothing) {
+            frame.result = moment.valueText
+            frame.resultShown = show(value, memory)
+            noteType(frame.resultShown.type)
+        }
         frame.resultRange = statement.argument ? (statement.argument as RangedNode).range : undefined
-        note.sentence = frame.id === 0 ? `Give back ${moment.valueText}.` : `${frame.title} is done. It gives back ${moment.valueText}.`
+        note.sentence = frame.id === 0 ? `Give back ${moment.valueText}.`
+            : frame.returnedNothing ? `${frame.title} stops here. It gives nothing back.` : `${frame.title} is done. It gives back ${moment.valueText}.`
         // `else { return false }` inside a loop: no round but the first ever runs
         const around = frame.loops?.[frame.loops.length - 1]
         if (around && endsInOneRound(around.node)) note.sentence += ' Careful: every path through the loop ends with a return, so it never gets to a second round.'

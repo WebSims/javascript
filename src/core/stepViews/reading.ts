@@ -58,7 +58,9 @@ export type FrameState = {
     // undefined, and the step that reads the answer says why. Gone after that step.
     // `missedNew`: the function builds an object on `this`, and was called without `new`.
     // `returns`: where the returns with a value stand in its code, when it has any.
-    endedBare?: { name: string, missedNew?: boolean, returns?: 'own' | 'inner' }
+    endedBare?: { name: string, missedNew?: boolean, returns?: 'own' | 'inner' | 'empty' }
+    // This call ended at a `return` with no value after it.
+    returnedNothing?: boolean
     // The inputs of this call that the call gave no value for: they are undefined.
     missing?: string[]
     // The inputs that take the value after their = (`b = 10`): the call gave none, or gave

@@ -32,10 +32,10 @@ describe('a function without a return', () => {
         expect(sentences.join(' ')).not.toContain('undefined')
     })
 
-    it('says nothing new for a return, with or without a value', () => {
+    it('says nothing new for a return with a value, and names a return with no value', () => {
         const sentences = sentencesOf('function one() {\n  return 1\n}\nfunction none() {\n  return\n}\nconst a = one()\nconst b = none()\n')
         expect(sentences).toContain('Back in the main program: one() is replaced by its answer, 1.')
-        expect(sentences).toContain('Back in the main program: none() is replaced by its answer, undefined.')
+        expect(sentences).toContain('none() gives undefined: none stopped at a return with no value.')
     })
 
     it('does not carry over to a later call that does return', () => {

@@ -84,8 +84,9 @@ const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) 
             </span>
         )
     }
-    if (layer.status === 'done' || isOver) {
-        return <span className='rounded-full bg-white/90 px-3 py-0.5 text-sm font-semibold text-slate-800'>finished</span>
+    // a call that ends without an answer (no return, or a return with no value) says so at once
+    if (layer.status === 'done' || isOver || layer.status === 'returning') {
+        return <span data-finished='' className='rounded-full bg-white/90 px-3 py-0.5 text-sm font-semibold text-slate-800'>finished</span>
     }
     if (layer.status === 'waiting') {
         return <span className='rounded-full bg-amber-300 px-3 py-0.5 text-sm font-semibold text-amber-950'>waiting</span>
