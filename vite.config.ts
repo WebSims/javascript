@@ -73,6 +73,8 @@ export default defineConfig({
             { name: 'shims', test: /node_modules[\\/](vite-plugin-node-polyfills|buffer|process|base64-js|ieee754)[\\/]/, priority: 40 },
             { name: 'parser', test: /node_modules[\\/]hermes-(parser|estree)[\\/]/, priority: 30 },
             { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/, priority: 20 },
+            // the code editor: loaded after the page, and the same from release to release
+            { name: 'codemirror', test: /node_modules[\\/](@codemirror|@lezer|@marijn|style-mod|w3c-keyname|crelt)[\\/]/, priority: 10 },
           ],
         },
       },

@@ -1,17 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { editor as MonacoEditor } from 'monaco-editor'
-import type * as MonacoType from 'monaco-editor'
+import { StateEffect } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
 
 type EditorLeaveProps = {
-    editor: MonacoEditor.IStandaloneCodeEditor
-    monaco: typeof MonacoType
+    view: EditorView
 }
-
-// What the screen reader says when the editor gets the focus.
-export const EDITOR_LABEL = 'Code editor. Tab indents the code here. To leave the editor, press Escape, then Tab.'
-
-// Esc keeps its own jobs in the editor (close a list, drop a selection) while one of these is true.
-const ESCAPE_IS_FREE = '!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible && !renameInputVisible && !inSnippetMode && !editorHasSelection && !editorHasMultipleSelections && !markersNavigationVisible'
 
 // true while the last thing the person used was the Tab key, not the mouse or a finger
 let isTabbing = false
@@ -23,34 +16,44 @@ if (typeof window !== 'undefined') {
 // In the editor the Tab key indents the code, so the keyboard alone could not get past the
 // editor to the rest of the page. Esc lets go: the next Tab moves on. A note says so when the
 // focus came in with Tab.
-const EditorLeave = ({ editor, monaco }: EditorLeaveProps) => {
+const EditorLeave = ({ view }: EditorLeaveProps) => {
     const [note, setNote] = useState<'held' | 'free' | null>(null)
 
     useEffect(() => {
-        const action = editor.addAction({
-            id: 'websims.leave',
-            label: 'Let the Tab key leave the editor',
-            keybindings: [monaco.KeyCode.Escape],
-            precondition: ESCAPE_IS_FREE,
-            run: () => {
-                editor.updateOptions({ tabFocusMode: true })
-                setNote('free')
-            },
-        })
-        const focus = editor.onDidFocusEditorText(() => {
-            if (isTabbing) setNote('held')
-        })
         // Tab indents again, and the note goes: on leaving, on typing, on a click in the code
         const reset = () => {
-            editor.updateOptions({ tabFocusMode: false })
+            view.setTabFocusMode(false)
             setNote(null)
         }
-        const listeners = [action, focus, editor.onDidBlurEditorText(reset), editor.onDidChangeModelContent(reset), editor.onMouseDown(reset)]
-        return () => {
-            listeners.forEach(listener => listener.dispose())
-            editor.updateOptions({ tabFocusMode: false })
+        const handleFocus = () => {
+            if (isTabbing) setNote('held')
         }
-    }, [editor, monaco])
+        view.dispatch({
+            effects: StateEffect.appendConfig.of([
+                // Added last, so Esc keeps its own jobs first: close a list, drop a selection,
+                // close the search.
+                keymap.of([{
+                    key: 'Escape',
+                    run: () => {
+                        view.setTabFocusMode(true)
+                        setNote('free')
+                        return true
+                    },
+                }]),
+                EditorView.updateListener.of(update => {
+                    if (update.docChanged) reset()
+                }),
+            ]),
+        })
+        view.contentDOM.addEventListener('focus', handleFocus)
+        view.contentDOM.addEventListener('blur', reset)
+        view.dom.addEventListener('mousedown', reset)
+        return () => {
+            view.contentDOM.removeEventListener('focus', handleFocus)
+            view.contentDOM.removeEventListener('blur', reset)
+            view.dom.removeEventListener('mousedown', reset)
+        }
+    }, [view])
 
     return (
         <p role='status' className='pointer-events-none absolute bottom-3 right-4 z-10 max-w-[calc(100%-2rem)] rounded-md bg-slate-800 px-2.5 py-1.5 text-xs text-white shadow-sm empty:hidden'>

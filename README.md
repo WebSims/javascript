@@ -87,7 +87,7 @@ const views = createStepViews(steps, code)
 | `src/core` | The engine. `index.ts` is its way in, `types.ts` holds its types. Inside: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`, `promises.ts` (promises, async functions, timers and the event loop), and `stepViews/` and `runTree.ts`, which shape steps for the screen. |
 | `src/components/stage` | Run mode: canvas, cards, memory, flights, camera, sound |
 | `src/components/code-view` | Code drawn as parts, one component per kind of part |
-| `src/components/code-editor` | The Monaco editor |
+| `src/components/code-editor` | The code editor (CodeMirror) |
 | `src/components/simulator` | The player and the cheat sheet. `player/steps.ts` gives each kind of step its name and colour. |
 | `src/components/learn` | The lesson screen: coach, questions, feedback, "Your turn" |
 | `src/lessons` | The lessons themselves, their questions and the learner's progress |
@@ -124,4 +124,4 @@ Every pull request ends with a version commit made by `npm version patch`, `mino
 
 ## Built with
 
-React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, Monaco, hermes-parser, GSAP, kokoro-js, Vitest.
+React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, CodeMirror, hermes-parser, GSAP, kokoro-js, Vitest.
