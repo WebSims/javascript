@@ -103,6 +103,11 @@ export const WORDS: Record<string, Word[]> = {
         { name: 'dot notation', means: 'Reading a property with a dot: `pet.age`.' },
         { name: 'nested', means: 'One thing inside another: an object in an array, an `if` in a loop.' },
     ],
+    methods: [
+        { name: 'this', means: 'Inside a method: the object the method was called on.' },
+        { name: 'receiver', means: 'The object before the dot in a method call: `jar` in `jar.add(3)`.' },
+        { name: 'method shorthand', means: 'Writing a method in an object without the word `function`: `add(n) { }`.' },
+    ],
     nothing: [
         { name: 'undefined', means: 'The value for "nothing there": a property that is missing, a function without `return`.' },
         { name: 'TypeError', means: 'The error for using a value in a way it can\'t be used, like reading a property of `undefined`.' },

@@ -1552,6 +1552,98 @@ let winner = youngest.name
     },
 }
 
+const METHODS: Lesson = {
+    id: 'methods',
+    title: 'Objects that do things',
+    summary: 'Give an object its own function, and meet the word this.',
+    words: ['method', 'this'],
+    code: `let jar = {
+  coins: 2,
+  add(n) {
+    this.coins = this.coins + n
+  }
+}
+let box = { coins: 9, add: jar.add }
+jar.add(3)
+box.add(3)
+let first = jar.coins
+let second = box.coins
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'An object can hold more than details. It can hold a function too. A function that lives in an object is called a **method**.',
+        },
+        {
+            at: { on: 'let box = { coins: 9, add: jar.add }' },
+            say: 'The object `jar` is made. It has a detail, `coins`, and a method, `add`. Inside the method stands a new word: `this`. The second object, `box`, borrows the same method from `jar`.',
+        },
+        {
+            at: { on: 'jar.add(3)' },
+            say: 'A method is called with a dot, like `push` on a list. This time the method is our own.',
+            question: {
+                kind: 'line',
+                ask: 'Which line will the computer run next?',
+                why: 'A method is a function. The call jumps to its code: the line inside `add`. The 3 goes into `n`.',
+            },
+        },
+        {
+            at: { on: 'this.coins = this.coins + n' },
+            say: 'A card is open for the call, with 3 in `n`. The line uses the word `this` twice.',
+            question: {
+                kind: 'choice',
+                ask: 'Which object does the word `this` stand for here?',
+                choices: ['jar', 'box', 'add'],
+                answer: 'jar',
+                why: '`this` is the object **before the dot** in the call. The call was `jar.add(3)`, so `this` is `jar`. The line adds 3 to the coins of `jar`.',
+            },
+        },
+        {
+            at: { on: 'box.add(3)' },
+            say: 'The coins of `jar` went from 2 to 5. Now the same method is called once more, with `box` before the dot.',
+            question: {
+                kind: 'boxes',
+                ask: 'What will `first` and `second` hold at the end?',
+                boxes: ['first', 'second'],
+                extras: ['8', '9'],
+                at: 'end',
+                why: 'The method is the same, but the call is `box.add(3)`. So now `this` is `box`: its 9 turns into 12. Nothing touches `jar`, so it keeps its 5.',
+            },
+        },
+        {
+            at: { on: 'let first = jar.coins' },
+            say: 'One method worked on two objects. The word `this` is not fixed when the method is written. Every call fills it in again.',
+        },
+        {
+            at: 'end',
+            say: 'With methods, an object keeps its details and the code that changes them in one place.',
+        },
+    ],
+    learned: [
+        'A **method** is a function that lives in an object.',
+        'Call it with a dot: `jar.add(3)`.',
+        'Inside a method, `this` is the object before the dot in the call.',
+        'The same method can work on different objects.',
+    ],
+    challenge: {
+        task: 'Finish the method `fall`. Each call takes one life from the cat. Make `count` end as 7.',
+        hint: 'Inside the method, the cat is `this`. So its lives are `this.lives`.',
+        goal: { variable: 'count', equals: '7' },
+        template: `let cat = {
+  lives: 9,
+  fall() {
+    ___
+  }
+}
+cat.fall()
+cat.fall()
+let count = cat.lives
+`,
+        tiles: ['lives - 1', 'this.lives', 'lives', '=', 'this.lives - 1'],
+        answer: ['this.lives', '=', 'this.lives - 1'],
+    },
+}
+
 const NOTHING: Lesson = {
     id: 'nothing',
     title: 'Nothing there',
@@ -2232,7 +2324,7 @@ export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], reading: VALUES_READING, puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
     { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, CHAINS, LOOPS, REMAINDER, WHILE, BREAK], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
-    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, STRINGS, OBJECTS, RECORDS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
+    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, STRINGS, OBJECTS, RECORDS, METHODS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
     { id: 'together', title: 'Going deeper', summary: 'Errors you catch, functions that remember, and functions that call themselves.', lessons: [CATCH, CLOSURES, RECURSION], reading: DEEPER_READING, puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
 ]
