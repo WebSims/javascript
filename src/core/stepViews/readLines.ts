@@ -1,8 +1,8 @@
 import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, readDialog } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
+import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
-import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, namePlaces } from '@/core/stepViews/words'
+import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/stepViews/reading'
@@ -15,6 +15,7 @@ import { describeHeld, describeSameLink, describeSharedChange, describeSpread } 
 import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
+import { describeTaken, findPlace, followPlace } from '@/core/stepViews/readPatterns'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -22,9 +23,9 @@ import { describeItemsAnswer } from '@/core/stepViews/readItems'
 // The for...of loop that gives this variable its value each round, when the call is in one.
 const findLoopOf = (frame: FrameState, left: ESTree.Node) => [...(frame.loops ?? [])].reverse().find(loop => (loop.node.type === 'ForOfStatement' || loop.node.type === 'ForInStatement') && loop.node.left === left)
 
-// Where the item of this round of a for...of loop comes from: the item of the array the loop
-// goes through, when that array is in a variable and still holds the item there.
-const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory'], written: JSValue) => {
+// The array a for...of loop goes through, when that array is in a variable, and the place of
+// the item of this round.
+const findLoopArray = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory']) => {
     if (loop.node.type !== 'ForOfStatement') return null
     const { right } = loop.node
     if (right.type !== 'Identifier') return null
@@ -32,7 +33,17 @@ const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Mo
     const list = scope?.variables[right.name].value
     const array = list?.type === 'reference' ? memory.heap[list.ref] : undefined
     const index = loop.rounds - 1
-    if (list?.type !== 'reference' || array?.type !== 'array') return null
+    if (list?.type !== 'reference' || array?.type !== 'array' || index >= array.elements.length) return null
+    return { list, array, index, name: right.name }
+}
+
+// Where the item of this round of a for...of loop comes from: the item of the array the loop
+// goes through, when that array is in a variable and still holds the item there.
+const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory'], written: JSValue) => {
+    const at = findLoopArray(loop, memory)
+    if (!at || loop.node.type !== 'ForOfStatement') return null
+    const { list, array, index, name } = at
+    const right = { name }
     // A for await loop hands over what a promise in the array was fulfilled with.
     const held = array.elements[index] as JSValue | undefined
     const state = loop.node.await && held?.type === 'reference' ? memory.heap[held.ref]?.promise : undefined
@@ -81,6 +92,15 @@ export const readExecuting: Reader = (tools, moment) => {
         const declarator = statement.declarations[index]
         const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
         note.sentence = (declarator?.init ? `Next: put ${describeRightSide(declarator.init, src)} in ${name}.` : `Next: create ${name}.`) + exportNote
+        // `const { name, age } = user`: the names take their values out of the object.
+        const taken = declarator && declarator.id.type !== 'Identifier' ? listPatternNames(declarator.id) : []
+        if (declarator && taken.length > 0) {
+            const written = declarator.init ? src(declarator.init) : ''
+            const loop = findLoopOf(frame, statement)
+            const source = !declarator.init ? `the ${(loop?.rounds ?? 1) > 1 ? 'next' : 'first'} item${loop?.node.type === 'ForOfStatement' && loop.node.right.type === 'Identifier' ? ` of ${loop.node.right.name}` : ''}`
+                : written.length <= MAX_QUOTE ? written : nameLongCode(declarator.init) ?? 'the right side'
+            note.sentence = `Next: take ${listAll(taken)} out of ${source}.${exportNote}`
+        }
     } else if (statement.type === 'IfStatement') {
         // An if written right after an else is the next question of the same chain.
         const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
@@ -821,6 +841,11 @@ const readValue: Reader = (tools, moment) => {
         const held = formatHeld(value, heap)
         const change = step.memoryChange
         note.sentence = `${src(expression.left)} now holds ${held}.${describeResize(change, moment)}`
+        // `[a, b] = [b, a]`: every name of the pattern gets its value in this one step.
+        const taken = expression.left.type === 'ArrayPattern' || expression.left.type === 'ObjectPattern' ? listPatternNames(expression.left) : []
+        if (taken.length > 0) {
+            note.sentence = `${listAll(taken.map(name => `${name} now holds ${formatHeld(memory.scopes[findScopeIndexOf(memory.scopes, name)]?.variables[name]?.value, heap)}`))}.`
+        }
         if (expression.operator === '=' && expression.left.type === 'Identifier' && change.type === 'write_variable') {
             note.sentence = warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)
         } else if (expression.operator === '=' && expression.left.type === 'MemberExpression' && change.type === 'write_property') {
@@ -960,6 +985,37 @@ export const readExecuted: Reader = (tools, moment) => {
                 from: { layerId: frame.id, place: 'code', range: (declarator.init as RangedNode).range },
                 to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId },
             })
+        }
+        // A name of a pattern, like the `age` of `const { name, age } = user`.
+        const taker = declarator ? undefined : statement.declarations.find(item => item.id.type !== 'Identifier' && findPlace(item.id, variableName))
+        const place = taker ? findPlace(taker.id, variableName) : null
+        if (taker?.init && place) {
+            const init = taker.init as RangedNode
+            const from = frame.subs.get(rangeKey(init.range))
+            const spot = followPlace(place, from?.ref !== undefined ? { type: 'reference', ref: from.ref } : undefined, heap)
+            const isNamed = init.type === 'Identifier' || init.type === 'MemberExpression' || init.type === 'ThisExpression'
+            note.sentence = describeTaken(variableName, formatHeld(written, heap), place, isNamed ? tools.src(init) : null, !!spot && spot.found === undefined, spot ? heap[spot.ref].type === 'array' ? 'array' : 'object' : undefined)
+            // The value comes out of its row.
+            const row = spot && isSameValue(spot.found, written) ? findRow(memory, spot.ref, spot.key) : null
+            if (row && ownerId !== undefined && !isFunctionValue(written, heap)) {
+                note.flights.push({ kind: 'write', ...show(written, memory), from: row, to: { layerId: ownerId, place: 'memory', name: variableName, scope: scopeId } })
+            }
+        } else if (taker) {
+            // The head of a for...of loop: one step gives every name its part of the item.
+            const round = findLoopOf(frame, statement)
+            const parts = listPatternNames(taker.id).map(name => `${name} gets ${formatHeld(scopeId === undefined ? undefined : findVariable(memory, scopeId, name), heap)}`)
+            const at = round ? findLoopArray(round, memory) : null
+            note.sentence = `From the ${(round?.rounds ?? 1) > 1 ? 'next' : 'first'} item${at ? ` of ${at.name}` : ''}, ${listAll(parts)}.`
+            if (round && at) round.item = { ref: at.list.ref, index: at.index }
+            // Each value comes out of its row of the item (at most 4 fly).
+            for (const name of at ? listPatternNames(taker.id).slice(0, 4) : []) {
+                const part = findPlace(taker.id, name)
+                const spot = part && at && followPlace(part, at.array.elements[at.index] as JSValue, heap)
+                const held = scopeId === undefined ? undefined : findVariable(memory, scopeId, name)
+                const row = spot && held && isSameValue(spot.found, held) ? findRow(memory, spot.ref, spot.key) : null
+                if (!row || !held || ownerId === undefined || isFunctionValue(held, heap)) continue
+                note.flights.push({ kind: 'write', ...show(held, memory), from: row, to: { layerId: ownerId, place: 'memory', name, scope: scopeId } })
+            }
         }
         // The variable of a for...of loop gets the item of this round: it comes out of the array.
         const loop = declarator && !declarator.init ? findLoopOf(frame, statement) : undefined
