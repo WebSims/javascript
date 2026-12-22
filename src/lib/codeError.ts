@@ -1,5 +1,6 @@
 import { Place, findOpenBracket, isClosed } from '@/lib/codeBrackets'
 import { findSlip, readInside } from '@/lib/codeSlips'
+import { findOtherLanguage } from '@/lib/otherLanguage'
 
 // What the parser says about a mistake in the code, read into parts a beginner can use.
 // The parser writes "message (line:column)", then the line with a mark under the place, and
@@ -93,6 +94,11 @@ export const readCodeError = (error: string, code?: string): CodeError => {
     const note = lines.find(text => text.startsWith('note:'))?.match(PLACE)
 
     const stop = line !== null && column !== null ? { line, column } : null
+
+    // Code that is another language as a whole: no single place is the mistake.
+    const other = code !== undefined ? findOtherLanguage(code) : null
+    if (other) return { message: other.message, raw, line: other.place.line, column: other.place.column, noticedLine: null }
+
     const leaver = raw.match(LEAVER)?.[1]
     if (leaver) return { message: sayLeaver(leaver, code, stop), raw, line, column, noticedLine: null }
 
