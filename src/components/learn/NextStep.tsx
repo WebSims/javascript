@@ -12,7 +12,7 @@ type NextStepProps = {
 }
 
 // The big button at the end of a lesson, a reading, a puzzle, a bug hunt or a project: on to what comes
-// next on the path, or back to the path after its last step.
+// next on the path, or to what comes after the path from its last step.
 const NextStep: React.FC<NextStepProps> = ({ after, className }) => {
     const { progress } = useProgress()
     const next = getStepAfter(after, progress)
@@ -20,7 +20,7 @@ const NextStep: React.FC<NextStepProps> = ({ after, className }) => {
     if (!next) {
         return (
             <Button asChild className={className}>
-                <Link to='/learn'>You finished the path!<ArrowRightIcon aria-hidden='true' /></Link>
+                <Link to='/learn/next'>You finished the path!<ArrowRightIcon aria-hidden='true' /></Link>
             </Button>
         )
     }

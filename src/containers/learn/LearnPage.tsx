@@ -329,12 +329,20 @@ const LearnPage: React.FC = () => {
                         <p className='mt-1 text-sm leading-relaxed text-slate-600'>
                             In the playground you write any code you like and watch it run the same way.
                         </p>
-                        <Button asChild variant='outline' className='mt-3'>
-                            <Link to='/'>
-                                <CodeIcon aria-hidden='true' />
-                                Open the playground
-                            </Link>
-                        </Button>
+                        <div className='mt-3 flex flex-wrap justify-center gap-2'>
+                            <Button asChild variant='outline'>
+                                <Link to='/'>
+                                    <CodeIcon aria-hidden='true' />
+                                    Open the playground
+                                </Link>
+                            </Button>
+                            <Button asChild variant='outline'>
+                                <Link to='/learn/next'>
+                                    What comes after the path
+                                    <ArrowRightIcon aria-hidden='true' />
+                                </Link>
+                            </Button>
+                        </div>
                     </div>
                 </main>
             </div>

@@ -56,6 +56,7 @@ docker compose up production    # built app on http://localhost:8080
 | `/learn/:lessonId` | One lesson on the run view |
 | `/learn/practice` | Questions of finished lessons, back when they are due |
 | `/learn/words` | The words programmers use, by lesson, with search |
+| `/learn/next` | What comes after the path: next topics as examples, and books to read on |
 | `/learn/read/:unitId` | The reading of a unit |
 | `/learn/puzzle/:unitId` | The puzzle of a unit |
 | `/learn/bug/:unitId` | The bug hunt of a unit |
