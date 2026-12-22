@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.132.2 (2026-12-22)
+
+On small phones, puzzles show long lines in full, bug hunts show every line, and an error message no longer covers the Continue button.
+
+### Fixes
+
+- **learn:** show every line, piece and button on a small phone (eda04e7)
+
 ## 2.132.1 (2026-12-22)
 
 Reading, puzzle, bug hunt, project and practice pages name their browser tab, and a screen reader finds their main part and heading.
