@@ -148,6 +148,9 @@ export const readExecuting: Reader = (tools, moment) => {
     } else {
         note.sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
     }
+    // Two lines that JavaScript reads as one, since no ; stands between them.
+    const joined = findJoined(tools, node.range)
+    if (joined) note.sentence = `Careful: ${joined}`
     // The first line of a case that the code runs into from the case above: that one has no break.
     const fall = tools.deciders.falls.get(statement)
     if (fall && lineBefore && isInside(lineBefore.range, (fall.from as unknown as RangedNode).range)) {
@@ -330,6 +333,18 @@ const sideOf = (frame: FrameState, part: ESTree.Node): Side => {
     if (part.type === 'Literal' && !('regex' in part)) return sideOfValue({ type: 'primitive', value: part.value as PrimitiveValue }, {})
     if (part.type === 'TemplateLiteral') return { type: 'string' }
     if (part.type === 'Identifier' && part.name === 'undefined') return { type: 'undefined' }
+    return undefined
+}
+
+// `let b = 2` and under it `[a, b] = [b, a]`: no ; ends the first line, so JavaScript reads
+// the [ as part of it. The words for that, when such a [ or ( is in the code of `range`.
+const findJoined = ({ deciders, code }: Tools, range: [number, number]): string | undefined => {
+    for (const [part, sign] of deciders.joined) {
+        if (!isInside((part as RangedNode).range, range)) continue
+        // What JavaScript reads, when it is short: 2[a, b].
+        const read = code.slice(...(part as RangedNode).range).replace(/\s*\n\s*/, '')
+        return `no ; ends the line above the ${sign}, so JavaScript reads both lines as one${read.length <= MAX_QUOTE / 2 ? `: ${read}` : ''}. Put a ; in front of the ${sign}.`
+    }
     return undefined
 }
 
@@ -1090,7 +1105,9 @@ export const readExecuted: Reader = (tools, moment) => {
             const message = String(error.properties.message.value)
             const [from, to] = (node as RangedNode).range
             const around: [string, string] = [tools.code.slice(0, from).trimEnd().slice(-1), tools.code.slice(to).replace(/^[ \t]+/, '').charAt(0)]
-            const help = explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, needsAsync: frame !== frames[0] && !frame.isAsync })
+            // Two lines read as one explain any error the line gives.
+            const joined = frame.root ? findJoined(tools, frame.root.range) : undefined
+            const help = joined ? `N${joined.slice(1)}` : explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, needsAsync: frame !== frames[0] && !frame.isAsync })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
             // The error comes from a call this line made, or from inside this statement.
