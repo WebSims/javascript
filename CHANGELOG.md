@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.105.0 (2026-12-22)
+
+A name typed wrong at run time gets real help. `print("hi")`: "JavaScript has no print. To print on the screen, write console.log(...)." `console.Log`, `Math.Floor` and `Object.key` name the close method. `True`, `None`, `floor(2.5)` without Math, a text without its quotes, `age.toFixed()` on a text, and a `find` that found nothing each say what happened. `cuont = 5` warns that it makes a new variable. `Math.max(list)` says to spread the array.
+
+### New
+
+- **engine:** say what a name typed wrong at run time is (72f0e1e)
+
 ## 2.104.1 (2026-12-22)
 
 A call line to a second row of cards runs through the gap between the cards above it, not under them.
