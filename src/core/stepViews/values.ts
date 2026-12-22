@@ -262,6 +262,10 @@ export const formatEntry = (entry: ConsoleEntry, heap: Heap): string => {
     return text.split('\n').map(line => space + line).join('\n')
 }
 
+// Whether two values are the same one: the same plain value, or links to the same object.
+export const isSameValue = (a: JSValue | undefined, b: JSValue) =>
+    !!a && (a.type === 'reference' ? b.type === 'reference' && a.ref === b.ref : b.type === 'primitive' && Object.is(a.value, b.value))
+
 // What JavaScript takes for false where it needs a yes or a no. Everything else is taken for true.
 export const isTaken = (value: JSValue) =>
     value.type === 'reference' || !(value.value === false || value.value === 0 || value.value === '' || value.value === null || value.value === undefined || value.value === BigInt(0) || Number.isNaN(value.value))

@@ -11,6 +11,7 @@ import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptE
 import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/core/stepViews/readLines'
 import { readJob, readSettle, viewQueues } from '@/core/stepViews/readQueues'
 import { readPause, readResume } from '@/core/stepViews/readPauses'
+import { markCurrentItems } from '@/core/stepViews/readItems'
 
 // Turns the engine's steps into what the stage shows at each step:
 // one layer per running part of the code (the main program, then one per function call),
@@ -365,7 +366,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             layers: reading.frames.map((frame, depth) => toLayer(frame, depth, depth === last, step, groups, readScope, depth === last ? note.focusOverride : null)),
             leaving: note.leaving,
             flights: note.flights,
-            objects: collectObjects(step, steps[step.index - 1], numbers, src),
+            objects: markCurrentItems(collectObjects(step, steps[step.index - 1], numbers, src), reading, note),
             output,
             kept,
             paused,

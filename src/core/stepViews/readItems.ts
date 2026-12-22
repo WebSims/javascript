@@ -1,18 +1,37 @@
 import { Heap, JSValue } from '@/core/types'
+import type { HeapItem } from '@/core/stepViews/types'
+import type { Reading, StepNote } from '@/core/stepViews/reading'
 import { formatValue, isTaken } from '@/core/stepViews/values'
 
 // A built-in like map, filter or reduce calls a function once for each item of an array. The
 // sentences say which item a call is for, what the built-in does with the answer, and what
 // it made when it is done.
 
+// Where an item is: its array, and its place in it.
+export type ItemSpot = { ref: number, index: number }
+
 // The call of a function for one item of an array.
-export type ItemCall = {
+export type ItemCall = ItemSpot & {
     // the built-in that makes the call, like 'map'
     method: string
-    // the place of the item in the array
-    index: number
+    // which of the values the function gets is the item: the first, or the second for reduce
+    at: number
     // the item as a sentence says it. Undefined when that is long.
     item?: string
+}
+
+// Marks the rows a loop or a built-in is at: the item of each for...of loop that runs, of each
+// call made for an item, and of the call that closes in this step.
+export const markCurrentItems = (objects: HeapItem[], reading: Reading, note: StepNote): HeapItem[] => {
+    const spots: ItemSpot[] = reading.frames.flatMap(frame => [...(frame.itemCall ? [frame.itemCall] : []), ...(frame.loops ?? []).flatMap(loop => loop.item ? [loop.item] : [])])
+    if (reading.pendingCall?.itemCall) spots.push(reading.pendingCall.itemCall)
+    if (note.itemSpot) spots.push(note.itemSpot)
+    if (spots.length === 0) return objects
+    return objects.map(object => {
+        const places = spots.filter(spot => spot.ref === object.ref).map(spot => String(spot.index))
+        if (object.type !== 'array' || places.length === 0) return object
+        return { ...object, entries: object.entries.map(entry => places.includes(entry.key) ? { ...entry, isCurrent: true } : entry) }
+    })
 }
 
 // These hand the function an item, its place and the array.
@@ -31,13 +50,13 @@ export const readItemCall = (calledBy: string | undefined, values: JSValue[], he
     const [item, index, list] = isReduce ? values.slice(1) : values
     if (list.type !== 'reference' || heap[list.ref]?.type !== 'array' || index.type !== 'primitive' || typeof index.value !== 'number') return null
     const text = formatValue(item, heap)
-    return { method: calledBy, index: index.value, item: text.length <= MAX_ITEM ? text : undefined }
+    return { method: calledBy, ref: list.ref, index: index.value, at: isReduce ? 1 : 0, item: text.length <= MAX_ITEM ? text : undefined }
 }
 
 // The step that makes the call. `shown` is what the title of the call shows between ( ),
 // `hasStart` says that the code gives reduce a value to start with, `waits` is the sentence
 // about the card that waits. '' when there is nothing to say about the item.
-export const describeItemCall = ({ method, index, item }: ItemCall, title: string, shown: string[], hasStart: boolean, waits: string): string => {
+export const describeItemCall = ({ method, index, item }: Pick<ItemCall, 'method' | 'index' | 'item'>, title: string, shown: string[], hasStart: boolean, waits: string): string => {
     if (method === 'reduce') {
         if (shown.length < 2) return ''
         const isFirst = index === (hasStart ? 0 : 1)
@@ -51,7 +70,7 @@ export const describeItemCall = ({ method, index, item }: ItemCall, title: strin
 
 // The card of such a call closes: what the built-in does with the answer. `answer` is the
 // answer as a sentence says it.
-export const describeItemEnd = ({ method, item = 'this item' }: ItemCall, title: string, value: JSValue | undefined, answer: string): string => {
+export const describeItemEnd = ({ method, item = 'this item' }: Pick<ItemCall, 'method' | 'item'>, title: string, value: JSValue | undefined, answer: string): string => {
     const done = `The ${title} card is finished.`
     const isYes = value !== undefined && isTaken(value)
     const isPlain = value?.type === 'primitive' && typeof value.value === 'boolean'

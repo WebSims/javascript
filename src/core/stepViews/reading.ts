@@ -4,7 +4,7 @@ import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/s
 import { Memory, formatValue } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, LoopNode, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
-import type { ItemCall } from '@/core/stepViews/readItems'
+import type { ItemCall, ItemSpot } from '@/core/stepViews/readItems'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
 // steps in order: `Reading` is what it knows so far, `StepNote` is what it says about one step.
@@ -58,7 +58,8 @@ export type FrameState = {
     // of its variables is being made now.
     declaring?: { node: ESTree.Node, index: number }
     // The loops it is in, the inner one last: for each, how many rounds it has started.
-    loops?: { node: LoopNode, rounds: number }[]
+    // `item` is set while a for...of loop works on an item of an array: where that item is.
+    loops?: { node: LoopNode, rounds: number, item?: ItemSpot }[]
     // The ifs and the `? :` whose test has its value while the code they decide is still running.
     choices?: Choice[]
     // What the ifs, switches, tries and loops that are over left behind (see Trace).
@@ -168,6 +169,8 @@ export const copyReading = (reading: Reading): Reading => ({
 // What one step does: in words, and as values that move.
 export type StepNote = {
     sentence: string
+    // the item of an array that the call which closes in this step was for
+    itemSpot?: ItemSpot
     flights: Flight[]
     leaving: Layer | null
     focusOverride: [number, number] | null

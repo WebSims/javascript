@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isTaken, readDialog } from '@/core/stepViews/values'
+import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, namePlaces } from '@/core/stepViews/words'
@@ -22,9 +22,6 @@ import { describeItemsAnswer } from '@/core/stepViews/readItems'
 // The for...of loop that gives this variable its value each round, when the call is in one.
 const findLoopOf = (frame: FrameState, left: ESTree.Node) => [...(frame.loops ?? [])].reverse().find(loop => (loop.node.type === 'ForOfStatement' || loop.node.type === 'ForInStatement') && loop.node.left === left)
 
-const isSameValue = (a: JSValue | undefined, b: JSValue) =>
-    !!a && (a.type === 'reference' ? b.type === 'reference' && a.ref === b.ref : b.type === 'primitive' && Object.is(a.value, b.value))
-
 // Where the item of this round of a for...of loop comes from: the item of the array the loop
 // goes through, when that array is in a variable and still holds the item there.
 const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Moment['memory'], written: JSValue) => {
@@ -42,7 +39,7 @@ const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Mo
     const isAwaited = state?.status === 'fulfilled' && isSameValue(state.value, written)
     if (!isAwaited && !isSameValue(held, written)) return null
     const row = findRow(memory, list.ref, index)
-    return row && { row, index, name: right.name, isAwaited }
+    return row && { row, ref: list.ref, index, name: right.name, isAwaited }
 }
 
 export const readExecuting: Reader = (tools, moment) => {
@@ -62,6 +59,7 @@ export const readExecuting: Reader = (tools, moment) => {
         const loop = findLoopOf(frame, statement)
         if (loop) {
             loop.rounds++
+            loop.item = undefined
             forgetTraces(frame, (loop.node as RangedNode).range)
         }
     }
@@ -966,7 +964,8 @@ export const readExecuted: Reader = (tools, moment) => {
         // The variable of a for...of loop gets the item of this round: it comes out of the array.
         const loop = declarator && !declarator.init ? findLoopOf(frame, statement) : undefined
         const item = loop ? findLoopItem(loop, memory, written) : null
-        if (item) {
+        if (item && loop) {
+            loop.item = { ref: item.ref, index: item.index }
             const place = item.index === 0 ? 'first' : 'next'
             note.sentence = item.isAwaited
                 ? `${variableName} now holds ${formatHeld(written, heap)}, the value of the ${place} item of ${item.name}, a promise.`

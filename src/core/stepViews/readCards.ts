@@ -1,14 +1,14 @@
 import * as ESTree from 'estree'
-import type { RunStop } from '@/core/types'
-import type { Layer } from '@/core/stepViews/types'
-import { Memory, formatError, formatShort, formatValue, isEmptyScope, isFunctionValue } from '@/core/stepViews/values'
+import type { JSValue, RunStop } from '@/core/types'
+import type { Anchor, Layer } from '@/core/stepViews/types'
+import { Memory, formatError, formatShort, formatValue, isEmptyScope, isFunctionValue, isSameValue } from '@/core/stepViews/values'
 import { RangedNode, lineStart } from '@/core/stepViews/code'
-import { getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
+import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
 import { Moment, PendingCall, Reader, Tools, nameOf, release } from '@/core/stepViews/reading'
 import { describeCallbackEnd, isQueueCaller } from '@/core/stepViews/readQueues'
 import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/readClasses'
-import { describeItemCall, describeItemEnd, readItemCall } from '@/core/stepViews/readItems'
+import { ItemCall, describeItemCall, describeItemEnd, readItemCall } from '@/core/stepViews/readItems'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -144,7 +144,7 @@ export const readHoisting: Reader = (tools, moment) => {
             note.flights.push({
                 kind: 'argument',
                 ...show(param.initialValue, memory),
-                from: { layerId: caller.id, place: 'summary', range: from },
+                from: findItemRow(frame.itemCall, position, param.initialValue, memory) ?? { layerId: caller.id, place: 'summary', range: from },
                 to: { layerId: frame.id, place: 'memory', name: param.variableName, scope: memory.scopes[param.scopeIndex]?.id },
             })
         })
@@ -323,6 +323,18 @@ export const readCall: Reader = (tools, moment) => {
     }
 }
 
+// A function that map, filter or the like calls for an item of an array gets that item from
+// the array: the row it flies from. null for any other value, or when the row holds something
+// else by now. With no start value, the first call of reduce takes its first value from the
+// array too.
+const findItemRow = (call: ItemCall | undefined, position: number, value: JSValue, memory: Moment['memory']): Anchor | null => {
+    if (!call) return null
+    const index = position === call.at ? call.index : call.method === 'reduce' && position === 0 && call.index === 1 ? 0 : -1
+    const array = memory.heap[call.ref]
+    if (index < 0 || array?.type !== 'array' || !isSameValue(array.elements[index] as JSValue | undefined, value)) return null
+    return findRow(memory, call.ref, index)
+}
+
 // The built-ins that work with the answer of the function they call for each item.
 const USES_ANSWER = ['map', 'filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some', 'every', 'reduce', 'reduceRight', 'flatMap', 'sort', 'toSorted', 'Array.from']
 
@@ -354,6 +366,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
             note.leaving = leaving
         }
         frames.pop()
+        note.itemSpot = finished.itemCall
         note.focusOverride = caller.waitingAt
         // A generator's last answer goes back inside { value, done }, in the next step.
         // An async function's answer goes into its promise.
