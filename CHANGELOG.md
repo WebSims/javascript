@@ -14,6 +14,22 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.155.0 (2026-12-22)
+
+A ?. that finds no value says where it stopped and why, loops inside loops say which loop a round belongs to, and a return inside a loop says that it ends the loop.
+
+### New
+
+- **run-view:** say where a ?. stops, which loop a round belongs to and that a return ends its loop (f8bf7bf)
+
+## 2.154.0 (2026-12-22)
+
+Nine mistakes with classes, promises and maps get help where they show: a getter that is called, a static method called on an object, name = name in a constructor, a #private field read from outside, a promise that never gets a value, a then without return, forEach with an async function, a map written like an object, and a JSON text read like an object.
+
+### New
+
+- **core:** help for mistakes with classes, promises and maps (262cf19)
+
 ## 2.153.0 (2026-12-22)
 
 Lists and objects are two units now. Objects has its own reading, puzzle, bug hunt and project.

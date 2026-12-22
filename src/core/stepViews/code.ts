@@ -159,9 +159,12 @@ export type Deciders = {
     // 'own' when a `return` with a value is in its own code, 'inner' when the only ones are in a
     // function written inside it. A function without such a return has no entry.
     returns: Map<number, 'own' | 'inner'>
+    // The functions given to a `then` whose answer the next `then` of the chain gets, by the
+    // place their code ends.
+    chained: Set<number>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map(), returns: new Map() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map(), returns: new Map(), chained: new Set() })
 
 // The statements that leave a case: the code does not run on into the next one.
 const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
@@ -223,6 +226,8 @@ const findSlips = (item: ESTree.Node, deciders: Deciders, code?: string) => {
     }
 }
 
+const isThen = (call: ESTree.CallExpression) => call.callee.type === 'MemberExpression' && !call.callee.computed && call.callee.property.type === 'Identifier' && call.callee.property.name === 'then'
+
 // Where the returns with a value stand in the body of a function.
 const findReturns = (body: ESTree.Node): 'own' | 'inner' | undefined => {
     let found: 'own' | 'inner' | undefined
@@ -257,7 +262,11 @@ export const findDeciders = (program: ESTree.Node, code?: string): Deciders => {
         }
         const item = node as ESTree.Node
         if (typeof item.type !== 'string') return
-        if (item.type === 'LogicalExpression') deciders.lefts.set(item.left, item)
+        if (item.type === 'LogicalExpression') {
+            deciders.lefts.set(item.left, item)
+            // `user.tags?.length ?? 0`: a chain that goes through has its last step on the part inside
+            if (item.left.type === 'ChainExpression') deciders.lefts.set(item.left.expression, item)
+        }
         if (item.type === 'SwitchStatement') item.cases.forEach(part => { if (part.test) deciders.cases.set(part.test, { statement: item, case: part }) })
         if (guard) deciders.guards.set(item, guard)
         if (isTried) deciders.tried.add(item)
@@ -277,6 +286,11 @@ export const findDeciders = (program: ESTree.Node, code?: string): Deciders => {
         const body = item.type === 'FunctionDeclaration' || item.type === 'FunctionExpression' || item.type === 'ArrowFunctionExpression' ? item.body : undefined
         const returns = body?.type === 'BlockStatement' ? findReturns(body) : undefined
         if (returns) deciders.returns.set((item as RangedNode).range[1], returns)
+        // `p.then(a).then(b)`: what a gives back is what b gets
+        const next = item.type === 'CallExpression' && isThen(item) ? item.arguments[0] as ESTree.Node | undefined : undefined
+        const takesAnswer = (next?.type === 'ArrowFunctionExpression' || next?.type === 'FunctionExpression') && next.params.length > 0
+        const first = takesAnswer ? ((item as ESTree.CallExpression).callee as ESTree.MemberExpression).object : undefined
+        if (first?.type === 'CallExpression' && isThen(first) && first.arguments.length > 0) deciders.chained.add((first.arguments[0] as RangedNode).range[1])
         for (const [key, value] of Object.entries(item)) {
             if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, isFunction ? undefined : guard, !isFunction && isTried)
         }
@@ -321,6 +335,8 @@ export const nameJumpTarget = (node: ESTree.Node): string | undefined => node.ty
 // statement its label names.
 export const findJumps = (program: ESTree.Node) => {
     const jumps = new Map<ESTree.Node, ESTree.Node>()
+    // how many loops are around each loop, and how many levels of loops are inside it
+    const levels = new Map<ESTree.Node, { around: number, inside: number }>()
     // around: the loops and switches around the node in the same function, the nearest last
     const visit = (node: unknown, around: ESTree.Node[], labels: Map<string, ESTree.Node>) => {
         if (!node || typeof node !== 'object') return
@@ -339,13 +355,29 @@ export const findJumps = (program: ESTree.Node) => {
         const isFunction = FUNCTIONS.includes(item.type)
         const named = item.type === 'LabeledStatement' ? new Map(labels).set(item.label.name, item.body) : labels
         const inside = LOOPS.includes(item.type) || item.type === 'SwitchStatement' ? [...around, item] : around
+        if (LOOPS.includes(item.type)) {
+            const loops = around.filter(part => LOOPS.includes(part.type))
+            levels.set(item, { around: loops.length, inside: 0 })
+            loops.forEach((loop, index) => {
+                const level = levels.get(loop)
+                if (level) level.inside = Math.max(level.inside, loops.length - index)
+            })
+        }
         for (const [key, value] of Object.entries(item)) {
             if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value, isFunction ? [] : inside, isFunction ? new Map() : named)
         }
     }
     visit(program, [], new Map())
-    return jumps
+    // A loop in a loop: each one has a word, so a sentence can say which loop it is about.
+    const nests = new Map<ESTree.Node, LoopPlace>()
+    for (const [loop, { around, inside }] of levels) {
+        if (around + inside > 0) nests.set(loop, around === 0 ? 'outer' : inside === 0 ? 'inner' : 'middle')
+    }
+    return { jumps, nests }
 }
+
+// Where a loop is among the loops written inside each other, in the same function.
+export type LoopPlace = 'outer' | 'middle' | 'inner'
 
 // The parts of the code that have variables of their own, each with what it is in a word or
 // two: a loop, the { } of an if, a catch. A { } block that stands alone is not listed.

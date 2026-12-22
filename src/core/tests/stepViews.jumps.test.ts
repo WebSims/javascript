@@ -47,7 +47,7 @@ describe('a break', () => {
     it('names the loop its label names', () => {
         const sentences = sentencesOf('outer: for (const a of [1, 2]) {\n  for (const b of [1, 2]) {\n    if (b === 2) break outer\n  }\n}\n')
         expect(sentences).toContain('Next: break outer. It ends the loop named outer right away.')
-        expect(sentences).toContain('The for loop stops here, in round 1.')
+        expect(sentences).toContain('The outer loop stops here, in round 1.')
     })
 })
 
@@ -66,14 +66,14 @@ describe('a continue', () => {
     it('names the loop its label names', () => {
         const sentences = sentencesOf('outer: for (const a of [1, 2]) {\n  for (const b of [1, 2]) {\n    if (b === 2) continue outer\n  }\n}\n')
         expect(sentences).toContain('Next: continue outer. It skips the rest of round 1 of the loop named outer.')
-        expect(sentences).toContain('The rest of round 2 is skipped.')
+        expect(sentences).toContain('The rest of round 2 of the outer loop is skipped.')
     })
 })
 
 describe('what a break or a continue leaves', () => {
     it('is not a loop outside the function it is in', () => {
         const program = parseCode('for (const n of [1]) {\n  const stop = () => {\n    while (true) { break }\n  }\n}\n')
-        const jumps = findJumps(program)
+        const { jumps } = findJumps(program)
         expect([...jumps.values()].map(node => node.type)).toEqual(['WhileStatement'])
     })
 })

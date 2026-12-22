@@ -6,17 +6,17 @@ import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, descr
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
 import type { Anchor, Sub } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/stepViews/reading'
-import { keyLabel } from '@/core/keys'
+import { isSpecialKey, keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
 import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
-import { explainError, suggestBuiltinKey, suggestKey, suggestName } from '@/core/stepViews/errorHelp'
+import { explainError, readThis, suggestBuiltinKey, suggestKey, suggestName } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
-import { NativeAnswer, adviseSecondTest, explainComparison, explainJoinOrder, explainNative, warnOfCounting } from '@/core/stepViews/hints'
+import { NativeAnswer, adviseSecondTest, explainComparison, explainJoinOrder, explainNative, warnOfCounting, warnOfJsonText, warnOfOtherKey } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
 import { describeTaken, findPlace, followPlace } from '@/core/stepViews/readPatterns'
-import { describeJump, describeJumped, describeLoopSource, nameLoopItems } from '@/core/stepViews/readLoops'
+import { describeJump, describeJumped, describeLoopSource, nameLoop, nameLoopItems, ofLoop } from '@/core/stepViews/readLoops'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -246,13 +246,13 @@ const describeLoopPart = (tools: Tools, moment: Moment): string | null => {
     if ((loop.type === 'ForStatement' || loop.type === 'WhileStatement') && loop.test === (step.node as ESTree.Node)) {
         if (rounds === 0) return `Before each round, the loop checks its test.${asks}`
         // the last part of a for has said that the round is over
-        return loop.type === 'ForStatement' && loop.update ? `Then the loop checks its test again.${asks}` : `Round ${rounds} is over. The loop checks its test again.${asks}`
+        return loop.type === 'ForStatement' && loop.update ? `Then the loop checks its test again.${asks}` : `Round ${rounds}${ofLoop(tools, loop)} is over. The loop checks its test again.${asks}`
     }
     if (loop.type === 'DoWhileStatement' && loop.test === (step.node as ESTree.Node)) {
-        return rounds <= 1 ? `After each round, the loop checks its test.${asks}` : `Round ${rounds} is over. The loop checks its test again.${asks}`
+        return rounds <= 1 ? `After each round, the loop checks its test.${asks}` : `Round ${rounds}${ofLoop(tools, loop)} is over. The loop checks its test again.${asks}`
     }
     if (loop.type === 'ForStatement' && loop.update === (step.node as ESTree.Node)) {
-        return `Round ${rounds} is over. The for loop runs its last part${written.length > MAX_QUOTE ? '' : `, ${written}`}.`
+        return `Round ${rounds}${ofLoop(tools, loop)} is over. The for loop runs its last part${written.length > MAX_QUOTE ? '' : `, ${written}`}.`
     }
     return null
 }
@@ -394,6 +394,31 @@ const warnOfLostThis = ({ src }: Tools, { frame, node, value, memory, isShown }:
     return ` Careful: ${getter} gets the function alone. When it runs, this is not ${holder}.`
 }
 
+// `user.pet?.name` where user.pet is null: the `?.` stops there, and the whole chain is
+// undefined. The sentence names the part that is missing and says what the `?.` left out.
+const describeChainStop = ({ src, deciders }: Tools, { frame, step }: Moment, chain: ESTree.ChainExpression) => {
+    // the parts with a ?., the first one that runs first
+    const asked: (ESTree.MemberExpression | ESTree.CallExpression)[] = []
+    for (let part: ESTree.Node = chain.expression; part.type === 'MemberExpression' || part.type === 'CallExpression';) {
+        if (part.optional) asked.unshift(part)
+        part = part.type === 'MemberExpression' ? part.object : part.callee
+    }
+    const headOf = (part: ESTree.MemberExpression | ESTree.CallExpression) => part.type === 'MemberExpression' ? part.object : part.callee
+    const isMissing = (part: ESTree.MemberExpression | ESTree.CallExpression) => ['null', 'undefined'].includes(sideOf(frame, headOf(part))?.type ?? '')
+    const stop = asked.find(isMissing) ?? (asked.length === 1 ? asked[0] : undefined)
+    const whole = src(chain).length <= MAX_QUOTE ? src(chain) : 'the answer'
+    // `?? 0` comes next and says what happens to the undefined: this sentence stays short
+    const end = deciders.lefts.has(step.node as ESTree.Node) ? '.' : ', not an error.'
+    if (!stop) return `A ?. found no value and stopped: ${whole} is undefined${end}`
+    const head = headOf(stop)
+    const nothing = sideOf(frame, head)?.type === 'null' ? 'null' : 'undefined'
+    const named = src(head).length <= MAX_QUOTE / 2 ? src(head) : 'The part before the ?.'
+    const skips = stop !== chain.expression ? 'skips the rest'
+        : stop.type === 'CallExpression' ? 'calls nothing'
+            : !stop.computed && stop.property.type === 'Identifier' ? `does not look for ${stop.property.name}` : 'does not look inside'
+    return `${named} is ${nothing}, so the ?. ${skips}: ${whole} is undefined${end}`
+}
+
 // A value as a hint about an operator needs it: its type and, for an object, which one.
 const sideOfValue = (value: JSValue, heap: Heap): Side => {
     if (value.type === 'reference') return { type: heap[value.ref]?.type ?? 'object', ref: value.ref }
@@ -460,6 +485,15 @@ const warnOfSwapped = ({ code, src }: Tools, expression: ESTree.AssignmentExpres
     if (!/^\s*=[+-]\s+$/.test(between)) return ''
     const sign = right.operator
     return ` Careful: =${sign} is not ${sign}=. To ${sign === '+' ? 'add' : 'take away'} ${src(right.argument)}, write ${src(left)} ${sign}= ${src(right.argument)}.`
+}
+
+// `name = name` in a constructor: the input is given its own value back, and the object gets
+// nothing. Most likely `this.name = name` is meant.
+const warnOfSelf = ({ memory }: Moment, expression: ESTree.AssignmentExpression): string => {
+    const { left, right } = expression
+    if (expression.operator !== '=' || left.type !== 'Identifier' || right.type !== 'Identifier' || left.name !== right.name) return ''
+    const name = left.name
+    return ` Careful: this gives ${name} its own value back, so nothing changes.${readThis(memory) ? ` To keep it in the object, write this.${name} = ${name}.` : ''}`
 }
 
 // The shorthands that work a new value out from the old one: `+=` and the like.
@@ -711,7 +745,7 @@ const readMember = (tools: Tools, moment: Moment) => {
         const advice = expression.property.type !== 'UnaryExpression' ? '' : holder.length <= MAX_QUOTE / 2 ? ` To count from the end, write ${holder}.at(${key}).` : ` To count from the end, use .at(${key}).`
         note.sentence = `${text} is undefined: places start at 0, so ${target.type === 'array' ? 'the array' : 'a text'} has no place ${key}.${advice}`
     } else if (target?.type === 'string' && isMissing && key !== null && !/^\d+$/.test(key)) {
-        note.sentence = `${text} is undefined: a text has no ${key}.${suggestKey(memory, { type: 'primitive', value: '' }, key)}`
+        note.sentence = `${text} is undefined: a text has no ${key}.${warnOfJsonText(target.text, key, src(expression.object)) || suggestKey(memory, { type: 'primitive', value: '' }, key)}`
     }
     if ((target?.type === 'number' || target?.type === 'boolean') && isMissing && key !== null) {
         note.sentence = `${text} is undefined: ${target.text} is ${TYPE_WORDS[target.type]}, and has no ${key}.`
@@ -734,7 +768,8 @@ const readMember = (tools: Tools, moment: Moment) => {
         // A name that is one or two letters off a name the object does have is most likely a typing mistake.
         // A key that comes from a value is data, not a name someone typed: it is said in quotes
         // ("the object has no the" reads badly), and no other name is offered for it.
-        note.sentence = target.type === 'array' && /^\d+$/.test(key)
+        const hidden = warnOfOtherKey(heap[target.ref], key, src(expression.object))
+        note.sentence = hidden ? `${text} is undefined: ${hidden}` : target.type === 'array' && /^\d+$/.test(key)
             ? `${text} is undefined: the array has no item ${key}.`
             : hasValueKey(expression) ? `${text} is undefined: the ${target.type} has no property named ${JSON.stringify(key)}.`
                 : `${text} is undefined: the ${target.type} has no ${key}.${warnOfNamedKey(tools, moment, expression, target.ref) || suggestKey(memory, { type: 'reference', ref: target.ref }, key)}`
@@ -892,9 +927,10 @@ const readLoopTest = (tools: Tools, moment: Moment) => {
     if (isYes) {
         entry.rounds++
         forgetTraces(frame, (entry.node as RangedNode).range)
-        note.sentence += `${counts} Round ${entry.rounds} starts.`
+        note.sentence += `${counts} Round ${entry.rounds}${ofLoop(tools, loop)} starts.`
     } else {
-        note.sentence += `${counts} ${entry.rounds === 0 ? 'The loop never runs' : `The loop ends after ${entry.rounds} ${entry.rounds === 1 ? 'round' : 'rounds'}`}.`
+        const named = nameLoop(tools, loop).replace('t', 'T')
+        note.sentence += `${counts} ${entry.rounds === 0 ? `${named} never runs` : `${named} ends after ${entry.rounds} ${entry.rounds === 1 ? 'round' : 'rounds'}`}.`
     }
 }
 
@@ -939,7 +975,12 @@ const describePropertyWrite = (tools: Tools, moment: Moment, left: ESTree.Member
         ? `${src(left.object)} gets a new property, ${name}: ${same ?? `it holds ${formatHeld(value, heap)}`}.`
         : `${isByValue ? `${holder}${sayPlace(String(change.property))}` : path.startsWith(src(left.object)) ? `${holder}${path.slice(src(left.object).length)}` : path} now holds ${same ?? formatHeld(value, heap)}.`
     const shared = left.object.type === 'Super' ? '' : describeSharedChange(change.ref, memory, left.object, src)
-    return `${holds}${same ? ' Nothing is copied.' : ''}${shared}`
+    // `scores["ana"] = 1` on a map: a plain property, which get, has and size do not see.
+    const kept = heap[change.ref]
+    const isMap = kept?.type === 'object' && (kept.kind === 'map' || kept.kind === 'weakmap') && typeof change.property === 'string' && !isSpecialKey(change.property)
+    const written = `${src(left.object)}.set(${left.computed ? src(left.property) : JSON.stringify(String(change.property))}, ${src(moment.node.type === 'AssignmentExpression' ? (moment.node as ESTree.AssignmentExpression).right : left)})`
+    const asMap = isMap ? ` Careful: this makes a plain property, not a key of the map.${written.length <= 2 * MAX_QUOTE / 3 ? ` Write ${written}.` : ' Use set.'}` : ''
+    return `${holds}${same ? ' Nothing is copied.' : ''}${shared}${asMap}`
 }
 
 // `text.split("").reverse().join("")`: each call of a chain works on what the call before it
@@ -1021,7 +1062,11 @@ const readValue: Reader = (tools, moment) => {
         const isError = made?.type === 'object' && errorName(made, heap) !== undefined
         if (isError) note.sentence = `A new error object is made: ${moment.valueText}.`
         else if (!readNative(tools, moment, before)) {
-            const said = describeNative(step.nativeCall, before, moment.valueText)
+            // forEach with an async function: it starts each call and goes on, it does not wait.
+            const given = expression.type === 'CallExpression' ? expression.arguments[0] as ESTree.Node | undefined : undefined
+            const isAsyncEach = step.nativeCall === 'Array.prototype.forEach' && (given?.type === 'ArrowFunctionExpression' || given?.type === 'FunctionExpression') && given.async
+            const said = isAsyncEach ? 'forEach is done. Careful: it did not wait for the async functions. Each one goes on later. To wait for each, use for...of with await.'
+                : describeNative(step.nativeCall, before, moment.valueText)
             // A plain "… is …" can say why the answer is not what the code seems to ask for.
             const hint = said === null && expression.type === 'CallExpression' ? explainNative(readAnswer(tools, moment, expression), () => moment.valueText) : ''
             if (said !== null || expression.type !== 'CallExpression' || !readArrayChange(tools, moment, expression, before, isOnItsOwn(frame, node.range), hint)) {
@@ -1036,6 +1081,9 @@ const readValue: Reader = (tools, moment) => {
         if (changed.type === 'write_property' && callee?.type === 'MemberExpression' && callee.object.type !== 'Super') {
             note.sentence += describeSharedChange(changed.ref, memory, callee.object, src)
         }
+    } else if (expression.type === 'ChainExpression') {
+        // The only step of a `?.` chain as a whole: it stopped early.
+        note.sentence = describeChainStop(tools, moment, expression)
     } else if (isGlobalObject(value, heap) && (expression.type === 'ThisExpression' || expression.type === 'Identifier')) {
         // `this` with no object to work on, or globalThis by its name.
         if (expression.type !== 'ThisExpression') {
@@ -1142,7 +1190,7 @@ const readValue: Reader = (tools, moment) => {
             note.sentence = `${listAll(taken.map(name => `${name} now holds ${formatHeld(memory.scopes[findScopeIndexOf(memory.scopes, name)]?.variables[name]?.value, heap)}`))}.`
         }
         if (expression.operator === '=' && expression.left.type === 'Identifier' && change.type === 'write_variable') {
-            note.sentence = (warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)) + warnOfSwapped(tools, expression)
+            note.sentence = (warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)) + warnOfSwapped(tools, expression) + warnOfSelf(moment, expression)
         } else if (expression.operator === '=' && expression.left.type === 'MemberExpression' && change.type === 'write_property') {
             note.sentence = describePropertyWrite(tools, moment, expression.left) + describeResize(change, moment)
         }

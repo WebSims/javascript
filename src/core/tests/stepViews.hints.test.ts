@@ -630,3 +630,56 @@ describe('an answer that reads like its own question', () => {
         expect(sentences).not.toContain('-5 is -5.')
     })
 })
+
+describe('a value that is kept another way than the code reads or writes it', () => {
+    it('says that name = name in a constructor gives the object nothing', () => {
+        const sentences = sentencesOf('class Dog {\n  constructor(name) { name = name }\n}\nnew Dog("Rex")\nlet x = 1\nx = x\n')
+        expect(sentences).toContain('name now holds "Rex". Careful: this gives name its own value back, so nothing changes. To keep it in the object, write this.name = name.')
+        expect(sentences).toContain('x now holds 1. Careful: this gives x its own value back, so nothing changes.')
+    })
+
+    it('says that a #private field cannot be read from outside its class', () => {
+        const sentences = sentencesOf('class Box {\n  #size = 1\n}\nconst b = new Box()\nconsole.log(b.size, b.width)\n')
+        expect(sentences).toContain('b.size is undefined: #size is private. Only the code inside the class can read it, as this.#size.')
+        expect(sentences).toContain('b.width is undefined: the object has no width.')
+    })
+
+    it('says that a map and a set are not read or written like an object', () => {
+        const sentences = sentencesOf('const m = new Map()\nm["a"] = 1\nm.set("b", 2)\nconsole.log(m.b, m.length)\nconst set = new Set([1, 2])\nconsole.log(set[0], set.length)\n')
+        expect(sentences).toContain('m["a"] now holds 1. Careful: this makes a plain property, not a key of the map. Write m.set("a", 1).')
+        expect(sentences).toContain('m.b is undefined: a map keeps its keys apart from its properties. To read a key, write m.get("b").')
+        expect(sentences).toContain('m.length is undefined: a map has no length. Its number of items is m.size.')
+        expect(sentences).toContain('set[0] is undefined: a set has no places. [...set][0] gives item 0.')
+        expect(sentences).toContain('set.length is undefined: a set has no length. Its number of items is set.size.')
+    })
+
+    it('says that a text in JSON is not an object yet', () => {
+        const sentences = sentencesOf('const s = JSON.stringify({ a: 1 })\nconsole.log(s.a, s.b)\n')
+        expect(sentences).toContain('s.a is undefined: a text has no a. s is a text in JSON, not an object yet. JSON.parse(s) turns it into one.')
+        expect(sentences).toContain('s.b is undefined: a text has no b.')
+    })
+})
+
+describe('code that waits, written so that nothing waits', () => {
+    it('says that a promise whose function never calls resolve stays pending', () => {
+        const sentences = sentencesOf('const p = new Promise(resolve => { return 5 })\nconst q = new Promise(() => {})\nconst ok = new Promise(done => setTimeout(done, 5))\nconst bad = new Promise((yes, no) => no(new Error("x")))\nbad.catch(() => 0)\n')
+        expect(sentences).toContain('new Promise(resolve => { return 5 }) is a new promise. It is pending: it has no value yet. Careful: the function never calls resolve, so this promise stays pending for good.')
+        expect(sentences).toContain('new Promise(() => {}) is a new promise. It is pending: it has no value yet. Careful: the function takes no input to call, so nothing can ever give this promise a value.')
+        expect(sentences).toContain('new Promise(done => setTimeout(done, 5)) is a new promise. It is pending: it has no value yet.')
+        expect(sentences.filter(sentence => sentence.includes('never calls'))).toHaveLength(1)
+    })
+
+    it('says that a then without a return hands undefined to the next then', () => {
+        const sentences = sentencesOf('const p = Promise.resolve(1)\np.then(v => { v + 1 }).then(w => console.log(w))\n')
+        expect(sentences).toContain('The function(1) card is finished. It has no return, so the next then gets undefined.')
+        // the last then of a chain, and a then before one that takes no value, need no return
+        const fine = sentencesOf('const p = Promise.resolve(1)\np.then(v => { console.log(v) }).then(() => console.log("done"))\n')
+        expect(fine.filter(sentence => sentence.includes('has no return'))).toEqual([])
+    })
+
+    it('says that forEach does not wait for an async function', () => {
+        const sentences = sentencesOf('const wait = ms => new Promise(r => setTimeout(r, ms))\n;[1, 2].forEach(async n => { await wait(5); console.log(n) })\n;[1].forEach(n => console.log(n))\n')
+        expect(sentences).toContain('forEach is done. Careful: it did not wait for the async functions. Each one goes on later. To wait for each, use for...of with await.')
+        expect(sentences).toContain('forEach is done. It gives nothing back.')
+    })
+})

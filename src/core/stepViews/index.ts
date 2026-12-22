@@ -5,7 +5,7 @@ import { findKeptScopes } from '@/core/reach'
 import { listHeapChanges } from '@/core/heapChanges'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
 import { MAX_ITEMS, Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
-import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findJumps, findTargets, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { ChoiceNode, Deciders, HEADED, LoopPlace, Member, RangedNode, findBlockWords, findDeciders, findJumps, findTargets, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { CUT_GAPS, MAX_SHELF_ROWS, OBJECT_HEAD, collectObjects, getCutRows, countRows, findNeededObjects, findNeededRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepMoment, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
@@ -82,7 +82,7 @@ const READERS: Record<ExecStepType, Reader> = {
 export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
     const tests = steps.length ? findTests(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ChoiceNode>()
-    const jumps = steps.length ? findJumps(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
+    const { jumps, nests } = steps.length ? findJumps(steps[0].node as ESTree.Node) : { jumps: new Map<ESTree.Node, ESTree.Node>(), nests: new Map<ESTree.Node, LoopPlace>() }
     const deciders: Deciders = steps.length ? findDeciders(steps[0].node as ESTree.Node, code) : makeDeciders()
     const members = steps.length ? findMembers(steps[0].node as ESTree.Node, code) : new Map<ESTree.Node, Member>()
     const blockWords = steps.length ? findBlockWords(steps[0].node as ESTree.Node) : new Map<ESTree.Node, string>()
@@ -289,7 +289,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     }
 
     const blockOf = (scopeId: number | undefined) => scopeId === undefined ? undefined : blocks.get(scopeId)
-    const tools: Tools = { code, heads, tests, jumps, deciders, members, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, blockOf, toLayer }
+    const tools: Tools = { code, heads, tests, jumps, nests, deciders, members, numbers, src, show, setSub, noteType: type => { seen?.add(type) }, findOwner, keptPlace, findKept, blockOf, toLayer }
 
     // Reads one step: moves `reading` on by it, and says what the step does. `before` is the
     // step before it. The card of a call that closes is only built when `wantsLeaving`.

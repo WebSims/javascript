@@ -2,7 +2,7 @@ import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
 import { Memory, formatSaid } from '@/core/stepViews/values'
-import { ChoiceNode, Deciders, LoopNode, Member, RangedNode, isInside } from '@/core/stepViews/code'
+import { ChoiceNode, Deciders, LoopNode, LoopPlace, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
 import type { ItemCall, ItemSpot } from '@/core/stepViews/readItems'
 
@@ -268,6 +268,8 @@ export type Tools = {
     tests: Map<ESTree.Node, ChoiceNode>
     // the loop or the switch that each `break` and each `continue` leaves
     jumps: Map<ESTree.Node, ESTree.Node>
+    // the loops written inside each other: which one is the outer, the middle, the inner one
+    nests: Map<ESTree.Node, LoopPlace>
     // the left sides of `&&`, `||`, `??` and the values of the cases of every switch
     deciders: Deciders
     // the functions written as a method, a getter or a setter

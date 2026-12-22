@@ -167,7 +167,7 @@ const fromShown = (shown: Shown | undefined): JSValue | undefined => {
 
 // The object that `this` is where the code runs now: the one a method was called on, or the
 // one a constructor makes. undefined in the main program and in a function called on its own.
-const readThis = (memory: Memory): JSValue | undefined => {
+export const readThis = (memory: Memory): JSValue | undefined => {
     const self = listScopes(memory).find(scope => scope.thisValue)?.thisValue
     const object = self?.type === 'reference' ? memory.heap[self.ref] : undefined
     return self && object?.type === 'object' && !isGlobalObject(self, memory.heap) ? self : undefined
@@ -312,6 +312,47 @@ const otherName = (memory: Memory, holder: JSValue, key: string, code: string): 
     if (!known) return ''
     // length and size are numbers to read, not functions to call.
     return known === 'length' || known === 'size' ? ` The number of items is ${code}.${known}, without ( ).` : ` In JavaScript that is ${known}.`
+}
+
+// The property of a class's shared object that leads back to the class.
+const MAKER: string = 'constructor'
+
+// A method called on the wrong side of a class: a static one on an object, or a method of the
+// objects on the class itself. '' when the name is on neither side.
+const otherSide = (memory: Memory, holder: JSValue, key: string, code: string): string => {
+    const object = holder.type === 'reference' ? memory.heap[holder.ref] : undefined
+    if (!object || holder.type !== 'reference') return ''
+    const isFunction = (value: JSValue | undefined) => value?.type === 'reference' && memory.heap[value.ref]?.type === 'function'
+    if (object.type === 'function') {
+        const plan = object.classNode ? object.properties.prototype : undefined
+        const shared = plan?.type === 'reference' ? memory.heap[plan.ref] : undefined
+        if (!shared || !hasOwn(shared.properties, key) || !isFunction(shared.properties[key])) return ''
+        return ` ${key} is a method of the objects that ${code} makes, not of the class itself. Make an object first: new ${code}(...).${key}().`
+    }
+    let ref = protoOf(memory, holder)
+    for (let hops = 0; ref !== null && hops < 20; hops++) {
+        const plan = memory.heap[ref]
+        const maker = plan && hasOwn(plan.properties, MAKER) ? plan.properties[MAKER] : undefined
+        const made = maker?.type === 'reference' ? memory.heap[maker.ref] : undefined
+        if (made?.type === 'function' && made.classNode && hasOwn(made.properties, key) && isFunction(made.properties[key])) {
+            const name = made.classNode.id?.name ?? made.name
+            return name ? ` ${key} is a static method: it belongs to the class ${name}, not to the objects it makes. Write ${name}.${key}(...).` : ''
+        }
+        ref = protoOf(memory, { type: 'reference', ref })
+    }
+    return ''
+}
+
+// Whether reading `value[key]` runs a getter.
+const isGetter = (memory: Memory, value: JSValue, key: string): boolean => {
+    let ref = value.type === 'reference' ? value.ref : protoOf(memory, value)
+    for (let hops = 0; ref !== null && hops < 20; hops++) {
+        const object = memory.heap[ref]
+        if (!object) return false
+        if (hasOwn(object.properties, key)) return !!object.flags?.[key]?.accessor
+        ref = protoOf(memory, { type: 'reference', ref })
+    }
+    return false
 }
 
 const METHOD_KINDS: [string, string, string][] = [['String.prototype', 'text', 'texts'], ['Array.prototype', 'array', 'arrays'], ['Number.prototype', 'number', 'numbers']]
@@ -600,6 +641,15 @@ const HELP: Help[] = [
             // `load().map(...)` where load is async: the array is in the promise it gave.
             const promise = callee.type === 'MemberExpression' && callee.object.type !== 'Super' && !value ? warnOfPromise(site, callee.object) : ''
             if (promise) return `${promise} A promise has no method ${callee.type === 'MemberExpression' ? keyOf(site, callee) ?? 'like that' : ''}.`
+            // `temp.f()` where f is a getter: reading it gave the value already.
+            if (callee.type === 'MemberExpression' && callee.object.type !== 'Super') {
+                const holder = resolve(site, callee.object)
+                const key = keyOf(site, callee)
+                if (holder && key !== undefined && isGetter(site.memory, holder, key)) {
+                    const got = site.shown?.(callee)?.text
+                    return `${key} is a getter: reading ${site.src(callee)} gives its value${got ? `, ${got}` : ''}. A getter is read, not called. Write ${site.src(callee)} without ( ).`
+                }
+            }
             if (callee.type === 'MemberExpression' && callee.object.type !== 'Super' && isUndefined(value)) {
                 const holder = resolve(site, callee.object)
                 const key = keyOf(site, callee)
@@ -609,6 +659,8 @@ const HELP: Help[] = [
                 if (holder && key !== undefined && !keys.includes(key)) {
                     const who = holder.type === 'primitive' ? `${describe(site, callee.object, holder)}, and` : site.src(callee.object)
                     const code = site.src(callee.object)
+                    const side = otherSide(site.memory, holder, key, code)
+                    if (side) return `${who} has no method ${key}.${side}`
                     return `${who} has no method ${key}.${didYouMean(key, keys) || otherName(site.memory, holder, key, code) || otherKind(site.memory, holder, key, code)} ${CALL_RULE}`
                 }
             }
