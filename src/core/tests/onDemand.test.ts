@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { Layer, StepView, ValueType, createStepViews } from '@/core/stepViews'
 import { Call } from '@/core/runTree'
 import { runEngine } from '@/core/tests/run'
+import { MAX_SHELF_ROWS, OBJECT_HEAD } from '@/core/stepViews/memory'
 
 // The views of a run are built one at a time, when they are asked for, and what belongs to the
 // whole run is gathered while the steps are read. Here both are checked against the plain way:
@@ -172,11 +173,21 @@ describe.each(programs)('the views of a run, built when asked for: %s', (_, code
 
     it('knows the objects at their fullest', () => {
         const loads = new Map<number, number>()
-        for (const view of inOrder) {
+        // A column that would be too tall is not drawn whole: a card counts the objects left out.
+        // (Where one small object is left out, it is drawn in place of that card.)
+        const countRows = (view: StepView) => view.objects.filter(object => object.more === undefined).reduce((sum, object) => sum + Math.max(1, object.entries.length) + OBJECT_HEAD, 0)
+        const isCut = (view: StepView) => view.objects.some(object => object.more !== undefined) || countRows(view) > MAX_SHELF_ROWS
+        for (const view of inOrder.filter(item => !isCut(item))) {
             const rows = view.objects.reduce((sum, object) => sum + Math.max(1, object.entries.length), 0)
             if (view.objects.length > 0) loads.set(view.objects.length, Math.max(loads.get(view.objects.length) ?? 0, rows))
         }
-        expect(run.shelfLoads).toEqual([...loads].map(([objects, rows]) => ({ objects, rows })))
+        expect(run.shelfLoads.filter(load => !load.isCut)).toEqual([...loads].map(([objects, rows]) => ({ objects, rows })))
+        // Such a column has one entry, with room for what each of its steps draws.
+        const cut = run.shelfLoads.filter(load => load.isCut)
+        expect(cut).toHaveLength(inOrder.some(isCut) ? 1 : 0)
+        for (const view of inOrder.filter(isCut)) {
+            expect(countRows(view)).toBeLessThanOrEqual(cut[0].rows)
+        }
     })
 })
 

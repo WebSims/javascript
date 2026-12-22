@@ -477,8 +477,9 @@ export const zoomCamera = (camera: Camera, point: Point, zoom: number): Camera =
 })
 
 // Every entry of an object has a row of its own, like a variable in memory.
+// A card that counts objects that are not drawn is as tall as a title.
 export const getObjectHeight = (object: HeapItem) =>
-    SHELF.title + Math.max(1, object.entries.length) * SHELF.row + SHELF.pad
+    SHELF.title + (object.more !== undefined ? 0 : Math.max(1, object.entries.length) * SHELF.row) + SHELF.pad
 
 // The objects stand in one column, under their heading. Where each one is, from the column's corner.
 export const layoutShelf = (objects: HeapItem[]): Rect[] => {
