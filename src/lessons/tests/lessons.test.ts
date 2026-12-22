@@ -7,16 +7,16 @@ import { addDay, countStars, getDay, getStreak, mergeProgress } from '@/lessons/
 import { SLOT, askQuestion, buildCode, getAnchorStep, getBeatAt, getBeatSteps, getNextLine, getUncaughtError, isCodeLine, isGoalReached, isPickComplete, isPickRight, readVariable, shuffle } from '@/lessons/beats'
 
 describe('the beginner path', () => {
-    it('has 19 lessons, each with its own id', () => {
-        expect(LESSONS).toHaveLength(19)
-        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(19)
+    it('has 20 lessons, each with its own id', () => {
+        expect(LESSONS).toHaveLength(20)
+        expect(new Set(LESSONS.map(lesson => lesson.id)).size).toBe(20)
         expect(getLesson('loops')?.title).toBe('Do it again')
         expect(getLesson('nope')).toBeUndefined()
         expect(getLessonNumber('variables')).toBe(1)
     })
 
     it('is cut into units that hold every lesson once', () => {
-        expect(UNITS.map(unit => unit.lessons.length)).toEqual([4, 4, 2, 4, 3, 2])
+        expect(UNITS.map(unit => unit.lessons.length)).toEqual([5, 4, 2, 4, 3, 2])
         expect(new Set(UNITS.map(unit => unit.id)).size).toBe(UNITS.length)
         expect(UNITS.flatMap(unit => unit.lessons)).toEqual(LESSONS)
         expect(LESSONS[0].id).toBe('variables')
@@ -182,7 +182,7 @@ describe('what the learner earned', () => {
     })
 
     it('is one line of steps: the lessons of a unit, then its puzzle, its bug hunt and its project', () => {
-        expect(PATH_STEPS.slice(0, 8).map(step => step.id)).toEqual(['variables', 'math', 'text', 'copies', 'puzzle-values', 'bug-values', 'project-values', 'decisions'])
+        expect(PATH_STEPS.slice(0, 9).map(step => step.id)).toEqual(['variables', 'math', 'text', 'copies', 'errors', 'puzzle-values', 'bug-values', 'project-values', 'decisions'])
         expect(PATH_STEPS).toHaveLength(LESSONS.length + 18)
         expect(new Set(PATH_STEPS.map(step => step.to)).size).toBe(PATH_STEPS.length)
         expect(PATH_STEPS[PATH_STEPS.length - 1].id).toBe('project-deeper')
@@ -192,8 +192,9 @@ describe('what the learner earned', () => {
         const done = (...ids: string[]) => ids.reduce((progress, id) => mergeProgress(progress, id, { done: true }), {})
         expect(getNextStep({})?.id).toBe('variables')
         expect(getNextStep(done('variables'))?.id).toBe('math')
-        expect(getNextStep(done('variables', 'math', 'text', 'copies'))?.id).toBe('puzzle-values')
-        expect(getNextStep(done('variables', 'math', 'text', 'copies', 'puzzle-values'))?.id).toBe('bug-values')
+        expect(getNextStep(done('variables', 'math', 'text', 'copies'))?.id).toBe('errors')
+        expect(getNextStep(done('variables', 'math', 'text', 'copies', 'errors'))?.id).toBe('puzzle-values')
+        expect(getNextStep(done('variables', 'math', 'text', 'copies', 'errors', 'puzzle-values'))?.id).toBe('bug-values')
         // far along from before there were puzzles: on with the lessons, not back
         expect(getNextStep(done('variables', 'math', 'text', 'copies', 'decisions'))?.id).toBe('logic')
         // all lessons done: what is left behind comes now
@@ -204,12 +205,13 @@ describe('what the learner earned', () => {
 
     it('goes on from a step to the next one, past what is solved', () => {
         expect(getStepAfter('variables', {})?.id).toBe('math')
-        expect(getStepAfter('copies', {})?.id).toBe('puzzle-values')
+        expect(getStepAfter('copies', {})?.id).toBe('errors')
+        expect(getStepAfter('errors', {})?.id).toBe('puzzle-values')
         expect(getStepAfter('puzzle-values', {})?.id).toBe('bug-values')
         expect(getStepAfter('bug-values', {})?.id).toBe('project-values')
         expect(getStepAfter('project-values', {})?.id).toBe('decisions')
         const solved = mergeProgress(mergeProgress({}, 'puzzle-values', { done: true }), 'math', { done: true })
-        expect(getStepAfter('copies', solved)?.id).toBe('bug-values')
+        expect(getStepAfter('errors', solved)?.id).toBe('bug-values')
         expect(getStepAfter('variables', solved)?.id).toBe('math')
         expect(getStepAfter('recursion', {})?.id).toBe('puzzle-deeper')
         expect(getStepAfter('bug-deeper', {})?.id).toBe('project-deeper')

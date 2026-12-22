@@ -295,6 +295,70 @@ ___
     },
 }
 
+const ERRORS: Lesson = {
+    id: 'errors',
+    title: 'When the program stops',
+    summary: 'Read an error message, and fix the mistake.',
+    words: ['ReferenceError'],
+    stops: true,
+    code: `let price = 8
+let count = 3
+let total = price * counts
+let wallet = 50 - total
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'Everyone who writes code makes mistakes, many times a day. When the computer can\'t go on, it stops and says why. Reading that message is a skill of its own. This program has a mistake in it.',
+        },
+        {
+            at: { on: 'let total = price * counts' },
+            say: 'Read this line slowly, letter by letter. That is how the computer reads it.',
+            question: {
+                kind: 'choice',
+                ask: 'What will happen on this line?',
+                choices: ['total will hold 24', 'total will hold 0', 'The program stops with an error'],
+                inWords: true,
+                answer: 'The program stops with an error',
+                why: 'There is no box with the name `counts`. The computer never guesses what you meant: a name has to match letter for letter.',
+            },
+        },
+        {
+            at: { on: 'counts', step: 'executed' },
+            say: 'The program stopped. Read the message at the bottom of the screen. It starts with the kind of mistake: a `ReferenceError` means that the code uses a name the computer does not know. Then it says which name.',
+            question: {
+                kind: 'choice',
+                ask: 'One more line comes after this one. What will `wallet` hold at the end?',
+                choices: ['26', '50', 'Nothing: that line never runs'],
+                inWords: true,
+                answer: 'Nothing: that line never runs',
+                why: 'An error stops the whole program right there. No later line runs, so the box `wallet` stays empty.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'When a program stops, do three things. Read the kind of error. Find the name in the message. Look at the line where it stopped. Most errors are small typing mistakes like this one.',
+        },
+    ],
+    learned: [
+        'When the computer can\'t go on, the program stops with an error, and no later line runs.',
+        'The message says what kind of mistake it is, and often which name.',
+        'A name has to match letter for letter. Big and small letters count too.',
+    ],
+    challenge: {
+        task: 'Fix the mistake, so that the program runs to its end and `total` ends as 24.',
+        hint: 'Look at the line that makes the box, one line up. How is its name written there?',
+        goal: { variable: 'total', equals: '24' },
+        template: `let price = 8
+let count = 3
+let total = price * ___
+let wallet = 50 - total
+`,
+        tiles: ['Count', 'counts', 'count', 'price'],
+        answer: ['count'],
+    },
+}
+
 const DECISIONS: Lesson = {
     id: 'decisions',
     title: 'Making decisions',
@@ -1574,7 +1638,7 @@ let result = fib(___)
 
 // The path is cut into units: a few lessons that build one idea, each on the one before.
 export const UNITS: Unit[] = [
-    { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES], puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
+    { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
     { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS], puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
