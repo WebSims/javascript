@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.117.0 (2026-12-22)
+
+The variable a line puts its value in has a dashed outline in memory and always stays in view, also on a phone.
+
+### New
+
+- **run-view:** mark the variable a line puts its value in, and keep it in view (d198797)
+
 ## 2.116.0 (2026-12-22)
 
 A new lesson, More than two ways: else if, and why only the first yes of a chain runs.
