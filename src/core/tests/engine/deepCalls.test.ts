@@ -59,12 +59,36 @@ describe('calls that never come back', () => {
         expect(printed).toEqual([['RangeError', 'Maximum call stack size exceeded']])
     })
 
+    const thrownIn = (code: string) => {
+        const steps = runEngine(code, SHALLOW)
+        return (createStepViews(steps, code).at(steps.findIndex(step => step.bubbleUp === 'throw')) as StepView).sentence
+    }
+    const FULL = 'RangeError: Maximum call stack size exceeded. Too many calls wait inside each other, and there is no room for one more.'
+
+    it('says that the input never changes when a call makes the same call again', () => {
+        expect(thrownIn('function sum(n) {\n  if (n === 0) return 0\n  return n + sum(n)\n}\nsum(3)\n')).toBe(`${FULL} sum(3) calls sum(3) again: the input never changes, so the calls never end.`)
+    })
+
+    it('names the newest call when the inputs change but never reach the end', () => {
+        expect(thrownIn('function fact(n) {\n  if (n === 0) return 1\n  return n * fact(n - 1)\n}\nfact(-1)\n')).toMatch(/one more\. The newest call is fact\(-\d+\)\. Does its input ever reach the case that ends the calls\?$/)
+    })
+
+    it('says that a function calls itself every time, for an arrow function too', () => {
+        expect(thrownIn('const loop = () => loop()\nloop()\n')).toBe(`${FULL} loop calls itself every time it runs, and nothing stops it. It needs a case that ends without a new call: an if with a return, before the call.`)
+        expect(thrownIn('function down(n) {\n  console.log(n)\n  down(n - 1)\n}\ndown(2)\n')).toContain('down calls itself every time it runs')
+    })
+
+    it('keeps the question for two functions that call each other, and for a call behind an if', () => {
+        expect(thrownIn('function a() { b() }\nfunction b() { a() }\na()\n')).toBe(`${FULL} Does a function here call itself without ever stopping?`)
+        expect(thrownIn('function go(n) {\n  if (n !== -1) go(n + 1)\n}\ngo(0)\n')).not.toContain('every time')
+    })
+
     it('says in plain words what the error means', () => {
         const code = 'function count(n) {\n  return 1 + count(n + 1)\n}\ncount(1)\n'
         const steps = runEngine(code, SHALLOW)
         const run = createStepViews(steps, code)
         const thrown = steps.findIndex(step => step.bubbleUp === 'throw')
-        expect((run.at(thrown) as StepView).sentence).toBe('RangeError: Maximum call stack size exceeded. Too many calls wait inside each other, and there is no room for one more. Does a function here call itself without ever stopping?')
+        expect((run.at(thrown) as StepView).sentence).toBe('RangeError: Maximum call stack size exceeded. Too many calls wait inside each other, and there is no room for one more. count calls itself every time it runs, and nothing stops it. It needs a case that ends without a new call: an if with a return, before the call.')
         expect((run.at(steps.length - 1) as StepView).sentence).toBe('The program stopped: nothing caught the error RangeError: Maximum call stack size exceeded.')
     })
 

@@ -53,6 +53,8 @@ describe('reading from undefined or null', () => {
 
 describe('calling what is not a function', () => {
     it.each([
+        ['an input that got the answer of a call', 'function apply(fn, value) { return fn(value) }\nconst twice = n => n * 2\napply(twice(5), 5)', 'TypeError: fn is not a function. fn is 10, a number, not a function. The call gave it twice(5): that is the answer of twice, not twice itself. To pass the function, write twice without ( ).'],
+        ['an input that got a plain value', 'function apply(fn, value) { return fn(value) }\napply(10, 5)', `TypeError: fn is not a function. fn is 10, a number, not a function. ${CALL_RULE}`],
         ['a misspelled method of a text', 'const text = "hello"\ntext.toUppercase()', `TypeError: text.toUppercase is not a function. text is "hello", a text, and has no method toUppercase. Did you mean toUpperCase? Upper and lower case letters count. ${CALL_RULE}`],
         ['a misspelled method of an array', 'const list = [1, 2]\nlist.pusj(3)', `TypeError: list.pusj is not a function. list has no method pusj. Did you mean push? ${CALL_RULE}`],
         ['a method the object does not have', 'const user = { name: "Ana" }\nuser.greet()', `TypeError: user.greet is not a function. user has no method greet. ${CALL_RULE}`],
@@ -140,7 +142,7 @@ describe('other errors of JavaScript', () => {
         ['a write to a frozen object', '"use strict"\nconst point = Object.freeze({ x: 1 })\npoint.x = 2', /^TypeError: Cannot assign to read only property 'x' of .+\. x is locked: the object is frozen, or the property is read-only\. It keeps the value it has\.$/],
         ['this before super()', 'class A {}\nclass B extends A { constructor() { this.y = 2; super() } }\nnew B()', /A class that extends another has no this until its constructor has called super\(\.\.\.\)\. Call super\(\.\.\.\) first\.$/],
         ['a bigint with a number', '10n + 1', 'TypeError: Cannot mix BigInt and other types, use explicit conversions. A bigint (like 10n) and a number cannot be in one calculation. Turn one into the other first, with BigInt(n) or Number(big).'],
-        ['a function that calls itself without end', 'function again() { return again() }\nagain()', 'RangeError: Maximum call stack size exceeded. Too many calls wait inside each other, and there is no room for one more. Does a function here call itself without ever stopping?'],
+        ['a function that calls itself without end', 'function again() { return again() }\nagain()', 'RangeError: Maximum call stack size exceeded. Too many calls wait inside each other, and there is no room for one more. again calls itself every time it runs, and nothing stops it. It needs a case that ends without a new call: an if with a return, before the call.'],
         ['a date that is no real moment', 'new Date("soon").toISOString()', 'RangeError: Invalid time value. This date is not a real moment: JavaScript could not read what it was made from. A date is made like new Date("2024-03-10").'],
         ['a formatter without Intl in front', 'const money = new NumberFormat("en-US")', 'ReferenceError: NumberFormat is not defined. NumberFormat belongs to Intl: write Intl.NumberFormat(...).'],
         ['a formatter without new', 'const list = Intl.ListFormat("en")', "TypeError: Constructor Intl.ListFormat requires 'new'. A formatter is made with new: write new Intl.ListFormat(...)."],

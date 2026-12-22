@@ -165,9 +165,19 @@ export type Deciders = {
     chained: Set<number>
     // a loop written without { }, with the statement that stands right after it
     unbraced: Map<ESTree.Node, ESTree.Node>
+    // `count = 0` where count is an input of the function and nothing reads it afterwards: the
+    // new value goes nowhere. By the assignment: which input it is, counted from 0.
+    lost: Map<ESTree.Node, number>
+    // The functions that call themselves every time they run, with no way out before the
+    // call, by the place their code ends.
+    endless: Set<number>
+    // The functions the main program makes that no other place in the code names: nothing
+    // can call them. `takes`: whether the function has inputs. `isAll`: the program is nothing
+    // but such functions, so no line of it runs.
+    uncalled: { names: { name: string, takes: boolean }[], isAll: boolean }
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map(), returns: new Map(), chained: new Set(), unbraced: new Map() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map(), returns: new Map(), chained: new Set(), unbraced: new Map(), lost: new Map(), endless: new Set(), uncalled: { names: [], isAll: false } })
 
 // The statements that leave a case: the code does not run on into the next one.
 const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
@@ -230,6 +240,92 @@ const findSlips = (item: ESTree.Node, deciders: Deciders, code?: string) => {
     }
 }
 
+const BRANCHES = ['ConditionalExpression', 'LogicalExpression', 'IfStatement', 'SwitchStatement', 'TryStatement']
+
+type FunctionNode = ESTree.FunctionDeclaration | ESTree.FunctionExpression | ESTree.ArrowFunctionExpression
+
+// Walks the code of one function: not the code of the functions written inside it.
+const walkOwn = (node: unknown, visit: (item: ESTree.Node, inLoop: boolean) => void, inLoop = false) => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+        node.forEach(part => { walkOwn(part, visit, inLoop) })
+        return
+    }
+    const item = node as ESTree.Node
+    if (typeof item.type !== 'string') return
+    visit(item, inLoop)
+    if (FUNCTIONS.includes(item.type)) return
+    for (const [key, value] of Object.entries(item)) {
+        if (key !== 'parent' && key !== 'loc' && key !== 'range') walkOwn(value, visit, inLoop || LOOPS.includes(item.type))
+    }
+}
+
+// The assignments to an input of a function that nothing reads afterwards.
+const findLost = (fn: FunctionNode, code: string, lost: Deciders['lost']) => {
+    if (fn.body.type !== 'BlockStatement' || fn.params.length === 0) return
+    const [from, to] = (fn.body as RangedNode).range
+    const text = code.slice(from, to)
+    if (/\barguments\b/.test(text)) return
+    const names = fn.params.map(param => param.type === 'Identifier' ? param.name : param.type === 'AssignmentPattern' && param.left.type === 'Identifier' ? param.left.name : null)
+    walkOwn(fn.body.body, (item, inLoop) => {
+        if (inLoop || item.type !== 'ExpressionStatement' || item.expression.type !== 'AssignmentExpression') return
+        const { left, operator } = item.expression
+        const position = left.type === 'Identifier' && operator === '=' ? names.indexOf(left.name) : -1
+        if (position < 0) return
+        // Any later use of the name counts, also inside a function written further down.
+        const after = code.slice((item as RangedNode).range[1], to)
+        const name = names[position] as string
+        if (!new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(after)) lost.set(item.expression, position)
+    })
+}
+
+const hasOwn = (node: ESTree.Node, test: (item: ESTree.Node) => boolean): boolean => {
+    let found = false
+    walkOwn(node, item => { if (test(item)) found = true })
+    return found
+}
+
+// Whether a piece of code calls `name` on every way through it: not inside an if, a `? :` or
+// the right side of && and ||.
+const callsAlways = (node: ESTree.Node, name: string): boolean => {
+    if (BRANCHES.includes(node.type) || LOOPS.includes(node.type) || FUNCTIONS.includes(node.type)) return false
+    if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === name) return true
+    let found = false
+    for (const [key, value] of Object.entries(node)) {
+        if (key === 'parent' || key === 'loc' || key === 'range') continue
+        for (const part of Array.isArray(value) ? value : [value]) {
+            if (part && typeof part === 'object' && typeof (part as ESTree.Node).type === 'string' && callsAlways(part as ESTree.Node, name)) found = true
+        }
+    }
+    return found
+}
+
+// A function that calls itself before any return or throw could end it: the calls never end.
+const isEndless = (fn: FunctionNode, name: string): boolean => {
+    if (fn.body.type !== 'BlockStatement') return callsAlways(fn.body, name)
+    for (const statement of fn.body.body) {
+        if (callsAlways(statement, name)) return true
+        if (hasOwn(statement, item => item.type === 'ReturnStatement' || item.type === 'ThrowStatement' || item.type === 'YieldExpression' || item.type === 'AwaitExpression')) return false
+    }
+    return false
+}
+
+// A function made at the top of the program whose name stands nowhere else in the code, not
+// even in a comment: no line can call it.
+const findUncalled = (program: ESTree.Program, code: string): Deciders['uncalled'] => {
+    const made: { name: string, takes: boolean }[] = []
+    for (const statement of program.body) {
+        if (statement.type === 'FunctionDeclaration' && !statement.generator) made.push({ name: statement.id.name, takes: statement.params.length > 0 })
+        if (statement.type !== 'VariableDeclaration') continue
+        for (const { id, init } of statement.declarations) {
+            if (id.type === 'Identifier' && (init?.type === 'ArrowFunctionExpression' || init?.type === 'FunctionExpression')) made.push({ name: id.name, takes: init.params.length > 0 })
+        }
+    }
+    const names = made.filter(({ name }) => code.split(new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`)).length === 2)
+    const isAll = names.length > 0 && names.length === made.length && program.body.every(statement => statement.type === 'FunctionDeclaration')
+    return { names, isAll }
+}
+
 const isThen = (call: ESTree.CallExpression) => call.callee.type === 'MemberExpression' && !call.callee.computed && call.callee.property.type === 'Identifier' && call.callee.property.name === 'then'
 
 // Where the returns with a value stand in the body of a function.
@@ -290,6 +386,11 @@ export const findDeciders = (program: ESTree.Node, code?: string): Deciders => {
         const body = item.type === 'FunctionDeclaration' || item.type === 'FunctionExpression' || item.type === 'ArrowFunctionExpression' ? item.body : undefined
         const returns = body?.type === 'BlockStatement' ? findReturns(body) : undefined
         if (returns) deciders.returns.set((item as RangedNode).range[1], returns)
+        if (body && code !== undefined) findLost(item as FunctionNode, code, deciders.lost)
+        if (item.type === 'FunctionDeclaration' && item.id && isEndless(item, item.id.name)) deciders.endless.add((item as RangedNode).range[1])
+        // `const count = n => count(n - 1)`
+        const made = item.type === 'VariableDeclarator' && item.id.type === 'Identifier' && item.init && (item.init.type === 'ArrowFunctionExpression' || item.init.type === 'FunctionExpression') ? item.init : undefined
+        if (made && isEndless(made, (item as ESTree.VariableDeclarator & { id: ESTree.Identifier }).id.name)) deciders.endless.add((made as RangedNode).range[1])
         // `p.then(a).then(b)`: what a gives back is what b gets
         const next = item.type === 'CallExpression' && isThen(item) ? item.arguments[0] as ESTree.Node | undefined : undefined
         const takesAnswer = (next?.type === 'ArrowFunctionExpression' || next?.type === 'FunctionExpression') && next.params.length > 0
@@ -300,6 +401,7 @@ export const findDeciders = (program: ESTree.Node, code?: string): Deciders => {
         }
     }
     visit(program, undefined, false)
+    if (code !== undefined && program.type === 'Program') deciders.uncalled = findUncalled(program, code)
     for (const name of changed) if (deciders.inits.has(name)) deciders.inits.set(name, null)
     return deciders
 }

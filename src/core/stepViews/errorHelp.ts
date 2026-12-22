@@ -27,6 +27,12 @@ export type ErrorSite = {
     needsAsync?: boolean
     // the value a part of the line has turned into by now, like the answer of a call
     shown?: (node: ESTree.Node) => Shown | undefined
+    // the code the call of this card wrote for one of its inputs, by the name of the input
+    given?: (name: string) => string | undefined
+    // The two newest cards, the one that called and the one on top, and whether the function
+    // on top calls itself every time it runs.
+    // `isSelf`: both cards run the same function.
+    calls?: { titles: (string | undefined)[], isEndless: boolean, isSelf: boolean }
 }
 
 // The values the options of a formatter that beginners use most can take.
@@ -607,7 +613,18 @@ const HELP: Help[] = [
     {
         name: 'RangeError',
         message: /^Maximum call stack size exceeded$/,
-        say: () => 'Too many calls wait inside each other, and there is no room for one more. Does a function here call itself without ever stopping?',
+        say: site => {
+            const full = 'Too many calls wait inside each other, and there is no room for one more.'
+            const [caller, top] = site.calls?.titles ?? []
+            const name = top?.slice(0, top.indexOf('('))
+            // The function calls itself before anything could end it.
+            if (site.calls?.isEndless && name) return `${full} ${name} calls itself every time it runs, and nothing stops it. It needs a case that ends without a new call: an if with a return, before the call.`
+            // `sum(3)` calls `sum(3)`: the test that should end the calls sees the same value each time.
+            if (top && caller === top && !top.endsWith('()')) return `${full} ${caller} calls ${top} again: the input never changes, so the calls never end.`
+            // `fact(-1)`: the inputs change, but move away from the case that ends the calls.
+            if (top && site.calls?.isSelf && top.length <= MAX_SOURCE) return `${full} The newest call is ${top}. Does its input ever reach the case that ends the calls?`
+            return `${full} Does a function here call itself without ever stopping?`
+        },
     },
     {
         name: 'TypeError',
@@ -668,6 +685,10 @@ const HELP: Help[] = [
             if (isUndefined(value)) return `${explainMissing(site, callee, 'undefined')} ${CALL_RULE}`
             // `name.length()`: a property that is read, not called.
             const isRead = callee.type === 'MemberExpression' && value?.type === 'primitive' && site.node.type === 'CallExpression' && site.node.arguments.length === 0
+            // `apply(twice(5), 5)`: the input got the answer of a call, where the function was meant.
+            const given = callee.type === 'Identifier' ? site.given?.(callee.name) : undefined
+            const called = given ? /^([A-Za-z_$][\w$.]*)\(.*\)$/.exec(given)?.[1] : undefined
+            if (value && called && given && given.length <= MAX_SOURCE) return `${describe(site, callee, value)}, not a function. The call gave it ${given}: that is the answer of ${called}, not ${called} itself. To pass the function, write ${called} without ( ).`
             if (value) return `${describe(site, callee, value)}, not a function. ${isRead ? `Write ${site.src(callee)} without ( ).` : CALL_RULE}`
             return CALL_RULE
         },

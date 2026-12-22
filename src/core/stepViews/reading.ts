@@ -63,6 +63,10 @@ export type FrameState = {
     returnedNothing?: boolean
     // The inputs of this call that the call gave no value for: they are undefined.
     missing?: string[]
+    // The values the call gave past the last input of the function: nothing takes them.
+    extra?: string[]
+    // the names of the inputs, in their order
+    params?: string[]
     // The inputs that take the value after their = (`b = 10`): the call gave none, or gave
     // undefined (`isGiven`).
     defaults?: { name: string, isGiven: boolean }[]
@@ -148,6 +152,7 @@ export type PendingCall = {
     made?: 'new' | 'super'
     calledOn?: string
     missing?: string[]
+    extra?: string[]
     // The inputs that take the value after their = (`b = 10`): the call gave none, or gave
     // undefined (`isGiven`).
     defaults?: { name: string, isGiven: boolean }[]

@@ -102,6 +102,8 @@ export const readScopeOpening: Reader = (tools, moment) => {
             made: call.made,
             calledOn: call.calledOn,
             missing: call.missing,
+            extra: call.extra,
+            params: call.params,
             defaults: call.defaults,
         })
         if (call.accessor === 'set') note.sentence = `A new card opens for the setter, ${call.title}. ${nameOf(caller, true)} waits until it is done.`
@@ -109,6 +111,8 @@ export const readScopeOpening: Reader = (tools, moment) => {
         else if (call.isAsync) note.sentence = `A new card opens for ${call.title}. It is an async function: it runs like any other call until its first await.`
         else if (isQueueCaller(call.calledBy)) note.sentence = `A new card opens for ${call.title}.`
         else note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
+        // A function without inputs has no step that names them: said here.
+        if (call.extra?.length && call.params.length === 0) note.sentence += ` The function takes no values, so ${listAll(call.extra)} ${call.extra.length > 1 ? 'are' : 'is'} not used.`
     } else if (change.kind === 'loop') {
         note.sentence = names.length ? `Start ${nameLoop(tools, node)}. ${room}` : `Start ${nameLoop(tools, node)}.`
     } else if (change.kind === 'catch') {
@@ -183,6 +187,10 @@ export const readHoisting: Reader = (tools, moment) => {
         // An input the call gave no value for is undefined: said, since a sum with it is NaN later.
         const missing = params.filter(d => frame.missing?.includes(d.variableName)).map(d => d.variableName)
         if (missing.length) note.sentence += ` The call gives no value for ${listAll(missing)}.`
+        // `add(2, 3, 4)` for add(a, b): the 4 lands nowhere
+        const extra = frame.extra ?? []
+        const taken = frame.params?.length ?? 0
+        if (extra.length) note.sentence += ` The function takes ${taken === 1 ? '1 value' : `${taken} values`}, so ${listAll(extra)} ${extra.length > 1 ? 'are' : 'is'} not used.`
         const caller = frames[frames.length - 2]
         // A function that calls itself: the call that waits has the same names, with its own values.
         const isSame = !!caller && !frame.calledBy && caller.codeRange[0] === frame.codeRange[0] && caller.codeRange[1] === frame.codeRange[1]
@@ -299,6 +307,10 @@ export const readCall: Reader = (tools, moment) => {
     // The plain inputs past the last value the call gives. Not for a call through call() or
     // apply(), or one that JavaScript makes itself.
     let missing = fnNode && !calledBy && !calledAs ? fnNode.params.slice(count).flatMap(param => param.type === 'Identifier' ? [param.name] : []) : []
+    // The values past the last input, for a function that takes a set number of them and never
+    // reads `arguments`. Not for a call that JavaScript or a built-in like map makes.
+    const takesAll = !fnNode || fnNode.params.some(param => param.type === 'RestElement') || /\barguments\b/.test(code.slice(fnNode.range[0], fnNode.range[1]))
+    let extra = !takesAll && fnNode && !calledBy && !calledAs && callNode.type !== 'TaggedTemplateExpression' && count > fnNode.params.length ? args.slice(fnNode.params.length) : []
     // The inputs with a value after an = that take it: the call gives no value, or undefined.
     const defaults = (fnNode && !calledAs ? fnNode.params : []).flatMap((param, position) => {
         if (param.type !== 'AssignmentPattern' || param.left.type !== 'Identifier') return []
@@ -331,6 +343,7 @@ export const readCall: Reader = (tools, moment) => {
             name = src(callee.object)
             argRanges = method === 'call' ? argRanges.slice(1) : []
             missing = []
+            extra = []
         } else {
             name = method
             const isOwn = fnObject?.type === 'function' && !fnObject.native
@@ -367,6 +380,7 @@ export const readCall: Reader = (tools, moment) => {
         made,
         calledOn,
         missing,
+        extra,
         defaults,
         // The answer of a call JavaScript makes for `a += b` or `a++` has no code of its own to stand in.
         keepsCode: calledBy === ASKS_ITSELF && (node.type === 'AssignmentExpression' || node.type === 'UpdateExpression'),
@@ -633,6 +647,9 @@ const explainStuck = (stuck: Stuck, test: ESTree.Node, src: Tools['src']): strin
     return `${src(stuck.line)} is not inside the loop: without { }, a loop repeats only the line right after it.`
 }
 
+// more functions than this that nothing calls are a library, not a slip
+const MAX_UNCALLED = 2
+
 const readStop = ({ src, deciders }: Tools, { reading, frame, step, memory, note }: Moment, { reason, loop, calls }: RunStop) => {
     const test = loop && 'test' in loop.node ? loop.node.test : null
     const stuck = loop && test ? findStuck(loop.node, deciders.unbraced.get(loop.node)) : null
@@ -711,5 +728,12 @@ export const readScriptEnd: Reader = (tools, moment) => {
     // A long list is not read out: the memory of the main program shows every value.
     const list = results.join(', ')
     note.sentence = `Done! ${list === '' ? 'The program has finished.' : list.length > MAX_DONE_LIST ? 'The program has finished. Its memory shows what each variable holds now.' : `${list}.`}`
+    // A function that no line calls: its code never ran, and nothing said so.
+    const { names, isAll } = tools.deciders.uncalled
+    const said = listAll(names.map(item => item.name))
+    const its = names.length > 1 ? 'their' : 'its'
+    const call = names.length > 0 ? `${names[0].name}(${names[0].takes ? '...' : ''})` : ''
+    if (isAll) note.sentence = `Done! But nothing ran: no line calls ${said.replace(/ and (?!.* and )/, ' or ')}. To run ${names.length > 1 ? 'one' : 'it'}, add a line like ${call}.`
+    else if (names.length > 0 && names.length <= MAX_UNCALLED) note.sentence += ` Careful: no line calls ${said}, so ${its} code did not run.`
     frames.forEach(item => { item.status = 'done' })
 }

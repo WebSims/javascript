@@ -367,6 +367,20 @@ const isOnItsOwn = (frame: FrameState, range: [number, number]) => {
     return false
 }
 
+// `count = 0` in reset(count), with nothing that reads count afterwards: only the function's
+// own variable changes, and the function ends with it.
+const warnOfLostInput = ({ deciders, code }: Tools, { frame }: Moment, assign: ESTree.AssignmentExpression) => {
+    const position = deciders.lost.get(assign)
+    if (position === undefined || assign.left.type !== 'Identifier' || frame.id === 0) return ''
+    const name = assign.left.name
+    const range = frame.calledBy ? undefined : frame.argRanges[position] as [number, number] | undefined
+    const given = range ? code.slice(range[0], range[1]) : ''
+    const outside = frame.itemCall ? ' The item in the array stays as it is.'
+        : !/^[A-Za-z_$][\w$]*$/.test(given) ? ' Nothing outside the function changes.'
+            : given === name ? ` The ${given} outside is another variable, and stays as it is.` : ` The ${given} that the call passed in stays as it is.`
+    return ` Careful: this changes only ${name}, the function's own variable.${outside}`
+}
+
 const SUM_SIGNS = ['+', '-', '*', '/', '%', '**']
 // the value of a name is said again in a hint when it is at most this long
 const MAX_STILL = 20
@@ -387,6 +401,22 @@ const warnOfDropped = ({ src, code, deciders }: Tools, { frame, node }: Moment, 
     const advice = `${target} ${sum.operator}= ${src(sum.right)}`
     const still = sum.left.type === 'Identifier' && held.length <= MAX_STILL ? `, so ${target} is still ${held}` : ''
     return ` Careful: nothing keeps this answer${still}.${advice.length <= MAX_QUOTE / 2 ? ` To change ${target}, write ${advice}.` : ''}`
+}
+
+// The code a call wrote for one input of the function it called: `twice(5)` for fn in apply(twice(5), 5).
+const readGiven = ({ code }: Tools, frame: FrameState, name: string): string | undefined => {
+    const position = frame.calledBy ? -1 : frame.params?.indexOf(name) ?? -1
+    const range = position < 0 ? undefined : frame.argRanges[position] as [number, number] | undefined
+    return range ? code.slice(range[0], range[1]) : undefined
+}
+
+// The calls that wait inside each other when there is no room for one more: the two newest
+// cards, and whether the function on top calls itself every time it runs.
+const readCalls = ({ deciders }: Tools, frames: FrameState[]) => {
+    const top = frames[frames.length - 1]
+    const below = frames[frames.length - 2] as FrameState | undefined
+    const isSelf = !!below && below.codeRange[0] === top.codeRange[0] && below.codeRange[1] === top.codeRange[1]
+    return { titles: [below?.title, top.title], isEndless: deciders.endless.has(top.codeRange[1]), isSelf }
 }
 
 // A function named on a line of its own, like `greet` or `name.trim`: without ( ) nothing runs.
@@ -1247,7 +1277,7 @@ const readValue: Reader = (tools, moment) => {
             note.sentence = `${listAll(taken.map(name => `${name} now holds ${formatHeld(memory.scopes[findScopeIndexOf(memory.scopes, name)]?.variables[name]?.value, heap)}`))}.`
         }
         if (expression.operator === '=' && expression.left.type === 'Identifier' && change.type === 'write_variable') {
-            note.sentence = (warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)) + warnOfSwapped(tools, expression) + warnOfSelf(moment, expression)
+            note.sentence = (warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)) + warnOfSwapped(tools, expression) + (warnOfSelf(moment, expression) || warnOfLostInput(tools, moment, expression))
         } else if (expression.operator === '=' && expression.left.type === 'MemberExpression' && change.type === 'write_property') {
             note.sentence = describePropertyWrite(tools, moment, expression.left) + describeResize(change, moment)
         }
@@ -1548,7 +1578,7 @@ export const readExecuted: Reader = (tools, moment) => {
             const around: [string, string] = [tools.code.slice(0, from).trimEnd().slice(-1), tools.code.slice(to).replace(/^[ \t]+/, '').charAt(0)]
             // Two lines read as one explain any error the line gives.
             const joined = frame.root ? findJoined(tools, frame.root.range) : undefined
-            const help = joined ? `N${joined.slice(1)}` : explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, needsAsync: frame !== frames[0] && !frame.isAsync, shown: part => frame.subs.get(rangeKey((part as RangedNode).range)) })
+            const help = joined ? `N${joined.slice(1)}` : explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, given: name => readGiven(tools, frame, name), calls: readCalls(tools, frames), needsAsync: frame !== frames[0] && !frame.isAsync, shown: part => frame.subs.get(rangeKey((part as RangedNode).range)) })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
             // The error comes from a call this line made, or from inside this statement.

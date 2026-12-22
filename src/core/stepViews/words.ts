@@ -51,6 +51,11 @@ const explainBinary = (operator: string, left: string, right: string, value: str
         }
         if (operator === '**' && y >= 2 && y <= 5) return `that is ${Array.from({ length: y }, () => left).join(' * ')}`
     }
+    // `total / count` with a count of 0: no error, but no number to work with either.
+    if (a.type === 'number' && b.type === 'number' && (operator === '/' || operator === '%') && Number(right) === 0) {
+        if (value === 'NaN') return operator === '%' || Number(left) === 0 ? `${operator === '%' ? 'a division' : '0 divided'} by 0 has no answer` : null
+        return 'a division by 0 gives no error in JavaScript, but Infinity'
+    }
     // `"age" in cat`: the question is whether the object has that property.
     if (operator === 'in' && a.type === 'string' && b.type === 'object' && /^["'`]/.test(left) && !/\s/.test(right)) {
         return `${right} has ${value === 'true' ? 'a' : 'no'} property named ${left}`

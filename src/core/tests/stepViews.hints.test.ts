@@ -748,3 +748,61 @@ describe('a loop with a mistake in it', () => {
         expect(find.filter(sentence => sentence.includes('Careful'))).toEqual([])
     })
 })
+
+describe('a call that does not do what it looks like', () => {
+    it('says that a new value for an input stays inside the function', () => {
+        const sentences = sentencesOf('function reset(count) {\n  count = 0\n}\nlet score = 5\nreset(score)\nlet count = 3\nreset(count)\nreset(7)\n')
+        expect(sentences).toContain("count now holds 0. Careful: this changes only count, the function's own variable. The score that the call passed in stays as it is.")
+        expect(sentences).toContain("count now holds 0. Careful: this changes only count, the function's own variable. The count outside is another variable, and stays as it is.")
+        expect(sentences).toContain("count now holds 0. Careful: this changes only count, the function's own variable. Nothing outside the function changes.")
+    })
+
+    it('says so for an array that is swapped for a new one, and for the item of a forEach', () => {
+        const sentences = sentencesOf('function addItem(list) {\n  list = [...list, 4]\n}\nconst nums = [1, 2]\naddItem(nums)\nnums.forEach(n => {\n  n = n * 2\n})\n')
+        expect(sentences).toContain("list now holds a link to [1, 2, 4]. Careful: this changes only list, the function's own variable. The nums that the call passed in stays as it is.")
+        expect(sentences).toContain("n now holds 2. Careful: this changes only n, the function's own variable. The item in the array stays as it is.")
+    })
+
+    it('takes an input that the function goes on to use for no mistake', () => {
+        const sentences = sentencesOf('function tidy(text) {\n  text = text.trim()\n  return text\n}\ntidy(" a ")\nfunction half(n) {\n  while (n > 1) {\n    n = n / 2\n  }\n}\nhalf(4)\nfunction pick(a) {\n  a = a || 1\n  const twice = () => a * 2\n}\npick(0)\n')
+        expect(sentences.filter(sentence => sentence.includes('Careful'))).toEqual([])
+    })
+
+    it('says which values of a call nothing takes', () => {
+        const sentences = sentencesOf('function add(a, b) {\n  return a + b\n}\nadd(2, 3, 4)\nfunction hello() {}\nhello("Ana", 3)\n')
+        expect(sentences).toContain('add(2, 3, 4) gets its own memory: a = 2 and b = 3. The function takes 2 values, so 4 is not used.')
+        expect(sentences).toContain('A new card opens for hello("Ana", 3). The main program waits for its answer. The function takes no values, so "Ana" and 3 are not used.')
+    })
+
+    it('says nothing of more values for a function that takes them all, or that a built-in calls', () => {
+        const sentences = sentencesOf('function sum(...nums) {\n  return nums.length\n}\nsum(1, 2)\nfunction count() {\n  return arguments.length\n}\ncount(1, 2)\nconst double = n => n * 2\n;[1, 2].map(double)\ndouble.call(null, 1, 2)\n')
+        expect(sentences.filter(sentence => sentence.includes('not used'))).toEqual([])
+    })
+
+    it('says what a division by 0 gives', () => {
+        const sentences = sentencesOf('const count = 0\nconsole.log(5 / count, 7 % count, 0 / count)\n')
+        expect(sentences).toContain('5 / 0 is Infinity: a division by 0 gives no error in JavaScript, but Infinity.')
+        expect(sentences).toContain('7 % 0 is NaN: a division by 0 has no answer.')
+        expect(sentences).toContain('0 / 0 is NaN: 0 divided by 0 has no answer.')
+    })
+})
+
+describe('a function that no line calls', () => {
+    const lastOf = (code: string) => sentencesOf(code).slice(-1)[0]
+
+    it('says that nothing ran when the program only makes functions', () => {
+        expect(lastOf('function greet(name) {\n  console.log("Hi " + name)\n}\n')).toBe('Done! But nothing ran: no line calls greet. To run it, add a line like greet(...).')
+        expect(lastOf('function a() {}\nfunction b() {}\n')).toBe('Done! But nothing ran: no line calls a or b. To run one, add a line like a().')
+    })
+
+    it('says which function did not run when other lines did', () => {
+        expect(lastOf('let total = 5\nconst twice = n => n * 2\nconsole.log(total)\n')).toBe('Done! total is 5. Careful: no line calls twice, so its code did not run.')
+    })
+
+    it('says nothing when the code names the function in another place', () => {
+        expect(lastOf('function used() {}\nused()\n')).toBe('Done! The program has finished.')
+        expect(lastOf('function tick() {}\nsetTimeout(tick, 5)\n')).toBe('Done! The program has finished.')
+        expect(lastOf('function later() {}\n// later comes in the next lesson\nlet x = 1\n')).toBe('Done! x is 1.')
+        expect(lastOf('const tools = { run() {} }\nfunction a() {}\nfunction b() {}\nfunction c() {}\nlet x = 1\n')).toBe('Done! tools is { run: function }, x is 1.')
+    })
+})
