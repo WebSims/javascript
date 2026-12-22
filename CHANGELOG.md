@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.157.1 (2026-12-22)
+
+On the list of lessons, the card of lesson 1 comes in with the first screen: it showed about three seconds late.
+
+### Fixes
+
+- **learn:** bring in the first lesson's card with the first screen (ea74830)
+
 ## 2.157.0 (2026-12-22)
 
 Code that cannot run says what is wrong in plain words for 45 more slips: await in a function that is not async, a word of JavaScript used as a name, -> for an arrow, =< and <>, a : after an if, function or let inside a class, a comment that starts with # or one /, a case without its colon. Code with an await at its top level now shows its real mistake, not the await. And if (age => 18) gets a hint that => makes a function.
