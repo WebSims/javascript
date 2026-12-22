@@ -259,10 +259,12 @@ describe('errors in the steps', () => {
     it('stops a run whose steps keep more of memory than there is room for', () => {
         // Every push keeps the whole list again, so 300 pushes keep about 45,000 values.
         const code = 'let list = []\nfor (let i = 0; i < 300; i++) {\n  list.push(i)\n}'
-        expect(() => runEngine(code, { memoryBudget: 20000 })).toThrow('more than the simulator can keep')
-        expect(() => runEngine(`try {\n${code}\n} catch (e) {\n} finally {\n}`, { memoryBudget: 20000 })).toThrow('more than the simulator can keep')
+        const stopped = runEngine(code, { memoryBudget: 20000 })
+        expect(stopped[stopped.length - 1].stopped).toMatchObject({ reason: 'memory' })
         expect(MEMORY_BUDGET).toBeGreaterThan(45000)
-        expect(runEngine(code).length).toBeGreaterThan(300)
+        const whole = runEngine(code)
+        expect(whole.length).toBeGreaterThan(stopped.length)
+        expect(whole[whole.length - 1].stopped).toBeUndefined()
     })
 
     it('counts what a step keeps, not the steps', () => {

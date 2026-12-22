@@ -24,6 +24,14 @@ describe('a program of the learner that never ends', () => {
         })
     })
 
+    it('is told that it changes too much data when the memory of the steps is full', () => {
+        const state = tryProgram('let total = 6\nconst list = []\nfor (let i = 0; i < 300; i++) {\n  list.push(i)\n}\n', { memoryBudget: 20000 })
+        expect(state).toEqual({
+            status: 'broken',
+            message: 'Your program was stopped: it changes more data, step by step, than the simulator can keep. Try it with fewer items or fewer rounds.',
+        })
+    })
+
     it('is told to watch it run where there is no play button', () => {
         const state = tryProgram('let total = 6\nwhile (total) {}\n')
         expect(getPuzzleVerdict(state, false)).toContain('Watch it run to see. What should change in each round?')

@@ -3,10 +3,10 @@ import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope, isHole } from
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
-import { Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
+import { MAX_ITEMS, Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { collectObjects, countRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
-import { FrameState, Kept, Reader, Reading, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
+import { FrameState, Kept, Reader, Reading, StepMoment, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
 import { readEvaluated, readEvaluating, readExecuted, readExecuting } from '@/core/stepViews/readLines'
 import { readJob, readSettle, viewQueues } from '@/core/stepViews/readQueues'
@@ -152,7 +152,16 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         return kept
     }
 
-    const src = (node: ESTree.Node) => squash(code.slice((node as RangedNode).range[0], (node as RangedNode).range[1]))
+    // A loop asks for the code of the same node round after round, so each is squashed once.
+    const sources = new WeakMap<ESTree.Node, string>()
+    const src = (node: ESTree.Node) => {
+        let text = sources.get(node)
+        if (text === undefined) {
+            text = squash(code.slice((node as RangedNode).range[0], (node as RangedNode).range[1]))
+            sources.set(node, text)
+        }
+        return text
+    }
     const show = (value: JSValue | undefined, memory: Memory) => showValue(value, memory, numbers)
     // The variables of one scope, as memory shows them at a step.
     const toCells = (scope: Scope, step: ExecStep, changed: Set<string>, readScope: number, kept?: number): MemoryCell[] => {
@@ -277,7 +286,6 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
     // step before it. The card of a call that closes is only built when `wantsLeaving`.
     const read = (reading: Reading, step: ExecStep, before: ExecStep | undefined, wantsLeaving: boolean): StepNote => {
         const frames = reading.frames
-        const memory = step.memorySnapshot
         const value = topOfMemval(step)
         const note: StepNote = { sentence: '', flights: [], leaving: null, focusOverride: null }
         // An if or a try that finished one step ago is a trace now: the code it did not run
@@ -289,20 +297,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             top.traces = [...(top.traces ?? []), ...over.map(({ node, skipped, answer, failedAt }) => ({ range: (node as RangedNode).range, skipped, ...(answer ? { answer } : null), ...(failedAt === undefined ? null : { failedAt }) }))]
             top.choices = top.choices.filter(choice => !choice.isOver)
         }
-        READERS[step.type](tools, {
-            reading,
-            frames,
-            frame: frames[frames.length - 1],
-            step,
-            before,
-            node: step.node as RangedNode,
-            memory,
-            heap: memory.heap,
-            value,
-            valueText: formatValue(value, memory.heap),
-            wantsLeaving,
-            note,
-        })
+        READERS[step.type](tools, new StepMoment(reading, frames[frames.length - 1], step, before, value, wantsLeaving, note))
         reading.printed += step.consoleAdded?.length ?? 0
         return note
     }
@@ -422,6 +417,9 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
         return links
     }
+    // A long array is copied at each change, so its kinds of values are read from both ends
+    // only: a new kind shows up where items are added.
+    const sampleItems = (elements: JSValue[]) => elements.length <= 2 * MAX_ITEMS ? elements : [...elements.slice(0, MAX_ITEMS), ...elements.slice(-MAX_ITEMS)]
     // The same for the rows of an object.
     const rowCounts = new WeakMap<HeapObject, number>()
     const countObjectRows = (object: HeapObject, heap: Heap) => {
@@ -436,7 +434,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             } else {
                 // What its rows show: items, entries, or properties. A getter or setter shows as a function.
                 const isCollection = object.type === 'object' && object.kind
-                const values = object.type === 'array' ? object.elements.filter(element => !isHole(element))
+                const values = object.type === 'array' ? sampleItems(object.elements).filter(element => !isHole(element))
                     : isCollection ? listEntries(object).flatMap(([key, value]) => value ? [value] : [key])
                         : listRowKeys(object).filter(key => !object.flags?.[key]?.accessor).map(key => object.properties[key])
                 for (const value of values) types.add(getValueType(value, heap))

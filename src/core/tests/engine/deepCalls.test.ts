@@ -68,17 +68,15 @@ describe('calls that never come back', () => {
         expect((run.at(steps.length - 1) as StepView).sentence).toBe('The program stopped: nothing caught the error RangeError: Maximum call stack size exceeded.')
     })
 
-    it('says so when deep calls fill the memory of the steps', () => {
+    it('stops the run, and counts the calls, when deep calls fill the memory of the steps', () => {
         const code = 'function count(n) { return 1 + count(n + 1) }\ncount(1)\n'
-        let error: unknown
-        try {
-            runProgram(parseCode(code), { memoryBudget: 200000 })
-        } catch (caught) {
-            error = caught
-        }
-        expect(error).toBeInstanceOf(LimitError)
-        expect((error as LimitError).limit).toBe('memory')
-        expect((error as LimitError).message).toMatch(/calls waiting inside each other/)
+        const steps = runProgram(parseCode(code), { memoryBudget: 200000 })
+        const { stopped } = steps[steps.length - 1]
+        expect(stopped?.reason).toBe('memory')
+        expect(stopped?.calls).toBeGreaterThan(100)
+        expect(stopped?.loop).toBeUndefined()
+        expect(createStepViews(steps, code).at(steps.length - 1)?.sentence)
+            .toBe(`Stopped: ${stopped?.calls} calls wait inside each other, and every step keeps them all. Does a function call itself without end?`)
     })
 
     it('never ends as a crash of the simulator, however the calls are nested', () => {

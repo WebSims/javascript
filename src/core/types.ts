@@ -392,9 +392,12 @@ export type ExecStepType =
 export type RunStop = {
     // 'same': a loop went around again and again and nothing changed, so it can never end.
     // 'steps': the run got as long as the simulator follows a program.
-    reason: 'same' | 'steps'
+    // 'memory': the steps keep more of memory than the simulator has room for.
+    reason: 'same' | 'steps' | 'memory'
     // the loop that kept the program going, when there is one, and the rounds it had started
     loop?: { node: ESTree.Node, rounds: number }
+    // for 'memory', when calls that wait inside each other fill the steps: how many wait
+    calls?: number
 }
 
 // Represents a single step in the code execution simulation

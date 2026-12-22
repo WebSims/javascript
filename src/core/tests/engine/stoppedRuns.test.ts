@@ -177,3 +177,38 @@ describe('a run that gets too long', () => {
         expect(endOf(code, { maxSteps: 500 }).steps.length).toBe(501)
     })
 })
+
+describe('a run whose steps keep too much', () => {
+    // Every push keeps the whole list again.
+    const FILL = 'const list = []\nfor (let i = 0; i < 300; i++) {\n  list.push(i)\n}\nconsole.log("done")'
+
+    it('is stopped when the memory of its steps is full, with every step until then', () => {
+        const { steps, last, stopped, line, rounds } = endOf(FILL, { memoryBudget: 20000 })
+        expect(last.type).toBe('script_executed')
+        expect(stopped?.reason).toBe('memory')
+        expect(line).toBe(2)
+        expect(rounds).toBeGreaterThan(100)
+        expect(last.memorySnapshot).toBe(steps[steps.length - 2].memorySnapshot)
+        expect(printed(FILL, { memoryBudget: 20000 })).toEqual([])
+    })
+
+    it('makes no step of a catch or a finally on the way out', () => {
+        const { steps, stopped } = endOf(`try {\n${FILL}\n} catch (error) {\n  console.log("caught")\n} finally {\n  console.log("finally")\n}`, { memoryBudget: 20000 })
+        expect(stopped?.reason).toBe('memory')
+        expect(steps.flatMap(step => step.consoleAdded ?? [])).toEqual([])
+    })
+
+    it('runs to its end when there is room', () => {
+        expect(endOf(FILL).stopped).toBeUndefined()
+        expectSameAsNode(FILL)
+    })
+
+    it('weighs a text by its length: every change keeps a new text', () => {
+        const code = 'let text = ""\nfor (let i = 0; i < 2000; i++) {\n  text += "0123456789abcdef"\n}'
+        // 2,000 texts of 16,000 letters on average weigh 2,000,000 values. The steps alone weigh far less.
+        const { stopped, line } = endOf(code, { memoryBudget: 500000 })
+        expect(stopped?.reason).toBe('memory')
+        expect(line).toBe(2)
+        expect(endOf('let n = 0\nfor (let i = 0; i < 2000; i++) {\n  n += 16\n}', { memoryBudget: 500000 }).stopped).toBeUndefined()
+    })
+})
