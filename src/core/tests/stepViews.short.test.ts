@@ -8,7 +8,9 @@ describe('sentences about long code', () => {
     it('names an object or an array that is too long to quote', () => {
         const sentences = sentencesOf('const user = {\n  name: "Ana",\n  city: "Lisbon",\n  job: "teacher",\n  pets: ["Milo", "Rex"]\n}\nconst days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]')
         expect(sentences).toContain('Next: put this object in user.')
-        expect(sentences).toContain('Work out this object.')
+        // the value a line is about has no step of its own: an object inside it has one
+        expect(sentences).not.toContain('Work out this object.')
+        expect(sentencesOf('const points = 2\nconst users = [{\n  name: "Ana",\n  city: "Lisbon",\n  job: "teacher",\n  points: points * 2\n}]')).toContain('Work out this object.')
         expect(sentences).toContain('Next: put this array in days.')
         // short code is quoted as before
         expect(sentencesOf('const point = { x: 1 }')).toContain('Next: put the value of { x: 1 } in point.')

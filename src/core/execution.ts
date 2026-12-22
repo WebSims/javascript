@@ -209,7 +209,9 @@ function leaveIteration(this: Simulator, items: Iteration, bubbleUp: unknown) {
 
 // Gives the variable of a for...of or for...in loop the item of this round.
 function* bindLoopHead(this: Simulator, left: ESTree.ForOfStatement['left'], item: JSValue, options: TraverseASTOptions): Run {
-    this.addExecutingStep(left)
+    // `const item` gets the item in one step. A pattern takes more, and so does a variable or a
+    // property made elsewhere: a step says that it starts.
+    if (left.type !== 'VariableDeclaration' || left.declarations[0].id.type !== 'Identifier') this.addExecutingStep(left)
     if (left.type === 'VariableDeclaration') {
         yield* this.bindPattern(left.declarations[0].id, item, options, (name, value) => this.writeVariable(name, value))
     } else if (left.type === 'MemberExpression') {
@@ -293,6 +295,7 @@ execHandlers["VariableDeclaration"] = function* (astNode, options) {
     for (const declarator of astNode.declarations) {
         this.addExecutingStep(astNode)
         if (declarator.init) {
+            this.startValue(declarator.init)
             yield* this.traverseExec(declarator.init, options)
             const value = this.popMemval()
             if (declarator.id.type === 'Identifier' && UNNAMED.includes(declarator.init.type)) this.nameFunction(value, declarator.id.name)
@@ -313,6 +316,7 @@ execHandlers["VariableDeclaration"] = function* (astNode, options) {
 execHandlers["ReturnStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
     if (astNode.argument) {
+        this.startValue(astNode.argument)
         yield* this.traverseExec(astNode.argument, options)
     } else {
         this.pushMemval(JS_VALUE_UNDEFINED)
@@ -329,6 +333,7 @@ execHandlers["ReturnStatement"] = function* (astNode, options) {
 
 execHandlers["ThrowStatement"] = function* (astNode, options) {
     this.addExecutingStep(astNode)
+    this.startValue(astNode.argument)
     yield* this.traverseExec(astNode.argument, options)
     this.addThrownStep(astNode)
 }
@@ -390,6 +395,7 @@ execHandlers["IfStatement"] = function* (astNode, options) {
     const inner = isChained ? { ...options, chained: undefined } : options
     this.addExecutingStep(astNode)
 
+    this.startValue(astNode.test)
     yield* this.traverseShown(astNode.test, inner)
     const evaluatedTest = this.popMemval()
     const testBool = this.toBoolean(evaluatedTest)
@@ -925,13 +931,16 @@ execHandlers["UpdateExpression"] = function* (astNode, options) {
 }
 
 execHandlers["AssignmentExpression"] = function* (astNode, options) {
-    this.addEvaluatingStep(astNode)
+    const isLine = !this.addEvaluatingStep(astNode)
     const left = astNode.left
     const isPlain = astNode.operator === '='
     // `a ||= b`, `a &&= b` and `a ??= b` change nothing when they skip the right side.
     let usedRight = isPlain
     const getRight = function* (this: Simulator): Run<JSValue> {
         usedRight = true
+        // `total = total + n` as a whole line: "Next: run total = total + n." has said that
+        // the right side comes first.
+        if (isLine && isPlain && left.type === 'Identifier') this.startValue(astNode.right)
         yield* this.traverseExec(astNode.right, options)
         return this.popMemval()
     }

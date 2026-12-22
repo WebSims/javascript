@@ -304,6 +304,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         }
         READERS[step.type](tools, new StepMoment(reading, frames[frames.length - 1], step, before, value, wantsLeaving, note))
         reading.printed += step.consoleAdded?.length ?? 0
+        reading.markedAt = note.focusOverride
         return note
     }
 
@@ -453,7 +454,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         return rows
     }
 
-    const reading: Reading = { frames: [], nextFrameId: 0, pendingCall: null, printed: 0, paused: new Map(), asyncCalls: new Map(), closedAsync: null }
+    const reading: Reading = { frames: [], nextFrameId: 0, pendingCall: null, printed: 0, paused: new Map(), asyncCalls: new Map(), closedAsync: null, markedAt: null }
     seen = types
     for (const step of steps) {
         const before = steps[step.index - 1]

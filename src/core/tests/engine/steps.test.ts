@@ -1,3 +1,4 @@
+import * as ESTree from 'estree'
 import { describe, expect, it } from 'vitest'
 import { ExecStep } from '@/core/types'
 import { MEMORY_BUDGET } from '@/core/simulator'
@@ -16,6 +17,16 @@ const PROGRAMS = {
 
 // The parts of the code that take one step, with no step that says they start.
 const ONE_STEP = ['Identifier', 'ThisExpression', 'MemberExpression', 'CallExpression', 'AssignmentExpression', 'UpdateExpression']
+
+// The one value a statement is about: it starts with the step of the statement.
+const VALUES_OF: Record<string, (node: never) => (ESTree.Node | null | undefined)[]> = {
+    VariableDeclaration: (node: ESTree.VariableDeclaration) => node.declarations.map(item => item.init),
+    ReturnStatement: (node: ESTree.ReturnStatement) => [node.argument],
+    ThrowStatement: (node: ESTree.ThrowStatement) => [node.argument],
+    IfStatement: (node: ESTree.IfStatement) => [node.test],
+    // `total = total + n` as a whole line
+    ExpressionStatement: (node: ESTree.ExpressionStatement) => [node.expression.type === 'AssignmentExpression' ? node.expression.right : null],
+}
 
 const typesOf = (steps: ExecStep[]) => steps.map(step => step.type)
 
@@ -67,15 +78,21 @@ describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
     it('finish every statement and expression they start', () => {
         const pairs: Record<string, string> = { executing: 'executed', evaluating: 'evaluated' }
         const open: ExecStep[] = []
+        // the values that started with the step of their statement
+        const started = new Set<ESTree.BaseNode>()
         for (const step of steps) {
+            if (step.type === 'executing') VALUES_OF[step.node.type]?.(step.node as never).forEach(value => { if (value) started.add(value) })
             // A line that is only an expression ends without a step of its own.
             if (step.type === 'executing' && step.node.type === 'ExpressionStatement') continue
             if (pairs[step.type]) open.push(step)
             if (step.type !== 'executed' && step.type !== 'evaluated') continue
             const at = open.map(item => item.node).lastIndexOf(step.node)
             if (at < 0) {
-                // The parts with one step: a name, and the expression that is a whole line.
-                expect(ONE_STEP).toContain(step.node.type)
+                // The parts with one step: a name, the expression that is a whole line, the one
+                // value a statement is about, and the variable of a for...of loop.
+                const isValue = started.has(step.node)
+                const isLoopVariable = step.type === 'executed' && step.node.type === 'VariableDeclaration' && !(step.node as ESTree.VariableDeclaration).declarations[0].init
+                if (!isValue && !isLoopVariable) expect(ONE_STEP).toContain(step.node.type)
                 continue
             }
             // An error stops a part with an 'executed' step, even an expression.
@@ -146,7 +163,7 @@ describe('steps that would show nothing', () => {
     })
 
     it('takes no step for a name built into JavaScript, or for a function read from it', () => {
-        expect(shapeOf('let a = undefined\nlet b = Math\nlet c = Math.max(1, NaN)').filter(step => step.startsWith('eval'))).toEqual(['evaluating CallExpression', 'evaluated CallExpression'])
+        expect(shapeOf('let a = undefined\nlet b = Math\nlet c = Math.max(1, NaN)').filter(step => step.startsWith('eval'))).toEqual(['evaluated CallExpression'])
         expect(shapeOf('console.log(1)')).toEqual(['executing ExpressionStatement', 'evaluated CallExpression'])
         // a value of a built-in that is no function is worked out in two steps
         expect(shapeOf('let a = Math.PI').slice(1, -1)).toEqual(['evaluated MemberExpression'])
@@ -158,7 +175,7 @@ describe('steps that would show nothing', () => {
         const code = 'const user = { name: "Ana", tags: [] }\n'
         expect(shapeOf(`${code}let a = user.name`).slice(-3, -1)).toEqual(['evaluated Identifier', 'evaluated MemberExpression'])
         // a name that has to be worked out starts with a step
-        expect(shapeOf(`${code}let a = user["na" + "me"]`).slice(-6, -1)).toEqual(['evaluating MemberExpression', 'evaluated Identifier', 'evaluating BinaryExpression', 'evaluated BinaryExpression', 'evaluated MemberExpression'])
+        expect(shapeOf(`${code}let a = [user["na" + "me"]]`).slice(-7, -2)).toEqual(['evaluating MemberExpression', 'evaluated Identifier', 'evaluating BinaryExpression', 'evaluated BinaryExpression', 'evaluated MemberExpression'])
         // a built-in function that is about to be called takes no step
         expect(shapeOf(`${code}user.tags.push(1)`).slice(-4)).toEqual(['executing ExpressionStatement', 'evaluated Identifier', 'evaluated MemberExpression', 'evaluated CallExpression'])
         // a function of the program does

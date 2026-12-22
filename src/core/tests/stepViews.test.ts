@@ -268,7 +268,7 @@ describe('step views of built-ins and classes', () => {
         expect(sentences).toContain('list.push(7) adds 7 to the end of list. It now has 2 items.')
         expect(sentencesOf('const list = [1]\nconst add = list.push')).toContain('list.push is a function built into JavaScript.')
         // a name built into JavaScript, and a function read from it, take no step
-        expect(sentences.filter(sentence => sentence.includes('Math'))).toEqual(['Next: put the value of Math.max(2, 7) in r.', 'Get ready to call Math.max.', 'Math.max(2, 7) is 7.'])
+        expect(sentences.filter(sentence => sentence.includes('Math'))).toEqual(['Next: put the value of Math.max(2, 7) in r.', 'Math.max(2, 7) is 7.'])
     })
 
     it('does not draw built-in objects or prototypes as the program\'s own', () => {
@@ -524,7 +524,8 @@ describe('step views of a text with holes', () => {
     const sentences = viewsOf('const name = "Ada"\nconst hello = `Hi ${name}`\nconst note = `${name} has ${3 * 2} points`\nconst plain = `Hi`').map(view => view.sentence)
 
     it('says what became of the text once its holes are filled', () => {
-        expect(sentences).toContain('Work out `Hi ${name}`.')
+        // the text is the value the line is about: "Next: put the value of…" has named it
+        expect(sentences).not.toContain('Work out `Hi ${name}`.')
         expect(sentences).toContain('The hole is filled: the text is "Hi Ada".')
         expect(sentences).toContain('The holes are filled: the text is "Ada has 6 points".')
         expect(sentences.filter(sentence => sentence.includes('filled'))).toHaveLength(2)
@@ -537,7 +538,7 @@ describe('step views of a tagged template', () => {
     const sentences = views.map(view => view.sentence)
 
     it('opens a card for the tag, like for any call', () => {
-        expect(sentences).toContain('Get ready to call tag with the pieces of the text.')
+        expect(viewsOf('function tag(texts) {\n  return texts[0]\n}\nconsole.log(tag`Hi`)').map(view => view.sentence)).toContain('Get ready to call tag with the pieces of the text.')
         expect(sentences).toContain('Call tag(array, "Ana"). The main program pauses here and waits for the answer.')
         expect(sentences).toContain('tag(array, "Ana") gets its own memory: texts = ["Hi ", ""] and value = "Ana".')
         expect(sentences).toContain('Back in the main program: tag`Hi ${"Ana"}` is replaced by its answer, "Hi Ana".')

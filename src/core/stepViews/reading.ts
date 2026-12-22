@@ -147,6 +147,8 @@ export type Reading = {
     asyncCalls: Map<number, string>
     // the title of an async call that closed in the step before: its promise gets the answer next
     closedAsync: string | null
+    // the place the last step marked on the top card in place of its own code
+    markedAt: [number, number] | null
 }
 
 // The call a card waited for is over or has paused: the card goes on. The main program that
