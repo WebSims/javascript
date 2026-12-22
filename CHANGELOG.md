@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.113.0 (2026-12-22)
+
+Every lesson ends with the words programmers use for what it taught, and a new page lists all 62 with search.
+
+### New
+
+- **learn:** teach the words programmers use (c4e22c8)
+
 ## 2.112.0 (2026-12-22)
 
 While map, filter or a for...of loop works on an item, the row of that item is marked in the array, and the item flies from its row into the function.
