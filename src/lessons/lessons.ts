@@ -1201,6 +1201,90 @@ let winner = youngest.name
     },
 }
 
+const NOTHING: Lesson = {
+    id: 'nothing',
+    title: 'Nothing there',
+    summary: 'Meet undefined, the value that means "nothing here".',
+    words: ['undefined', 'TypeError'],
+    stops: true,
+    code: `let pet = { name: "Rex" }
+let age = pet.age
+
+function greet(name) {
+  let text = "Hi " + name
+}
+let hello = greet(pet.name)
+
+let city = pet.owner.city
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'What do you get when you read a detail that an object does not have? Or when you ask a function for an answer, and it gives none? JavaScript has a value for that: `undefined`. It means **nothing here**.',
+        },
+        {
+            at: { on: 'let age = pet.age' },
+            say: 'The object has a `name`, but no `age`. This line reads `age` anyway.',
+            question: {
+                kind: 'choice',
+                ask: 'What will the box `age` hold?',
+                choices: ['0', 'undefined', 'Nothing: the program stops with an error'],
+                inWords: true,
+                answer: 'undefined',
+                why: 'Reading a detail that is not there is no error. You get `undefined`, and the program goes on.',
+                proof: { variable: 'age', value: 'undefined', at: { on: 'let hello = greet(pet.name)' } },
+            },
+        },
+        {
+            at: { on: 'let hello = greet(pet.name)' },
+            say: 'Now a function. Look at its code first: it makes a text, but it has no `return`.',
+        },
+        {
+            at: { on: 'let text = "Hi " + name', step: 'executed' },
+            say: 'The text is made. It sits in the box `text`, on the card of the call. Now the function ends, and no line hands the text back.',
+            question: {
+                kind: 'choice',
+                ask: 'What will `hello` hold?',
+                choices: ['"Hi Rex"', 'undefined', '"Rex"'],
+                answer: 'undefined',
+                why: 'A function without `return` gives back `undefined`. The text stayed behind on the card of the call.',
+                proof: { variable: 'hello', value: 'undefined', at: { on: 'let city = pet.owner.city' } },
+            },
+        },
+        {
+            at: { on: 'let city = pet.owner.city' },
+            say: 'This line reads twice: first the `owner` of the pet, then the `city` of that owner. But the object has no `owner`.',
+            question: {
+                kind: 'choice',
+                ask: 'What will happen on this line?',
+                choices: ['city will hold undefined', 'The line is skipped', 'The program stops with an error'],
+                inWords: true,
+                answer: 'The program stops with an error',
+                why: '`pet.owner` is `undefined`. A box can hold `undefined`, but you can\'t read a detail from it: nothing is there to read from. Programmers meet this error more often than any other.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'When you see `undefined`, ask where the nothing came from. A detail that is not there? A function without `return`? Find that place, and you have found the mistake.',
+        },
+    ],
+    learned: [
+        '`undefined` means: nothing here.',
+        'A detail that an object does not have reads as `undefined`. So does the answer of a function without `return`.',
+        'Reading a detail from `undefined` stops the program with a `TypeError`.',
+    ],
+    challenge: {
+        task: 'Read the right detail of the pet, so that `city` ends as "Rome".',
+        hint: 'Look at the names of the details inside the curly brackets. Only a name that is there gives a value.',
+        goal: { variable: 'city', equals: '"Rome"' },
+        template: `let pet = { name: "Rex", home: "Rome" }
+let city = pet.___
+`,
+        tiles: ['city', 'home', 'owner.city', 'name'],
+        answer: ['home'],
+    },
+}
+
 const CONST: Lesson = {
     id: 'const',
     title: 'Boxes with a lock',
@@ -1641,7 +1725,7 @@ export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
     { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, LOOPS, WHILE], puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
-    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS], puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
+    { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, OBJECTS, RECORDS, NOTHING], puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, short functions, and new lists from old ones.', lessons: [CONST, ARROWS, MAP], puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
     { id: 'together', title: 'Going deeper', summary: 'Functions that remember, and functions that call themselves.', lessons: [CLOSURES, RECURSION], puzzle: DEEPER_PUZZLE, bug: DEEPER_BUG, project: DEEPER_PROJECT },
 ]
