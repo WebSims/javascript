@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.101.0 (2026-12-22)
+
+The code editor is now CodeMirror: it works with a touch keyboard, opens about a second sooner and halves what the playground downloads.
+
+### New
+
+- **editor:** move the code editor to codemirror, which works with a touch keyboard (17573c1)
+
 ## 2.100.0 (2026-12-22)
 
 The run says why at mistakes in the flow of the code. A function that builds an object, called without `new`: "Careful: Person was called without new, so this is not a new object." A `case` without `break`: "No break ends case 2, so the code runs on into case 3." Also a `return` alone on its line, and a call that gives too few values. `break` inside `forEach` is explained in plain words.
