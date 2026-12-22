@@ -3,6 +3,7 @@ import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { historyField } from '@codemirror/commands'
 import { byProgram, getEditorSetup } from './editorSetup'
+import { askNote, mistakeNote } from './mistakeNote'
 import type { EditorHandle } from './editorWords'
 import EditorLink from './EditorLink'
 import EditorMistake from './EditorMistake'
@@ -54,6 +55,7 @@ const EditorField = ({ text, onText, onRun, onToggle, onSave, onReady }: EditorF
                     onToggle: () => handlers.current.onToggle(),
                     onSave: () => handlers.current.onSave(),
                 }),
+                mistakeNote,
                 EditorView.updateListener.of(update => {
                     if (!update.docChanged || update.transactions.some(transaction => transaction.annotation(byProgram))) return
                     handlers.current.onText(update.state.doc.toString())
@@ -81,7 +83,7 @@ const EditorField = ({ text, onText, onRun, onToggle, onSave, onReady }: EditorF
                 const place = Math.min(at.from + Math.max(0, column - 1), at.to)
                 opened.dispatch({
                     selection: { anchor: place },
-                    effects: EditorView.scrollIntoView(place, { y: 'nearest', yMargin: 66 }),
+                    effects: [EditorView.scrollIntoView(place, { y: 'nearest', yMargin: 66 }), askNote.of(null)],
                     annotations: byProgram.of(true),
                 })
                 opened.focus()
