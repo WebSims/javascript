@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.168.1 (2026-12-22)
+
+The pane beside the editor no longer flashes a red mistake note at each half-typed line: it waits until the typing rests.
+
+### Fixes
+
+- **code-mode:** tell a mistake in the parts pane once the typing rests (d2bb6c6)
+
 ## 2.168.0 (2026-12-22)
 
 A deleted property and the items a shorter length cuts off stay in view for one step, marked as leaving.
