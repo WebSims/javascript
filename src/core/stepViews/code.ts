@@ -7,6 +7,26 @@ export type RangedNode = ESTree.Node & { range: [number, number] }
 
 export const LINE_ROOTS = ['VariableDeclaration', 'ReturnStatement', 'ExpressionStatement', 'IfStatement', 'ThrowStatement', 'BreakStatement', 'ContinueStatement', 'ClassDeclaration', 'ExportDefaultDeclaration']
 
+// The names of the variables a line puts a value in: the ones a declaration makes, or the one
+// an assignment or a `count++` on a line of its own changes.
+export const findTargets = (line: ESTree.Node): string[] => {
+    const namesOf = (pattern: ESTree.Node | null): string[] => {
+        if (!pattern) return []
+        if (pattern.type === 'Identifier') return [pattern.name]
+        if (pattern.type === 'ArrayPattern') return pattern.elements.flatMap(namesOf)
+        if (pattern.type === 'ObjectPattern') return pattern.properties.flatMap(property => namesOf(property.type === 'Property' ? property.value : property.argument))
+        if (pattern.type === 'AssignmentPattern') return namesOf(pattern.left)
+        if (pattern.type === 'RestElement') return namesOf(pattern.argument)
+        return []
+    }
+    if (line.type === 'VariableDeclaration') return line.declarations.flatMap(declaration => namesOf(declaration.id))
+    if (line.type !== 'ExpressionStatement') return []
+    const { expression } = line
+    if (expression.type === 'AssignmentExpression') return namesOf(expression.left)
+    if (expression.type === 'UpdateExpression') return namesOf(expression.argument)
+    return []
+}
+
 // Statements whose line is only their head, like `while (n > 0)`: the code inside runs as lines of its own.
 export const HEADED = ['IfStatement', 'WhileStatement', 'DoWhileStatement', 'ForStatement', 'ForOfStatement', 'ForInStatement', 'SwitchStatement']
 

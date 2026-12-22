@@ -4,7 +4,7 @@ import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
 import { MAX_ITEMS, Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
-import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
+import { ChoiceNode, Deciders, HEADED, Member, RangedNode, findBlockWords, findDeciders, findTargets, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { collectObjects, countRows, findNeededRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepMoment, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
 import { readCall, readHoisting, readScopeClosing, readScopeOpening, readScriptEnd, readScriptStart } from '@/core/stepViews/readCards'
@@ -221,6 +221,9 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             held.unshift(cells)
         }
         memory.push(...held.flat())
+        // The variable the line of this card puts a value in: the one in front, of this call.
+        const targets = frame.root ? findTargets(frame.root) : []
+        for (const cell of memory) if (targets.includes(cell.name) && !cell.hiddenBy && cell.kept === undefined) cell.isTarget = true
         const node = step.node as RangedNode
         const isFunctionBody = frame.headerRange !== null && ['push_scope', 'hoisting'].includes(step.type) && node.range[0] > frame.headerRange[1] && node.range[0] <= frame.headerRange[1] + 2
         let nodeFocus = node.range && isInside(node.range, frame.codeRange) && node.type !== 'Program' ? node.range : null

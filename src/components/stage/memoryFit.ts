@@ -125,6 +125,24 @@ export type NarrowRows = {
     wasRooms: number[]
 }
 
+// Where the variables that are shown start, when not all of them fit. `newest` is the start
+// that shows the newest ones, `endFrom` says where the shown ones end for a start. The
+// variable the step reads or changes comes first: the view starts there when it would be left
+// out. So does the variable the line puts its value in, as long as the first one stays in view.
+export const pickStart = (cells: MemoryCell[], newest: number, endFrom: (start: number) => number): number => {
+    const touched = cells.findIndex(cell => cell.changed || cell.read)
+    const target = cells.findIndex(cell => cell.isTarget)
+    let start = touched !== -1 && touched < newest ? touched : newest
+    if (target !== -1 && target < start && (touched === -1 || endFrom(target) > touched)) start = target
+    return start
+}
+
+// The variables a wide memory shows: at most `maxRows` of them, as [first, end].
+export const layWideCells = (cells: MemoryCell[], maxRows: number): [number, number] => {
+    const first = pickStart(cells, Math.max(0, cells.length - maxRows), start => start + maxRows)
+    return [first, Math.min(cells.length, first + maxRows)]
+}
+
 // On a narrow screen the variables stand in rows under the code, and only some may fit. Shown
 // are the newest ones, or else the ones from the variable the step touches on. An old value
 // never pushes a variable out: it shows only where its row has room. `width` is how wide the
@@ -149,8 +167,7 @@ export const layNarrowCells = (cells: MemoryCell[], width: number, rows = 1): Na
     if (cells.length === 0) return { bounds: [0, 0], wasRooms: [] }
     let first = 0
     while (endOf(pack(first)) !== cells.length) first++
-    const touched = cells.findIndex(cell => cell.changed || cell.read)
-    let bounds = pack(touched !== -1 && touched < first ? touched : first)
+    let bounds = pack(pickStart(cells, first, start => endOf(pack(start))))
     // Two rows share the variables evenly when that fits: no row stays empty, and a variable
     // seldom changes its row when a value gets wider.
     if (rows === 2) {
