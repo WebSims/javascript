@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.119.0 (2026-12-22)
+
+The path has an end now: a page with what you can do, seven next topics to watch as examples, and free books to read on.
+
+### New
+
+- **learn:** add a page for what comes after the path (e283ff8)
+
 ## 2.118.0 (2026-12-22)
 
 On a phone, the step where an error is thrown opens its whole sentence, so the plain help shows without a tap.
