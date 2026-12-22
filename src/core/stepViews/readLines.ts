@@ -5,7 +5,7 @@ import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/st
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
 import type { Anchor } from '@/core/stepViews/types'
-import { FrameState, Moment, Reader, Tools, nameOf } from '@/core/stepViews/reading'
+import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/stepViews/reading'
 import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
 import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
@@ -49,13 +49,18 @@ export const readExecuting: Reader = (tools, moment) => {
     const statement = node as ESTree.Statement
     // A loop the code has left without finishing it, by an error, is over.
     if (frame.loops) frame.loops = frame.loops.filter(loop => isInside(node.range, (loop.node as RangedNode).range))
+    // This code starts again: what it left behind the last time goes.
+    forgetTraces(frame, node.range)
     // A loop starts. Or a for...of loop starts its next round, with the variable in its head.
     // A do-while loop is in its first round at once: it runs before it tests.
     if (LOOPS.includes(statement.type)) {
         frame.loops = [...(frame.loops ?? []).filter(loop => loop.node !== statement), { node: statement as LoopNode, rounds: statement.type === 'DoWhileStatement' ? 1 : 0 }]
     } else {
         const loop = findLoopOf(frame, statement)
-        if (loop) loop.rounds++
+        if (loop) {
+            loop.rounds++
+            forgetTraces(frame, (loop.node as RangedNode).range)
+        }
     }
     // An if the code has left without finishing it, by a break or an error, is over too.
     // So is one that starts again: a `continue` took the code out of it in the last round.
@@ -590,6 +595,7 @@ const readLoopTest = (tools: Tools, moment: Moment) => {
     const counts = value.type === 'primitive' && typeof value.value === 'boolean' ? '' : ` That counts as ${isYes}.`
     if (isYes) {
         entry.rounds++
+        forgetTraces(frame, (entry.node as RangedNode).range)
         note.sentence += `${counts} Round ${entry.rounds} starts.`
     } else {
         note.sentence += `${counts} ${entry.rounds === 0 ? 'The loop never runs' : `The loop ends after ${entry.rounds} ${entry.rounds === 1 ? 'round' : 'rounds'}`}.`
@@ -840,7 +846,17 @@ export const readExecuted: Reader = (tools, moment) => {
     const { show, noteType, findOwner } = tools
     const { frames, step, frame, node, memory, heap, value, valueText, note } = moment
     const statement = node as ESTree.Statement
-    if (LOOPS.includes(statement.type) && frame.loops) frame.loops = frame.loops.filter(loop => loop.node !== (statement as ESTree.Node))
+    // A loop is over. What its last round left behind goes: the other rounds may have gone
+    // another way. The loop leaves its number of rounds, and its body when that never ran.
+    if (LOOPS.includes(statement.type)) {
+        const loop = frame.loops?.find(item => item.node === (statement as ESTree.Node))
+        forgetTraces(frame, node.range)
+        if (loop && !step.bubbleUp) {
+            const skipped = loop.rounds === 0 ? (loop.node.body as RangedNode).range : null
+            frame.traces = [...(frame.traces ?? []), { range: node.range, skipped, rounds: loop.rounds }]
+        }
+        frame.loops = frame.loops?.filter(item => item !== loop)
+    }
     // A try that ends without an error, and has no finally, passes over its catch only now.
     const isCalm = statement.type === 'TryStatement' && !step.bubbleUp && passCatch(frame, statement)
     // An if, a switch or a try is over, and so is every choice made inside it: the ifs of an

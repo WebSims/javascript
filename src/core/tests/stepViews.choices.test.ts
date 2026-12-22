@@ -102,7 +102,7 @@ describe('what the test of an if came to', () => {
     // the marks on the card on top at each step: the code each test ends with, and its answer
     const answersOf = (code: string) => viewsOf(code).map(view => ({
         sentence: view.sentence,
-        answers: (view.layers[view.layers.length - 1]?.answers ?? []).map(answer => `${code.slice(answer.at - 3, answer.at)}: ${answer.isYes}`),
+        answers: (view.layers[view.layers.length - 1]?.answers ?? []).map(answer => `${code.slice(answer.at - 3, answer.at)}: ${answer.isYes}${answer.isPast ? ', past' : ''}`),
     }))
 
     it('stays on the test while the code the if picked runs', () => {
@@ -113,7 +113,8 @@ describe('what the test of an if came to', () => {
         // the step of the test shows its value in the code, so no mark yet
         expect(steps[test].answers).toEqual([])
         for (const step of steps.slice(test + 1, end + 1)) expect(step.answers).toEqual(['> 3: true'])
-        expect(steps[end + 1].answers).toEqual([])
+        // the if is over: its mark stays, in the quiet look
+        expect(steps[end + 1].answers).toEqual(['> 3: true, past'])
     })
 
     it('marks each test of an else if chain', () => {
