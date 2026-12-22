@@ -342,7 +342,38 @@ export const findMembers = (program: ESTree.Node, code: string) => {
     return members
 }
 
-export const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
+// Code on one line, for a sentence: each run of spaces and line ends becomes one space. A text
+// in quotes keeps its spaces ("a  b" is not "a b"), and a `.method` that starts a line of a
+// chain joins the line before it without a space.
+export const squash = (text: string) => {
+    if (!/["'`\n]/.test(text)) return text.replace(/\s+/g, ' ').trim()
+    let result = ''
+    let index = 0
+    while (index < text.length) {
+        const char = text[index]
+        if (char === '"' || char === "'" || char === '`') {
+            // the end of the text, when it is on the same line
+            let end = index + 1
+            while (end < text.length && text[end] !== char && text[end] !== '\n') end += text[end] === '\\' ? 2 : 1
+            if (text[end] === char) {
+                result += text.slice(index, end + 1)
+                index = end + 1
+                continue
+            }
+        }
+        if (/\s/.test(char)) {
+            let end = index + 1
+            while (end < text.length && /\s/.test(text[end])) end++
+            const isChain = text.slice(index, end).includes('\n') && /^(\?\.|\.(?![.\d]))/.test(text.slice(end, end + 2))
+            if (!isChain) result += ' '
+            index = end
+            continue
+        }
+        result += char
+        index++
+    }
+    return result.trim()
+}
 
 export const rangeKey = (range: [number, number]) => `${range[0]}:${range[1]}`
 
@@ -388,7 +419,7 @@ export const outermostSubs = (subs: Iterable<Sub>, range: [number, number]) => {
 // The longest code of a link that a sentence keeps as written.
 const MAX_LINK_CODE = 24
 
-export const renderWithSubs = (code: string, range: [number, number], subs: Iterable<Sub>, keepsLinks = false) => {
+export const renderWithSubs = (code: string, range: [number, number], subs: Iterable<Sub>, keepsLinks = false, say?: (sub: Sub) => string | undefined) => {
     let text = ''
     let cursor = range[0]
     for (const sub of outermostSubs(subs, range)) {
@@ -396,7 +427,7 @@ export const renderWithSubs = (code: string, range: [number, number], subs: Iter
         // A date, a pattern or a formatter in front of a dot keeps its code too: "day.format(date)"
         // reads better than "DateTimeFormat en-GB.format(date)".
         const isLink = sub.ref !== undefined || (sub.type === 'object' && code[sub.range[1]] === '.')
-        text += code.slice(cursor, sub.range[0]) + (keepsLinks && isLink && written.length <= MAX_LINK_CODE ? written : sub.text)
+        text += code.slice(cursor, sub.range[0]) + (say?.(sub) ?? (keepsLinks && isLink && written.length <= MAX_LINK_CODE ? written : sub.text))
         cursor = sub.range[1]
     }
     return squash(text + code.slice(cursor, range[1]))
@@ -405,7 +436,8 @@ export const renderWithSubs = (code: string, range: [number, number], subs: Iter
 // The code as a sentence says it. A link to an object keeps the code that gave it, like the
 // name `user`: "user.name" tells more than "object.name". Long code does not: it takes the
 // word for the object.
-export const renderInWords = (code: string, range: [number, number], subs: Iterable<Sub>) => renderWithSubs(code, range, subs, true)
+// `say` can give other words for one of the values, like a short array written out.
+export const renderInWords = (code: string, range: [number, number], subs: Iterable<Sub>, say?: (sub: Sub) => string | undefined) => renderWithSubs(code, range, subs, true, say)
 
 // Code longer than this is not quoted in a sentence: it is on the line that runs, and a
 // phone shows two lines of words.

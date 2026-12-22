@@ -811,6 +811,11 @@ class Simulator {
         return true
     }
 
+    // Whether the step of a line has said already that this expression starts.
+    startsLine(astNode: ESTree.BaseNode): boolean {
+        return astNode === this.lineStart
+    }
+
     // The expression that is a whole line, like `total += 5` or `greet()`, starts without a
     // step of its own: the step of the line says the same.
     startLine(expression: ESTree.Expression) {

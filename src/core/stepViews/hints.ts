@@ -58,7 +58,21 @@ const BASIC_WORDS: Record<string, string> = {
 
 // ": what the answer is." for one of those built-ins. '' when the call changed nothing, like
 // Math.floor(3), or when it is not one of them.
-const explainBasic = ({ name, call, holder, given, value }: NativeAnswer, sayAnswer: () => string): string => {
+const explainBasic = ({ name, call, holder, given, value, heap }: NativeAnswer, sayAnswer: () => string): string => {
+    // A text cut into an array, and an array joined into a text: where the cuts and the joins are.
+    if (name === 'String.prototype.split' && value?.type === 'reference' && call.arguments.length === 1 && isText(given)) {
+        const between = given.slice(1, -1)
+        return between === '' ? ': a new array with each character of the text.'
+            : between === ' ' ? ': a new array of the pieces between the spaces.' : `: a new array of the pieces between each ${given}.`
+    }
+    const joined = holder?.ref !== undefined ? heap[holder.ref] : undefined
+    if (name === 'Array.prototype.join' && joined?.type === 'array' && joined.elements.length > 1) {
+        if (call.arguments.length === 0) return ': the items joined into one text, with a comma between them.'
+        if (isText(given)) {
+            const between = given.slice(1, -1)
+            return between === '' ? ': the items joined into one text.' : `: the items joined into one text, with ${between === ' ' ? 'a space' : given} between them.`
+        }
+    }
     if (value?.type !== 'primitive' || Number.isNaN(value.value)) return ''
     // the value the call started from, to see whether it did anything
     const start = name.startsWith('String.prototype.') || name.startsWith('Number.prototype.') ? holder?.text : given
