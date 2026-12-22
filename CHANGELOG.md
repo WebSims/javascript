@@ -14,6 +14,62 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.105.0 (2026-12-22)
+
+A name typed wrong at run time gets real help. `print("hi")`: "JavaScript has no print. To print on the screen, write console.log(...)." `console.Log`, `Math.Floor` and `Object.key` name the close method. `True`, `None`, `floor(2.5)` without Math, a text without its quotes, `age.toFixed()` on a text, and a `find` that found nothing each say what happened. `cuont = 5` warns that it makes a new variable. `Math.max(list)` says to spread the array.
+
+### New
+
+- **engine:** say what a name typed wrong at run time is (72f0e1e)
+
+## 2.104.1 (2026-12-22)
+
+A call line to a second row of cards runs through the gap between the cards above it, not under them.
+
+### Fixes
+
+- **run-view:** route call lines through the gaps between the rows of cards (31d08db)
+
+## 2.104.0 (2026-12-22)
+
+A mistake in the code is said in plain words far more often. `cosnt x = 5`: "JavaScript does not know the word cosnt. Did you mean const?" A missing comma is no longer blamed on the bracket: "A , is missing at the end of this line." Also a bracket too many, a name in two words, two commands on one line, `if` without ( ), `else` without an if, curly quotes, and words of other languages like `elif`, `def` and `and`.
+
+### New
+
+- **playground:** say common slips in the code in plain words (cca721b)
+
+## 2.102.1 (2026-12-22)
+
+The head of a finished loop or if turns back into code beside its mark, and a name that a line reads twice says "here too" the second time.
+
+### New
+
+- **run-view:** turn the head of a finished loop or if back into code (25dde07)
+
+## 2.102.0 (2026-12-22)
+
+The line an error stopped gets a mark that stays while the catch runs, and the code after an error that ends a card stays faded: it never runs.
+
+### New
+
+- **run-view:** mark the line an error stopped and fade the code that never runs after it (a921747)
+
+## 2.101.0 (2026-12-22)
+
+The code editor is now CodeMirror: it works with a touch keyboard, opens about a second sooner and halves what the playground downloads.
+
+### New
+
+- **editor:** move the code editor to codemirror, which works with a touch keyboard (17573c1)
+
+## 2.100.0 (2026-12-22)
+
+The run says why at mistakes in the flow of the code. A function that builds an object, called without `new`: "Careful: Person was called without new, so this is not a new object." A `case` without `break`: "No break ends case 2, so the code runs on into case 3." Also a `return` alone on its line, and a call that gives too few values. `break` inside `forEach` is explained in plain words.
+
+### New
+
+- **views:** say why at a mistake in the flow of the code (05cff63)
+
 ## 2.99.0 (2026-12-22)
 
 A new lesson, Nothing there: what undefined means, where it comes from, and the error it leads to.

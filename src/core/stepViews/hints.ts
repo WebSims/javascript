@@ -14,6 +14,8 @@ export type NativeAnswer = {
     holder: Sub | undefined
     // the first value given to the call, as a sentence says it
     given: string | undefined
+    // the first value given to the call is an array
+    givenList: boolean
     value: JSValue | undefined
     heap: Heap
     // nothing uses the answer: the call is a line of its own
@@ -38,7 +40,7 @@ const findUnsorted = (value: JSValue | undefined, heap: Heap): [number, number] 
 
 // The words that follow the answer in the sentence: ": why." or ", but …". '' when the answer
 // needs no word.
-export const explainNative = ({ name, call, holder, given, value, heap, isAlone }: NativeAnswer): string => {
+export const explainNative = ({ name, call, holder, given, givenList, value, heap, isAlone }: NativeAnswer): string => {
     const method = name.replace(/^.*\.prototype\./, '')
     const isOf = (kind: string) => name.startsWith(`${kind}.prototype.`)
     const callee = call.callee.type === 'MemberExpression' ? call.callee : undefined
@@ -59,6 +61,10 @@ export const explainNative = ({ name, call, holder, given, value, heap, isAlone 
         return owner ? `, but nothing keeps it. ${method} does not change ${owner}.` : ', but nothing keeps it.'
     }
     const isNaN = value?.type === 'primitive' && Number.isNaN(value.value)
+    if (isNaN && givenList && (name === 'Math.max' || name === 'Math.min') && call.arguments.length === 1) {
+        const first = call.arguments[0]
+        return `: ${name} takes numbers, not an array. Write ${first.type === 'Identifier' ? `${name}(...${first.name})` : 'the numbers without [ ]'}.`
+    }
     if (isNaN && isText(given)) {
         if (name === 'Number') return `: ${given} is not a number.`
         if (name === 'parseInt' || name === 'parseFloat') return `: ${given} does not start with a number.`

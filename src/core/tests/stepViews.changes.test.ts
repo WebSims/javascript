@@ -145,3 +145,22 @@ counter()
         expect(view.flights[0].to.layerId).not.toBe(view.flights[0].from.layerId)
     })
 })
+
+describe('a name the line reads twice', () => {
+    const sentencesOf = (code: string) => buildStepViews(runEngine(code), code).map(view => view.sentence)
+
+    it('says "here too" the second time', () => {
+        const sentences = sentencesOf('let n = 3\nlet square = n * n\n')
+        expect(sentences.filter(sentence => sentence.startsWith('n is'))).toEqual(['n is 3.', 'n is 3 here too.'])
+    })
+
+    it('says the value plainly when it changed in between', () => {
+        const sentences = sentencesOf('let n = 3\nlet sum = n + (n = 5) + n\n')
+        expect(sentences.filter(sentence => sentence.startsWith('n is'))).toEqual(['n is 3.', 'n is 5.'])
+    })
+
+    it('starts anew on the next line', () => {
+        const sentences = sentencesOf('let n = 3\nlet a = n\nlet b = n\n')
+        expect(sentences.filter(sentence => sentence.startsWith('n is'))).toEqual(['n is 3.', 'n is 3.'])
+    })
+})

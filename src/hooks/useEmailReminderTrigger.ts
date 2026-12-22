@@ -12,7 +12,7 @@ interface UseEmailReminderTriggerReturn {
 }
 
 const useEmailReminderTrigger = ({
-    codeEditorSelector = '.monaco-editor',
+    codeEditorSelector = '.cm-editor',
     delayMs = 3000
 }: UseEmailReminderTriggerProps = {}): UseEmailReminderTriggerReturn => {
     const [shouldShowDrawer, setShouldShowDrawer] = useState(false)

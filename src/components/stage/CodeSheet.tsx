@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Check, Repeat, X } from 'lucide-react'
+import { Check, Repeat, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer } from '@/core/stepViews'
 import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, getRestLine, pageLines, toLines, toPieces } from '@/components/stage/geometry'
@@ -103,6 +103,31 @@ const AnswerMark: React.FC<{ isYes: boolean, isNew: boolean, isPast: boolean, is
     )
 }
 
+// The line an error stopped: the mark stays while the error looks for its catch and while the
+// catch runs, so the jump has a start in sight. `isPast` once that try is over.
+const ErrorMark: React.FC<{ isNew: boolean, isPast: boolean, isShort: boolean }> = ({ isNew, isPast, isShort }) => {
+    const markRef = useRef<HTMLSpanElement>(null)
+    useFilmParts(film => {
+        if (isNew) film.add(markRef.current, [{ transform: 'scale(0.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: TIMING.pop, easing: EASING.pop })
+    })
+    return (
+        <span
+            ref={markRef}
+            data-error=''
+            {...(isPast ? { 'data-past': '' } : {})}
+            aria-label='an error stopped this line'
+            className={cn(
+                'flex shrink-0 items-center gap-[0.25em] rounded-full px-[0.6em] py-[0.15em] font-sans text-[0.62em] font-semibold leading-none ring-1 transition-colors',
+                isPast ? 'bg-white text-rose-400 ring-rose-200' : 'bg-rose-100 text-rose-700 ring-rose-300',
+                isShort ? 'absolute right-1.5 top-[calc(50%-0.75em)] origin-right' : 'ml-[1.2em] origin-left self-center',
+            )}
+        >
+            <Zap aria-hidden='true' strokeWidth={3} className='size-[1em]' />
+            {!isShort && 'error'}
+        </span>
+    )
+}
+
 // The mark on the part in focus. A call that gives its answer back marks nothing. A call that
 // has paused marks the yield it will go on from.
 const getMark = (layer: Layer) => {
@@ -131,6 +156,9 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
     // what the test of each if came to, by the number of the line the test ends on
     const answers = new Map((layer.answers ?? []).map(answer => [lineOf(answer.at), answer]))
     const answersBefore = new Set((previous?.answers ?? []).map(answer => answer.at))
+    // the lines an error stopped
+    const errors = new Map((layer.errors ?? []).map(error => [lineOf(error.at), error]))
+    const errorsBefore = new Set((previous?.errors ?? []).map(error => error.at))
     const allLines = code.split('\n')
     const longest = Math.max(...allLines.map(line => line.length))
     const isReturning = layer.status === 'returning'
@@ -233,6 +261,13 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                                 isYes={answers.get(line.number)?.isYes ?? false}
                                 isNew={!!previous && !answersBefore.has(answers.get(line.number)?.at ?? -1)}
                                 isPast={!!answers.get(line.number)?.isPast}
+                                isShort={(allLines[line.number - 1]?.length ?? 0) > longest - ROUND_ROOM}
+                            />
+                        )}
+                        {errors.has(line.number) && (
+                            <ErrorMark
+                                isNew={!!previous && !errorsBefore.has(errors.get(line.number)?.at ?? -1)}
+                                isPast={!!errors.get(line.number)?.isPast}
                                 isShort={(allLines[line.number - 1]?.length ?? 0) > longest - ROUND_ROOM}
                             />
                         )}

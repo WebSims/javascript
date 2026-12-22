@@ -60,6 +60,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
             isAsyncGenerator: call.isAsyncGenerator,
             made: call.made,
             calledOn: call.calledOn,
+            missing: call.missing,
         })
         if (call.accessor === 'set') note.sentence = `A new card opens for the setter, ${call.title}. ${nameOf(caller, true)} waits until it is done.`
         else if (call.accessor === 'get') note.sentence = `A new card opens for the getter, ${call.title}. ${nameOf(caller, true)} waits for its answer.`
@@ -73,7 +74,9 @@ export const readScopeOpening: Reader = (tools, moment) => {
         const tried = tools.deciders.catches.get(node as ESTree.Node)
         const rest: [number, number] | null = tried && frame.failedAt !== undefined ? [frame.failedAt, (tried.block as RangedNode).range[1] - 1] : null
         const isLeft = rest !== null && rest[0] >= (tried?.block as RangedNode).range[0] && /[^\s}]/.test(tools.code.slice(...rest))
-        if (tried) frame.choices = [...(frame.choices ?? []).filter(choice => choice.node !== tried), { node: tried, skipped: isLeft ? rest : null, isOver: false }]
+        // the line the error stopped keeps its mark while the catch runs
+        const failedAt = rest !== null && rest[0] >= (tried?.block as RangedNode).range[0] ? { failedAt: rest[0] } : null
+        if (tried) frame.choices = [...(frame.choices ?? []).filter(choice => choice.node !== tried), { node: tried, skipped: isLeft ? rest : null, isOver: false, ...failedAt }]
         frame.failedAt = undefined
         note.sentence = isLeft ? 'Jump to the catch block. The rest of the try is skipped.' : 'Jump to the catch block.'
     } else if (node.type === 'ClassBody') {
@@ -129,6 +132,9 @@ export const readHoisting: Reader = (tools, moment) => {
     } else if (params.length) {
         const inputs = listAll(params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}`))
         note.sentence = `${frame.title} gets its own memory: ${inputs}.`
+        // An input the call gave no value for is undefined: said, since a sum with it is NaN later.
+        const missing = params.filter(d => frame.missing?.includes(d.variableName)).map(d => d.variableName)
+        if (missing.length) note.sentence += ` The call gives no value for ${listAll(missing)}.`
         const caller = frames[frames.length - 2]
         params.forEach((param, position) => {
             const from = frame.argRanges[position] ?? caller?.waitingAt
@@ -235,6 +241,9 @@ export const readCall: Reader = (tools, moment) => {
     let name = ownName ?? 'function'
     let made: PendingCall['made']
     let calledOn: string | undefined
+    // The plain inputs past the last value the call gives. Not for a call through call() or
+    // apply(), or one that JavaScript makes itself.
+    let missing = fnNode && !calledBy && !calledAs ? fnNode.params.slice(count).flatMap(param => param.type === 'Identifier' ? [param.name] : []) : []
     if (calledAs) {
         name = calledAs
     } else if (calledBy) {
@@ -257,6 +266,7 @@ export const readCall: Reader = (tools, moment) => {
         if ((method === 'call' || method === 'apply') && fnObject?.type === 'function' && !fnObject.native) {
             name = src(callee.object)
             argRanges = method === 'call' ? argRanges.slice(1) : []
+            missing = []
         } else {
             name = method
             const holder = callee.object.type === 'Super' ? '' : src(callee.object)
@@ -281,6 +291,7 @@ export const readCall: Reader = (tools, moment) => {
         isAsyncGenerator: Boolean(fnNode?.async && fnNode.generator),
         made,
         calledOn,
+        missing,
         // The answer of a call JavaScript makes for `a += b` or `a++` has no code of its own to stand in.
         keepsCode: calledBy === ASKS_ITSELF && (node.type === 'AssignmentExpression' || node.type === 'UpdateExpression'),
     }
@@ -353,7 +364,9 @@ export const readScopeClosing: Reader = (tools, moment) => {
             }
         }
         release(caller)
-        caller.endedBare = isBare && !finished.calledBy && !finished.made && !finished.accessor && !isPausable && !finished.isAsync ? finished.title.replace(/\(.*$/s, '') : undefined
+        caller.endedBare = isBare && !finished.calledBy && !finished.made && !finished.accessor && !isPausable && !finished.isAsync
+            ? { name: finished.title.replace(/\(.*$/s, ''), missedNew: finished.missedNew }
+            : undefined
         const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? valueText)
         if (finished.accessor === 'set') {
             note.sentence = `The ${finished.title} card is finished. A setter gives no answer back.`

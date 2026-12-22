@@ -571,27 +571,75 @@ const fix = (value: number) => Math.round(value * 100) / 100
 
 // The line between a call, as it is written in its caller's code, and the card of that call:
 // from under the call, down to the top of the card. It comes in straight for the last `drop`,
-// which is the room the tab on top of the card takes.
-export const routeCall = (from: Point, to: Point, drop = 0) => {
-    const top = to.y - drop
-    const bend = (top - from.y) / 2
-    const curve = `M ${fix(from.x)} ${fix(from.y)} C ${fix(from.x)} ${fix(from.y + bend)} ${fix(to.x)} ${fix(top - bend)} ${fix(to.x)} ${fix(top)}`
-    return drop > 0 ? `${curve} L ${fix(to.x)} ${fix(to.y)}` : curve
+// which is the room the tab on top of the card takes. `via`: the gaps it goes through on its
+// way, when rows of other calls stand in between.
+export const routeCall = (from: Point, to: Point, drop = 0, via: Detour[] = []) => {
+    const top = { x: to.x, y: to.y - drop }
+    let path = `M ${fix(from.x)} ${fix(from.y)}`
+    let at = from
+    for (const part of via) {
+        path += ` ${bendTo(at, { x: part.x, y: part.top })} L ${fix(part.x)} ${fix(part.bottom)}`
+        at = { x: part.x, y: part.bottom }
+    }
+    path += ` ${bendTo(at, top)}`
+    return drop > 0 ? `${path} L ${fix(to.x)} ${fix(to.y)}` : path
+}
+
+// A curve from one point to another that leaves and arrives straight up or down.
+const bendTo = (from: Point, to: Point) => {
+    const half = (to.y - from.y) / 2
+    return `C ${fix(from.x)} ${fix(from.y + half)} ${fix(to.x)} ${fix(to.y - half)} ${fix(to.x)} ${fix(to.y)}`
+}
+
+// A part of a call's line that runs straight down through a gap in a row of cards: the calls
+// of the same caller that stand between the caller and this call.
+export type Detour = { x: number, top: number, bottom: number }
+
+// The way of each call's line round the rows above its own: through the gap nearest to the
+// call, so the line never runs under the card of another call. `rows` are the rooms of the
+// calls of one caller, row by row. `center` is the middle of the caller: of two gaps as near,
+// the one on its side wins. Lines that share a gap run `lane` apart.
+export const findDetours = (rows: (Rect & { id: number, to: number })[][], center: number, gap: number, lane: number): Map<number, Detour[]> => {
+    const picks: { id: number, to: number, row: number, x: number }[] = []
+    rows.forEach((row, index) => {
+        for (const call of row) {
+            rows.slice(0, index).forEach((above, position) => {
+                const gaps = [above[0].x - gap / 2, ...above.slice(1).map((next, at) => (above[at].x + above[at].width + next.x) / 2), above[above.length - 1].x + above[above.length - 1].width + gap / 2]
+                const x = gaps.reduce((best, item) => {
+                    const [far, bestFar] = [Math.abs(item - call.to), Math.abs(best - call.to)]
+                    return far < bestFar - 0.5 || (Math.abs(far - bestFar) <= 0.5 && Math.abs(item - center) < Math.abs(best - center)) ? item : best
+                })
+                picks.push({ id: call.id, to: call.to, row: position, x })
+            })
+        }
+    })
+    const detours = new Map<number, Detour[]>()
+    for (const pick of picks) {
+        const above = rows[pick.row]
+        const sharing = picks.filter(item => item.row === pick.row && Math.abs(item.x - pick.x) <= 0.5).sort((a, b) => a.to - b.to || a.id - b.id)
+        const shift = (sharing.indexOf(pick) - (sharing.length - 1) / 2) * lane
+        const part = { x: pick.x + shift, top: Math.min(...above.map(item => item.y)), bottom: Math.max(...above.map(item => item.y + item.height)) }
+        detours.set(pick.id, [...(detours.get(pick.id) ?? []), part])
+    }
+    return detours
 }
 
 // The way an answer takes back to its caller: along the top of its own card, up the line of
-// the call (`top` and `bottom` are the ends of that line, `drop` as in routeCall) and into the
-// caller's code.
-export const routeAnswer = (start: Point, top: Point, bottom: Point, end: Point, drop = 0) => {
-    const turn = top.y - drop
-    const bend = (turn - bottom.y) / 2
-    return [
+// the call (`top` and `bottom` are the ends of that line, `drop` and `via` as in routeCall) and
+// into the caller's code.
+export const routeAnswer = (start: Point, top: Point, bottom: Point, end: Point, drop = 0, via: Detour[] = []) => {
+    const parts = [
         `M ${fix(start.x)} ${fix(start.y)}`,
         `Q ${fix(top.x)} ${fix(start.y)} ${fix(top.x)} ${fix(top.y)}`,
-        ...(drop > 0 ? [`L ${fix(top.x)} ${fix(turn)}`] : []),
-        `C ${fix(top.x)} ${fix(turn - bend)} ${fix(bottom.x)} ${fix(bottom.y + bend)} ${fix(bottom.x)} ${fix(bottom.y)}`,
-        `L ${fix(end.x)} ${fix(end.y)}`,
-    ].join(' ')
+        ...(drop > 0 ? [`L ${fix(top.x)} ${fix(top.y - drop)}`] : []),
+    ]
+    let at = { x: top.x, y: top.y - drop }
+    for (const part of [...via].reverse()) {
+        parts.push(bendTo(at, { x: part.x, y: part.bottom }), `L ${fix(part.x)} ${fix(part.top)}`)
+        at = { x: part.x, y: part.top }
+    }
+    parts.push(bendTo(at, bottom), `L ${fix(end.x)} ${fix(end.y)}`)
+    return parts.join(' ')
 }
 
 // The arrow a call's line ends in, in widths of the line: how long its head is, how far the
@@ -602,13 +650,15 @@ export const ARROW = { length: 3.6, half: 2.2, lead: 3 }
 // caller's line stands there (`hasTab`), and at the card itself after. The line comes in
 // straight above the arrow and ends inside its head: the arrow is as straight as its head, and
 // its tip stays sharp. `turn` is how high the straight part starts.
-export const routeCallLine = (from: Point, to: Point, drop: number, hasTab: boolean, width: number) => {
+export const routeCallLine = (from: Point, to: Point, drop: number, hasTab: boolean, width: number, via: Detour[] = []) => {
     const tip = { x: to.x, y: hasTab ? to.y - drop : to.y }
     const end = { x: to.x, y: tip.y - (width * ARROW.length) / 2 }
     const top = to.y - drop
+    // the last bend starts under the last row the line went round
+    const start = via.length > 0 ? via[via.length - 1].bottom : from.y
     // never more than half of the way down: the line needs room to bend
-    const turn = Math.min(end.y, Math.max(top - width * (ARROW.length + ARROW.lead), (from.y + top) / 2))
-    return { tip, turn, path: routeCall(from, end, end.y - turn) }
+    const turn = Math.min(end.y, Math.max(top - width * (ARROW.length + ARROW.lead), (start + top) / 2))
+    return { tip, turn, path: routeCall(from, end, end.y - turn, via) }
 }
 
 // The head of the arrow a call's line ends in: it points down at `tip`. `size` is the width of the line.

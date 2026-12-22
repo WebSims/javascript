@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { Point, Wire, routeArrowHead, routeCallLine } from '@/components/stage/geometry'
+import { Detour, Point, Wire, routeArrowHead, routeCallLine } from '@/components/stage/geometry'
 import { EASING, TIMING, useFilmParts } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
 import { getWireOpacity } from '@/components/stage/wires'
@@ -13,6 +13,8 @@ export type CallLine = {
     to: Point
     // the room the tab takes on top of the new card: the line comes in straight there
     drop: number
+    // the gaps the line goes through, when rows of other calls stand in between
+    via: Detour[]
     // true while the caller's line stands on that tab: the arrow then points at the tab
     hasTab: boolean
     color: string
@@ -57,8 +59,8 @@ const DASH = { shown: 0, hidden: 1.02 }
 const Line: React.FC<{ line: CallLine }> = ({ line }) => {
     const pathRef = useRef<SVGPathElement>(null)
     const headRef = useRef<SVGPathElement>(null)
-    const { from, to, drop, hasTab, color, width, was } = line
-    const route = routeCallLine(from, to, drop, hasTab, width)
+    const { from, to, drop, via, hasTab, color, width, was } = line
+    const route = routeCallLine(from, to, drop, hasTab, width, via)
 
     useFilmParts(film => {
         if (!was) return

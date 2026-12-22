@@ -9,7 +9,7 @@ import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/
 import { keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
 import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
-import { explainError, suggestKey } from '@/core/stepViews/errorHelp'
+import { explainError, suggestBuiltinKey, suggestKey, suggestName } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
 import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
@@ -47,6 +47,7 @@ export const readExecuting: Reader = (tools, moment) => {
     const { code, src } = tools
     const { node, frame, note } = moment
     const statement = node as ESTree.Statement
+    const lineBefore = frame.root
     // A loop the code has left without finishing it, by an error, is over.
     if (frame.loops) frame.loops = frame.loops.filter(loop => isInside(node.range, (loop.node as RangedNode).range))
     // This code starts again: what it left behind the last time goes.
@@ -86,7 +87,10 @@ export const readExecuting: Reader = (tools, moment) => {
         const warning = warnOfAssignment(statement.test, src)
         note.sentence = `Next: check the ${isElseIf ? 'else if' : 'if'}.${warning ? ` ${warning}` : askTest(statement.test, src)}`
     } else if (statement.type === 'ReturnStatement') {
-        note.sentence = statement.argument ? `Next: give back ${describeGiven(statement.argument, src)}.` : 'Next: stop and give back nothing.'
+        const lost = tools.deciders.dead.get(statement)
+        note.sentence = statement.argument ? `Next: give back ${describeGiven(statement.argument, src)}.`
+            : lost ? `Careful: return is alone on its line, so it gives back nothing. ${nameLost(lost, src)} never runs.`
+                : 'Next: stop and give back nothing.'
     } else if (statement.type === 'ExpressionStatement') {
         note.sentence = `Next: run ${src(statement.expression)}.`
     } else if (statement.type === 'ForStatement') {
@@ -124,9 +128,26 @@ export const readExecuting: Reader = (tools, moment) => {
     } else {
         note.sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
     }
+    // The first line of a case that the code runs into from the case above: that one has no break.
+    const fall = tools.deciders.falls.get(statement)
+    if (fall && lineBefore && isInside(lineBefore.range, (fall.from as unknown as RangedNode).range)) {
+        note.sentence = `No break ends ${nameCase(fall.from, src)}, so the code runs on into ${nameCase(fall.to, src)}. ${note.sentence}`
+    }
     // The first line of a finally. It runs after the try and its catch, whatever happened.
     const ended = tools.deciders.finals.get(statement)
     if (ended) note.sentence = passCatch(frame, ended) ? 'No error, so the catch is skipped. The finally block always runs.' : `The finally block always runs. ${note.sentence}`
+}
+
+// A case of a switch as a sentence names it: "case 2", "default".
+const nameCase = (part: ESTree.SwitchCase, src: Tools['src']) => {
+    const written = part.test ? src(part.test) : ''
+    return !part.test ? 'default' : written.length > MAX_QUOTE / 2 ? 'this case' : `case ${written}`
+}
+
+// The line under a `return` that stands alone, as a sentence names it.
+const nameLost = (lost: ESTree.Node, src: Tools['src']) => {
+    const written = src(lost).replace(/;$/, '')
+    return written.length > MAX_QUOTE / 2 ? 'The line under it' : written
 }
 
 // A try has run its block without an error: its catch is passed over. False when the try
@@ -408,6 +429,14 @@ const getMemberKey = (expression: ESTree.MemberExpression, frame: FrameState): s
 
 // `user.name`: the value is read from the object the link points to, and flies from its row
 // into the code. The sentence names the part as the code writes it.
+// `cuont = 5` where no variable is named cuont makes a new variable, without a word. Said
+// only when a name the code does have comes close: then it is most likely a typing mistake.
+const warnOfNewName = (name: string, { before, memory }: Moment): string => {
+    if (!before || before.memorySnapshot.scopes.some(scope => Object.keys(scope.variables).includes(name))) return ''
+    const close = suggestName(memory, name)
+    return close && `Careful: this makes a new variable, ${name}.${close}`
+}
+
 const readMember = (tools: Tools, moment: Moment) => {
     const { src, show } = tools
     const { frame, node, memory, heap, value, note } = moment
@@ -428,6 +457,9 @@ const readMember = (tools: Tools, moment: Moment) => {
     if ((target?.type === 'number' || target?.type === 'boolean') && isMissing && key !== null) {
         note.sentence = `${text} is undefined: ${target.text} is ${TYPE_WORDS[target.type]}, and has no ${key}.`
     }
+    // `Math.pi`: an object of JavaScript's own, read under a name it does not have.
+    const missed = !target && isMissing && key !== null && expression.object.type === 'Identifier' ? suggestBuiltinKey(memory, expression.object.name, key) : undefined
+    if (missed !== undefined) note.sentence = `${text} is undefined: ${src(expression.object)} has no ${key}.${missed}`
     if (target?.ref === undefined || key === null) return
     const row = findRow(memory, target.ref, key)
     const held = heap[target.ref]
@@ -476,8 +508,9 @@ const SKIPS_EMPTY = ['forEach', 'map', 'filter', 'reduce', 'reduceRight', 'some'
 const readAnswer = ({ src }: Tools, { step, frame, value, heap, node }: Moment, call: ESTree.CallExpression): NativeAnswer => {
     const holder = call.callee.type === 'MemberExpression' ? frame.subs.get(rangeKey((call.callee.object as RangedNode).range)) : undefined
     const first = call.arguments[0] as ESTree.Node | undefined
-    const given = first && (frame.subs.get(rangeKey((first as RangedNode).range))?.text ?? (first.type === 'Literal' ? src(first) : undefined))
-    return { name: step.nativeCall as string, call, holder, given, value, heap, isAlone: isOnItsOwn(frame, node.range) }
+    const sub = first && frame.subs.get(rangeKey((first as RangedNode).range))
+    const given = first && (sub?.text ?? (first.type === 'Literal' ? src(first) : undefined))
+    return { name: step.nativeCall as string, call, holder, given, givenList: sub?.type === 'array', value, heap, isAlone: isOnItsOwn(frame, node.range) }
 }
 
 const describeSkipped = (expression: ESTree.Node, { frame, heap }: Moment): string => {
@@ -717,6 +750,14 @@ const readValue: Reader = (tools, moment) => {
                 : isArrow ? 'an arrow function uses the this of the code around it, and that code works on no object'
                     : `${nameOf(frame)} was called on its own, not as a method of an object`
             note.sentence = `this is the global object here, globalThis: ${why}.`
+            // A function with a capital letter that writes to `this` is meant to build an object.
+            const name = frame.title.replace(/\(.*$/s, '')
+            const builds = /^[A-Z]/.test(name) && /^\s*\.\s*[\w$]+\s*=(?!=)/.test(code.slice(node.range[1]))
+            if (frame.id !== 0 && !isArrow && builds && !frame.missedNew) {
+                frame.missedNew = true
+                const fix = frame.title.length > MAX_QUOTE / 2 ? '' : ` Write new ${frame.title}.`
+                note.sentence = `Careful: ${name} was called without new, so this is not a new object.${fix}`
+            }
         }
     } else if (builtIn) {
         const what = isFunction ? 'a function built into JavaScript' : 'built into JavaScript'
@@ -740,9 +781,14 @@ const readValue: Reader = (tools, moment) => {
             })
         }
         const kind = isClassValue(value, heap) ? 'class' : 'function'
+        // `n * n`: the line has read this name already, and its value is the same.
+        const shown = show(value, memory).text
+        const isAgain = [...frame.subs.values()].some(sub => rangeKey(sub.range) !== rangeKey(node.range) && !!frame.root && isInside(sub.range, frame.root.range)
+            && code.slice(...sub.range) === expression.name && sub.text === shown)
         note.sentence = isFunction
             ? `${expression.name} is a ${kind}${where || ' in memory'}.${kind === 'function' ? warnOfNoCall(tools, moment) : ''}`
-            : `${expression.name} is ${formatHeld(value, heap)}${where}.`
+            : isAgain ? `${expression.name} is ${formatHeld(value, heap)} here too.`
+                : `${expression.name} is ${formatHeld(value, heap)}${where}.`
     } else if (expression.type === 'Literal') {
         note.sentence = `It is ${valueText}.`
     } else if (expression.type === 'BinaryExpression') {
@@ -753,7 +799,8 @@ const readValue: Reader = (tools, moment) => {
         // The function has no return. Where the line needs the answer, that is most likely a mistake.
         note.sentence = isOnItsOwn(frame, node.range)
             ? `Back in ${nameOf(frame)}: ${before} is done. It gives nothing back.`
-            : `${before} gives undefined, because ${bare} has no return.`
+            : bare.missedNew ? `${before} gives undefined: without new, no object is made.`
+                : `${before} gives undefined, because ${bare.name} has no return.`
     } else if (isCall || gotten) {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${valueText}.`
     } else if (wasSet) {
@@ -774,7 +821,7 @@ const readValue: Reader = (tools, moment) => {
         const change = step.memoryChange
         note.sentence = `${src(expression.left)} now holds ${held}.${describeResize(change, moment)}`
         if (expression.operator === '=' && expression.left.type === 'Identifier' && change.type === 'write_variable') {
-            note.sentence = describeHeld(expression.left.name, value, memory)
+            note.sentence = warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)
         } else if (expression.operator === '=' && expression.left.type === 'MemberExpression' && change.type === 'write_property') {
             note.sentence = describePropertyWrite(tools, moment, expression.left) + describeResize(change, moment)
         }
@@ -857,6 +904,11 @@ export const readExecuted: Reader = (tools, moment) => {
         }
         frame.loops = frame.loops?.filter(item => item !== loop)
     }
+    // An if, a loop or a switch is over: its head turns back into code. The marks beside it
+    // say what its test came to, and how many rounds it ran.
+    if (HEADED.includes(statement.type) && !step.bubbleUp) {
+        for (const [key, sub] of frame.subs) if (isInside(sub.range, node.range)) frame.subs.delete(key)
+    }
     // A try that ends without an error, and has no finally, passes over its catch only now.
     const isCalm = statement.type === 'TryStatement' && !step.bubbleUp && passCatch(frame, statement)
     // An if, a switch or a try is over, and so is every choice made inside it: the ifs of an
@@ -865,7 +917,16 @@ export const readExecuted: Reader = (tools, moment) => {
         frame.choices?.forEach(choice => { if (isInside((choice.node as RangedNode).range, node.range)) choice.isOver = true })
     }
     // The whole line stops, not only the call in it that failed.
-    if (step.bubbleUp === 'throw') frame.failedAt = frame.root && isInside(node.range, frame.root.range) ? frame.root.range[1] : node.range[1]
+    if (step.bubbleUp === 'throw') {
+        frame.failedAt = frame.root && isInside(node.range, frame.root.range) ? frame.root.range[1] : node.range[1]
+        // No try of this card is around: the error ends the card, and the code after this line
+        // never runs. Inside a loop that code may have run in a round before, so it stays.
+        const end = frame.codeRange[1] - (frame === frames[0] ? 0 : 1)
+        const isLeft = /[^\s}]/.test(tools.code.slice(frame.failedAt, end))
+        if (!tools.deciders.tried.has(statement) && !frame.loops?.length && isLeft) {
+            frame.traces = [...(frame.traces ?? []).filter(trace => !trace.isRest), { range: [frame.failedAt, end], skipped: [frame.failedAt, end], isRest: true }]
+        }
+    }
     if (statement.type === 'ReturnStatement' && step.bubbleUp === 'return') {
         // a return inside a finally puts an end to an error on its way out
         frame.failedAt = undefined
@@ -931,7 +992,9 @@ export const readExecuted: Reader = (tools, moment) => {
             // JavaScript's own words first, then what they mean in this program.
             const name = errorKind
             const message = String(error.properties.message.value)
-            const help = explainError({ name, message, node, memory, src: tools.src })
+            const [from, to] = (node as RangedNode).range
+            const around: [string, string] = [tools.code.slice(0, from).trimEnd().slice(-1), tools.code.slice(to).replace(/^[ \t]+/, '').charAt(0)]
+            const help = explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
             // The error comes from a call this line made, or from inside this statement.

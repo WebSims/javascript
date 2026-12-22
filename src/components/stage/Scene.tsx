@@ -1,7 +1,7 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 import { findLayer, getCallAt } from '@/core/runTree'
-import { CARD, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, countLines, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeCallLine, routeThrow, routeWire } from '@/components/stage/geometry'
+import { CARD, Detour, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, countLines, findDetours, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeCallLine, routeThrow, routeWire } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getFocusBox, getLastLineBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
@@ -97,6 +97,8 @@ type Pair = {
     // whether the card, or the caller's, has stepped back because its call is over
     isBack: boolean
     isCallerBack: boolean
+    // the gaps the line goes through, when rows of other calls stand between the two
+    via: Detour[]
 }
 
 // Where something on a card that has stepped back is drawn: closer to the card's middle.
@@ -288,6 +290,23 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
     // Every call that is drawn and has a line to its caller.
     const pairs = useMemo(() => {
         const cards = new Set(drawn.flatMap(item => item.card ? [item.id] : []))
+        // The calls of one caller stand in rows: a line to a lower row goes round the rows above it.
+        const detours = new Map<number, Map<number, Detour[]>>()
+        const viaOf = (id: number, parentId: number, callerPlace: Place, callerSize: Size) => {
+            const children = tree.calls.get(parentId)?.children ?? []
+            if (children.length <= TREE.perRow) return []
+            if (!detours.has(parentId)) {
+                const rooms = children.flatMap(child => {
+                    const spot = places.get(child)
+                    const width = sizes.get(child)?.width
+                    return spot && width !== undefined ? [{ ...spot.box, id: child, to: spot.card.x + (width / 2) * spot.card.scale }] : []
+                })
+                const rows = rooms.length === children.length ? children.flatMap((_, index) => index % TREE.perRow === 0 ? [rooms.slice(index, index + TREE.perRow)] : []) : []
+                const scale = callerPlace.scale
+                detours.set(parentId, findDetours(rows, callerPlace.x + (callerSize.width / 2) * scale, TREE.between * scale, CALL_LINE_WIDTH * scale * TREE.shrink * 2.4))
+            }
+            return detours.get(parentId)?.get(id) ?? []
+        }
         return shown.flatMap(({ call, place, size }): Pair[] => {
             const { id, parentId } = call
             const callerPlace = parentId !== null ? places.get(parentId)?.card : undefined
@@ -303,9 +322,10 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 callerSize: { width: callerSize.width, height: heightOf(parentId, callerSize) },
                 isBack: cards.has(id) && isOverAt(id, view),
                 isCallerBack: cards.has(parentId) && isOverAt(parentId, view),
+                via: viaOf(id, parentId, callerPlace, callerSize),
             }]
         })
-    }, [shown, drawn, view, places, sizes, heightOf])
+    }, [shown, drawn, view, places, sizes, heightOf, tree])
 
     // Reads positions from the cards once they are laid out, and adds the scene's own movements
     // to the film: a new call's card opening, the values that fly, and a line that follows the
@@ -379,7 +399,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         film?.seek(0)
 
         const fresh = !!film && !!start && openedRef.current !== film
-        const ends = new Map<number, { top: Point, bottom: Point, drop: number }>()
+        const ends = new Map<number, { top: Point, bottom: Point, drop: number, via: Detour[] }>()
         for (const pair of pairs) {
             const { id, place } = pair
             const site = read.get(id)
@@ -390,7 +410,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             const hasTab = !!getWaiter(id, view) && !!scene.querySelector(`[data-layer="${id}"]`)
             const width = CALL_LINE_WIDTH * place.scale
             // an answer goes up the line: straight above the card for as long as the line is
-            if (active.has(id)) ends.set(id, { top: { x: line.to.x, y: place.y }, bottom: line.from, drop: place.y - routeCallLine(line.from, line.to, drop, hasTab, width).turn })
+            if (active.has(id)) ends.set(id, { top: { x: line.to.x, y: place.y }, bottom: line.from, drop: place.y - routeCallLine(line.from, line.to, drop, hasTab, width, pair.via).turn, via: pair.via })
 
             // The code around a call changed: the line follows the call to where it is written now.
             const old = first.get(id)
@@ -402,7 +422,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             const timing = { at: lands ? TIMING.flight - TIMING.morph : 0, duration: TIMING.morph, easing: EASING.move }
             film.add(
                 scene.querySelector(`[data-call-line="${id}"]`),
-                [before, line].map(moment => ({ d: `path("${routeCallLine(moment.from, moment.to, drop, hasTab, width).path}")` })),
+                [before, line].map(moment => ({ d: `path("${routeCallLine(moment.from, moment.to, drop, hasTab, width, pair.via).path}")` })),
                 timing,
             )
             const stem = scene.querySelector(`[data-call-stem="${id}"]`)
@@ -431,7 +451,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 const given = pill ? toSpot(getBoxWithin(pill, from.card), from.place) : first
                 const out = { x: given.x - given.width / 2, y: given.y }
                 const into = { x: last.x, y: last.y + last.height / 2 }
-                routes.push({ flight, from: given, to: last, path: `${routeAnswer(out, line.top, line.bottom, into, line.drop)} L ${last.x} ${last.y}` })
+                routes.push({ flight, from: given, to: last, path: `${routeAnswer(out, line.top, line.bottom, into, line.drop, line.via)} L ${last.x} ${last.y}` })
                 continue
             }
             // Everything else is thrown from where it is to where it is needed.
@@ -552,6 +572,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             from,
             to,
             drop: TREE.rise * place.scale,
+            via: pair.via,
             hasTab,
             color: isOverAt(id, view) ? OVER_COLOR.backgroundColor : colors(call.scopeIndex).backgroundColor,
             width: CALL_LINE_WIDTH * place.scale,

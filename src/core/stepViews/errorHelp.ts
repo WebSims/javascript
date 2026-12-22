@@ -17,6 +17,10 @@ export type ErrorSite = {
     memory: Memory
     // the code of a node, on one line
     src: (node: ESTree.Node) => string
+    // the value each name of the code is made with: null for a name that can hold another
+    inits?: Map<string, ESTree.Expression | null>
+    // the signs that stand before and after the node in the code: '\n' or '' at the end of a line
+    around?: [string, string]
 }
 
 /* Reading memory */
@@ -49,6 +53,10 @@ const readName = (memory: Memory, name: string): JSValue | undefined =>
 // The names of JavaScript's own that beginners use most, for "did you mean".
 const KNOWN_GLOBALS = ['console', 'Math', 'JSON', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Date', 'Map', 'Set', 'Promise', 'Symbol', 'Error', 'parseInt', 'parseFloat', 'isNaN', 'setTimeout', 'setInterval', 'alert', 'prompt', 'confirm', 'undefined', 'Infinity', 'NaN']
 
+// Every name the code can use where it runs now: its own variables, then JavaScript's own.
+const listNames = (memory: Memory): string[] =>
+    [...listScopes(memory).flatMap(scope => Object.keys(scope.variables)), ...KNOWN_GLOBALS]
+
 const PROTOTYPES: Record<string, string> = { string: 'String.prototype', number: 'Number.prototype', boolean: 'Boolean.prototype', bigint: 'BigInt.prototype', symbol: 'Symbol.prototype' }
 const COLLECTIONS: Record<string, string> = { map: 'Map.prototype', set: 'Set.prototype', weakmap: 'WeakMap.prototype', weakset: 'WeakSet.prototype' }
 
@@ -59,6 +67,12 @@ const findBuiltin = (memory: Memory, name: string): number | null => {
         if (memory.heap[ref].builtin === name) return Number(ref)
     }
     return null
+}
+
+// JavaScript's own object of that name, like Math or console. undefined when it has none.
+const readBuiltin = (memory: Memory, name: string): JSValue | undefined => {
+    const ref = findBuiltin(memory, name)
+    return ref === null ? undefined : { type: 'reference', ref }
 }
 
 // The object a value takes its missing properties from.
@@ -88,6 +102,12 @@ const listKeys = (memory: Memory, value: JSValue): string[] => {
     return keys
 }
 
+// The property names of one object of JavaScript's own, without the ones of its prototypes.
+const ownKeys = (memory: Memory, value: JSValue): string[] => {
+    const object = value.type === 'reference' ? memory.heap[value.ref] : undefined
+    return object ? Object.keys(object.properties).filter(key => !isSpecialKey(key)) : []
+}
+
 // What reading `value[key]` gives, as far as memory tells without running a getter.
 // undefined (not a value) when it cannot be told.
 const readKey = (memory: Memory, value: JSValue, key: string): JSValue | undefined => {
@@ -112,7 +132,7 @@ const readKey = (memory: Memory, value: JSValue, key: string): JSValue | undefin
 // The value of a simple piece of code, read from memory without running anything: a name, a
 // literal, a property of those. undefined when it cannot be told this way.
 const resolve = (site: ErrorSite, node: ESTree.Node): JSValue | undefined => {
-    if (node.type === 'Identifier') return node.name === 'undefined' ? NOTHING : readName(site.memory, node.name)
+    if (node.type === 'Identifier') return node.name === 'undefined' ? NOTHING : readName(site.memory, node.name) ?? readBuiltin(site.memory, node.name)
     if (node.type === 'Literal' && !('regex' in node)) return { type: 'primitive', value: node.value as string | number | boolean | null }
     if (node.type === 'MemberExpression' && node.object.type !== 'Super') {
         const object = resolve(site, node.object)
@@ -179,6 +199,8 @@ const findClose = (name: string, known: string[]): string | undefined => {
     const others = [...new Set(known)].filter(item => item !== name)
     const sameLetters = others.find(item => item.toLowerCase() === name.toLowerCase())
     if (sameLetters) return sameLetters
+    // Every short name is one letter off another: i and j, x and y.
+    if (name.length < 3) return undefined
     const allowed = name.length <= 4 ? 1 : 2
     let best: string | undefined
     let bestDistance = allowed + 1
@@ -192,9 +214,12 @@ const findClose = (name: string, known: string[]): string | undefined => {
     return best
 }
 
+const CASE_RULE = 'Upper and lower case letters count.'
+
 const didYouMean = (name: string, known: string[]) => {
     const close = findClose(name, known)
-    return close ? ` Did you mean ${close}?` : ''
+    if (!close) return ''
+    return ` Did you mean ${close}?${close.toLowerCase() === name.toLowerCase() ? ` ${CASE_RULE}` : ''}`
 }
 
 // " Did you mean length?" for a property name the value does not have, when it has a close one.
@@ -203,6 +228,17 @@ export const suggestKey = (memory: Memory, holder: JSValue, key: string): string
     const isList = holder.type === 'reference' ? memory.heap[holder.ref]?.type === 'array' : typeof holder.value === 'string'
     return didYouMean(key, [...listKeys(memory, holder), ...(isList ? ['length'] : [])])
 }
+
+// " Did you mean PI?" for a name that one of JavaScript's own objects, like Math, does not
+// have. undefined when `name` is a variable of the program, or no object of JavaScript's own.
+export const suggestBuiltinKey = (memory: Memory, name: string, key: string): string | undefined => {
+    const holder = readName(memory, name) ? undefined : readBuiltin(memory, name)
+    return holder && !listKeys(memory, holder).includes(key) ? didYouMean(key, listKeys(memory, holder)) : undefined
+}
+
+// " Did you mean count?" for a name that comes close to one the code can use here. '' when
+// none does.
+export const suggestName = (memory: Memory, name: string): string => didYouMean(name, listNames(memory))
 
 // What a method is called in JavaScript, for a name that other languages use, or that
 // belongs to another kind of value here. By the kind of value it was called on.
@@ -233,7 +269,63 @@ const otherName = (memory: Memory, holder: JSValue, key: string, code: string): 
     return known === 'length' || known === 'size' ? ` The number of items is ${code}.${known}, without ( ).` : ` In JavaScript that is ${known}.`
 }
 
+const METHOD_KINDS: [string, string, string][] = [['String.prototype', 'text', 'texts'], ['Array.prototype', 'array', 'arrays'], ['Number.prototype', 'number', 'numbers']]
+
+// " toFixed is a method of numbers. Number(age) gives the number in the text." for a method
+// that another kind of value has. '' when no kind has it.
+const otherKind = (memory: Memory, holder: JSValue, key: string, code: string): string => {
+    const object = holder.type === 'reference' ? memory.heap[holder.ref] : undefined
+    const own = holder.type === 'primitive' ? (typeof holder.value === 'string' ? 'text' : typeof holder.value) : object?.type === 'array' ? 'array' : 'object'
+    const found = METHOD_KINDS.find(([prototype, kind]) => {
+        const proto = readBuiltin(memory, prototype)
+        return kind !== own && proto && key !== 'constructor' && ownKeys(memory, proto).includes(key)
+    })
+    if (!found) return ''
+    const [, kind, plural] = found
+    const says = ` ${key} is a method of ${plural}.`
+    if (own === 'text' && kind === 'number') return `${says} Number(${code}) gives the number in the text.`
+    if (own === 'number' && kind === 'text') return `${says} String(${code}) turns the number into a text.`
+    return says
+}
+
 /* Why a piece of code is undefined or null */
+
+// Why a built-in function gave back undefined or null, by its name.
+const EMPTY_ANSWERS: Record<string, string> = {
+    'Map.prototype.get': 'the Map has no such key',
+    'Array.prototype.find': 'no item passed the test',
+    'Array.prototype.findLast': 'no item passed the test',
+    'Array.prototype.pop': 'the array was empty',
+    'Array.prototype.shift': 'the array was empty',
+    'Array.prototype.at': 'the array has no item there',
+    'Array.prototype.forEach': 'forEach gives nothing back',
+    'String.prototype.match': 'nothing in the text matched',
+    'RegExp.prototype.exec': 'nothing in the text matched',
+    'console.log': 'console.log prints, and gives nothing back',
+}
+
+
+// The name of the built-in function this code names, like 'Array.prototype.find'.
+// undefined for a function of the program, and where memory does not tell.
+const builtinOf = (site: ErrorSite, callee: ESTree.Node): string | undefined => {
+    let called = resolve(site, callee)
+    // `[3, 1].find(...)`: an array written out has the methods of every array.
+    if (!called && callee.type === 'MemberExpression' && callee.object.type === 'ArrayExpression') {
+        const methods = readBuiltin(site.memory, 'Array.prototype')
+        const key = keyOf(site, callee)
+        called = methods && key !== undefined ? readKey(site.memory, methods, key) : undefined
+    }
+    return called?.type === 'reference' ? site.memory.heap[called.ref]?.builtin : undefined
+}
+
+// Whether this code names a function the program wrote itself.
+const isOwnFunction = (site: ErrorSite, callee: ESTree.Node): boolean => {
+    const called = resolve(site, callee)
+    const object = called?.type === 'reference' ? site.memory.heap[called.ref] : undefined
+    return object?.type === 'function' && !object.builtin
+}
+
+const NO_RETURN = 'A function without a return gives back undefined.'
 
 // Says what `node` is and, when memory tells, why: a property the object does not have, an
 // item past the end of a list, a call that gave nothing back.
@@ -241,7 +333,9 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
     const code = site.src(node)
     const plain = `${code} is ${missing}`
     if (node.type === 'CallExpression') {
-        return missing === 'undefined' ? `${code} gave back undefined. A function without a return gives back undefined.` : `${code} gave back null.`
+        const builtin = node.callee.type === 'Super' ? undefined : builtinOf(site, node.callee)
+        if (builtin) return hasOwn(EMPTY_ANSWERS, builtin) ? `${code} gave back ${missing}: ${EMPTY_ANSWERS[builtin]}.` : `${code} gave back ${missing}.`
+        return missing === 'undefined' && node.callee.type !== 'Super' && isOwnFunction(site, node.callee) ? `${code} gave back undefined. ${NO_RETURN}` : `${code} gave back ${missing}.`
     }
     // null or undefined written out in the code needs no "is".
     if (node.type === 'Literal' || (node.type === 'Identifier' && node.name === 'undefined')) return `${missing} has no properties.`
@@ -249,6 +343,15 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
         return missing === 'undefined' ? `${plain} here: the function was called on its own, not as a method of an object.` : `${plain}.`
     }
     if (node.type === 'Identifier') {
+        // `const found = list.find(...)`: the call that made the name gave it this.
+        const init = site.inits?.get(node.name)
+        if (init?.type === 'CallExpression' && (init.callee.type === 'Identifier' || init.callee.type === 'MemberExpression')) {
+            const call = `${site.src(init.callee)}(${init.arguments.length ? '...' : ''})`
+            const builtin = builtinOf(site, init.callee)
+            if (builtin) return `${plain}: ${call} gave that back${hasOwn(EMPTY_ANSWERS, builtin) ? `, because ${EMPTY_ANSWERS[builtin]}` : ''}.`
+            if (missing === 'undefined' && isOwnFunction(site, init.callee)) return `${plain}: ${call} gave that back. ${NO_RETURN}`
+            return `${plain}: ${call} gave that back.`
+        }
         if (missing !== 'undefined') return `${plain}.`
         const scope = listScopes(site.memory).find(item => hasOwn(item.variables, node.name))
         return scope?.variables[node.name].declarationType === 'param'
@@ -261,8 +364,13 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
     }
     const holder = resolve(site, node.object)
     const key = keyOf(site, node)
-    if (!holder || key === undefined) return `${plain}.`
     const holderCode = site.src(node.object)
+    // `list[i]` where i is undefined or NaN: the place itself is the mistake.
+    const place = node.computed && node.property.type !== 'Literal' ? resolve(site, node.property) : undefined
+    if (place?.type === 'primitive' && (place.value === undefined || Number.isNaN(place.value))) {
+        return `${plain}: ${site.src(node.property)} is ${String(place.value)}, and nothing in ${holderCode} has that place.`
+    }
+    if (!holder || key === undefined) return `${plain}.`
     const length = readKey(site.memory, holder, 'length')
     const isList = holder.type === 'reference' ? site.memory.heap[holder.ref]?.type === 'array' : typeof holder.value === 'string'
     if (isList && /^-?\d+$/.test(key) && length?.type === 'primitive' && typeof length.value === 'number') {
@@ -277,6 +385,11 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
     }
     const keys = listKeys(site.memory, holder)
     if (keys.includes(key)) return `${plain}.`
+    if (holder.type === 'primitive') return `${plain}: ${describe(site, node.object, holder)}, and has no ${key}.`
+    const object = site.memory.heap[holder.ref]
+    if (key === 'length' && object?.type === 'object' && !object.kind) {
+        return `${plain}: an object has no length. Object.keys(${holderCode}).length counts its properties.`
+    }
     return `${plain}: ${holderCode} has no property ${key}.${didYouMean(key, keys)}`
 }
 
@@ -286,6 +399,54 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
 // does not have them, and neither does the simulator.
 const PAGE_NAMES = ['document', 'window', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage', 'fetch', 'XMLHttpRequest', 'requestAnimationFrame', 'addEventListener', 'Image', 'Audio']
 const NODE_NAMES = ['require', 'process', 'module', 'exports', '__dirname', '__filename', 'Buffer']
+
+// Words JavaScript writes in small letters only. With a capital letter they are plain names.
+const SMALL_WORDS = ['true', 'false', 'null', 'if', 'else', 'for', 'while', 'switch', 'return', 'function', 'new', 'typeof', 'let', 'const', 'var']
+
+const PRINT = 'To print on the screen, write console.log(...).'
+const ASK = 'To ask for a text, write prompt(...).'
+
+// What to write in JavaScript for a name that other languages have.
+const OTHER_WORDS: Record<string, string> = {
+    print: PRINT, println: PRINT, printf: PRINT, puts: PRINT, echo: PRINT, write: PRINT, writeln: PRINT, cout: PRINT,
+    input: ASK, raw_input: ASK, gets: ASK, readline: ASK, readLine: ASK, scanf: ASK,
+    len: 'The number of items is a property: write list.length.',
+    str: 'To make a text, write String(...).',
+    int: 'To make a whole number, write parseInt(...).',
+    float: 'To make a number, write Number(...).',
+    bool: 'To make a boolean, write Boolean(...).',
+}
+
+const NO_VALUE = ['None', 'nil', 'Nil', 'NIL', 'none']
+
+// JavaScript's own objects whose properties beginners write without the object: floor(2.5).
+const OWNERS = ['console', 'Math', 'JSON', 'Object', 'Array', 'Number']
+const KINDS: [string, string][] = [['Array.prototype', 'an array'], ['String.prototype', 'a text']]
+
+// Help for a name that is not a variable but means something: a word of another language,
+// a JavaScript word with a capital letter, a property written without its object.
+const sayOtherWord = (site: ErrorSite, name: string): string | undefined => {
+    if (name === 'System') return 'System.out.println is Java. In JavaScript, write console.log(...).'
+    if (name === 'self') return 'self is not a word of JavaScript. Inside a method, the object is called this.'
+    if (NO_VALUE.includes(name)) return `${name} is not a word of JavaScript. For "no value", write null.`
+    if (hasOwn(OTHER_WORDS, name)) return `JavaScript has no ${name}. ${OTHER_WORDS[name]}`
+    const { memory } = site
+    for (const owner of OWNERS) {
+        const holder = readBuiltin(memory, owner)
+        const value = holder && readKey(memory, holder, name)
+        if (!holder || !value || isUndefined(value) || !ownKeys(memory, holder).includes(name)) continue
+        const isFunction = value.type === 'reference' && memory.heap[value.ref]?.type === 'function'
+        return `${name} belongs to ${owner}: write ${owner}.${name}${isFunction ? '(...)' : ''}.`
+    }
+    if (name === 'length') return 'length is a property of an array or a text. Write it after one and a dot, like list.length.'
+    for (const [prototype, kind] of KINDS) {
+        const holder = readBuiltin(memory, prototype)
+        if (holder && name !== 'constructor' && ownKeys(memory, holder).includes(name)) {
+            return `${name} is a method of ${kind}. Write it after ${kind === 'a text' ? 'the text' : 'the array'} and a dot, like ${kind === 'a text' ? 'name' : 'list'}.${name}(...).`
+        }
+    }
+    return undefined
+}
 
 type Help = { name: string, message: RegExp, say: (site: ErrorSite, match: RegExpMatchArray) => string | undefined }
 
@@ -342,12 +503,15 @@ const HELP: Help[] = [
                 const keys = holder ? listKeys(site.memory, holder) : []
                 if (holder && key !== undefined && !keys.includes(key)) {
                     const who = holder.type === 'primitive' ? `${describe(site, callee.object, holder)}, and` : site.src(callee.object)
-                    return `${who} has no method ${key}.${didYouMean(key, keys) || otherName(site.memory, holder, key, site.src(callee.object))} ${CALL_RULE}`
+                    const code = site.src(callee.object)
+                    return `${who} has no method ${key}.${didYouMean(key, keys) || otherName(site.memory, holder, key, code) || otherKind(site.memory, holder, key, code)} ${CALL_RULE}`
                 }
             }
             if (callee.type === 'Literal' || (callee.type === 'Identifier' && callee.name === 'undefined')) return CALL_RULE
             if (isUndefined(value)) return `${explainMissing(site, callee, 'undefined')} ${CALL_RULE}`
-            if (value) return `${describe(site, callee, value)}, not a function. ${CALL_RULE}`
+            // `name.length()`: a property that is read, not called.
+            const isRead = callee.type === 'MemberExpression' && value?.type === 'primitive' && site.node.type === 'CallExpression' && site.node.arguments.length === 0
+            if (value) return `${describe(site, callee, value)}, not a function. ${isRead ? `Write ${site.src(callee)} without ( ).` : CALL_RULE}`
             return CALL_RULE
         },
     },
@@ -367,11 +531,22 @@ const HELP: Help[] = [
         say: (site, [, name]) => {
             if (PAGE_NAMES.includes(name)) return `${name} belongs to a web page in a browser. This simulator runs JavaScript on its own, with no page around it, so ${name} is not there.`
             if (NODE_NAMES.includes(name)) return `${name} belongs to Node.js, a program that runs JavaScript outside the browser. This simulator does not have it.`
-            const known = [...listScopes(site.memory).flatMap(scope => Object.keys(scope.variables)), ...KNOWN_GLOBALS]
-            const close = findClose(name, known)
-            if (!close) return `No variable is named ${name} here. Make it first with let or const, or check the spelling.`
-            const caseOnly = close.toLowerCase() === name.toLowerCase()
-            return `No variable is named ${name} here. Did you mean ${close}?${caseOnly ? ' Upper and lower case letters count.' : ''}`
+            if (name !== name.toLowerCase() && SMALL_WORDS.includes(name.toLowerCase())) return `JavaScript writes ${name.toLowerCase()} in small letters only.`
+            const close = didYouMean(name, listNames(site.memory))
+            if (close) return `No variable is named ${name} here.${close}`
+            // The code does make this name, but in a place that has ended or cannot be seen from here.
+            if (site.inits?.has(name)) return `${name} is made inside a function or { }, and lives only there. Here, no variable has that name.`
+            const other = sayOtherWord(site, name)
+            if (other) return other
+            // A word that stands alone where a value is expected: most likely a text without quotes.
+            const isAlone = site.around && /^[(,=[:]$/.test(site.around[0]) && /^[);,\]}\n]?$/.test(site.around[1])
+            if (isAlone) return `No variable is named ${name} here. For a text, write "${name}" in quotes. For a variable, make it first with let or const.`
+            if (site.around?.[1] === '(') {
+                return /^[A-Z]/.test(name)
+                    ? `No class is named ${name} here. Make it first with class ${name} { }, or check the spelling.`
+                    : `No function is named ${name} here. Make it first with function ${name}() { }, or check the spelling.`
+            }
+            return `No variable is named ${name} here. Make it first with let or const, or check the spelling.`
         },
     },
     {
