@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.112.0 (2026-12-22)
+
+While map, filter or a for...of loop works on an item, the row of that item is marked in the array, and the item flies from its row into the function.
+
+### New
+
+- **run-view:** mark the item a loop or a built-in is at, and fly it from its row (46ca006)
+
 ## 2.111.0 (2026-12-22)
 
 A program that fills the simulator's memory keeps its run. A loop that pushes 20,000 items showed only an error page. Now it plays up to the stop, and the last step says why: "Stopped: list has 6,307 items, and every change keeps a copy of it. Try it with fewer items." A text that grows in a long loop is stopped the same way. Long runs open faster, and a long array or text is cut short in a sentence ("… 150 more").
