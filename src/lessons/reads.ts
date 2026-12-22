@@ -216,20 +216,21 @@ for (let word of words) {
             goals: [{ variable: 'sizes', equals: '[2, 3, 2]' }],
         },
         {
-            code: `let milo = { name: "Milo", age: 3 }
-let rex = { name: "Rex", age: 7 }
-for (let pet of [milo, rex]) {
-  pet.age = pet.age + 1
+            code: `let names = ["Ann", "Bob", "Al"]
+let found = false
+for (let name of names) {
+  if (name.includes("o")) {
+    found = true
+  }
 }
-let age = milo.age
 `,
-            answer: 'It makes every pet one year older',
-            wrong: ['It adds up the ages of the pets', 'It changes copies of the pets, not the pets'],
-            why: 'In each round, `pet` leads to one of the two objects, and the loop adds 1 to its age. No copy is made, so Milo himself is 4 now.',
-            goals: [{ variable: 'age', equals: '4' }],
+            answer: 'It checks whether any name has an o in it',
+            wrong: ['It counts the names that have an o in them', 'It checks whether every name has an o in it'],
+            why: '`found` starts as false. One name with an o is enough to turn it to true, and nothing turns it back. So it answers one question: is there at least one?',
+            goals: [{ variable: 'found', equals: 'true' }],
         },
     ],
-    learned: 'A loop over a list can count, collect or change things. The lines inside the loop tell you which.',
+    learned: 'A loop over a list can count, collect or check things. The lines inside the loop tell you which.',
 }
 
 export const OBJECTS_READING: Reading = {

@@ -1638,7 +1638,7 @@ for (let pet of pets) {
 }
 let winner = youngest.name
 `,
-        tiles: ['>', '>=', '<', '!=='],
+        tiles: ['>', '>=', '<', '==='],
         answer: ['<'],
     },
 }
