@@ -80,7 +80,13 @@ export type Layer = {
     skipped?: [number, number][]
     // What the test of each if came to, once the code has gone on: where the test ends in the
     // code, and whether it was true. The step that works the test out shows its value instead.
-    answers?: { at: number, isYes: boolean }[]
+    // `isPast` once that if is over: the mark stays, in a quiet look.
+    answers?: { at: number, isYes: boolean, isPast?: boolean }[]
+    // The code that an if, a switch, a try or a loop that is over did not run. It stays faded
+    // until that code starts again, in the next round of a loop around it.
+    passed?: [number, number][]
+    // The loops that are over: where each one starts in the code, and how many rounds it ran.
+    endedLoops?: { at: number, rounds: number }[]
     // The loops that run now, the inner one last: where each one starts in the code, and which
     // round it is in. A loop that has not started a round yet is not listed.
     loops?: { at: number, round: number }[]

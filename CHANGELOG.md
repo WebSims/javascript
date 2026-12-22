@@ -14,6 +14,22 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.98.0 (2026-12-22)
+
+A card keeps a trace of what ran: a loop that is over shows its number of rounds, and the code an if or a try did not run stays faded with its true or false mark.
+
+### New
+
+- **run-view:** keep a trace of the code that ran on each card (ed6930f)
+
+## 2.97.0 (2026-12-22)
+
+The run says why at answers a beginner does not expect. `[10, 9, 1].sort()`: "sort compares as texts, so 10 comes before 9. Write sort((a, b) => a - b)." A new text or array that nothing keeps: "…but nothing keeps it: name is still "ana"." Also `push` giving back the new length, a function named without ( ), `0.1 + 0.2`, and `Number('12px')`.
+
+### New
+
+- **views:** say why at an answer a beginner does not expect (116c3ef)
+
 ## 2.96.0 (2026-12-22)
 
 A new lesson, When the program stops: read an error message and fix the mistake.

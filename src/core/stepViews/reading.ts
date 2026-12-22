@@ -2,7 +2,7 @@ import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
 import { Memory } from '@/core/stepViews/values'
-import { ChoiceNode, Deciders, LoopNode, Member, RangedNode } from '@/core/stepViews/code'
+import { ChoiceNode, Deciders, LoopNode, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
 
 // What the reader of the steps keeps and passes around. The reader goes through the engine's
@@ -53,6 +53,8 @@ export type FrameState = {
     loops?: { node: LoopNode, rounds: number }[]
     // The ifs and the `? :` whose test has its value while the code they decide is still running.
     choices?: Choice[]
+    // What the ifs, switches, tries and loops that are over left behind (see Trace).
+    traces?: Trace[]
     // Where the code of this call stopped for an error that no catch has taken yet: the end of
     // that line.
     failedAt?: number
@@ -77,6 +79,25 @@ export type Choice = {
     isOver: boolean
     // What the test of an if came to, and where the test is written.
     answer?: { range: [number, number], isYes: boolean }
+}
+
+// What stays of an if, a switch, a try or a loop that is over, so the card keeps showing
+// which code did not run. It goes when that code starts again: the next round of a loop
+// around it, or the end of that loop.
+export type Trace = {
+    // the whole statement, in the code
+    range: [number, number]
+    // the code it did not run. null when it ran all of its code.
+    skipped: [number, number] | null
+    // an if: what its test came to
+    answer?: Choice['answer']
+    // a loop: how many rounds it ran
+    rounds?: number
+}
+
+// Drops the traces of the code in `range`: that code starts again.
+export const forgetTraces = (frame: FrameState, range: [number, number]) => {
+    if (frame.traces?.some(trace => isInside(trace.range, range))) frame.traces = frame.traces.filter(trace => !isInside(trace.range, range))
 }
 
 export type PendingCall = {

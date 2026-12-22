@@ -16,7 +16,7 @@ const COMPARISON_WORDS: Record<string, string> = {
 // One side of an operator as a hint needs it: the type of its value and, for an object, which one.
 export type Side = { type: ValueType, ref?: number } | undefined
 
-const TYPE_WORDS: Record<ValueType, string> = {
+export const TYPE_WORDS: Record<ValueType, string> = {
     number: 'a number', string: 'a text', boolean: 'a boolean', undefined: 'undefined', null: 'null',
     symbol: 'a symbol', function: 'a function', object: 'an object', array: 'an array', promise: 'a promise',
 }
@@ -57,9 +57,36 @@ const explainBinary = (operator: string, left: string, right: string, value: str
     return null
 }
 
+// A number as the code writes it, as a whole number and the count of digits after its point.
+// null for a number written another way, like 1e21.
+const toDecimal = (text: string) => {
+    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text)
+    if (!match) return null
+    const digits = match[3] ?? ''
+    return { whole: BigInt(`${match[1]}${match[2]}${digits}`), places: digits.length }
+}
+
+// The true answer of a sum of two numbers as written, like '0.3' for 0.1 + 0.2. JavaScript
+// keeps a number in binary, so its own answer can be a tiny bit off. null when it is not known.
+const sumExactly = (operator: string, left: string, right: string): string | null => {
+    const [a, b] = [toDecimal(left), toDecimal(right)]
+    if (!a || !b || !['+', '-', '*'].includes(operator)) return null
+    const places = operator === '*' ? a.places + b.places : Math.max(a.places, b.places)
+    const scale = (part: { whole: bigint, places: number }) => part.whole * BigInt(`1${'0'.repeat(places - part.places)}`)
+    const whole = operator === '*' ? a.whole * b.whole : operator === '+' ? scale(a) + scale(b) : scale(a) - scale(b)
+    const isNegative = whole < BigInt(0)
+    const digits = (isNegative ? -whole : whole).toString().padStart(places + 1, '0')
+    const text = places ? `${digits.slice(0, -places)}.${digits.slice(-places)}`.replace(/\.?0+$/, '') : digits
+    return `${isNegative ? '-' : ''}${text}`
+}
+
 // `sides` are given where the values of both sides are known: then the sentence can say why.
 export const describeBinary = (operator: string, left: string, right: string, value: string, sides?: [Side, Side]) => {
     const why = sides ? explainBinary(operator, left, right, value, sides) : null
+    const exact = sides?.every(side => side?.type === 'number') ? sumExactly(operator, left, right) : null
+    if (exact !== null && Number(exact) !== Number(value) && value.length > exact.length) {
+        return `${left} ${operator} ${right} is ${value}, not ${exact}: computers keep decimals a tiny bit off.`
+    }
     const comparison = COMPARISON_WORDS[operator]
     if (comparison) {
         const answer = value === 'true' ? 'Yes' : 'No'

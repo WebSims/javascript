@@ -148,3 +148,101 @@ describe('an operator between two types', () => {
         expect(first('const a = "10" < 9')).toBe('Is "10" less than 9? No, so it is false.')
     })
 })
+
+describe('a built-in whose answer is not what the code seems to ask for', () => {
+    it('says that sort compares numbers as texts, and how to sort them as numbers', () => {
+        const sentences = sentencesOf('const a = [10, 9, 1]\na.sort()\nconst b = [1, 5, 10].toSorted()\n')
+        expect(sentences).toContain('a.sort() is [1, 10, 9]: sort compares as texts, so 10 comes before 9. Write sort((a, b) => a - b).')
+        expect(sentences).toContain('[1, 5, 10].toSorted() is [1, 10, 5]: toSorted compares as texts, so 10 comes before 5. Write toSorted((a, b) => a - b).')
+    })
+
+    it('says nothing more for a sort that came out right, for texts, or with a function', () => {
+        const sentences = sentencesOf('const a = [3, 1, 2].sort()\nconst b = ["b", "a"].sort()\nconst c = [10, 9, 1].sort((x, y) => x - y)\nconst d = [10, "9", 1].sort()\n')
+        expect(sentences).toContain('[3, 1, 2].sort() is [1, 2, 3].')
+        expect(sentences).toContain('["b", "a"].sort() is ["a", "b"].')
+        expect(sentences.join(' ')).not.toContain('compares as texts')
+    })
+
+    it('says that push gives back the new length, where the line uses the answer', () => {
+        const sentences = sentencesOf('const list = [1, 2, 3]\nconst more = list.push(4)\nconst size = list.unshift(0).length\n')
+        expect(sentences).toContain('list.push(4) is 4: push gives back the new length, not the array.')
+        expect(sentences).toContain('list.unshift(0) is 5: unshift gives back the new length, not the array.')
+        expect(sentences).toContain('list.unshift(0).length is undefined: 5 is a number, and has no length.')
+    })
+
+    it('says nothing more for a push on a line of its own', () => {
+        const sentences = sentencesOf('const list = [1]\nlist.push(2)\n')
+        expect(sentences).toContain('list.push(2) is 2.')
+    })
+
+    it('says that nothing keeps the new text of a method called on a line of its own', () => {
+        const sentences = sentencesOf('let name = "ana"\nname.toUpperCase()\n" hi ".trim()\n')
+        expect(sentences).toContain('"ana".toUpperCase() is "ANA", but nothing keeps it: name is still "ana".')
+        expect(sentences).toContain('" hi ".trim() is "hi", but nothing keeps it.')
+    })
+
+    it('says so for a new array too', () => {
+        const sentences = sentencesOf('const nums = [1, 2, 3]\nnums.slice(1)\nnums.filter(n => n > 1)\n')
+        expect(sentences).toContain('nums.slice(1) is [2, 3], but nothing keeps it. slice does not change nums.')
+        expect(sentences).toContain('nums.filter(n => n > 1) is [2, 3], but nothing keeps it. filter does not change nums.')
+    })
+
+    it('says nothing more where the answer is kept, or where the method changes the array', () => {
+        const sentences = sentencesOf('let name = "ana"\nname = name.toUpperCase()\nconst nums = [2, 1]\nconst rest = nums.slice(1)\nnums.reverse()\n')
+        expect(sentences).toContain('"ana".toUpperCase() is "ANA".')
+        expect(sentences).toContain('nums.slice(1) is [1].')
+        expect(sentences).toContain('nums.reverse() is [1, 2].')
+        expect(sentences.join(' ')).not.toContain('nothing keeps it')
+    })
+
+    it('says which text is not a number', () => {
+        const sentences = sentencesOf('const a = parseInt("abc")\nconst b = Number("12px")\nconst c = parseFloat("x1")\nconst d = Number("12")\n')
+        expect(sentences).toContain('parseInt("abc") is NaN: "abc" does not start with a number.')
+        expect(sentences).toContain('Number("12px") is NaN: "12px" is not a number.')
+        expect(sentences).toContain('parseFloat("x1") is NaN: "x1" does not start with a number.')
+        expect(sentences).toContain('Number("12") is 12.')
+    })
+})
+
+describe('a function named without ( )', () => {
+    it('says that it is not called, on a line of its own', () => {
+        const sentences = sentencesOf('function greet() {\n  console.log("hi")\n}\ngreet\nconst name = "ana"\nname.trim\nconst user = { hi() {} }\nuser.hi\n')
+        expect(sentences).toContain('greet is a function in memory. Without ( ) it is not called: write greet().')
+        expect(sentences).toContain('name.trim is a function built into JavaScript. Without ( ) it is not called: write name.trim().')
+        expect(sentences).toContain('user.hi is a function. Without ( ) it is not called: write user.hi().')
+    })
+
+    it('says nothing more where the function is handed on or called', () => {
+        const sentences = sentencesOf('function greet() {}\nconst same = greet\ngreet()\nsetTimeout(greet, 0)\n')
+        expect(sentences.join(' ')).not.toContain('Without ( )')
+    })
+})
+
+describe('a sum of decimals', () => {
+    it('says that the answer is a tiny bit off, and what it should be', () => {
+        const sentences = sentencesOf('const a = 0.1 + 0.2\nconst b = 1.1 * 3\nconst c = 0.3 - 0.1\n')
+        expect(sentences).toContain('0.1 + 0.2 is 0.30000000000000004, not 0.3: computers keep decimals a tiny bit off.')
+        expect(sentences).toContain('1.1 * 3 is 3.3000000000000003, not 3.3: computers keep decimals a tiny bit off.')
+        expect(sentences).toContain('0.3 - 0.1 is 0.19999999999999998, not 0.2: computers keep decimals a tiny bit off.')
+    })
+
+    it('says so for += too', () => {
+        const sentences = sentencesOf('let total = 0.1\ntotal += 0.2\n')
+        expect(sentences).toContain('0.1 + 0.2 is 0.30000000000000004, not 0.3: computers keep decimals a tiny bit off. total now holds 0.30000000000000004.')
+    })
+
+    it('says nothing more for a sum that is exact, or one that lands on the short number again', () => {
+        const sentences = sentencesOf('const a = 0.5 + 0.25\nconst b = 2 * 3\nconst c = 1.5 - 2\nlet d = 0.1 + 0.2\nd = d + 0.1\nconst e = 10 / 3\n')
+        expect(sentences).toContain('0.5 + 0.25 is 0.75.')
+        expect(sentences).toContain('1.5 - 2 is -0.5.')
+        expect(sentences).toContain('10 / 3 is 3.3333333333333335.')
+        expect(sentences.filter(sentence => sentence.includes('a tiny bit off'))).toHaveLength(1)
+    })
+})
+
+describe('a write that does nothing', () => {
+    it('says that a text cannot be changed', () => {
+        const sentences = sentencesOf('let word = "cat"\nword[0] = "b"\n')
+        expect(sentences).toContain('Nothing changes: a text cannot be changed, so JavaScript skips word[0] = "b".')
+    })
+})

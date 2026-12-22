@@ -230,14 +230,22 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const subs = outermostSubs(frame.subs.values(), frame.codeRange)
         const skipped = (frame.choices ?? []).flatMap(choice => choice.skipped ? [choice.skipped] : [])
         // The step that works a test out shows the value in its place: the mark comes after.
-        const answers = (frame.choices ?? []).flatMap(({ answer }) =>
-            answer && !subs.some(sub => sub.range[0] <= answer.range[0] && sub.range[1] >= answer.range[1]) ? [{ at: answer.range[1], isYes: answer.isYes }] : [])
+        const traces = frame.traces ?? []
+        const answers = [
+            ...traces.flatMap(({ answer }) => answer ? [{ at: answer.range[1], isYes: answer.isYes, isPast: true }] : []),
+            ...(frame.choices ?? []).flatMap(({ answer }) =>
+                answer && !subs.some(sub => sub.range[0] <= answer.range[0] && sub.range[1] >= answer.range[1]) ? [{ at: answer.range[1], isYes: answer.isYes }] : []),
+        ]
+        const passed = traces.flatMap(trace => trace.skipped ? [trace.skipped] : [])
+        const endedLoops = traces.flatMap(trace => trace.rounds === undefined ? [] : [{ at: trace.range[0], rounds: trace.rounds }])
         const loops = (frame.loops ?? []).filter(loop => loop.rounds > 0).map(loop => ({ at: (loop.node as RangedNode).range[0], round: loop.rounds }))
         return {
             ...(uses.length > 0 ? { uses } : null),
             ...(skipped.length > 0 ? { skipped } : null),
             ...(answers.length > 0 ? { answers } : null),
             ...(loops.length > 0 ? { loops } : null),
+            ...(passed.length > 0 ? { passed } : null),
+            ...(endedLoops.length > 0 ? { endedLoops } : null),
             id: frame.id,
             depth,
             scopeIndex: groups[depth]?.[0]?.scopeIndex ?? depth,
@@ -266,9 +274,15 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         const memory = step.memorySnapshot
         const value = topOfMemval(step)
         const note: StepNote = { sentence: '', flights: [], leaving: null, focusOverride: null }
-        // An if that finished one step ago no longer shows what it skipped.
+        // An if or a try that finished one step ago is a trace now: the code it did not run
+        // stays faded. A switch leaves none: the cases after its `break` did not run either,
+        // and nothing notes them.
         const top = frames[frames.length - 1] as FrameState | undefined
-        if (top?.choices?.some(choice => choice.isOver)) top.choices = top.choices.filter(choice => !choice.isOver)
+        if (top?.choices?.some(choice => choice.isOver)) {
+            const over = top.choices.filter(choice => choice.isOver && (choice.node.type === 'IfStatement' || choice.node.type === 'TryStatement'))
+            top.traces = [...(top.traces ?? []), ...over.map(({ node, skipped, answer }) => ({ range: (node as RangedNode).range, skipped, ...(answer ? { answer } : null) }))]
+            top.choices = top.choices.filter(choice => !choice.isOver)
+        }
         READERS[step.type](tools, {
             reading,
             frames,

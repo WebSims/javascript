@@ -26,7 +26,10 @@ const ROUND_ROOM = 6
 // How much of code that is passed over still shows.
 const SKIPPED_OPACITY = 0.32
 
-const isSkipped = (layer: Layer, range: Range) => !!layer.skipped?.some(skipped => range[0] >= skipped[0] && range[1] <= skipped[1])
+// The code the computer passes over now, and the code that finished ifs and loops did not run.
+const getSkipped = (layer: Layer) => [...(layer.skipped ?? []), ...(layer.passed ?? [])]
+
+const isSkipped = (layer: Layer, range: Range) => getSkipped(layer).some(skipped => range[0] >= skipped[0] && range[1] <= skipped[1])
 
 // Where the band behind the lines in focus stands.
 const getBand = (code: string, layer: Layer, marks: Range[], metrics: Metrics) => {
@@ -42,27 +45,30 @@ const getBand = (code: string, layer: Layer, marks: Range[], metrics: Metrics) =
 }
 
 // Which round a loop is in, on the line the loop starts on. It pops when the next round starts.
+// `isOver` once the loop has ended: the badge turns gray and says how many rounds it ran.
 // `isShort` when the line leaves no room for the word.
-const RoundBadge: React.FC<{ round: number, before: number | undefined, isShort: boolean }> = ({ round, before, isShort }) => {
+const RoundBadge: React.FC<{ round: number, before: number | undefined, isOver: boolean, isShort: boolean }> = ({ round, before, isOver, isShort }) => {
     const badgeRef = useRef<HTMLSpanElement>(null)
     useFilmParts(film => {
-        if (before === round) return
+        if (before === round || isOver) return
         film.add(badgeRef.current, [{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: TIMING.pop, easing: EASING.pop })
     })
+    const words = isOver ? `${round} ${round === 1 ? 'round' : 'rounds'}` : `round ${round}`
     return (
         <span
             ref={badgeRef}
-            data-round={round}
-            aria-label={`round ${round} of this loop`}
+            {...(isOver ? { 'data-rounds': round } : { 'data-round': round })}
+            aria-label={isOver ? `this loop ran ${words}` : `round ${round} of this loop`}
             className={cn(
-                'flex shrink-0 items-center gap-[0.3em] rounded-full bg-sky-100 px-[0.6em] py-[0.15em] font-sans text-[0.62em] font-semibold leading-none text-sky-800 ring-1 ring-sky-300',
+                'flex shrink-0 items-center gap-[0.3em] rounded-full px-[0.6em] py-[0.15em] font-sans text-[0.62em] font-semibold leading-none ring-1',
+                isOver ? 'bg-slate-100 text-slate-500 ring-slate-300' : 'bg-sky-100 text-sky-800 ring-sky-300',
                 // With room it follows the code. Without, it keeps to the right edge, where a
                 // value that makes the line longer cannot push it out of sight.
                 isShort ? 'absolute right-1.5 top-[calc(50%-0.75em)] origin-right' : 'ml-[1.2em] origin-left self-center',
             )}
         >
             <Repeat aria-hidden='true' className='size-[1em]' />
-            {isShort ? round : `round ${round}`}
+            {isShort ? (isOver ? `${round}×` : round) : words}
         </span>
     )
 }
@@ -70,7 +76,8 @@ const RoundBadge: React.FC<{ round: number, before: number | undefined, isShort:
 // What the test of an if came to, on the line of the test: it stays while the code the if
 // picked runs, so the reason the code is where it is stays in sight. It pops in as the value
 // of the test turns back into code. `isShort` when the line leaves no room for the word.
-const AnswerMark: React.FC<{ isYes: boolean, isNew: boolean, isShort: boolean }> = ({ isYes, isNew, isShort }) => {
+// `isPast` once the if is over: the mark stays, in a quiet look.
+const AnswerMark: React.FC<{ isYes: boolean, isNew: boolean, isPast: boolean, isShort: boolean }> = ({ isYes, isNew, isPast, isShort }) => {
     const markRef = useRef<HTMLSpanElement>(null)
     useFilmParts(film => {
         if (isNew) film.add(markRef.current, [{ transform: 'scale(0.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: TIMING.pop, easing: EASING.pop })
@@ -80,10 +87,13 @@ const AnswerMark: React.FC<{ isYes: boolean, isNew: boolean, isShort: boolean }>
         <span
             ref={markRef}
             data-answer={isYes}
+            {...(isPast ? { 'data-past': '' } : {})}
             aria-label={`this test was ${isYes}`}
             className={cn(
-                'flex shrink-0 items-center gap-[0.25em] rounded-full px-[0.6em] py-[0.15em] font-sans text-[0.62em] font-semibold leading-none ring-1',
-                isYes ? 'bg-emerald-100 text-emerald-800 ring-emerald-300' : 'bg-slate-100 text-slate-500 ring-slate-300',
+                'flex shrink-0 items-center gap-[0.25em] rounded-full px-[0.6em] py-[0.15em] font-sans text-[0.62em] font-semibold leading-none ring-1 transition-colors',
+                isPast
+                    ? cn('bg-white ring-slate-200', isYes ? 'text-emerald-600' : 'text-slate-400')
+                    : isYes ? 'bg-emerald-100 text-emerald-800 ring-emerald-300' : 'bg-slate-100 text-slate-500 ring-slate-300',
                 isShort ? 'absolute right-1.5 top-[calc(50%-0.75em)] origin-right' : 'ml-[1.2em] origin-left self-center',
             )}
         >
@@ -108,11 +118,15 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
     const linesRef = useRef<HTMLDivElement>(null)
     const motion = useStageMotion()
     // The code that is passed over is made of pieces of its own, so it can fade.
-    const pieces = toPieces(code, layer.codeRange, layer.subs, layer.focus, [...marks, ...(layer.skipped ?? [])])
+    const pieces = toPieces(code, layer.codeRange, layer.subs, layer.focus, [...marks, ...getSkipped(layer)])
     const { lines, hasLinesAbove, hasLinesBelow } = pageLines(toLines(code, pieces), getRestLine(code, layer))
     // the loops that run, by the number of the line each one starts on
     const lineOf = (position: number) => code.slice(0, position).split('\n').length
-    const rounds = new Map((layer.loops ?? []).map(loop => [lineOf(loop.at), loop]))
+    // the loops that are over too: each shows how many rounds it ran
+    const rounds = new Map<number, { at: number, round: number, isOver: boolean }>([
+        ...(layer.endedLoops ?? []).map(loop => [lineOf(loop.at), { at: loop.at, round: loop.rounds, isOver: true }] as const),
+        ...(layer.loops ?? []).map(loop => [lineOf(loop.at), { ...loop, isOver: false }] as const),
+    ])
     const roundsBefore = new Map((previous?.loops ?? []).map(loop => [loop.at, loop.round]))
     // what the test of each if came to, by the number of the line the test ends on
     const answers = new Map((layer.answers ?? []).map(answer => [lineOf(answer.at), answer]))
@@ -218,6 +232,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                             <AnswerMark
                                 isYes={answers.get(line.number)?.isYes ?? false}
                                 isNew={!!previous && !answersBefore.has(answers.get(line.number)?.at ?? -1)}
+                                isPast={!!answers.get(line.number)?.isPast}
                                 isShort={(allLines[line.number - 1]?.length ?? 0) > longest - ROUND_ROOM}
                             />
                         )}
@@ -225,6 +240,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                             <RoundBadge
                                 round={rounds.get(line.number)?.round ?? 1}
                                 before={previous ? roundsBefore.get(rounds.get(line.number)?.at ?? -1) : rounds.get(line.number)?.round}
+                                isOver={!!rounds.get(line.number)?.isOver}
                                 isShort={(allLines[line.number - 1]?.length ?? 0) > longest - ROUND_ROOM}
                             />
                         )}
