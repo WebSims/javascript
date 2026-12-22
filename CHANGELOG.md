@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.120.0 (2026-12-22)
+
+Programs can use `Intl`. `new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(1999)` gives "$1,999.00", and dates, lists, plural words and "3 days ago" work the same way. A formatter shows as one value, like `NumberFormat en-US`. Seven typical mistakes get plain help, like "The style "currency" needs to know which money." New example: "Prices and Dates, Written Nicely".
+
+### New
+
+- **engine:** run the formatters of Intl (fb2ac74)
+
 ## 2.119.0 (2026-12-22)
 
 The path has an end now: a page with what you can do, seven next topics to watch as examples, and free books to read on.
