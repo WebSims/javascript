@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.130.1 (2026-12-22)
+
+The browser's Back opens the list of lessons where you left it, not at the top.
+
+### Fixes
+
+- **learn:** open a long page where it was left after the browser's back (afc446d)
+
 ## 2.130.0 (2026-12-22)
 
 The run names more mistakes in a test. `if (x > 5); {`: "the ; after the ) ends this if. The { } block under it is not part of it and always runs." `result === NaN`: "NaN is never equal to anything, not even to NaN." `typeof x === undefined`, `18 < age < 25`, `role === "admin" || "owner"`, `name.toLowerCase === "ana"` and `score =+ 2` each get their reason and what to write. A `;` on its own takes no step.
