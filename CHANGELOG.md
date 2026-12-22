@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.153.0 (2026-12-22)
+
+Lists and objects are two units now. Objects has its own reading, puzzle, bug hunt and project.
+
+### New
+
+- **learn:** split lists and objects into two units (5cff8c7)
+
 ## 2.152.1 (2026-12-22)
 
 On a phone the running card is no longer cut at its sides when kept memory stands beside it.
