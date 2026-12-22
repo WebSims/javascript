@@ -66,9 +66,31 @@ try {
     })
 
     it('says where a new variable lives when room is made for it', () => {
-        expect(findView(views, 'Make room for i').sentence).toBe('Make room for i. It lives only inside the for loop.')
+        expect(findView(views, 'Start the loop').sentence).toBe('Start the loop. Make room for i. It lives only inside the for loop.')
         expect(findView(views, 'Make room for bonus').sentence).toBe('Make room for bonus. It lives only inside the if.')
         expect(findView(views, 'Make room for total').sentence).toBe('Make room for total. It lives only inside this { } block.')
+    })
+
+    it('opens a loop or a block and makes room for its names in one step', () => {
+        const sentences = buildStepViews(runEngine('for (const n of [1, 2]) {\n  const twice = n * 2\n}\n'), 'for (const n of [1, 2]) {\n  const twice = n * 2\n}\n').map(view => view.sentence)
+        expect(sentences.filter(sentence => sentence.includes('Make room'))).toEqual([
+            'Start the loop. Make room for n. It lives only inside the for loop.',
+            'Make room for twice. It lives only inside the for loop.',
+            'Make room for twice. It lives only inside the for loop.',
+        ])
+        expect(sentences).not.toContain('Go inside the { } block.')
+        expect(sentences).not.toContain('Start the loop.')
+    })
+
+    it('shows the new variables as empty and new in that step', () => {
+        const code = 'let n = 1\nwhile (n > 0) {\n  const half = n / 2\n  n -= 1\n}\n'
+        const view = findView(buildStepViews(runEngine(code), code), 'Make room for half')
+        expect(view.layers[0].memory.map(cell => [cell.name, cell.type, !!cell.changed])).toEqual([['n', 'number', false], ['half', 'empty', true]])
+    })
+
+    it('names a function written in a block once', () => {
+        const code = '{\n  let x = 1\n  function inner() {}\n}\n'
+        expect(buildStepViews(runEngine(code), code).map(view => view.sentence)).toContain('Make room for x and inner. They live only inside this { } block.')
     })
 
     it('says that the catch gets the error, with no value flying in from a caller', () => {

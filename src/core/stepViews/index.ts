@@ -739,7 +739,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         for (let index = Math.min(upTo, steps.length - 1); index >= call.firstStep && found.length < HISTORY_SEARCH; index--) {
             const change = steps[index].memoryChange
             const isWrite = change.type === 'write_variable' && change.variableName === name
-            const isSetup = change.type === 'declaration' && change.declarations.some(declaration => declaration.variableName === name)
+            const isSetup = (change.type === 'declaration' || change.type === 'push_scope') && !!change.declarations?.some(declaration => declaration.variableName === name)
             if (isWrite || isSetup) found.push(index)
         }
         const changes: ValueChange[] = []
@@ -749,7 +749,7 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
             const cell = (cells ?? view?.kept.get(callId)?.cells)?.find(item => item.name === name && item.changed && item.type !== 'empty')
             if (!cell || cell.type === 'empty') continue
             const node = steps[index].node as RangedNode
-            const isSetup = steps[index].memoryChange.type === 'declaration'
+            const isSetup = steps[index].memoryChange.type === 'declaration' || steps[index].memoryChange.type === 'push_scope'
             changes.push({
                 index,
                 value: { text: cell.value, type: cell.type, ...(cell.ref !== undefined ? { ref: cell.ref } : null), ...(cell.keeps !== undefined ? { keeps: cell.keeps } : null) },

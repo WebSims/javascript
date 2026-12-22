@@ -297,6 +297,8 @@ export type MemoryChange =
         type: "push_scope"
         kind: ScopeKind
         scope: Scope
+        // The names a loop or a block sets up as it opens: it does both in this one step.
+        declarations?: Declaration[]
     }
     | {
         type: "pop_scope"

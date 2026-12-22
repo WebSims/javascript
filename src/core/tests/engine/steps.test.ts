@@ -76,7 +76,15 @@ describe.each(Object.entries(PROGRAMS))('the steps of %s', (_, code) => {
         steps.forEach((step, index) => {
             if (step.type === 'hoisting') expect(steps[index - 1].type).toBe('push_scope')
             if (step.memoryChange.type !== 'push_scope' || step.memoryChange.kind === 'program') return
-            const { id } = step.memoryChange.scope
+            const { kind, scope: { id }, declarations } = step.memoryChange
+            // a loop or a block makes room for its names in the step that opens it
+            if (kind === 'loop' || kind === 'block') {
+                const opened = step.memorySnapshot.scopes.find(scope => scope.id === id)
+                expect(Object.keys(opened?.variables ?? {}).sort()).toEqual([...new Set((declarations ?? []).map(item => item.variableName))].sort())
+                expect(steps[index + 1].type).not.toBe('hoisting')
+                return
+            }
+            expect(declarations).toBeUndefined()
             const opened = steps[index + 1].memorySnapshot.scopes.find(scope => scope.id === id)
             const hasNames = Object.keys(opened?.variables ?? {}).length > 0
             expect(steps[index + 1].type === 'hoisting').toBe(hasNames)
@@ -380,7 +388,11 @@ describe('loops in the steps', () => {
     it('opens no scope for a block that declares no names', () => {
         const steps = runEngine('var a = 0\nfor (let i = 0; i < 3; i++) { a += i }\nif (a) { var b = a } else { a = 1 }\n{ a++ }')
         expect(scopeKinds(steps)).toEqual(['program', 'loop'])
-        expect(steps.filter(step => step.type === 'hoisting').map(step => step.node.type)).toEqual(['Program', 'ForStatement'])
+        // the loop makes room for i in the step that opens it
+        expect(steps.filter(step => step.type === 'hoisting').map(step => step.node.type)).toEqual(['Program'])
+        const opening = steps.find(step => step.type === 'push_scope' && step.node.type === 'ForStatement')
+        expect(opening?.memoryChange).toMatchObject({ type: 'push_scope', kind: 'loop', declarations: [{ variableName: 'i' }] })
+        expect(Object.keys(opening?.memorySnapshot.scopes[1].variables ?? {})).toEqual(['i'])
     })
 
     it('marks break and continue on their steps', () => {

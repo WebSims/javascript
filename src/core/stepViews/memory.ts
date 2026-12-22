@@ -36,9 +36,10 @@ export const getChangedCells = (step: ExecStep) => {
     const changed = new Set<string>()
     const change = step.memoryChange
     if (change.type === 'write_variable') changed.add(`${change.scopeId}:${change.variableName}`)
-    if (change.type === 'declaration') {
+    // a scope sets up its names: in a step of its own, or as a loop or a block opens
+    if (change.type === 'declaration' || change.type === 'push_scope') {
         const { scopes } = step.memorySnapshot
-        change.declarations.forEach(declaration => changed.add(`${scopes[declaration.scopeIndex]?.id}:${declaration.variableName}`))
+        change.declarations?.forEach(declaration => changed.add(`${scopes[declaration.scopeIndex]?.id}:${declaration.variableName}`))
     }
     return changed
 }

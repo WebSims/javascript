@@ -31,11 +31,25 @@ export const readScriptStart: Reader = (tools, moment) => {
     note.sentence = 'The computer is ready to run this code, one small step at a time.'
 }
 
-// A scope opens: the card of a call, or a block inside a card.
+// Room is made for the names of a scope. A variable made in a loop or a block is gone when
+// that part of the code is done.
+const describeRoom = (all: string[], block: string | undefined) => {
+    // a function written in a block is set up twice under its one name
+    const names = [...new Set(all)]
+    const lives = names.length > 1 ? 'They live' : 'It lives'
+    return block
+        ? `Make room for ${listAll(names)}. ${lives} only inside ${block === 'block' ? 'this { } block' : `the ${block}`}.`
+        : `Make room for ${names.join(', ')} here.`
+}
+
+// A scope opens: the card of a call, or a block inside a card. A loop or a block makes room
+// for its names in the same step.
 export const readScopeOpening: Reader = (tools, moment) => {
     const { reading, frames, frame, step, node, heap, note } = moment
     const change = step.memoryChange
     if (change.type !== 'push_scope') return
+    const names = (change.declarations ?? []).map(declaration => declaration.variableName)
+    const room = names.length ? describeRoom(names, tools.blockOf(change.scope.id)) : ''
     if (change.kind === 'program') {
         note.sentence = 'The main program gets the first card, with its own memory.'
     } else if (change.kind === 'function' && reading.pendingCall) {
@@ -72,7 +86,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
         else if (isQueueCaller(call.calledBy)) note.sentence = `A new card opens for ${call.title}.`
         else note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
     } else if (change.kind === 'loop') {
-        note.sentence = 'Start the loop.'
+        note.sentence = names.length ? `Start the loop. ${room}` : 'Start the loop.'
     } else if (change.kind === 'catch') {
         // The error passes over what is left of the try, from the line that stopped on.
         const tried = tools.deciders.catches.get(node as ESTree.Node)
@@ -89,9 +103,10 @@ export const readScopeOpening: Reader = (tools, moment) => {
             ? 'Set up what the class keeps for itself: its static parts.'
             : 'Set up the fields of the new object.'
     } else if (node.type === 'StaticBlock') {
-        note.sentence = 'Go inside the static { } block. It runs once, now that the class is made.'
+        note.sentence = `Go inside the static { } block. It runs once, now that the class is made.${names.length ? ` ${room}` : ''}`
     } else {
-        note.sentence = node.type === 'SwitchStatement' ? 'Go inside the switch.' : 'Go inside the { } block.'
+        // A block opens a scope only when it has names: making room for them says that it starts.
+        note.sentence = names.length ? room : node.type === 'SwitchStatement' ? 'Go inside the switch.' : 'Go inside the { } block.'
     }
 }
 
@@ -161,11 +176,7 @@ export const readHoisting: Reader = (tools, moment) => {
             })
         })
     } else if (names.length) {
-        // A variable made in a loop or a block is gone when that part of the code is done.
-        const lives = names.length > 1 ? 'They live' : 'It lives'
-        note.sentence = block
-            ? `Make room for ${listAll(names)}. ${lives} only inside ${block === 'block' ? 'this { } block' : `the ${block}`}.`
-            : `Make room for ${names.join(', ')} here.`
+        note.sentence = describeRoom(names, block)
     } else {
         note.sentence = 'Nothing new to remember here.'
     }

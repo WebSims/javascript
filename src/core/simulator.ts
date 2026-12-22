@@ -782,14 +782,18 @@ class Simulator {
         this.stepExtra = { ...this.stepExtra, ...extra }
     }
 
-    addPushScopeStep(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, thisValue?: JSValue) {
+    private openScope(kind: ScopeKind, parentId: number | null, thisValue?: JSValue): Scope {
         const type: ScopeType = kind === SCOPE_KIND.PROGRAM ? "global" : kind === SCOPE_KIND.FUNCTION ? "function" : "block"
         const scope = this.newScope(type, parentId)
         if (thisValue) {
             scope.thisValue = thisValue
             this.touchScope(scope)
         }
-        this.stepMemoryChange = { type: "push_scope", kind, scope }
+        return scope
+    }
+
+    addPushScopeStep(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, thisValue?: JSValue) {
+        this.stepMemoryChange = { type: "push_scope", kind, scope: this.openScope(kind, parentId, thisValue) }
         this.addStep(astNode, EXEC_STEP_TYPE.PUSH_SCOPE)
     }
 
@@ -920,14 +924,25 @@ class Simulator {
     // leaves early (return, break, an error). The main program's scope stays open.
     // `hoist` and `run` are given this simulator as `this`. Each can be a plain function, or a
     // generator when it runs code that can pause.
+    // A loop or a block opens and sets up its names in ONE step: its names are only made room
+    // for, which takes no code of their own. A call, the main program and a catch take two steps:
+    // the second one shows the values that come in (the inputs, the functions, the error).
     *runInScope(astNode: ESTree.BaseNode, kind: ScopeKind, parentId: number | null, hoist: (this: Simulator) => Run | void, run: (this: Simulator) => Run | void, thisValue?: JSValue): Run {
         this.lastScopeIndex++
-        this.addPushScopeStep(astNode, kind, parentId, thisValue)
+        const isOneStep = kind === SCOPE_KIND.LOOP || kind === SCOPE_KIND.BLOCK
+        const scope = isOneStep ? this.openScope(kind, parentId, thisValue) : null
+        if (!scope) this.addPushScopeStep(astNode, kind, parentId, thisValue)
         try {
             const hoisting = hoist.call(this)
             if (hoisting) yield* hoisting
-            // A scope with no names of its own has nothing to set up: no step for that.
-            if (kind === SCOPE_KIND.PROGRAM || this.declarations.length) this.addHoistingStep(astNode)
+            if (scope) {
+                this.stepMemoryChange = { type: "push_scope", kind, scope, ...(this.declarations.length ? { declarations: this.declarations } : null) }
+                this.addStep(astNode, EXEC_STEP_TYPE.PUSH_SCOPE)
+                this.declarations = []
+            } else if (kind === SCOPE_KIND.PROGRAM || this.declarations.length) {
+                // A scope with no names of its own has nothing to set up: no step for that.
+                this.addHoistingStep(astNode)
+            }
             const running = run.call(this)
             if (running) yield* running
         } catch (bubbleUp) {
