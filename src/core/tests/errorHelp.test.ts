@@ -172,6 +172,22 @@ describe('other errors of JavaScript', () => {
         else expect(thrownSentence(code)).toMatch(sentence)
     })
 
+    it.each([
+        ['a property read without this in a method', 'class User {\n  constructor(name) {\n    this.name = name\n  }\n  greet() {\n    return "Hi " + name\n  }\n}\nnew User("Ana").greet()', 'ReferenceError: name is not defined. name is a property of the object, not a variable. Inside a method, write this.name.'],
+        ['a method called without this', 'class User {\n  hello() {\n    return "Hi"\n  }\n  greet() {\n    return hello() + "!"\n  }\n}\nnew User().greet()', 'ReferenceError: hello is not defined. hello is a method of the object, not a function on its own. Inside a method, write this.hello(...).'],
+        ['a property made without this in a constructor', 'class Counter {\n  constructor() {\n    count = 0\n  }\n}\nnew Counter()', 'ReferenceError: count is not defined. No variable is named count here. To give the object a property, write this.count = 0.'],
+        ['a property read without this in a method of a written object', 'const cat = {\n  name: "Tom",\n  speak() {\n    return name + " says meow"\n  }\n}\ncat.speak()', 'ReferenceError: name is not defined. name is a property of the object, not a variable. Inside a method, write this.name.'],
+        ['a name that no object has, in a method', 'class User {\n  greet() {\n    return nmae\n  }\n}\nnew User().greet()', 'ReferenceError: nmae is not defined. No variable is named nmae here. Make it first with let or const, or check the spelling.'],
+        ['a method on the number a call gave back', 'const nums = [1, 2]\nnums.push(3).push(4)', `TypeError: nums.push(...).push is not a function. nums.push(3) is 3, a number, and has no method push. push is a method of arrays. ${CALL_RULE}`],
+        ['a method on the text a call gave back', 'const total = 5\ntotal.toFixed(2).push(1)', `TypeError: total.toFixed(...).push is not a function. total.toFixed(2) is "5.00", a text, and has no method push. push is a method of arrays. ${CALL_RULE}`],
+        ['a misspelled method on the array a call gave back', 'const nums = [3, 1, 2]\nnums.slice(1).sortt()', `TypeError: nums.slice(...).sortt is not a function. nums.slice(1) has no method sortt. Did you mean sort? ${CALL_RULE}`],
+        ['a parameter that takes values out, and a call without a value', 'function show({ name }) {\n  console.log(name)\n}\nshow()', "TypeError: Cannot destructure property 'name' of 'undefined' as it is undefined. The call gave no value for the parameter { name }, so there is no object to take values out of."],
+        ['a parameter that takes values out, and a call that gives null', 'function show({ name }, { age }) {\n  console.log(name)\n}\nshow({}, null)', "TypeError: Cannot destructure property 'age' of 'null' as it is null. The call gave null for the parameter { age }, so there is no object to take values out of."],
+        ['values taken out of undefined on a line of its own', 'const { b } = undefined', "TypeError: Cannot destructure property 'b' of 'undefined' as it is undefined. Taking values out with { } or [ ] needs an object or an array on the right side. Here it is undefined or null."],
+    ])('names the object or the call behind %s', (_, code, sentence) => {
+        expect(thrownSentence(code)).toBe(sentence)
+    })
+
     it('says only that the code stops when it has no help for an error', () => {
         expect(thrownSentence('structuredClone(() => 1)')).toMatch(/^DataCloneError: .+ could not be cloned\. The code stops here\.$/)
     })

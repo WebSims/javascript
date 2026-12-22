@@ -112,9 +112,12 @@ export type Deciders = {
     // one: `let b = 2` and under it `[a, b] = [b, a]` are read as `let b = 2[a, b] = [b, a]`.
     // By the code that got joined: the `2[a, b]`.
     joined: Map<ESTree.Node, '[' | '('>
+    // an if or a loop that a `;` right after its ) ends, with a { } block under it that was
+    // meant as its body: `if (x > 5); { ... }`
+    emptied: Set<ESTree.Node>
 }
 
-export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), joined: new Map() })
+export const makeDeciders = (): Deciders => ({ lefts: new Map(), cases: new Map(), guards: new Map(), catches: new Map(), finals: new Map(), shorts: new Set(), dead: new Map(), falls: new Map(), tried: new Set(), inits: new Map(), emptied: new Set(), joined: new Map() })
 
 // The statements that leave a case: the code does not run on into the next one.
 const LEAVES = ['BreakStatement', 'ReturnStatement', 'ThrowStatement', 'ContinueStatement']
@@ -142,8 +145,11 @@ const noteInit = (item: ESTree.Node, inits: Deciders['inits'], changed: Set<stri
     }
 }
 
-// Notes the two mistakes a list of statements can show: a line under a `return` that stands
-// alone, and a case that runs on into the next one.
+// The loops whose body comes after their ( ).
+const HEAD_LOOPS = ['ForStatement', 'WhileStatement', 'ForOfStatement', 'ForInStatement']
+
+// Notes the mistakes a list of statements can show: a line under a `return` that stands alone,
+// a `;` that cuts an if or a loop off from its { } block, and a case that runs on into the next one.
 const findSlips = (item: ESTree.Node, deciders: Deciders, code?: string) => {
     // A line that starts with [ or ( after a line with no ; at its end.
     const head = item.type === 'MemberExpression' && item.computed ? item.object : item.type === 'CallExpression' && !item.optional ? item.callee : undefined
@@ -158,6 +164,8 @@ const findSlips = (item: ESTree.Node, deciders: Deciders, code?: string) => {
         list.forEach((statement, index) => {
             const next = list[index + 1] as ESTree.Node | undefined
             if (statement.type === 'ReturnStatement' && !statement.argument && next?.type === 'ExpressionStatement') deciders.dead.set(statement, next)
+            const body = statement.type === 'IfStatement' ? !statement.alternate && statement.consequent : HEAD_LOOPS.includes(statement.type) && (statement as ESTree.WhileStatement).body
+            if (body && body.type === 'EmptyStatement' && next?.type === 'BlockStatement') deciders.emptied.add(statement)
         })
     }
     if (item.type !== 'SwitchStatement') return

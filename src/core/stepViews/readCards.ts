@@ -64,6 +64,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
             made: call.made,
             calledOn: call.calledOn,
             missing: call.missing,
+            defaults: call.defaults,
         })
         if (call.accessor === 'set') note.sentence = `A new card opens for the setter, ${call.title}. ${nameOf(caller, true)} waits until it is done.`
         else if (call.accessor === 'get') note.sentence = `A new card opens for the getter, ${call.title}. ${nameOf(caller, true)} waits for its answer.`
@@ -133,14 +134,24 @@ export const readHoisting: Reader = (tools, moment) => {
         note.sentence = `The catch gets the error as ${params[0].variableName}: ${formatError(params[0].initialValue, heap)}.`
         if (others.length) note.sentence += ` It also makes room for ${listAll(others)}.`
     } else if (params.length) {
-        const inputs = listAll(params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}`))
-        note.sentence = `${frame.title} gets its own memory: ${inputs}.`
+        // An input that takes the value after its =, like the `b = 10` of add(a, b = 10): the
+        // call gave no value for it, or undefined.
+        const defaults = (frame.defaults ?? []).filter(item => params.some(d => d.variableName === item.name))
+        const isDefault = (name: string) => defaults.some(item => item.name === name)
+        const areAllDefaults = params.length > 1 && params.every(d => isDefault(d.variableName))
+        const inputs = listAll(params.map(d => `${d.variableName} = ${formatValue(d.initialValue, heap)}${isDefault(d.variableName) && !areAllDefaults ? ', the value after its =' : ''}`))
+        note.sentence = `${frame.title} gets its own memory: ${inputs}${areAllDefaults ? ', the values after their =' : ''}.`
         // An input the call gave no value for is undefined: said, since a sum with it is NaN later.
         const missing = params.filter(d => frame.missing?.includes(d.variableName)).map(d => d.variableName)
         if (missing.length) note.sentence += ` The call gives no value for ${listAll(missing)}.`
         const caller = frames[frames.length - 2]
+        // A function that calls itself: the call that waits has the same names, with its own values.
+        const isSame = !!caller && !frame.calledBy && caller.codeRange[0] === frame.codeRange[0] && caller.codeRange[1] === frame.codeRange[1]
+        if (isSame && defaults.length === 0 && missing.length === 0) note.sentence += ` ${caller.title} keeps its own ${listAll(params.map(d => d.variableName))}.`
         params.forEach((param, position) => {
             const from = frame.argRanges[position] ?? caller?.waitingAt
+            // A value after an = does not come from the call.
+            if (isDefault(param.variableName)) return
             if (!caller || !from || isFunctionValue(param.initialValue, heap)) return
             note.flights.push({
                 kind: 'argument',
@@ -250,6 +261,13 @@ export const readCall: Reader = (tools, moment) => {
     // The plain inputs past the last value the call gives. Not for a call through call() or
     // apply(), or one that JavaScript makes itself.
     let missing = fnNode && !calledBy && !calledAs ? fnNode.params.slice(count).flatMap(param => param.type === 'Identifier' ? [param.name] : []) : []
+    // The inputs with a value after an = that take it: the call gives no value, or undefined.
+    const defaults = (fnNode && !calledAs ? fnNode.params : []).flatMap((param, position) => {
+        if (param.type !== 'AssignmentPattern' || param.left.type !== 'Identifier') return []
+        const value = position < count ? given[position] as JSValue | undefined : undefined
+        const isGiven = position < count
+        return !isGiven || (value?.type === 'primitive' && value.value === undefined) ? [{ name: param.left.name, isGiven }] : []
+    })
     if (calledAs) {
         name = calledAs
     } else if (calledBy) {
@@ -299,6 +317,7 @@ export const readCall: Reader = (tools, moment) => {
         made,
         calledOn,
         missing,
+        defaults,
         // The answer of a call JavaScript makes for `a += b` or `a++` has no code of its own to stand in.
         keepsCode: calledBy === ASKS_ITSELF && (node.type === 'AssignmentExpression' || node.type === 'UpdateExpression'),
     }

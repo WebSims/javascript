@@ -54,7 +54,7 @@ describe('step views of fib(4)', () => {
     })
 
     it('gives each layer its own memory', () => {
-        const view = findView('fib(2) gets its own memory: n = 2.')
+        const view = findView('fib(2) gets its own memory: n = 2. fib(3) keeps its own n.')
         const memory = view.layers.map(layer => layer.memory.map(cell => `${cell.name}=${cell.value || 'empty'}`))
         expect(memory).toEqual([['fib=function', 'result=empty'], ['n=4'], ['n=3'], ['n=2']])
         expect(view.layers[3].memory[0].changed).toBe(true)
@@ -108,7 +108,7 @@ describe('step views of fib(4)', () => {
     })
 
     it('hands each argument from the call to the new layer\'s memory', () => {
-        const view = findView('fib(3) gets its own memory: n = 3.')
+        const view = findView('fib(3) gets its own memory: n = 3. fib(4) keeps its own n.')
         const [fib4, fib3] = view.layers.slice(1)
         expect(view.flights).toHaveLength(1)
         expect(view.flights[0]).toMatchObject({

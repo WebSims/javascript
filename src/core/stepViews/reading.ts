@@ -17,6 +17,8 @@ export type FrameState = {
     headerRange: [number, number] | null
     root: RangedNode | null
     subs: Map<string, Sub>
+    // the parts of the line that are functions, by their place: they keep their code
+    functions?: Set<string>
     status: LayerStatus
     waitingAt: [number, number] | null
     waitingFor?: string
@@ -52,6 +54,9 @@ export type FrameState = {
     endedBare?: { name: string, missedNew?: boolean }
     // The inputs of this call that the call gave no value for: they are undefined.
     missing?: string[]
+    // The inputs that take the value after their = (`b = 10`): the call gave none, or gave
+    // undefined (`isGiven`).
+    defaults?: { name: string, isGiven: boolean }[]
     // Set once this call has used `this` to build an object, though it was called without `new`.
     missedNew?: boolean
     // `let a = 1, b = 2` makes its variables one after the other: the statement, and which
@@ -132,6 +137,9 @@ export type PendingCall = {
     made?: 'new' | 'super'
     calledOn?: string
     missing?: string[]
+    // The inputs that take the value after their = (`b = 10`): the call gave none, or gave
+    // undefined (`isGiven`).
+    defaults?: { name: string, isGiven: boolean }[]
 }
 
 // What the reader knows after a step, and needs to read the next one.
@@ -159,7 +167,7 @@ export const release = (caller: FrameState) => {
     caller.waitingFor = undefined
 }
 
-const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs), loops: frame.loops?.map(loop => ({ ...loop })), choices: frame.choices?.map(choice => ({ ...choice })) })
+const copyFrame = (frame: FrameState): FrameState => ({ ...frame, subs: new Map(frame.subs), functions: frame.functions && new Set(frame.functions), loops: frame.loops?.map(loop => ({ ...loop })), choices: frame.choices?.map(choice => ({ ...choice })) })
 
 export const copyReading = (reading: Reading): Reading => ({
     ...reading,

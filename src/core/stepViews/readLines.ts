@@ -12,7 +12,7 @@ import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
 import { explainError, suggestBuiltinKey, suggestKey, suggestName } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
-import { NativeAnswer, explainNative } from '@/core/stepViews/hints'
+import { NativeAnswer, adviseSecondTest, explainComparison, explainNative } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
 import { describeTaken, findPlace, followPlace } from '@/core/stepViews/readPatterns'
@@ -79,6 +79,7 @@ const startStatement = ({ node, frame }: Moment) => {
     if (LINE_ROOTS.includes(statement.type) || HEADED.includes(statement.type)) {
         frame.root = node
         frame.subs.clear()
+        frame.functions = undefined
     }
 }
 
@@ -156,6 +157,12 @@ export const readExecuting: Reader = (tools, moment) => {
     // Two lines that JavaScript reads as one, since no ; stands between them.
     const joined = findJoined(tools, node.range)
     if (joined) note.sentence = `Careful: ${joined}`
+    // `if (x > 5); { ... }`: the ; is all the if decides about.
+    if (tools.deciders.emptied.has(statement)) {
+        note.sentence = statement.type === 'IfStatement'
+            ? 'Careful: the ; after the ) ends this if. The { } block under it is not part of it and always runs.'
+            : 'Careful: the ; after the ) is the whole body of this loop. The { } block under it runs once, after the loop.'
+    }
     // The first line of a case that the code runs into from the case above: that one has no break.
     const fall = tools.deciders.falls.get(statement)
     if (fall && lineBefore && isInside(lineBefore.range, (fall.from as unknown as RangedNode).range)) {
@@ -202,6 +209,7 @@ const goToHead = (tools: Tools, moment: Moment) => {
     if (head && frame.root !== head) {
         frame.root = head as RangedNode
         frame.subs.clear()
+        frame.functions = undefined
     }
 }
 
@@ -263,7 +271,7 @@ export const readEvaluating: Reader = (tools, moment) => {
     } else if (expression.type === 'Literal') {
         note.sentence = tools.deciders.cases.has(expression) ? `Look at case ${src(expression)}.` : `Read the value ${src(expression)}.`
     } else if (expression.type === 'CallExpression') {
-        note.sentence = `Get ready to call ${src(expression.callee)}.`
+        note.sentence = `${describeWaitingCall(tools, moment)}Get ready to call ${src(expression.callee)}.`
     } else if (expression.type === 'AwaitExpression') {
         note.sentence = `An await: work out ${src(expression.argument)} first, then wait for it.`
     } else if (expression.type === 'TaggedTemplateExpression') {
@@ -277,7 +285,9 @@ export const readEvaluating: Reader = (tools, moment) => {
         note.sentence = `Read the ${MEMBER_WORDS[member.kind]} ${member.name}.`
     } else {
         const words = renderInWords(code, node.range, frame.subs.values())
-        note.sentence = `Work out ${words.length > MAX_QUOTE ? nameLongCode(expression) ?? 'this part of the line' : words}.`
+        const isFunction = expression.type === 'FunctionExpression' || expression.type === 'ArrowFunctionExpression'
+        note.sentence = isFunction ? `Look at ${words.length > MAX_QUOTE / 2 ? 'this function' : nameFunction(words)}.`
+            : `Work out ${words.length > MAX_QUOTE ? nameLongCode(expression) ?? 'this part of the line' : words}.`
     }
 }
 
@@ -286,8 +296,37 @@ const describeRightSide = (init: ESTree.Expression, src: Tools['src']) => {
     const written = src(init)
     // a value written as it is, like 12 or "hi", is no sum to work out
     if (init.type === 'Literal' && written.length <= MAX_QUOTE) return written
+    // a function is no value to work out either: it is made as it is written
+    if (init.type === 'FunctionExpression' || init.type === 'ArrowFunctionExpression') return written.length <= MAX_QUOTE / 2 ? nameFunction(written) : 'this function'
     if (written.length <= MAX_QUOTE) return `the value of ${written}`
     return nameLongCode(init) ?? 'the value of the right side'
+}
+
+// A function as its code writes it, said as one: "the function n => n * 2", "function (n) { … }".
+const nameFunction = (written: string) => written.startsWith('function') ? written : `the function ${written}`
+
+// A call that is written as an input of another call runs first: "add needs its inputs first. "
+// Said for the first such call among the inputs.
+const describeWaitingCall = (tools: Tools, { node, frame }: Moment) => {
+    let found = ''
+    const visit = (item: unknown) => {
+        if (found || !item || typeof item !== 'object') return
+        if (Array.isArray(item)) {
+            item.forEach(visit)
+            return
+        }
+        const part = item as ESTree.Node
+        if (typeof part.type !== 'string') return
+        if ((part.type === 'CallExpression' || part.type === 'NewExpression') && part.arguments.includes(node as ESTree.Expression)) {
+            const callee = tools.src(part.callee)
+            const isFirst = !part.arguments.slice(0, part.arguments.indexOf(node as ESTree.Expression)).some(argument => argument.type === 'CallExpression')
+            if (isFirst && callee.length <= MAX_QUOTE / 2) found = `${callee} needs its ${part.arguments.length > 1 ? 'inputs' : 'input'} first. `
+            return
+        }
+        for (const [key, value] of Object.entries(part)) if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
+    }
+    visit(frame.root)
+    return found
 }
 
 // What a return gives back, as its "Next:" sentence says it. Long code is not quoted.
@@ -335,6 +374,7 @@ const sideOfValue = (value: JSValue, heap: Heap): Side => {
 const sideOf = (frame: FrameState, part: ESTree.Node): Side => {
     const shown = frame.subs.get(rangeKey((part as RangedNode).range))
     if (shown) return shown
+    if (frame.functions?.has(rangeKey((part as RangedNode).range))) return { type: 'function' }
     if (part.type === 'Literal' && !('regex' in part)) return sideOfValue({ type: 'primitive', value: part.value as PrimitiveValue }, {})
     if (part.type === 'TemplateLiteral') return { type: 'string' }
     if (part.type === 'Identifier' && part.name === 'undefined') return { type: 'undefined' }
@@ -380,6 +420,16 @@ const warnOfPromiseSide = (tools: Tools, moment: Moment, operator: string, left:
     return side?.type === 'null' || side?.type === 'undefined' ? '' : warnings[0] || warnings[1]
 }
 
+// `score =+ 2`: the = and the + stand the wrong way round, so the line is `score = +2`.
+const warnOfSwapped = ({ code, src }: Tools, expression: ESTree.AssignmentExpression): string => {
+    const { left, right } = expression
+    if (expression.operator !== '=' || right.type !== 'UnaryExpression' || (right.operator !== '+' && right.operator !== '-')) return ''
+    const between = code.slice((left as RangedNode).range[1], (right.argument as RangedNode).range[0])
+    if (!/^\s*=[+-]\s+$/.test(between)) return ''
+    const sign = right.operator
+    return ` Careful: =${sign} is not ${sign}=. To ${sign === '+' ? 'add' : 'take away'} ${src(right.argument)}, write ${src(left)} ${sign}= ${src(right.argument)}.`
+}
+
 // The shorthands that work a new value out from the old one: `+=` and the like.
 const MATH_SHORTHANDS = ['+=', '-=', '*=', '/=', '%=', '**=']
 
@@ -417,6 +467,7 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const does = isUp ? `adds 1 to ${name}` : `takes 1 away from ${name}`
         const math = isNumber(old) ? `: ${oldText} ${isUp ? '+' : '-'} 1 is ${newText}` : ''
         note.sentence = `${src(expression)} ${does}${math}. ${holds}`
+        if (old?.type === 'primitive' && old.value === undefined) note.sentence += ` ${name} had no value yet. Give it one to start from, like ${name} = 0.`
         // Where the line goes on with the value, it matters which one: the old or the new.
         if (!isOnItsOwn(frame, node.range)) {
             note.sentence += expression.prefix ? ' The line goes on with this new value.' : ` The line goes on with the old value, ${oldText}.`
@@ -428,7 +479,10 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const written = src(expression)
         const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${src(expression.right)}. `
         const plain = describeBinary(operator, oldText, right, newText)
-        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right))
+        // `let total` and then `total += 5`: the sum starts from undefined.
+        const isText = change.value.type === 'primitive' && typeof change.value.value === 'string'
+        const noStart = old?.type === 'primitive' && old.value === undefined ? `${name} has no value yet. Give it one to start from, like ${name} = ${isText ? '""' : 0}.` : ''
+        const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right) || noStart)
         // An answer that needs a why, like "03" for 0 + '3', gets the room of the first sentence.
         note.sentence = told === plain ? `${meaning}${plain.slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}` : `${told} ${holds}`
     }
@@ -504,6 +558,22 @@ const warnOfNewName = (name: string, { before, memory }: Moment): string => {
     return close && `Careful: this makes a new variable, ${name}.${close}`
 }
 
+// `user.key` where key is a variable that holds the name of a property: the dot reads the
+// property that is called "key". And `user.length` for an object, which has no length.
+const warnOfNamedKey = ({ src }: Tools, { memory, heap }: Moment, expression: ESTree.MemberExpression, ref: number): string => {
+    if (expression.computed || expression.property.type !== 'Identifier') return ''
+    const { name } = expression.property
+    const holder = src(expression.object)
+    const held = memory.scopes[findScopeIndexOf(memory.scopes, name)]?.variables[name]?.value
+    const object = heap[ref]
+    if (held?.type === 'primitive' && (typeof held.value === 'string' || typeof held.value === 'number')) {
+        const isKey = object?.type === 'array' ? typeof held.value === 'number' && held.value in object.elements : Object.prototype.hasOwnProperty.call(object?.properties ?? {}, String(held.value))
+        if (isKey) return ` To use the variable ${name}, which holds ${formatValue(held, heap)}, write ${holder}[${name}].`
+    }
+    if (name === 'length' && object?.type === 'object' && !object.kind) return ` Only arrays and texts have a length. For the number of properties, write Object.keys(${holder}).length.`
+    return ''
+}
+
 const readMember = (tools: Tools, moment: Moment) => {
     const { src, show } = tools
     const { frame, node, memory, heap, value, note, isShown } = moment
@@ -543,7 +613,7 @@ const readMember = (tools: Tools, moment: Moment) => {
         // A name that is one or two letters off a name the object does have is most likely a typing mistake.
         note.sentence = target.type === 'array' && /^\d+$/.test(key)
             ? `${text} is undefined: the array has no item ${key}.`
-            : `${text} is undefined: the ${target.type} has no ${key}.${suggestKey(memory, { type: 'reference', ref: target.ref }, key)}`
+            : `${text} is undefined: the ${target.type} has no ${key}.${warnOfNamedKey(tools, moment, expression, target.ref) || suggestKey(memory, { type: 'reference', ref: target.ref }, key)}`
     }
 }
 
@@ -772,6 +842,8 @@ const readValue: Reader = (tools, moment) => {
         || (isChanger && isOnItsOwn(frame, node.range))
     if (!staysAsCode && ((!isFunction && !builtIn) || isCall || expression.type === 'NewExpression')) {
         setSub(frame, node.range, show(value, memory))
+    } else if ((isFunction || builtIn) && !staysAsCode) {
+        (frame.functions ??= new Set()).add(rangeKey(node.range))
     }
 
     // What `this` is in a constructor or a method, when there is something to say about it.
@@ -866,8 +938,9 @@ const readValue: Reader = (tools, moment) => {
     } else if (expression.type === 'BinaryExpression') {
         const left = renderInWords(code, (expression.left as RangedNode).range, frame.subs.values())
         const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
+        const sides: [Side, Side] = [sideOf(frame, expression.left), sideOf(frame, expression.right)]
         const reason = expression.left.type === 'PrivateIdentifier' ? '' : warnOfPromiseSide(tools, moment, expression.operator, expression.left, expression.right)
-        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, [sideOf(frame, expression.left), sideOf(frame, expression.right)], reason)
+        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, sides, reason || explainComparison(expression, sides, [left, right], src))
     } else if (isCall && bare !== undefined && value?.type === 'primitive' && value.value === undefined) {
         // The function has no return. Where the line needs the answer, that is most likely a mistake.
         note.sentence = isOnItsOwn(frame, node.range)
@@ -899,7 +972,7 @@ const readValue: Reader = (tools, moment) => {
             note.sentence = `${listAll(taken.map(name => `${name} now holds ${formatHeld(memory.scopes[findScopeIndexOf(memory.scopes, name)]?.variables[name]?.value, heap)}`))}.`
         }
         if (expression.operator === '=' && expression.left.type === 'Identifier' && change.type === 'write_variable') {
-            note.sentence = warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)
+            note.sentence = (warnOfNewName(expression.left.name, moment) || describeHeld(expression.left.name, value, memory)) + warnOfSwapped(tools, expression)
         } else if (expression.operator === '=' && expression.left.type === 'MemberExpression' && change.type === 'write_property') {
             note.sentence = describePropertyWrite(tools, moment, expression.left) + describeResize(change, moment)
         }
@@ -948,7 +1021,10 @@ const readValue: Reader = (tools, moment) => {
         const holder = expression.type === 'MemberExpression' ? frame.subs.get(rangeKey((expression.object as RangedNode).range))?.ref : undefined
         // The code of a long function is on the line that runs: it is not quoted.
         const isLong = before.length > MAX_QUOTE && (expression.type === 'ArrowFunctionExpression' || expression.type === 'FunctionExpression')
-        note.sentence = isLong ? 'This function is made. Its code does not run yet.' : `${before} is a function.${expression.type === 'MemberExpression' ? warnOfNoCall(tools, moment) || describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
+        const isMade = expression.type === 'ArrowFunctionExpression' || expression.type === 'FunctionExpression'
+        note.sentence = isLong ? 'This function is made. Its code does not run yet.'
+            : isMade ? `A new function is made: ${before}. Its code does not run yet.`
+                : `${before} is a function.${expression.type === 'MemberExpression' ? warnOfNoCall(tools, moment) || describeMethodHome(value, holder === undefined ? undefined : heap[holder], heap) : ''}`
     } else if (thisWords !== undefined) {
         note.sentence = thisWords
     } else if (expression.type === 'MemberExpression') {
@@ -959,6 +1035,9 @@ const readValue: Reader = (tools, moment) => {
         // `${user}` where user is a promise writes "[object Promise]".
         const warning = expression.expressions.map(part => warnOfPromise(tools, moment, part)).find(Boolean)
         if (warning) note.sentence += ` ${warning}`
+    } else if (expression.type === 'LogicalExpression' && expression.right.type === 'Literal' && value?.type === 'primitive' && value.value === expression.right.value && adviseSecondTest(expression, src)) {
+        // `role === "admin" || "owner"`: the mistake shows when the lone value is the answer.
+        note.sentence = `Careful: the right side is only ${src(expression.right)}, not a comparison, so the answer is ${moment.valueText}. To compare both, ${adviseSecondTest(expression, src)}.`
     } else {
         note.sentence = `${before} is ${moment.valueText}.`
     }
@@ -1134,7 +1213,7 @@ export const readExecuted: Reader = (tools, moment) => {
             const around: [string, string] = [tools.code.slice(0, from).trimEnd().slice(-1), tools.code.slice(to).replace(/^[ \t]+/, '').charAt(0)]
             // Two lines read as one explain any error the line gives.
             const joined = frame.root ? findJoined(tools, frame.root.range) : undefined
-            const help = joined ? `N${joined.slice(1)}` : explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, needsAsync: frame !== frames[0] && !frame.isAsync })
+            const help = joined ? `N${joined.slice(1)}` : explainError({ name, message, node, memory, src: tools.src, inits: tools.deciders.inits, around, needsAsync: frame !== frames[0] && !frame.isAsync, shown: part => frame.subs.get(rangeKey((part as RangedNode).range)) })
             note.sentence = `${name}: ${message}${/[.!?]$/.test(message) ? '' : '.'} ${help ?? 'The code stops here.'}`
         } else {
             // The error comes from a call this line made, or from inside this statement.

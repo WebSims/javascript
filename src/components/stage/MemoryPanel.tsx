@@ -47,7 +47,7 @@ type SlotValueProps = {
 const SlotValue: React.FC<SlotValueProps> = ({ cell, text, isNow }) => {
     const value = toShown(cell)
     if (!value) {
-        return <span className='block rounded-md border-2 border-dashed border-slate-300 px-2 text-sm leading-7 text-slate-400'>empty</span>
+        return <span className='block rounded-md border-2 border-dashed border-slate-300 px-2 text-sm leading-7 text-slate-600'>empty</span>
     }
     return (
         <Token
@@ -224,7 +224,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
             )}
             style={isKept ? { ...style, borderColor: color, boxShadow: `0 0 0 4px ${color}33, 0 20px 25px -5px rgb(0 0 0 / 0.1)` } : style}
         >
-            <h4 ref={headRef} className='flex min-w-0 items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: MEMORY.head }}>
+            <h3 ref={headRef} className='flex min-w-0 items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: MEMORY.head }}>
                 {isKept ? (
                     <>
                         <Backpack aria-hidden='true' className='h-4 w-4 shrink-0' color={color} strokeWidth={2.5} />
@@ -239,7 +239,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                     </>
                 )}
                 {hidden > 0 && <span className='ml-auto shrink-0 font-semibold normal-case tracking-normal text-slate-400'>+{hidden} more</span>}
-            </h4>
+            </h3>
             {slots.length === 0 && <p className='text-sm text-slate-400'>Nothing yet</p>}
             <ul className={cn('flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}>
                 {slots.map(({ cell, slot }, position) => {

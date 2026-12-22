@@ -1,7 +1,8 @@
 import * as ESTree from 'estree'
 import { sayPromise } from '@/core/stepViews/words'
 import { JSValue, Scope, isHole } from '@/core/types'
-import { Memory, formatShort } from '@/core/stepViews/values'
+import { Memory, formatShort, isGlobalObject } from '@/core/stepViews/values'
+import type { Shown } from '@/core/stepViews/types'
 import { isSpecialKey } from '@/core/keys'
 
 // What an error of JavaScript's own means, in plain words, for the sentence of the step that
@@ -24,6 +25,8 @@ export type ErrorSite = {
     around?: [string, string]
     // the code runs in a function that is not async: await does not work there
     needsAsync?: boolean
+    // the value a part of the line has turned into by now, like the answer of a call
+    shown?: (node: ESTree.Node) => Shown | undefined
 }
 
 // The values the options of a formatter that beginners use most can take.
@@ -148,8 +151,28 @@ const readKey = (memory: Memory, value: JSValue, key: string): JSValue | undefin
     return NOTHING
 }
 
+// A value as the line shows it, back as a value. A text that the line shows cut stays cut.
+const fromShown = (shown: Shown | undefined): JSValue | undefined => {
+    if (!shown) return undefined
+    if (shown.ref !== undefined) return { type: 'reference', ref: shown.ref }
+    if (shown.type === 'number') return { type: 'primitive', value: Number(shown.text) }
+    if (shown.type === 'boolean') return { type: 'primitive', value: shown.text === 'true' }
+    if (shown.type === 'string') return { type: 'primitive', value: shown.text.slice(1, -1) }
+    if (shown.type === 'null') return { type: 'primitive', value: null }
+    return shown.type === 'undefined' ? NOTHING : undefined
+}
+
+// The object that `this` is where the code runs now: the one a method was called on, or the
+// one a constructor makes. undefined in the main program and in a function called on its own.
+const readThis = (memory: Memory): JSValue | undefined => {
+    const self = listScopes(memory).find(scope => scope.thisValue)?.thisValue
+    const object = self?.type === 'reference' ? memory.heap[self.ref] : undefined
+    return self && object?.type === 'object' && !isGlobalObject(self, memory.heap) ? self : undefined
+}
+
 // The value of a simple piece of code, read from memory without running anything: a name, a
-// literal, a property of those. undefined when it cannot be told this way.
+// literal, a property of those. And the answer of a call that the line has worked out by now.
+// undefined when it cannot be told this way.
 const resolve = (site: ErrorSite, node: ESTree.Node): JSValue | undefined => {
     if (node.type === 'Identifier') return node.name === 'undefined' ? NOTHING : readName(site.memory, node.name) ?? readBuiltin(site.memory, node.name)
     if (node.type === 'Literal' && !('regex' in node)) return { type: 'primitive', value: node.value as string | number | boolean | null }
@@ -158,7 +181,7 @@ const resolve = (site: ErrorSite, node: ESTree.Node): JSValue | undefined => {
         const key = keyOf(site, node)
         return object && key !== undefined ? readKey(site.memory, object, key) : undefined
     }
-    return undefined
+    return node.type === 'CallExpression' || node.type === 'NewExpression' ? fromShown(site.shown?.(node)) : undefined
 }
 
 const keyOf = (site: ErrorSite, node: ESTree.MemberExpression): string | undefined => {
@@ -609,6 +632,18 @@ const HELP: Help[] = [
             if (PAGE_NAMES.includes(name)) return `${name} belongs to a web page in a browser. This simulator runs JavaScript on its own, with no page around it, so ${name} is not there.`
             if (NODE_NAMES.includes(name)) return `${name} belongs to Node.js, a program that runs JavaScript outside the browser. This simulator does not have it.`
             if (name !== name.toLowerCase() && SMALL_WORDS.includes(name.toLowerCase())) return `JavaScript writes ${name.toLowerCase()} in small letters only.`
+            // Inside a method or a constructor: a property of the object, written without `this.`
+            const self = readThis(site.memory)
+            const own = self && name !== 'constructor' && listKeys(site.memory, self).includes(name) ? readKey(site.memory, self, name) : undefined
+            if (own) {
+                const isMethod = own.type === 'reference' && site.memory.heap[own.ref]?.type === 'function'
+                return isMethod ? `${name} is a method of the object, not a function on its own. Inside a method, write this.${name}(...).`
+                    : `${name} is a property of the object, not a variable. Inside a method, write this.${name}.`
+            }
+            if (self && site.node.type === 'AssignmentExpression' && site.node.left.type === 'Identifier' && site.node.left.name === name) {
+                const written = site.src(site.node.right)
+                return `No variable is named ${name} here. To give the object a property, write this.${name} = ${written.length <= 24 ? written : '...'}.`
+            }
             const close = didYouMean(name, listNames(site.memory))
             if (close) return `No variable is named ${name} here.${close}`
             // The code does make this name, but in a place that has ended or cannot be seen from here.
@@ -730,7 +765,14 @@ const HELP: Help[] = [
     {
         name: 'TypeError',
         message: /^Cannot destructure /,
-        say: () => 'Taking values out with { } or [ ] needs an object or an array on the right side. Here it is undefined or null.',
+        say: site => {
+            // `function show({ name })` called as `show()`: the pattern stands between the ( ) of a function.
+            const isParameter = site.node.type === 'ObjectPattern' && site.around && /^[(,]$/.test(site.around[0]) && /^[),]$/.test(site.around[1])
+            if (!isParameter) return 'Taking values out with { } or [ ] needs an object or an array on the right side. Here it is undefined or null.'
+            const names = site.src(site.node)
+            const gave = site.message.endsWith('null.') ? 'null' : 'no value'
+            return `The call gave ${gave} for the parameter${names.length <= 24 ? ` ${names}` : ''}, so there is no object to take values out of.`
+        },
     },
     {
         name: 'TypeError',

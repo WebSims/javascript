@@ -444,3 +444,103 @@ describe('a line that starts with [ or ( under a line with no ;', () => {
         expect(sentencesOf(code).filter(sentence => sentence.includes('reads both lines as one'))).toEqual([])
     })
 })
+
+describe('a test that asks something else than it seems to', () => {
+    it('says that nothing is equal to NaN', () => {
+        const sentences = sentencesOf('const result = Number("abc")\nif (result === NaN) {\n  console.log("no")\n}\nconsole.log(NaN != result)\n')
+        expect(sentences).toContain('Is NaN equal to NaN? No: NaN is never equal to anything, not even to NaN. To check for it, write Number.isNaN(result). Skip the code inside the if.')
+        expect(sentences).toContain('Is NaN not equal to NaN? Yes: NaN is never equal to anything, not even to NaN. To check for it, write Number.isNaN(result).')
+    })
+
+    it('says that typeof gives a text', () => {
+        const sentences = sentencesOf('const x = 5\nif (typeof x === undefined) {\n  console.log("no value")\n}\nconsole.log(typeof x === "number", typeof x == 5)\n')
+        expect(sentences).toContain('Is "number" equal to undefined? No: typeof always gives a text, like "number". Write typeof x === "undefined". Skip the code inside the if.')
+        expect(sentences).toContain('Is "number" equal to "number"? Yes, so it is true.')
+        expect(sentences).toContain('Is "number" equal to 5? No: typeof always gives a text, like "number". Compare it with a text.')
+    })
+
+    it('says what the second comparison of a chain compares', () => {
+        const sentences = sentencesOf('const age = 30\nif (18 < age < 25) {\n  console.log("young")\n}\n')
+        expect(sentences).toContain('Is true less than 25? Yes: 18 < age is true by now, and true counts as 1. To check both, write 18 < age && age < 25. Run the code inside the if.')
+        // a true or false that is compared on purpose gets no word
+        expect(sentencesOf('const done = true\nconsole.log(done < 2)\n')).toContain('Is true less than 2? Yes, so it is true.')
+    })
+
+    it('says that a value on its own is no second comparison', () => {
+        const sentences = sentencesOf('const role = "guest"\nif (role === "admin" || "owner") {\n  console.log("welcome")\n}\n')
+        expect(sentences).toContain('Careful: the right side is only "owner", not a comparison, so the answer is "owner". To compare both, write role === "admin" || role === "owner". That counts as true. Run the code inside the if.')
+        expect(sentencesOf('const n = 3\nconsole.log(n == 1 || 2 || 3)\n')).toContain('Careful: the right side is only 2, not a comparison, so the answer is 2. To compare both, write n == 1 || n == 2. That counts as true, so the || skips the right side.')
+    })
+
+    it('leaves a value that stands in for a missing one alone', () => {
+        const sentences = sentencesOf('const name = ""\nconst shown = name || "nobody"\nconst kind = name === "" || 5\n')
+        expect(sentences).toContain('"" || "nobody" is "nobody".')
+        expect(sentences.some(sentence => sentence.includes('not a comparison'))).toBe(false)
+    })
+
+    it('says that a function without ( ) is compared, not its answer', () => {
+        const sentences = sentencesOf('const name = "Ana"\nif (name.toLowerCase === "ana") {\n  console.log("found")\n}\n')
+        expect(sentences).toContain('Is "Ana".toLowerCase equal to "ana"? No: name.toLowerCase is the function itself, not its answer. To call it, write name.toLowerCase(). Skip the code inside the if.')
+        const own = sentencesOf('function isEmpty() {\n  return true\n}\nconsole.log(isEmpty == true, isEmpty === null, isEmpty === isEmpty)\n')
+        expect(own).toContain('Is isEmpty equal to true? No: isEmpty is the function itself, not its answer. To call it, write isEmpty().')
+        expect(own).toContain('Is isEmpty equal to null? No, so it is false.')
+        expect(own).toContain('Is isEmpty equal to isEmpty? Yes, so it is true.')
+    })
+})
+
+describe('a sign that stands in the wrong place', () => {
+    it('says that a ; after the ) ends an if', () => {
+        const sentences = sentencesOf('const x = 2\nif (x > 5); {\n  console.log("big")\n}\n')
+        expect(sentences).toContain('Careful: the ; after the ) ends this if. The { } block under it is not part of it and always runs.')
+        expect(sentences).toContain('Print big on the screen.')
+    })
+
+    it('says that a ; after the ) is the whole body of a loop', () => {
+        const sentences = sentencesOf('for (let i = 0; i < 2; i++); {\n  console.log("round")\n}\n')
+        expect(sentences).toContain('Careful: the ; after the ) is the whole body of this loop. The { } block under it runs once, after the loop.')
+        // the ; itself takes no step
+        expect(sentences.some(sentence => sentence.includes('Next: ;'))).toBe(false)
+    })
+
+    it('leaves a loop without a body alone when no block comes after it', () => {
+        const sentences = sentencesOf('let n = 0\nwhile (n++ < 2);\nconsole.log(n)\nif (n) ; else {\n  n = 5\n}\n')
+        expect(sentences.some(sentence => sentence.startsWith('Careful'))).toBe(false)
+    })
+
+    it('says that =+ is not +=', () => {
+        const sentences = sentencesOf('let score = 5\nscore =+ 2\nscore =- 1\nscore = -1\nscore=+2\n')
+        expect(sentences).toContain('score now holds 2. Careful: =+ is not +=. To add 2, write score += 2.')
+        expect(sentences).toContain('score now holds -1. Careful: =- is not -=. To take away 1, write score -= 1.')
+        expect(sentences.filter(sentence => sentence.includes('Careful'))).toHaveLength(2)
+    })
+})
+
+describe('a value that is missing where the code reads it', () => {
+    it('says that a dot reads the property of that name, not the one a variable holds', () => {
+        const sentences = sentencesOf('const key = "name"\nconst user = { name: "Ana" }\nconsole.log(user.key)\n')
+        expect(sentences).toContain('user.key is undefined: the object has no key. To use the variable key, which holds "name", write user[key].')
+        expect(sentencesOf('const i = 1\nconst list = ["a", "b"]\nconsole.log(list.i)\n')).toContain('list.i is undefined: the array has no i. To use the variable i, which holds 1, write list[i].')
+        // a variable that holds no name of the object gets no word
+        expect(sentencesOf('const key = "age"\nconst user = { name: "Ana" }\nconsole.log(user.key)\n')).toContain('user.key is undefined: the object has no key.')
+    })
+
+    it('says that an object has no length', () => {
+        const sentences = sentencesOf('const user = { name: "Ana", age: 3 }\nconsole.log(user.length)\n')
+        expect(sentences).toContain('user.length is undefined: the object has no length. Only arrays and texts have a length. For the number of properties, write Object.keys(user).length.')
+    })
+
+    it('says that a sum has no value to start from', () => {
+        const sentences = sentencesOf('let total\ntotal += 5\nlet text\ntext += "a"\nlet count\ncount++\n')
+        expect(sentences).toContain('undefined + 5 is NaN: total has no value yet. Give it one to start from, like total = 0. total now holds NaN.')
+        expect(sentences).toContain('undefined + "a" is "undefineda": text has no value yet. Give it one to start from, like text = "". text now holds "undefineda".')
+        expect(sentences).toContain('count++ adds 1 to count. count now holds NaN. count had no value yet. Give it one to start from, like count = 0.')
+    })
+
+    it('says that a text is not found among numbers, and a number not among texts', () => {
+        const sentences = sentencesOf('const nums = [1, 2, 3]\nconsole.log(nums.includes("2"), nums.indexOf("3"), nums.includes(5))\nconsole.log(["1", "2"].includes(2))\n')
+        expect(sentences).toContain('nums.includes("2") is false: "2" is a text, and the array holds the number 2.')
+        expect(sentences).toContain('nums.indexOf("3") is -1: "3" is a text, and the array holds the number 3.')
+        expect(sentences).toContain('nums.includes(5) is false.')
+        expect(sentences).toContain('["1", "2"].includes(2) is false: 2 is a number, and the array holds the text "2".')
+    })
+})

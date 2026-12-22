@@ -1,10 +1,11 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { CheckIcon, MapIcon, SearchIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import MainLayout from '@/layouts/MainLayout'
 import RichText from '@/components/learn/RichText'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useScrollPlace } from '@/hooks/useScrollPlace'
 import { UNITS, getLessonNumber } from '@/lessons/lessons'
 import { useProgress } from '@/lessons/progress'
 import { ALL_WORDS, TaughtWord, Word, findWords, getWords } from '@/lessons/words'
@@ -27,6 +28,8 @@ const LessonLink: React.FC<{ id: string, title: string, isDone: boolean }> = ({ 
 // of books, error messages and other programmers. By unit and lesson, or the ones a search finds.
 const WordsPage: React.FC = () => {
     usePageTitle('Words programmers use', 'Lessons')
+    const scrollRef = useRef<HTMLDivElement>(null)
+    useScrollPlace(scrollRef)
     const { progress } = useProgress()
     const [search, setSearch] = useState('')
     const found: TaughtWord[] = findWords(search)
@@ -43,7 +46,7 @@ const WordsPage: React.FC = () => {
 
     return (
         <MainLayout headerActions={allLessons}>
-            <div className='h-full overflow-y-auto bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]'>
+            <div ref={scrollRef} className='h-full overflow-y-auto bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]'>
                 <main className='mx-auto max-w-2xl px-4 pb-16 pt-8 lg:pt-12'>
                     <h1 className='text-3xl font-bold tracking-tight text-slate-950'>Words programmers use</h1>
                     <p className='mt-2 text-base leading-relaxed text-slate-600'>
