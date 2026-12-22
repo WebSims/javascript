@@ -26,6 +26,10 @@ export type PuzzleRun = {
     showHint: () => void
     // picks a line up, or puts the picked line in at this place
     tap: (place: number) => void
+    // puts the picked line back where it is
+    putDown: () => void
+    // moves a line from one place to another. `isHeld`: the line stays picked up
+    move: (from: number, to: number, isHeld?: boolean) => void
     // runs the program the lines make now
     check: () => void
     // puts the lines in an order that works
@@ -81,6 +85,12 @@ export const usePuzzleRun = (puzzle: Puzzle): PuzzleRun => {
         setPicked(null)
     }
 
+    const move = (from: number, to: number, isHeld = false) => {
+        if (isSolved) return
+        if (from !== to) setOrder(moveLine(order, from, to))
+        setPicked(isHeld ? to : null)
+    }
+
     const run = (program: string) => {
         setPicked(null)
         // the same program once more: it has run already, so it only plays again
@@ -106,6 +116,8 @@ export const usePuzzleRun = (puzzle: Puzzle): PuzzleRun => {
         isHintShown,
         showHint: () => setIsHintShown(true),
         tap,
+        putDown: () => setPicked(null),
+        move,
         check: () => run(code),
         solve: () => {
             setOrder(puzzle.lines.map((_, index) => index))
