@@ -53,11 +53,9 @@ const findLoopItem = (loop: NonNullable<FrameState['loops']>[number], memory: Mo
     return row && { row, ref: list.ref, index, name: right.name, isAwaited }
 }
 
-export const readExecuting: Reader = (tools, moment) => {
-    const { code, src } = tools
-    const { node, frame, note } = moment
+// A statement starts: it becomes the line its card is on, and the loops and ifs around it move on.
+const startStatement = ({ node, frame }: Moment) => {
     const statement = node as ESTree.Statement
-    const lineBefore = frame.root
     // A loop the code has left without finishing it, by an error, is over.
     if (frame.loops) frame.loops = frame.loops.filter(loop => isInside(node.range, (loop.node as RangedNode).range))
     // This code starts again: what it left behind the last time goes.
@@ -81,6 +79,14 @@ export const readExecuting: Reader = (tools, moment) => {
         frame.root = node
         frame.subs.clear()
     }
+}
+
+export const readExecuting: Reader = (tools, moment) => {
+    const { code, src } = tools
+    const { node, frame, note } = moment
+    const statement = node as ESTree.Statement
+    const lineBefore = frame.root
+    startStatement(moment)
     // `export` in front of a declaration changes nothing in this file.
     const isExported = /\bexport\s+(default\s+)?$/.test(code.slice(0, node.range[0]))
     const exportNote = isExported ? ' export lets other files use it.' : ''
@@ -972,6 +978,9 @@ export const readExecuted: Reader = (tools, moment) => {
     const { show, noteType, findOwner } = tools
     const { frames, step, frame, node, memory, heap, value, note } = moment
     const statement = node as ESTree.Statement
+    // The variable of a for...of or for...in loop gets its item in one step: the round starts here.
+    const isStart = moment.before?.type !== 'executing' || moment.before.node !== step.node
+    if (isStart && findLoopOf(frame, statement)) startStatement(moment)
     // A loop is over. What its last round left behind goes: the other rounds may have gone
     // another way. The loop leaves its number of rounds, and its body when that never ran.
     if (LOOPS.includes(statement.type)) {

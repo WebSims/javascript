@@ -227,6 +227,14 @@ const SYMBOL_METHODS = new Map([[ITERATOR_METHOD, ITERATOR_KEY], [ASYNC_ITERATOR
 // The expressions that can be a line of their own and start with a step that only says they start.
 const LINE_STARTS = ['CallExpression', 'AssignmentExpression', 'UpdateExpression']
 
+// What a statement works out as a whole: the right side of `const total = a + b`, the value of
+// a return or a throw, the test of an if. An await, a yield and a `? :` keep their first step:
+// it says what they are about to do.
+const VALUE_STARTS = [
+    'BinaryExpression', 'LogicalExpression', 'UnaryExpression', 'CallExpression', 'NewExpression', 'ObjectExpression', 'ArrayExpression',
+    'TemplateLiteral', 'TaggedTemplateExpression', 'MemberExpression', 'ArrowFunctionExpression', 'FunctionExpression',
+]
+
 // The ways to declare a variable that make it a property of the global object, in the main program.
 const GLOBAL_KINDS: DeclarationType[] = [DECLARATION_TYPE.VAR, DECLARATION_TYPE.FUNCTION, DECLARATION_TYPE.GLOBAL]
 
@@ -791,19 +799,26 @@ class Simulator {
         this.addStep(astNode, EXEC_STEP_TYPE.EXECUTED, bubbleUp)
     }
 
-    addEvaluatingStep(astNode: ESTree.BaseNode) {
-        // The step of a line already says that its expression starts.
+    // False when the step of a line already says that this expression starts: then it gets no step.
+    addEvaluatingStep(astNode: ESTree.BaseNode): boolean {
         if (astNode === this.lineStart) {
             this.lineStart = undefined
-            return
+            return false
         }
         this.addStep(astNode, EXEC_STEP_TYPE.EVALUATING)
+        return true
     }
 
     // The expression that is a whole line, like `total += 5` or `greet()`, starts without a
     // step of its own: the step of the line says the same.
     startLine(expression: ESTree.Expression) {
         this.lineStart = LINE_STARTS.includes(expression.type) ? expression : undefined
+    }
+
+    // The same for the one value a statement is about: `Next: put the value of a + b in total.`
+    // needs no "Work out a + b." after it.
+    startValue(expression: ESTree.Expression) {
+        this.lineStart = VALUE_STARTS.includes(expression.type) ? expression : undefined
     }
 
     addEvaluatedStep(astNode: ESTree.BaseNode, bubbleUp?: BubbleUp) {

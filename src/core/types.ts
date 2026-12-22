@@ -1,4 +1,4 @@
-import Simulator from "@/core/simulator"
+import type Simulator from "@/core/simulator"
 import * as ESTree from "estree"
 
 // ----- Memory Model -----

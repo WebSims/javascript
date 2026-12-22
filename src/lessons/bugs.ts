@@ -1,4 +1,4 @@
-import { shuffle } from '@/lessons/beats'
+import { shuffle } from '@/lessons/shuffle'
 import { BugHunt } from '@/lessons/types'
 
 // The bug hunt of each unit: a program with one wrong line, built on a mistake that people

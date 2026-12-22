@@ -1,10 +1,11 @@
 import { createStepViews, parseCode, runProgram } from '@/core'
 import { VERDICTS, getVerdict } from '@/components/learn/verdict'
 import { Answer } from '@/containers/learn/useLessonRun'
-import { Asked, TryState, askQuestion, buildCode, getBeatSteps, getTryState, shuffle } from '@/lessons/beats'
+import { Asked, TryState, askQuestion, buildCode, getBeatSteps, getTryState } from '@/lessons/beats'
 import { fixProgram, getBugLines } from '@/lessons/bugs'
-import { getHalfLine, getMissingLine } from '@/lessons/projects'
+import { getHalfLine, getMissingLine } from '@/lessons/projectJobs'
 import { buildProgram, getStartOrder, moveLine } from '@/lessons/puzzles'
+import { shuffle } from '@/lessons/shuffle'
 import { BugHunt, ChoiceQuestion, Goal, Lesson, Project, Puzzle, Question, ReadCard, Reading } from '@/lessons/types'
 
 // What the coach says that is not written in a lesson, and everything a lesson, a reading, a

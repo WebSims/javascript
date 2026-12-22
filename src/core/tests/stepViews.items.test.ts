@@ -139,14 +139,13 @@ describe('the item a call is for', () => {
 })
 
 describe('the item a for...of loop is at', () => {
-    it('is marked from the step that hands it over until the next round starts', () => {
+    it('is marked from the step that hands it over until the next item is handed over', () => {
         const views = currentOf('const list = [4, 7]\nfor (const n of list) {\n  console.log(n)\n}\nconsole.log(list)\n')
         const marks = views.map(view => view.current.join())
         const first = views.findIndex(view => view.sentence === 'n now holds 4, the first item of list.')
         const second = views.findIndex(view => view.sentence === 'n now holds 7, the next item of list.')
         expect(marks[first - 1]).toBe('')
-        expect(marks.slice(first, second - 1).every(mark => mark === '0')).toBe(true)
-        expect(marks[second - 1]).toBe('')
+        expect(marks.slice(first, second).every(mark => mark === '0')).toBe(true)
         expect(marks[second]).toBe('1')
         expect(marks[marks.length - 1]).toBe('')
     })

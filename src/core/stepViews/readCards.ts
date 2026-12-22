@@ -498,7 +498,7 @@ const explainFull = (memory: Memory, calls: number | undefined): string => {
 // The simulator stopped the program in the middle. The cards stay as they are: nothing has
 // finished. A phone shows two lines of a sentence, so the reason comes first, and the round
 // is left to the card.
-const readStop = ({ src }: Tools, { frame, step, memory, note }: Moment, { reason, loop, calls }: RunStop) => {
+const readStop = ({ src }: Tools, { reading, frame, step, memory, note }: Moment, { reason, loop, calls }: RunStop) => {
     const test = loop && 'test' in loop.node ? loop.node.test : null
     if (reason === 'memory') {
         note.sentence = `Stopped: ${explainFull(memory, calls)}`
@@ -513,6 +513,8 @@ const readStop = ({ src }: Tools, { frame, step, memory, note }: Moment, { reaso
     }
     // The test of the loop shows as the place to look, when the loop runs on the top card.
     if (test && frame.loops?.some(item => item.node === loop?.node)) note.focusOverride = (test as RangedNode).range
+    // Nothing ran in this step, so the place the step before marked stays marked.
+    else note.focusOverride = reading.markedAt
 }
 
 // What a { } block made for itself is gone when the code leaves it: which names, and where
