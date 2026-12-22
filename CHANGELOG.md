@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.166.0 (2026-12-22)
+
+Plain words typed as code, like Hello world, get an answer that shows how to print them with console.log.
+
+### New
+
+- **playground:** tell plain words from code and show how to print them (2f11594)
+
 ## 2.165.0 (2026-12-22)
 
 A return with no value now says that the function stops and gives nothing back, and its card shows no answer.
