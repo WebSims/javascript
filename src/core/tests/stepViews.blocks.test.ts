@@ -66,9 +66,10 @@ try {
     })
 
     it('says where a new variable lives when room is made for it', () => {
-        expect(findView(views, 'Start the loop').sentence).toBe('Start the loop. Make room for i. It lives only inside the for loop.')
         expect(findView(views, 'Make room for bonus').sentence).toBe('Make room for bonus. It lives only inside the if.')
-        expect(findView(views, 'Make room for total').sentence).toBe('Make room for total. It lives only inside this { } block.')
+        // a name that a variable outside has too
+        expect(findView(views, 'Start the loop').sentence).toBe('Start the loop. Make room for i. It lives only inside the for loop. The i outside is another variable, and keeps its value.')
+        expect(findView(views, 'Make room for total').sentence).toBe('Make room for total. It lives only inside this { } block. The total outside is another variable, and keeps its value.')
     })
 
     it('opens a loop or a block and makes room for its names in one step', () => {

@@ -52,6 +52,9 @@ const NOTHING: JSValue = { type: 'primitive', value: undefined }
 const hasOwn = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key)
 
 // The scopes a name is looked up in, from where the code runs now and outwards.
+// The longest read a help names as the place a missing value came from.
+const MAX_SOURCE = 30
+
 const listScopes = (memory: Memory): Scope[] => {
     const scopes: Scope[] = []
     let scope: Scope | undefined = memory.scopes[memory.scopes.length - 1]
@@ -395,6 +398,8 @@ const explainMissing = (site: ErrorSite, node: ESTree.Node, missing: string): st
             return `${plain}: ${call} gave that back.`
         }
         if (missing !== 'undefined') return `${plain}.`
+        // `const last = list[3]`: the read that made the name found nothing.
+        if (init?.type === 'MemberExpression' && site.src(init).length <= MAX_SOURCE) return `${plain}: it got that from ${site.src(init)}.`
         const scope = listScopes(site.memory).find(item => hasOwn(item.variables, node.name))
         return scope?.variables[node.name].declarationType === 'param'
             ? `${plain}: the call gave no value for ${node.name}.`

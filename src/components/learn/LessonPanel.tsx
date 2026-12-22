@@ -23,6 +23,7 @@ import { LESSONS, getLessonNumber } from '@/lessons/lessons'
 import { PRACTICE_LINE, TRY_LINE } from '@/lessons/lines'
 import { countStars } from '@/lessons/progress'
 import VoiceButton from '@/voice/VoiceButton'
+import { getPathPlace } from '@/lessons/path'
 
 type LessonPanelProps = {
     run: LessonRun
@@ -195,7 +196,7 @@ const LessonPanel: React.FC<LessonPanelProps> = ({ run, isCompact }) => {
             // the gap, the pieces and the button have to show together.
             <section aria-label={`Lesson ${number}: ${lesson.title}`} className={cn('flex shrink-0 flex-col border-t border-slate-200 bg-white', phase === 'try' && !hasReached ? 'max-h-[72dvh]' : 'max-h-[56dvh]')}>
                 <div className='flex items-center gap-2.5 pl-1 pr-3 pt-1'>
-                    <Link to='/learn' aria-label='Leave the lesson: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
+                    <Link to={getPathPlace(lesson.id)} aria-label='Leave the lesson: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />
                     </Link>
                     {phase === 'watch' ? bar : <>{backToLesson}<span className='flex-1' /></>}

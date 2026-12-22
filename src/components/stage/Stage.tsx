@@ -26,15 +26,18 @@ const NARROW_BELOW = 640
 
 // Code is easy to read on a phone from this size on, in pixels.
 const READABLE_FONT = 11.5
+// A phone screen of full height shows more around the line that runs: the code may be a bit
+// smaller there, but never as small as a long program would make it.
+const PHONE_FONT = 10
 
 // Room kept free around what the camera shows: the key sits on top, and the buttons too, or at
 // the bottom on a narrow screen.
 const MARGINS = {
     wide: { x: 28, top: 56, bottom: 24 },
-    narrow: { x: 10, top: 42, bottom: 60 },
+    narrow: { x: 10, top: 42, bottom: 60, minFont: PHONE_FONT },
     // with the list of what waits to run: at the right side, or under the key on a narrow screen
     roomy: { x: 28, top: 56, bottom: 24, right: QUEUE_PANEL_WIDTH },
-    narrowRoomy: { x: 10, top: 84, bottom: 60 },
+    narrowRoomy: { x: 10, top: 84, bottom: 60, minFont: PHONE_FONT },
     // a narrow screen that is short too: the key and the buttons share one row on top, and the
     // bottom is kept free only while a printed line stands there
     tight: { x: 8, top: 58, bottom: 8, minFont: READABLE_FONT },

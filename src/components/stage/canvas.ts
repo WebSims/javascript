@@ -188,8 +188,12 @@ export const useCanvas = (isNarrow: boolean): Canvas => {
 export const getOverview = (canvas: Canvas, stage: Size, margins: Margins) => fitCamera(canvas.bounds, stage, margins, 1.2)
 
 // The camera that follows the run, at one step: it shows the call that is running then, all of it.
-// `found.peek` is set when the view holds a peek at the objects the call uses.
-const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins, found?: { peek?: Peek }): Camera => {
+// What the whole view holds besides the card: a peek at the objects the call uses, or, on a
+// narrow screen, the objects under the main program that the step made, changed or cut loose.
+type Found = { peek?: Peek, written?: Rect }
+
+// `found` is filled in with what the view holds.
+const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins, found?: Found): Camera => {
     const { tree, views, metrics, shelfRect, shelfPlace } = canvas
     const view = views.at(index)
     const layer = view?.layers[view.layers.length - 1]
@@ -201,7 +205,8 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
 
     // The calls it made come into view under it once the first of them has been made.
     const hasCalls = call.children.some(id => (tree.calls.get(id)?.firstStep ?? Infinity) <= index)
-    const focus = getFocusRect(place, size, call.parentId !== null, hasCalls)
+    // On a narrow screen the card keeps its size: the calls show as far as there is room.
+    const focus = getFocusRect(place, size, call.parentId !== null, hasCalls && !metrics.isNarrow)
     // A card whose memory is not open yet stands at the left of its room, or at the top of it
     // on a narrow screen. The camera keeps the card in the middle, as big as it is with memory:
     // opening memory moves the view, and does not zoom it.
@@ -264,7 +269,14 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     const own = isNear ? wide : alone
 
     // The objects come into view with the first of them: until then the main program is alone.
-    if (!shelfRect || view.objects.length === 0) return fitCamera(own, stage, margins, maxZoom)
+    if (!shelfRect || view.objects.length === 0) {
+        const close = fitCamera(own, stage, margins, maxZoom)
+        if (!metrics.isNarrow || !hasCalls || own !== alone) return close
+        // The room that is left under the card shows the top of the calls it made.
+        const room = (stage.height - margins.top - margins.bottom) / close.zoom
+        const withCalls = getFocusRect(place, size, call.parentId !== null, true).height - focus.height
+        return fitCamera({ ...alone, height: Math.min(Math.max(alone.height, room), alone.height + withCalls) }, stage, margins, maxZoom)
+    }
     const objects = layoutShelf(view.objects)
 
     // A call has the objects in view that it reads or changes while it runs: a value that flies
@@ -312,9 +324,14 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
 
     // On a narrow screen they stand under it. The ones this step made, changed, reads or cuts
     // loose come into view, and so does as much of the others as there is room for.
-    const before = new Set((views.at(index - 1)?.objects ?? []).map(object => object.ref))
+    // how many rows each object had one step earlier: a row that is gone is a change too
+    const before = new Map((views.at(index - 1)?.objects ?? []).map(object => [object.ref, object.entries.length]))
     const used = getUsedObjects(view)
-    const isWritten = (position: number) => !before.has(view.objects[position].ref) || !!view.objects[position].isCut || view.objects[position].entries.some(entry => entry.changed)
+    const isWritten = (position: number) => {
+        const object = view.objects[position]
+        const rows = before.get(object.ref)
+        return rows === undefined || rows > object.entries.length || !!object.isCut || object.entries.some(entry => entry.changed)
+    }
     const onCanvas = (rect: Rect) => ({ ...rect, x: rect.x + shelfPlace.x, y: rect.y + shelfPlace.y })
     const touched = objects.filter((_, position) => isWritten(position) || used.has(view.objects[position].ref)).map(onCanvas)
     const bottom = shelfRect.y + shelfRect.height
@@ -325,6 +342,8 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
         const room = (stage.height - margins.top - margins.bottom) / zoom
         return fitCamera({ ...rect, height: Math.min(Math.max(rect.height, room), bottom - rect.y) }, stage, margins, maxZoom)
     }
+    const changed = objects.filter((_, position) => isWritten(position)).map(onCanvas)
+    if (found && changed.length > 0) found.written = uniteRects(changed)
     const whole = fitDown(own, touched)
     const smallest = fitCamera(alone, stage, margins, maxZoom).zoom * NARROW_OBJECT_SHARE
     if (touched.length === 0 || whole.zoom >= smallest) return whole
@@ -336,9 +355,8 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     const stay = fitDown(own, [])
     // But a step that makes or changes an object is about that object. The view goes down to
     // it, as big as the card was: the object, and what stands over it as far as there is room.
-    const written = objects.filter((_, position) => isWritten(position)).map(onCanvas)
-    if (written.length === 0) return stay
-    const low = uniteRects(written)
+    if (changed.length === 0) return stay
+    const low = uniteRects(changed)
     const pad = KEPT_VIEW_PAD * place.scale
     const room = (stage.height - margins.top - margins.bottom) / stay.zoom
     const end = Math.min(bottom, low.y + low.height + pad)
@@ -349,7 +367,7 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
 // The peek at the objects the running call uses, when the camera that follows the run shows one
 // at this step.
 export const getPeekAt = (canvas: Canvas, index: number, stage: Size, margins: Margins): Peek | null => {
-    const found: { peek?: Peek } = {}
+    const found: Found = {}
     getWholeCameraAt(canvas, index, stage, margins, found)
     return found.peek ?? null
 }
@@ -357,9 +375,11 @@ export const getPeekAt = (canvas: Canvas, index: number, stage: Size, margins: M
 // The camera that follows the run, at one step. It shows the call that is running then. On a
 // short screen that can come out too small to read. With `margins.minFont` the camera then shows
 // a part of it, with the code big enough to read: from the line before the one that runs, down
-// to the memory under the code, as far as the screen goes.
+// to the memory under the code, as far as the screen goes. A step that makes or changes an
+// object under the card is about that object: then the part ends under the object.
 export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins: Margins): Camera => {
-    const whole = getWholeCameraAt(canvas, index, stage, margins)
+    const found: Found = {}
+    const whole = getWholeCameraAt(canvas, index, stage, margins, found)
     const view = canvas.views.at(index)
     const layer = view?.layers[view.layers.length - 1]
     const call = layer && canvas.tree.calls.get(layer.id)
@@ -369,7 +389,10 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
 
     const { metrics } = canvas
     const widest = getFreeWidth(stage, margins) / (size.width * place.scale)
-    const zoom = Math.min(margins.minFont / (metrics.font * place.scale), widest)
+    // The whole view can hold something beside the card, like memory that is kept: then the
+    // card is not in the middle, and it still has to fit from side to side.
+    const reach = Math.max(whole.x - place.x, place.x + size.width * place.scale - whole.x)
+    const zoom = Math.min(margins.minFont / (metrics.font * place.scale), widest, getFreeWidth(stage, margins) / (2 * reach))
     if (whole.zoom >= zoom) return whole
 
     // What the whole view shows, from top to bottom, and how much of that fits when it is readable.
@@ -387,7 +410,17 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
     const lineTop = place.y + (CARD.header + CARD.pad + CODE.padY + (lineIndex - first) * metrics.line) * place.scale
 
     // As low as it can be with the line before still in view: what is under the code, like
-    // memory, is worth more than the lines that have run.
-    const from = Math.max(top, Math.min(lineTop - metrics.line * place.scale, bottom - room))
+    // memory, is worth more than the lines that have run. A whole view that starts under the
+    // line went down to an object the step is about: then the low end of it is the part to see.
+    const lineBefore = lineTop - metrics.line * place.scale
+    if (lineBefore < top - metrics.line * place.scale) return { x: whole.x, y: bottom - room / 2 - shift / zoom, zoom }
+    let from = Math.max(top, Math.min(lineBefore, bottom - room))
+    const { written } = found
+    if (written) {
+        // the object, and over it as much as there is room for: memory, and the last lines
+        const pad = KEPT_VIEW_PAD * place.scale
+        const end = written.y + written.height + pad
+        if (end > from + room) from = written.height + 2 * pad > room ? written.y - pad : end - room
+    }
     return { x: whole.x, y: from + room / 2 - shift / zoom, zoom }
 }

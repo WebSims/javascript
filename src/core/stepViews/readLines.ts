@@ -12,7 +12,7 @@ import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
 import { explainError, suggestBuiltinKey, suggestKey, suggestName } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
-import { NativeAnswer, adviseSecondTest, explainComparison, explainNative } from '@/core/stepViews/hints'
+import { NativeAnswer, adviseSecondTest, explainComparison, explainJoinOrder, explainNative, warnOfCounting } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
 import { describeTaken, findPlace, followPlace } from '@/core/stepViews/readPatterns'
@@ -479,6 +479,8 @@ const getMemberKey = (expression: ESTree.MemberExpression, frame: FrameState): s
     const property = expression.property
     if (!expression.computed) return property.type === 'Identifier' ? property.name : null
     if (property.type === 'Literal') return String(property.value)
+    // `list[-1]`
+    if (property.type === 'UnaryExpression' && property.operator === '-' && property.argument.type === 'Literal' && typeof property.argument.value === 'number') return `-${property.argument.value}`
     const sub = frame.subs.get(rangeKey((property as RangedNode).range))
     if (sub?.type === 'number') return sub.text
     if (sub?.type !== 'string') return null
@@ -702,7 +704,13 @@ const readMember = (tools: Tools, moment: Moment) => {
         note.sentence = note.sentence.replace(/\.$/, `, the character at place ${key} of the text.`)
     }
     const isMissing = value?.type === 'primitive' && value.value === undefined
-    if (target?.type === 'string' && isMissing && key !== null && !/^\d+$/.test(key)) {
+    // `list[-1]`: other languages count from the end this way, JavaScript does not.
+    const isBefore = isMissing && key !== null && /^-\d+$/.test(key) && (target?.type === 'array' || target?.type === 'string')
+    if (isBefore) {
+        const holder = src(expression.object)
+        const advice = expression.property.type !== 'UnaryExpression' ? '' : holder.length <= MAX_QUOTE / 2 ? ` To count from the end, write ${holder}.at(${key}).` : ` To count from the end, use .at(${key}).`
+        note.sentence = `${text} is undefined: places start at 0, so ${target.type === 'array' ? 'the array' : 'a text'} has no place ${key}.${advice}`
+    } else if (target?.type === 'string' && isMissing && key !== null && !/^\d+$/.test(key)) {
         note.sentence = `${text} is undefined: a text has no ${key}.${suggestKey(memory, { type: 'primitive', value: '' }, key)}`
     }
     if ((target?.type === 'number' || target?.type === 'boolean') && isMissing && key !== null) {
@@ -722,7 +730,7 @@ const readMember = (tools: Tools, moment: Moment) => {
         note.sentence = `${text} is undefined: place ${key} of the array is empty.`
     } else if (row) {
         note.flights.push({ kind: 'read', ...show(value, memory), from: row, to: { layerId: frame.id, place: 'code', range: node.range } })
-    } else if (isMissing && (target.type === 'object' || target.type === 'array')) {
+    } else if (isMissing && !isBefore && (target.type === 'object' || target.type === 'array')) {
         // A name that is one or two letters off a name the object does have is most likely a typing mistake.
         // A key that comes from a value is data, not a name someone typed: it is said in quotes
         // ("the object has no the" reads badly), and no other name is offered for it.
@@ -790,7 +798,7 @@ const readChoice = (tools: Tools, moment: Moment) => {
     const passed = (isYes ? choice.alternate : choice.consequent) as RangedNode | null | undefined
     const answer = choice.type === 'IfStatement' ? { range: (choice.test as RangedNode).range, isYes } : undefined
     frame.choices = [...(frame.choices ?? []).filter(item => item.node !== choice), { node: choice, skipped: passed?.range ?? null, isOver: false, ...(answer ? { answer } : null) }]
-    const counts = isPlain ? '' : ` That counts as ${isYes}.`
+    const counts = isPlain ? '' : warnOfCounting(choice.test, value, moment.heap, src) || ` That counts as ${isYes}.`
     if (choice.type === 'ConditionalExpression') {
         note.sentence += `${counts} The ? picks ${src(isYes ? choice.consequent : choice.alternate)}.`
     } else if (isYes) {
@@ -838,7 +846,11 @@ const readCase = (tools: Tools, moment: Moment) => {
     const tested = found.statement.cases.filter(part => part.test)
     const isLast = tested[tested.length - 1] === found.case
     const hasDefault = found.statement.cases.some(part => !part.test)
-    note.sentence = `${asked.text} is not ${moment.valueText}. ${!isLast ? 'Try the next case.' : hasDefault ? 'No case matches, so default runs.' : 'No case matches, so the switch does nothing.'}`
+    // `case "3"` for the number 3: the same to the eye, but a case must match in type too.
+    const isNear = (shown.type === 'number' && asked.type === 'string') || (shown.type === 'string' && asked.type === 'number')
+    const [one, other] = [asked.text, shown.text].map(text => text.replace(/^(["'`])(.*)\1$/s, '$2'))
+    const why = isNear && one === other ? `: ${TYPE_WORDS[asked.type]} never matches ${TYPE_WORDS[shown.type]}` : ''
+    note.sentence = `${asked.text} is not ${moment.valueText}${why}. ${!isLast ? 'Try the next case.' : hasDefault ? 'No case matches, so default runs.' : 'No case matches, so the switch does nothing.'}`
 }
 
 // From this many letters on, a sentence gets no more explanation added.
@@ -876,7 +888,7 @@ const readLoopTest = (tools: Tools, moment: Moment) => {
     const entry = [...(frame.loops ?? [])].reverse().find(item => item.node === loop)
     if (!isTest || !entry || !value || step.bubbleUp === 'throw') return
     const isYes = isTaken(value)
-    const counts = value.type === 'primitive' && typeof value.value === 'boolean' ? '' : ` That counts as ${isYes}.`
+    const counts = value.type === 'primitive' && typeof value.value === 'boolean' ? '' : warnOfCounting(step.node as ESTree.Node, value, moment.heap, tools.src) || ` That counts as ${isYes}.`
     if (isYes) {
         entry.rounds++
         forgetTraces(frame, (entry.node as RangedNode).range)
@@ -1085,7 +1097,9 @@ const readValue: Reader = (tools, moment) => {
         const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
         const sides: [Side, Side] = [sideOf(frame, expression.left), sideOf(frame, expression.right)]
         const reason = expression.left.type === 'PrivateIdentifier' ? '' : warnOfPromiseSide(tools, moment, expression.operator, expression.left, expression.right)
-        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, sides, reason || explainComparison(expression, sides, [left, right], src))
+        const inner = expression.left.type === 'BinaryExpression' && code.slice(node.range[0], (expression.left as RangedNode).range[0]).trim() === '' ? sideOf(frame, expression.left.right) : undefined
+        const why = reason || explainComparison(expression, sides, [left, right], src) || explainJoinOrder(expression, sides, inner, left, src)
+        note.sentence = describeBinary(expression.operator, left, right, moment.valueText, sides, why)
         // Two texts joined into a long one: each side is said short, and the answer by its length.
         const joined = value?.type === 'primitive' && typeof value.value === 'string' ? value.value : undefined
         if (expression.operator === '+' && joined !== undefined && joined.length > MAX_QUOTE && !reason && sides.every(side => side?.type === 'string' || side?.type === 'number')) {
@@ -1097,7 +1111,9 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = isOnItsOwn(frame, node.range)
             ? `Back in ${nameOf(frame)}: ${before} is done. It gives nothing back.`
             : bare.missedNew ? `${before} gives undefined: without new, no object is made.`
-                : `${before} gives undefined, because ${bare.name} has no return.`
+                : bare.returns === 'inner' ? `${before} gives undefined: the return inside belongs to the inner function, not to ${bare.name}.`
+                    : bare.returns === 'own' ? `${before} gives undefined: ${bare.name} ended without running a return.`
+                        : `${before} gives undefined, because ${bare.name} has no return.`
     } else if (expression.type === 'CallExpression' && expression.callee.type === 'Super') {
         // super(...) on a line of its own gives no answer the line uses: it filled the new object.
         note.sentence = `Back in ${nameOf(frame)}: ${before} is done. From here on, this is the new object: ${moment.valueText}.`
@@ -1197,7 +1213,10 @@ const readValue: Reader = (tools, moment) => {
         // `role === "admin" || "owner"`: the mistake shows when the lone value is the answer.
         note.sentence = `Careful: the right side is only ${src(expression.right)}, not a comparison, so the answer is ${moment.valueText}. To compare both, ${adviseSecondTest(expression, src)}.`
     } else {
-        note.sentence = `${before} is ${moment.valueText}.${explainPlain(tools, moment)}`.replace(/\.:/, ':')
+        // `-n` with 2 in place of n reads "-2 is -2": then the code itself says more.
+        const written = src(expression)
+        const said = before === moment.valueText && written !== before && written.length <= MAX_QUOTE / 2 ? written : before
+        note.sentence = `${said} is ${moment.valueText}.${explainPlain(tools, moment)}`.replace(/\.:/, ':')
     }
 }
 
@@ -1376,6 +1395,10 @@ export const readExecuted: Reader = (tools, moment) => {
                 const fromIndex = right.type === 'Identifier' ? findScopeIndexOf(memory.scopes, right.name) : -1
                 const source = fromIndex < 0 ? undefined : memory.scopes[fromIndex]
                 const held = right.type === 'Identifier' ? source?.variables[right.name]?.value : undefined
+                // for...in over an array: the names are its places, as texts. Most likely for...of is meant.
+                if (loop.node.type === 'ForInStatement' && loop.rounds <= 1 && held?.type === 'reference' && heap[held.ref]?.type === 'array') {
+                    note.sentence = `${variableName} now holds ${formatHeld(written, heap)}, a text: for...in gives the places of an array, not its items. For the items, write for...of.`
+                }
                 const fromOwner = source ? findOwner(frames, step, fromIndex, source.id) : undefined
                 const from: Anchor | null = !source || right.type !== 'Identifier' || fromOwner === undefined ? null
                     : held?.type === 'reference' ? findRow(memory, held.ref, letters)

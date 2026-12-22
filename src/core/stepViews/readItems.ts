@@ -74,8 +74,8 @@ export const describeItemCall = ({ method, index, item }: Pick<ItemCall, 'method
 }
 
 // The card of such a call closes: what the built-in does with the answer. `answer` is the
-// answer as a sentence says it.
-export const describeItemEnd = ({ method, item = 'this item' }: Pick<ItemCall, 'method' | 'item'>, title: string, value: JSValue | undefined, answer: string): string => {
+// answer as a sentence says it. `isReturned`: a `return` of the function gave it.
+export const describeItemEnd = ({ method, item = 'this item' }: Pick<ItemCall, 'method' | 'item'>, title: string, value: JSValue | undefined, answer: string, isReturned = false): string => {
     const done = `The ${title} card is finished.`
     const isYes = value !== undefined && isTaken(value)
     const isPlain = value?.type === 'primitive' && typeof value.value === 'boolean'
@@ -94,7 +94,10 @@ export const describeItemEnd = ({ method, item = 'this item' }: Pick<ItemCall, '
         case 'reduce':
             return `${done} reduce keeps its answer, ${answer}, as the result so far.`
         default:
-            return `${done} ${method} needs no answer.`
+            // `return n` in the function given to forEach: the value goes nowhere.
+            return isReturned && value && !(value.type === 'primitive' && value.value === undefined) && answer.length <= MAX_ITEM
+                ? `${done} ${method} does nothing with its answer, ${answer}.`
+                : `${done} ${method} needs no answer.`
     }
 }
 

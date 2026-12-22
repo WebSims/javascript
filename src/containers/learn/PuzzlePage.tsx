@@ -14,6 +14,7 @@ import { usePuzzleVoice } from '@/containers/learn/useExtraVoice'
 import { usePuzzleRun } from '@/containers/learn/usePuzzleRun'
 import { UNITS } from '@/lessons/lessons'
 import { Puzzle } from '@/lessons/types'
+import { getPathPlace } from '@/lessons/path'
 
 const PuzzleRoom: React.FC<{ puzzle: Puzzle, unitNumber: number }> = ({ puzzle, unitNumber }) => {
     const { isDesktop } = useResponsive()
@@ -45,7 +46,7 @@ const PuzzleRoom: React.FC<{ puzzle: Puzzle, unitNumber: number }> = ({ puzzle, 
 
     const allLessons = (
         <Button asChild variant='outline' size='sm'>
-            <Link to='/learn'>
+            <Link to={getPathPlace(puzzle.id)}>
                 <MapIcon aria-hidden='true' />
                 All lessons
             </Link>

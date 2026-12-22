@@ -16,6 +16,7 @@ import { HUNT_LINE, getFixVerdict, getMissLine } from '@/lessons/lines'
 import { XP } from '@/lessons/progress'
 import VoiceButton from '@/voice/VoiceButton'
 import { isOnControl } from '@/lib/keyboard'
+import { getPathPlace } from '@/lessons/path'
 
 type BugPanelProps = {
     run: BugRun
@@ -156,7 +157,7 @@ const BugPanel: React.FC<BugPanelProps> = ({ run, unitNumber, isCompact, onRepla
         return (
             <section aria-label={`${label}: ${bug.title}`} className={cn('flex shrink-0 flex-col border-t border-slate-200 bg-white', isHunting ? 'max-h-[72dvh]' : 'max-h-[56dvh]')}>
                 <div className='flex items-center gap-1 pl-1 pr-3 pt-1'>
-                    <Link to='/learn' aria-label='Leave the bug hunt: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
+                    <Link to={getPathPlace(bug.id)} aria-label='Leave the bug hunt: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />
                     </Link>
                     <p className='min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-rose-700'>{label}: <span className='text-slate-700'>{bug.title}</span></p>

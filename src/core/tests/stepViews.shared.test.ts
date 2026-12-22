@@ -60,6 +60,18 @@ describe('copies', () => {
         expect(sentencesOf('const list = [1, 2]\nconst copy = [...list]')).toContain('A new array is made: [1, 2]. The ... copies each item of list.')
     })
 
+    it('says which copied property gets a new value after the three dots', () => {
+        const sentences = sentencesOf('const book = { name: "book", price: 9, stock: 3 }\nconst sale = { ...book, price: book.price - 1 }\nconst both = { ...book, price: 1, stock: 2, extra: true }\nconst more = { ...book, extra: true }')
+        expect(sentences).toContain('A new object is made: { name: "book", price: 8, stock: 3 }. The ... copies each property of book. Then price gets its new value, 8.')
+        expect(sentences).toContain('A new object is made: { name: "book", price: 1, stock: 2, extra: true }. The ... copies each property of book. Then price and stock get their new values.')
+        expect(sentences).toContain('A new object is made: { name: "book", price: 9, stock: 3, extra: true }. The ... copies each property of book.')
+    })
+
+    it('warns of a property written before the three dots: the copy takes its place', () => {
+        const sentences = sentencesOf('const book = { name: "book", price: 9 }\nconst free = { price: 0, ...book }')
+        expect(sentences).toContain('A new object is made: { price: 9, name: "book" }. The ... copies each property of book. Careful: price stands before the ..., so the price of book takes its place. To keep it, write it after ...book.')
+    })
+
     it('says that structuredClone shares nothing', () => {
         const sentences = sentencesOf('const user = { tags: ["admin"] }\nconst deep = structuredClone(user)\ndeep.tags.push("guest")')
         expect(sentences).toContain('structuredClone(user) makes a full copy: { tags: […] }. The copy shares nothing with the first one.')

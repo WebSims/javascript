@@ -14,6 +14,54 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.152.1 (2026-12-22)
+
+On a phone the running card is no longer cut at its sides when kept memory stands beside it.
+
+### Fixes
+
+- **run-view:** keep the running card whole on a phone when kept memory stands beside it (1f19cdd)
+
+## 2.152.0 (2026-12-22)
+
+A copy made with three dots now says which property gets a new value after the copy: "Then price gets its new value, 8." A property written before the dots gets a warning, since the copy takes its place. An arrow function without { } starts its work one step sooner.
+
+### New
+
+- **core:** a copy with three dots says what gets a new value (313fe16)
+
+## 2.151.0 (2026-12-22)
+
+Code in the run view stays big enough to read on a phone: at least 10 pixels, with the view on the line that runs or on the object the step changes.
+
+### New
+
+- **run-view:** keep the code big enough to read on a phone (5d5f859)
+
+## 2.150.0 (2026-12-22)
+
+Ten more typical mistakes get a word of help at the step where they show: a return inside forEach, "false" or an empty array in an if, indexOf in an if, list[-1], "Age: " + age + 1, a case of another type, a variable in a block that hides one outside, for...in over an array.
+
+### New
+
+- **core:** help for ten more typical mistakes (5043e91)
+
+## 2.149.2 (2026-12-22)
+
+On a phone a card stays as big after its call is over as it was before the call.
+
+### Fixes
+
+- **run-view:** keep a card's size on a phone after its call is over (e342099)
+
+## 2.149.1 (2026-12-22)
+
+Leaving a lesson with its X or "All lessons" opens the list at that lesson, not at the top.
+
+### Fixes
+
+- **learn:** open the list of lessons at the step that was left (492c931)
+
 ## 2.149.0 (2026-12-22)
 
 Decisions and loops are two units now. Decisions has its own reading, puzzle, bug hunt and project.

@@ -23,6 +23,10 @@ export const PATH_STEPS: PathStep[] = UNITS.flatMap((unit, index) => {
     return steps
 })
 
+// The address of the list of lessons, open at one step of the path: where a step's own way out leads,
+// so the learner lands beside what they left and not at the top of a long page.
+export const getPathPlace = (id: string) => ({ pathname: '/learn', hash: `#${id}` })
+
 const isDone = (progress: Progress, step: PathStep) => !!progress[step.id]?.done
 
 // Where to go from a step: the next one. A reading, a puzzle, a bug hunt or a project that is solved

@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
-import type { JSValue, RunStop } from '@/core/types'
+import type { JSValue, RunStop, Scope } from '@/core/types'
 import type { Anchor, Layer } from '@/core/stepViews/types'
-import { Memory, formatError, formatShort, formatSaid, isEmptyScope, isFunctionValue, isSameValue } from '@/core/stepViews/values'
+import { Memory, formatError, formatShort, formatSaid, isEmptyScope, isFunctionValue, isSameValue, isTdz } from '@/core/stepViews/values'
 import { RangedNode, lineStart } from '@/core/stepViews/code'
 import { findRow, getReadScope, groupScopesByLayer } from '@/core/stepViews/memory'
 import { listAll, listNames } from '@/core/stepViews/words'
@@ -42,6 +42,25 @@ const describeRoom = (all: string[], block: string | undefined) => {
         : `Make room for ${names.join(', ')} here.`
 }
 
+// `let score = 0` in a block, where a variable score outside has a value already: most likely
+// the line is meant to change that one. The words say that it is another variable.
+const sayHidden = (names: string[], opened: Scope, memory: Moment['memory']): string => {
+    const isHeld = (name: string) => {
+        let scope: Scope | undefined = opened
+        while (scope?.parentId !== null && scope?.parentId !== undefined) {
+            const parentId: number = scope.parentId
+            scope = memory.scopes.find(item => item.id === parentId) ?? memory.ended[parentId]
+            const held = scope && Object.prototype.hasOwnProperty.call(scope.variables, name) ? scope.variables[name] : undefined
+            // a name outside without a value yet is made further down, or is the other half of a function written in a block
+            if (held) return !isTdz(held.value) && !(held.value.type === 'primitive' && held.value.value === undefined) && !['global', 'function', 'class'].includes(held.declarationType)
+        }
+        return false
+    }
+    const hidden = [...new Set(names)].filter(isHeld)
+    if (hidden.length !== 1) return ''
+    return ` The ${hidden[0]} outside is another variable, and keeps its value.`
+}
+
 // A scope opens: the card of a call, or a block inside a card. A loop or a block makes room
 // for its names in the same step.
 export const readScopeOpening: Reader = (tools, moment) => {
@@ -49,7 +68,8 @@ export const readScopeOpening: Reader = (tools, moment) => {
     const change = step.memoryChange
     if (change.type !== 'push_scope') return
     const names = (change.declarations ?? []).map(declaration => declaration.variableName)
-    const room = names.length ? describeRoom(names, tools.blockOf(change.scope.id)) : ''
+    const made = (change.declarations ?? []).filter(declaration => declaration.declarationType === 'let' || declaration.declarationType === 'const').map(declaration => declaration.variableName)
+    const room = names.length ? describeRoom(names, tools.blockOf(change.scope.id)) + sayHidden(made, change.scope, moment.memory) : ''
     if (change.kind === 'program') {
         note.sentence = 'The main program gets the first card, with its own memory.'
     } else if (change.kind === 'function' && reading.pendingCall) {
@@ -426,7 +446,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
         }
         release(caller)
         caller.endedBare = isBare && !finished.calledBy && !finished.made && !finished.accessor && !isPausable && !finished.isAsync
-            ? { name: functionOf(finished.title), missedNew: finished.missedNew }
+            ? { name: functionOf(finished.title), missedNew: finished.missedNew, returns: tools.deciders.returns.get(finished.codeRange[1]) }
             : undefined
         const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? moment.valueText)
         if (finished.accessor === 'set') {
@@ -453,7 +473,7 @@ export const readScopeClosing: Reader = (tools, moment) => {
             note.sentence = isBare && USES_ANSWER.includes(finished.calledBy)
                 ? `The ${finished.title} card is finished. It has no return, so ${finished.calledBy} gets undefined.`
                 : finished.itemCall && step.bubbleUp !== 'throw'
-                    ? describeItemEnd(finished.itemCall, finished.title, value, finished.result ?? moment.valueText)
+                    ? describeItemEnd(finished.itemCall, finished.title, value, finished.result ?? moment.valueText, step.bubbleUp === 'return' && !isShort)
                     : `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${finished.calledBy}.`
         } else {
             note.sentence = gaveBack

@@ -13,6 +13,7 @@ import { PuzzleRun } from '@/containers/learn/usePuzzleRun'
 import { getPuzzleVerdict } from '@/lessons/lines'
 import { XP } from '@/lessons/progress'
 import VoiceButton from '@/voice/VoiceButton'
+import { getPathPlace } from '@/lessons/path'
 
 type PuzzlePanelProps = {
     run: PuzzleRun
@@ -143,7 +144,7 @@ const PuzzlePanel: React.FC<PuzzlePanelProps> = ({ run, unitNumber, view, onChec
         return (
             <section aria-label={`${label}: ${puzzle.title}`} className={cn('flex flex-col bg-white', isWatching ? 'max-h-[56dvh] shrink-0 border-t border-slate-200' : 'h-full')}>
                 <div className='flex items-center gap-1 pl-1 pr-3 pt-1'>
-                    <Link to='/learn' aria-label='Leave the puzzle: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
+                    <Link to={getPathPlace(puzzle.id)} aria-label='Leave the puzzle: all lessons' className='flex size-9 shrink-0 items-center justify-center rounded-full text-slate-500 outline-none hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-300'>
                         <XIcon aria-hidden='true' className='size-5' />
                     </Link>
                     <p className='min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-amber-700'>{label}: <span className='text-slate-700'>{puzzle.title}</span></p>

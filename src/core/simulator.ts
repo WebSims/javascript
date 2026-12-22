@@ -2377,6 +2377,9 @@ class Simulator {
                     if (body.type === 'BlockStatement') {
                         yield* this.runStatements(body.body, options)
                     } else {
+                        // The answer of an arrow function without { } is all its code: its card
+                        // has just opened, so no step needs to say that the work starts.
+                        if (!this.takesNoStep(body)) this.startValue(body)
                         yield* this.traverseShown(body, options)
                     }
                 } catch (bubbleUp) {
