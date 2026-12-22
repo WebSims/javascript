@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
@@ -147,4 +148,29 @@ describe('the camera on a phone, with memory that is kept beside the card', () =
             expect(camera.x + half, `right side at step ${index}`).toBeGreaterThanOrEqual(place.x + size.width * place.scale - 0.5)
         }
     })
+})
+
+describe('the camera on a phone, in every example', () => {
+    it('never cuts the card that runs at its sides', () => {
+        const cut: string[] = []
+        for (const name of readdirSync('src/examples')) {
+            for (const file of readdirSync(`src/examples/${name}`).filter(item => item.endsWith('.js'))) {
+                const example = readFileSync(`src/examples/${name}/${file}`, 'utf8')
+                const exampleViews = createStepViews(runEngine(example), example)
+                if (exampleViews.length > 2000) continue
+                const exampleCanvas = layoutCanvas(exampleViews, example, true)
+                for (let index = 1; index < exampleViews.length; index++) {
+                    const view = exampleViews.at(index)
+                    const layer = view?.layers[view.layers.length - 1]
+                    const place = layer && exampleCanvas.places.get(layer.id)?.card
+                    const size = layer && exampleCanvas.sizes.get(layer.id)
+                    if (!place || !size) continue
+                    const camera = getCameraAt(exampleCanvas, index, stage, margins)
+                    const half = stage.width / 2 / camera.zoom
+                    if (camera.x - half > place.x + 1 || camera.x + half < place.x + size.width * place.scale - 1) cut.push(`${name} step ${index}`)
+                }
+            }
+        }
+        expect(cut).toEqual([])
+    }, 120000)
 })
