@@ -1037,7 +1037,8 @@ execHandlers["SequenceExpression"] = function* (astNode, options) {
 }
 
 execHandlers["ArrayExpression"] = function* (astNode, options) {
-    this.addEvaluatingStep(astNode)
+    // `[]` and `[1, 2, 3]` are made as they are written: there is nothing to work out first.
+    this.addEvaluatingStep(astNode, astNode.elements.every(element => !element || (element.type !== 'SpreadElement' && this.takesNoStep(element))))
 
     for (const element of astNode.elements) {
         if (!element) {
@@ -1057,7 +1058,8 @@ execHandlers["ArrayExpression"] = function* (astNode, options) {
 }
 
 execHandlers["ObjectExpression"] = function* (astNode, options) {
-    this.addEvaluatingStep(astNode)
+    // So is `{ name: "pen", price: 2 }`.
+    this.addEvaluatingStep(astNode, astNode.properties.every(property => property.type === 'Property' && !property.computed && property.kind === 'init' && this.takesNoStep(property.value)))
 
     for (const property of astNode.properties) {
         if (property.type === 'SpreadElement') {
@@ -1126,14 +1128,13 @@ execHandlers["ObjectExpression"] = function* (astNode, options) {
     this.addEvaluatedStep(astNode)
 }
 
+// A function is made as it is written, in one step.
 execHandlers["FunctionExpression"] = function* (astNode, options) {
-    this.addEvaluatingStep(astNode)
     this.pushMemval(this.createFunction(astNode, options.strict))
     this.addEvaluatedStep(astNode)
 }
 
 execHandlers["ArrowFunctionExpression"] = function* (astNode, options) {
-    this.addEvaluatingStep(astNode)
     this.pushMemval(this.createFunction(astNode, options.strict))
     this.addEvaluatedStep(astNode)
 }
@@ -1169,8 +1170,12 @@ execHandlers["ChainExpression"] = function* (astNode, options) {
 }
 
 execHandlers["CallExpression"] = function* (astNode, options) {
-    this.addEvaluatingStep(astNode)
     const callee = astNode.callee
+    // `Math.max(a, b)`, `Number(text)`: a function built into JavaScript, known by its name. The
+    // call runs in one step, which says what it does.
+    const known = callee.type === 'Identifier' && this.takesNoStep(callee) ? this.getGlobal(callee.name) : undefined
+    const isBuiltIn = callee.type === 'MemberExpression' ? readBuiltInFunction.call(this, callee) !== null : known !== undefined && this.isNativeFunction(known)
+    this.addEvaluatingStep(astNode, isBuiltIn)
     if (callee.type === 'Super') {
         yield* callSuper.call(this, astNode, options)
         return

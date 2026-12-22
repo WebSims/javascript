@@ -66,3 +66,51 @@ describe('the camera and the objects on a narrow screen', () => {
         expect(getCameraAt(canvas, plain, stage, margins)).toEqual(getCameraAt(canvas, plain + 1, stage, margins))
     })
 })
+
+// With a few objects the new one stands far under the code: too far to see both.
+describe('an object that is made far under the code', () => {
+    const FAR = `const cat = { name: "Tom", age: 3 }
+const copy = { ...cat, name: "Kit" }
+const dog = { name: "Rex", age: 5, color: "brown" }
+const bird = { name: "Pip", age: 1, color: "blue" }
+const list = [1, 2]
+const more = [0, ...list, 3]
+const n = 1
+`
+    // a phone: the header and the legend over the stage, the player under it
+    const tall: Size = { width: 390, height: 660 }
+    const around = { x: 12, top: 100, bottom: 140 }
+    const farViews = createStepViews(runEngine(FAR), FAR)
+    const farCanvas = layoutCanvas(farViews, FAR, true)
+    const find = (start: string) => {
+        for (let index = 0; index < farViews.length; index++) if (farViews.at(index)?.sentence.startsWith(start)) return index
+        throw new Error(`no step says "${start}"`)
+    }
+    const rectOf = (index: number, position: number): Rect => {
+        const rect = layoutShelf(farViews.at(index)?.objects ?? [])[position]
+        return { ...rect, x: rect.x + farCanvas.shelfPlace.x, y: rect.y + farCanvas.shelfPlace.y }
+    }
+    const sees = (camera: Camera, rect: Rect) => {
+        const middle = camera.y + (around.top - around.bottom) / 2 / camera.zoom
+        const halfHeight = (tall.height - around.top - around.bottom) / 2 / camera.zoom
+        return rect.y >= middle - halfHeight && rect.y + rect.height <= middle + halfHeight
+    }
+
+    it('comes into view at the step that makes it', () => {
+        const made = find('A new array is made: [0, 1, 2, 3]')
+        expect(sees(getCameraAt(farCanvas, made, tall, around), rectOf(made, 5))).toBe(true)
+    })
+
+    it('is as big as the card was: the view moves, it does not zoom', () => {
+        const next = find('Next: put the array [0, ...list, 3] in more')
+        const made = find('A new array is made: [0, 1, 2, 3]')
+        expect(sees(getCameraAt(farCanvas, next, tall, around), rectOf(made, 5))).toBe(false)
+        expect(getCameraAt(farCanvas, made, tall, around).zoom).toBeCloseTo(getCameraAt(farCanvas, next, tall, around).zoom)
+    })
+
+    it('lets the view go back to the code for a step that is about no object', () => {
+        const next = find('Next: put the array [0, ...list, 3] in more')
+        const plain = find('Next: put 1 in n')
+        expect(getCameraAt(farCanvas, plain, tall, around)).toEqual(getCameraAt(farCanvas, next, tall, around))
+    })
+})

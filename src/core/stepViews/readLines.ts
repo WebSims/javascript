@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, readDialog } from '@/core/stepViews/values'
+import { errorName, formatHeld, isGlobalObject, formatPrint, formatValue, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, listRowKeys, readDialog } from '@/core/stepViews/values'
 import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces, sayPromise } from '@/core/stepViews/words'
@@ -298,6 +298,13 @@ const describeRightSide = (init: ESTree.Expression, src: Tools['src']) => {
     if (init.type === 'Literal' && written.length <= MAX_QUOTE) return written
     // a function is no value to work out either: it is made as it is written
     if (init.type === 'FunctionExpression' || init.type === 'ArrowFunctionExpression') return written.length <= MAX_QUOTE / 2 ? nameFunction(written) : 'this function'
+    // an object or an array is made as it is written too: "the object { name: "Tom" }"
+    if (init.type === 'ObjectExpression' || init.type === 'ArrayExpression') {
+        const kind = init.type === 'ObjectExpression' ? 'object' : 'array'
+        const isEmpty = (init.type === 'ObjectExpression' ? init.properties : init.elements).length === 0
+        if (isEmpty) return `an empty ${kind}`
+        if (written.length <= MAX_QUOTE) return `the ${kind} ${written}`
+    }
     if (written.length <= MAX_QUOTE) return `the value of ${written}`
     return nameLongCode(init) ?? 'the value of the right side'
 }
@@ -512,23 +519,61 @@ const readMade = (tools: Tools, moment: Moment): boolean => {
     const parts: (ESTree.Node | null)[] = expression.type === 'ArrayExpression' ? expression.elements : expression.properties
     note.sentence = parts.length === 0 ? `A new, empty ${word} is made.` : `A new ${word} is made: ${moment.valueText}.`
     note.sentence += describeSpread(expression, change.ref, memory, tools.src)
-    if (!made || parts.length > MAX_MADE_FLIGHTS || parts.some(part => part?.type === 'SpreadElement')) return true
+    if (!made || parts.length > MAX_MADE_FLIGHTS) return true
 
-    parts.forEach((part, position) => {
-        if (!part) return
-        let key: string | null = String(position)
-        let from = part as RangedNode
-        if (part.type === 'Property') {
-            const isPlain = part.kind === 'init' && !part.method && !part.computed
-            key = !isPlain ? null : part.key.type === 'Identifier' ? part.key.name : part.key.type === 'Literal' ? String(part.key.value) : null
-            from = part.value as RangedNode
-        }
-        if (key === null) return
-        const held = made.type === 'array' ? made.elements[position] : made.properties[key]
-        const row = findRow(memory, change.ref, key)
-        if (!row || !held || isFunctionValue(held, heap)) return
-        note.flights.push({ kind: 'write', ...show(held, memory), from: { layerId: frame.id, place: 'code', range: from.range }, to: row })
+    // What a `...` part copies: the object or array its code leads to, when that is known.
+    const sourceOf = (part: ESTree.Node | null) => {
+        if (part?.type !== 'SpreadElement') return undefined
+        const shown = frame.subs.get(rangeKey((part.argument as RangedNode).range))
+        const source = shown?.ref === undefined ? undefined : heap[shown.ref]
+        return source && shown?.ref !== undefined && source.type === made.type ? { ref: shown.ref, object: source } : undefined
+    }
+    const nameOfKey = (part: ESTree.Property) => {
+        const isPlain = part.kind === 'init' && !part.method && !part.computed
+        return !isPlain ? null : part.key.type === 'Identifier' ? part.key.name : part.key.type === 'Literal' ? String(part.key.value) : null
+    }
+    // A property that a later part writes again does not keep this value.
+    const isWrittenLater = (key: string, index: number) => parts.slice(index + 1).some(later => {
+        if (later?.type === 'Property') return nameOfKey(later) === key || later.computed
+        const source = sourceOf(later)
+        return later?.type === 'SpreadElement' && (!source || source.object.type !== 'object' || key in source.object.properties)
     })
+
+    // Each value flies into its row: from the code, or from the row a `...` copies it from.
+    const flights: typeof note.flights = []
+    let position = 0
+    for (const [index, part] of parts.entries()) {
+        if (!part) {
+            position += 1
+            continue
+        }
+        if (part.type === 'SpreadElement') {
+            const source = sourceOf(part)
+            // a text or a Set between the items: the places after it are not known from the code
+            if (!source) {
+                if (made.type === 'array') break
+                continue
+            }
+            const keys = source.object.type === 'array' ? source.object.elements.map((_, place) => String(place)) : listRowKeys(source.object)
+            for (const [place, key] of keys.entries()) {
+                const target = made.type === 'array' ? String(position + place) : key
+                const held = made.type === 'array' ? made.elements[position + place] : made.properties[key]
+                const [from, to] = [findRow(memory, source.ref, key), findRow(memory, change.ref, target)]
+                if (from && to && held && !isWrittenLater(key, index)) flights.push({ kind: 'write', ...show(held, memory), from, to })
+            }
+            position += keys.length
+            continue
+        }
+        const key = part.type === 'Property' ? nameOfKey(part) : String(position)
+        const from = (part.type === 'Property' ? part.value : part) as RangedNode
+        position += 1
+        if (key === null || (made.type !== 'array' && isWrittenLater(key, index))) continue
+        const held = made.type === 'array' ? made.elements[Number(key)] : made.properties[key]
+        const row = findRow(memory, change.ref, key)
+        if (!row || !held || isFunctionValue(held, heap)) continue
+        flights.push({ kind: 'write', ...show(held, memory), from: { layerId: frame.id, place: 'code', range: from.range }, to: row })
+    }
+    if (flights.length <= MAX_MADE_FLIGHTS) note.flights.push(...flights)
     return true
 }
 
@@ -665,7 +710,7 @@ const readChoice = (tools: Tools, moment: Moment) => {
     const { tests, src, code } = tools
     const { step, frame, value, note } = moment
     const choice = tests.get(step.node as ESTree.Node)
-    if (!choice || !value || step.bubbleUp) return
+    if (!choice || !value || step.bubbleUp === 'throw') return
     const isYes = isTaken(value)
     const isPlain = value.type === 'primitive' && typeof value.value === 'boolean'
     const passed = (isYes ? choice.alternate : choice.consequent) as RangedNode | null | undefined
@@ -687,7 +732,7 @@ const readChoice = (tools: Tools, moment: Moment) => {
 const readLeftSide = (tools: Tools, moment: Moment) => {
     const { step, frame, value, note } = moment
     const logic = tools.deciders.lefts.get(step.node as ESTree.Node)
-    if (!logic || !value || step.bubbleUp) return
+    if (!logic || !value || step.bubbleUp === 'throw') return
     const isYes = isTaken(value)
     const isEmpty = value.type === 'primitive' && (value.value === null || value.value === undefined)
     const isDecided = logic.operator === '&&' ? !isYes : logic.operator === '||' ? isYes : !isEmpty
@@ -706,7 +751,7 @@ const readCase = (tools: Tools, moment: Moment) => {
     const { step, frame, node, value, note } = moment
     const found = tools.deciders.cases.get(step.node as ESTree.Node)
     const asked = found && frame.subs.get(rangeKey((found.statement.discriminant as RangedNode).range))
-    if (!found || !asked || !value || step.bubbleUp) return
+    if (!found || !asked || !value || step.bubbleUp === 'throw') return
     const shown = tools.show(value, moment.memory)
     const isMatch = shown.type === asked.type && shown.text === asked.text && shown.ref === asked.ref && shown.text !== 'NaN'
     // The value of the case stays as written: the code of a switch is not an equation to solve.
@@ -755,7 +800,7 @@ const readLoopTest = (tools: Tools, moment: Moment) => {
     const loop = tools.heads.get(step.node as ESTree.Node)
     const isTest = loop && (loop.type === 'ForStatement' || loop.type === 'WhileStatement' || loop.type === 'DoWhileStatement') && loop.test === (step.node as ESTree.Node)
     const entry = [...(frame.loops ?? [])].reverse().find(item => item.node === loop)
-    if (!isTest || !entry || !value || step.bubbleUp) return
+    if (!isTest || !entry || !value || step.bubbleUp === 'throw') return
     const isYes = isTaken(value)
     const counts = value.type === 'primitive' && typeof value.value === 'boolean' ? '' : ` That counts as ${isYes}.`
     if (isYes) {
@@ -947,6 +992,9 @@ const readValue: Reader = (tools, moment) => {
             ? `Back in ${nameOf(frame)}: ${before} is done. It gives nothing back.`
             : bare.missedNew ? `${before} gives undefined: without new, no object is made.`
                 : `${before} gives undefined, because ${bare.name} has no return.`
+    } else if (expression.type === 'CallExpression' && expression.callee.type === 'Super') {
+        // super(...) on a line of its own gives no answer the line uses: it filled the new object.
+        note.sentence = `Back in ${nameOf(frame)}: ${before} is done. From here on, this is the new object: ${moment.valueText}.`
     } else if (isCall || gotten) {
         note.sentence = `Back in ${nameOf(frame)}: ${before} is replaced by its answer, ${moment.valueText}.`
     } else if (wasSet) {
@@ -1012,6 +1060,10 @@ const readValue: Reader = (tools, moment) => {
         note.sentence = object?.type === 'array' && /^\d+$/.test(String(property))
             ? `${name} is taken out. Place ${property} stays, empty: the array keeps its length, ${object.elements.length}.`
             : `${name} is taken out of the object.`
+        // Another name that leads to the object loses the property too.
+        if (expression.argument.type === 'MemberExpression' && expression.argument.object.type !== 'Super') {
+            note.sentence += describeSharedChange(ref, memory, expression.argument.object, src)
+        }
     } else if (expression.type === 'ThisExpression' && value?.type === 'reference' && heap[value.ref]?.wraps !== undefined) {
         // A function that is not strict gets a plain value as an object: kind.call("hi").
         note.sentence = `this is ${moment.valueText}, an object that holds ${formatValue({ type: 'primitive', value: heap[value.ref].wraps }, heap)}.`

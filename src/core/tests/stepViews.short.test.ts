@@ -13,7 +13,7 @@ describe('sentences about long code', () => {
         expect(sentencesOf('const points = 2\nconst users = [{\n  name: "Ana",\n  city: "Lisbon",\n  job: "teacher",\n  points: points * 2\n}]')).toContain('Work out this object.')
         expect(sentences).toContain('Next: put this array in days.')
         // short code is quoted as before
-        expect(sentencesOf('const point = { x: 1 }')).toContain('Next: put the value of { x: 1 } in point.')
+        expect(sentencesOf('const point = { x: 1 }')).toContain('Next: put the object { x: 1 } in point.')
     })
 
     it('says a value that is written as it is without "the value of"', () => {

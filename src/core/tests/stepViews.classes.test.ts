@@ -67,6 +67,16 @@ describe('the sentences of a class', () => {
             'this is { name: "Ana", hi: function }.',
         ])
     })
+
+    it('says so for an object that is the answer of a call, and has no name', () => {
+        const all = sentencesOf('class Pet {\n  eat() {\n    return this\n  }\n  nap() {\n    return this\n  }\n}\nconst rex = new Pet()\nrex.eat().nap()')
+        expect(all).toContain('this is the object that rex.eat() gave back: nap was called on it.')
+    })
+
+    it('says that super has made this the new object', () => {
+        const all = sentencesOf('class A {\n  constructor(x) {\n    this.x = x\n  }\n}\nclass B extends A {\n  constructor() {\n    super(1)\n    this.y = 2\n  }\n}\nnew B()')
+        expect(all).toContain('Back in new B(): super(1) is done. From here on, this is the new object: { x: 1 }.')
+    })
 })
 
 describe('an object in a sentence', () => {

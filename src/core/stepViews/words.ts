@@ -37,6 +37,14 @@ const explainBinary = (operator: string, left: string, right: string, value: str
         const what = a.type === b.type && a.type !== 'promise' ? `${a.type}s` : 'objects'
         return `two different ${what}, even if they look the same`
     }
+    // `cat === same`, where both names lead to one object: equal because it is the same one.
+    if ((isStrict || isLoose) && a.ref !== undefined && a.ref === b.ref && HELD.includes(a.type)) {
+        return `both link to the same ${a.type}`
+    }
+    // `"age" in cat`: the question is whether the object has that property.
+    if (operator === 'in' && a.type === 'string' && b.type === 'object' && /^["'`]/.test(left) && !/\s/.test(right)) {
+        return `${right} has ${value === 'true' ? 'a' : 'no'} property named ${left}`
+    }
     if (isStrict && a.type !== b.type && !HELD.includes(a.type) && !HELD.includes(b.type)) {
         return `${TYPE_WORDS[a.type]} is never === ${TYPE_WORDS[b.type]}`
     }
@@ -152,6 +160,9 @@ const NATIVE_WORDS: Record<string, (code: string, value: string) => string | nul
     'Boolean': describeWrapper,
     'Object': describeWrapper,
     'structuredClone': (code, value) => `${code} makes a full copy: ${value}. The copy shares nothing with the first one.`,
+    'Object.keys': (code, value) => `${code} makes a new array of the property names: ${value}.`,
+    'Object.values': (code, value) => `${code} makes a new array of the values: ${value}.`,
+    'Object.entries': code => `${code} makes a new array of pairs: each pair is a property name and its value.`,
     'Object.freeze': code => `${code} freezes the object: from now on its properties cannot change.`,
     'Object.seal': code => `${code} seals the object: no property can be added or removed, but values can still change.`,
     'Object.preventExtensions': code => `${code} closes the object: no new property can be added.`,

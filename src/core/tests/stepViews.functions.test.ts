@@ -98,9 +98,9 @@ describe('a function that is made where it is used', () => {
         expect(sentences).toContain('This function is made. Its code does not run yet.')
     })
 
-    it('is looked at, not worked out, when it is an input', () => {
+    it('is made in one step when it is an input', () => {
         const sentences = sentencesOf('const list = [1, 2].map(n => n + 1)\n')
-        expect(sentences).toContain('Look at the function n => n + 1.')
+        expect(sentences).not.toContain('Look at the function n => n + 1.')
         expect(sentences).toContain('A new function is made: n => n + 1. Its code does not run yet.')
     })
 

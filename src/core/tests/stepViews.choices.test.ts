@@ -23,6 +23,18 @@ describe('the side of an if that does not run', () => {
         expect(steps[end + 1].skipped).toEqual([])
     })
 
+    it('is known when the test is a call that returned', () => {
+        const code = 'function isBig(n) {\n  return n > 5\n}\nif (isBig(3)) {\n  console.log("big")\n} else {\n  console.log("small")\n}\n'
+        const [test] = at(code, 'Back in the main program')
+        expect(test.sentence).toBe('Back in the main program: isBig(3) is replaced by its answer, false. Skip to the else.')
+        expect(test.skipped).toEqual(['{\n  console.log("big")\n}'])
+        const sentences = viewsOf('function isBig(n) {\n  return n > 5\n}\nlet n = 7\nwhile (isBig(n)) n--\nconst kind = isBig(9) ? "b" : "s"\nconst both = isBig(9) && isBig(1)\n').map(view => view.sentence)
+        expect(sentences).toContain('Back in the main program: isBig(7) is replaced by its answer, true. Round 1 starts.')
+        expect(sentences).toContain('Back in the main program: isBig(5) is replaced by its answer, false. The loop ends after 2 rounds.')
+        expect(sentences).toContain('Back in the main program: isBig(9) is replaced by its answer, true. The ? picks "b".')
+        expect(sentences).toContain('Back in the main program: isBig(9) is replaced by its answer, true. So the && goes on to the right side.')
+    })
+
     it('is the code inside the if when the test is false', () => {
         const code = 'let n = 1\nif (n > 3) {\n  n = 9\n}\nn\n'
         const [test] = at(code, 'Is 1 greater than 3?')

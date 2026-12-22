@@ -232,7 +232,7 @@ const LINE_STARTS = ['CallExpression', 'AssignmentExpression', 'UpdateExpression
 // it says what they are about to do.
 const VALUE_STARTS = [
     'BinaryExpression', 'LogicalExpression', 'UnaryExpression', 'CallExpression', 'NewExpression', 'ObjectExpression', 'ArrayExpression',
-    'TemplateLiteral', 'TaggedTemplateExpression', 'MemberExpression', 'ArrowFunctionExpression', 'FunctionExpression',
+    'TemplateLiteral', 'TaggedTemplateExpression', 'MemberExpression',
 ]
 
 // The ways to declare a variable that make it a property of the global object, in the main program.
@@ -800,11 +800,13 @@ class Simulator {
     }
 
     // False when the step of a line already says that this expression starts: then it gets no step.
-    addEvaluatingStep(astNode: ESTree.BaseNode): boolean {
+    // `isQuiet`: the expression has nothing to work out first, so its end step says it all.
+    addEvaluatingStep(astNode: ESTree.BaseNode, isQuiet = false): boolean {
         if (astNode === this.lineStart) {
             this.lineStart = undefined
             return false
         }
+        if (isQuiet) return false
         this.addStep(astNode, EXEC_STEP_TYPE.EVALUATING)
         return true
     }
