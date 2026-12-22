@@ -864,6 +864,91 @@ while (water > 0) {
     },
 }
 
+const BREAK: Lesson = {
+    id: 'break',
+    title: 'Stop the loop early',
+    summary: 'Leave a loop with break as soon as you have your answer.',
+    words: ['break', 'search'],
+    code: `let found = 0
+let checks = 0
+for (let n = 1; n <= 10; n++) {
+  if (n * n > 10) {
+    found = n
+    break
+  }
+  checks = checks + 1
+}
+let square = found * found
+`,
+    beats: [
+        {
+            at: 'start',
+            say: 'This program **searches**. It looks for the first number that gives more than 10 when you multiply it by itself. The loop is written to try the numbers from 1 to 10.',
+        },
+        {
+            at: { on: 'if (n * n > 10) {' },
+            say: 'Round 1: `n` is 1, and 1 times 1 is only 1. So the `if` block will be skipped, and `checks` will count one number that did not fit.',
+            question: {
+                kind: 'choice',
+                ask: 'In which round will the `if` block run for the first time?',
+                choices: ['In round 3', 'In round 4', 'In round 10'],
+                inWords: true,
+                answer: 'In round 4',
+                why: '3 times 3 is 9: not enough. 4 times 4 is 16, and that is more than 10. So rounds 1 to 3 skip the block, and round 4 runs it.',
+                proof: { variable: 'found', value: '4' },
+            },
+        },
+        {
+            at: { on: 'found = n', step: 'evaluated' },
+            say: 'Round 4: `found` holds 4 now. The search has its answer. The next line is a new word: `break`.',
+            question: {
+                kind: 'choice',
+                ask: 'What will the computer do after `break`?',
+                choices: ['Add 1 to checks', 'Start round 5', 'Run the line after the loop'],
+                inWords: true,
+                answer: 'Run the line after the loop',
+                why: '`break` leaves the **whole loop** at once, not only the `if` around it. The rest of the round is skipped, and no new round starts. The computer goes on with the line after the loop.',
+            },
+        },
+        {
+            at: { on: 'let square = found * found' },
+            say: 'The loop ended in round 4 of 10. Look at `checks`: it holds 3, not 4. The line that counts was skipped in round 4, because `break` came first.',
+            question: {
+                kind: 'choice',
+                ask: 'What if the `if` asked for more than 200? What would `found` hold at the end?',
+                choices: ['0', '10', '15'],
+                answer: '0',
+                why: 'No number up to 10 gives more than 200. Then `break` never runs. The loop ends by its own test after round 10, and `found` keeps its first value: 0.',
+            },
+        },
+        {
+            at: 'end',
+            say: 'Use `break` when you search: stop as soon as you have what you came for. The rounds you skip are work the computer does not have to do.',
+        },
+    ],
+    learned: [
+        '`break` ends a loop at once.',
+        'It leaves the whole loop, not only the `if` around it.',
+        'The rest of the round is skipped, and no new round starts.',
+        'If its `if` is never true, `break` never runs and the loop ends by its own test.',
+    ],
+    challenge: {
+        task: 'The loop adds 1, then 2, then 3 and so on. Stop it as soon as `total` is 10 or more.',
+        hint: 'The test must be true when `total` holds 10 or more. The sign for that is `>=`.',
+        goal: { variable: 'total', equals: '10' },
+        template: `let total = 0
+for (let n = 1; n <= 20; n++) {
+  total = total + n
+  if (___) {
+    break
+  }
+}
+`,
+        tiles: ['n', '<', 'total', '20', '>=', '10'],
+        answer: ['total', '>=', '10'],
+    },
+}
+
 const FUNCTIONS: Lesson = {
     id: 'functions',
     title: 'Teach the computer a trick',
@@ -2145,7 +2230,7 @@ let result = fib(___)
 // The path is cut into units: a few lessons that build one idea, each on the one before.
 export const UNITS: Unit[] = [
     { id: 'values', title: 'Values and memory', summary: 'Boxes with names, and what goes in them.', lessons: [VARIABLES, MATH, TEXT, COPIES, ERRORS], reading: VALUES_READING, puzzle: VALUES_PUZZLE, bug: VALUES_BUG, project: VALUES_PROJECT },
-    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, CHAINS, LOOPS, REMAINDER, WHILE], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
+    { id: 'flow', title: 'Decisions and loops', summary: 'Code that picks a way, and code that repeats.', lessons: [DECISIONS, LOGIC, CHAINS, LOOPS, REMAINDER, WHILE, BREAK], reading: FLOW_READING, puzzle: FLOW_PUZZLE, bug: FLOW_BUG, project: FLOW_PROJECT },
     { id: 'functions', title: 'Functions', summary: 'Recipes with a name, and the memory of a call.', lessons: [FUNCTIONS, SCOPE], reading: FUNCTIONS_READING, puzzle: FUNCTIONS_PUZZLE, bug: FUNCTIONS_BUG, project: FUNCTIONS_PROJECT },
     { id: 'data', title: 'Lists and objects', summary: 'Many values under one name.', lessons: [LISTS, EACH, STRINGS, OBJECTS, RECORDS, NOTHING], reading: DATA_READING, puzzle: DATA_PUZZLE, bug: DATA_BUG, project: DATA_PROJECT },
     { id: 'modern', title: 'Modern JavaScript', summary: 'Locked boxes, text with holes, short functions, and new lists from old ones.', lessons: [CONST, TEMPLATES, ARROWS, MAP], reading: MODERN_READING, puzzle: MODERN_PUZZLE, bug: MODERN_BUG, project: MODERN_PROJECT },
