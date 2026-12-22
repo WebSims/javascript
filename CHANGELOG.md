@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.167.0 (2026-12-22)
+
+The items a splice takes out keep their rows for one step and fly into the new array.
+
+### New
+
+- **stage:** items a splice takes out fly into the new array (2261207)
+
 ## 2.166.0 (2026-12-22)
 
 Plain words typed as code, like Hello world, get an answer that shows how to print them with console.log.
