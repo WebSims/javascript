@@ -3,6 +3,7 @@ import { JSValue } from '@/core/types'
 import { MAX_QUOTE, RangedNode, rangeKey } from '@/core/stepViews/code'
 import { findRow } from '@/core/stepViews/memory'
 import { Moment, Tools } from '@/core/stepViews/reading'
+import { say } from '@/core/stepViews/level'
 import { formatHeld, isFunctionValue, isSameValue } from '@/core/stepViews/values'
 import { listAll, namePlaces } from '@/core/stepViews/words'
 
@@ -19,7 +20,7 @@ const MAX_FLIGHTS = 4
 // Longer than this, the values are counted, not spelled out.
 const MAX_ITEMS_TEXT = 40
 
-const countItems = (count: number) => count === 1 ? '1 item' : `${count} items`
+const countItems = (count: number) => say(count === 1 ? '1 item' : `${count} items`, count === 1 ? '1 element' : `${count} elements`)
 
 // A whole number given to the call, like the 1 of `list.splice(1, 2)`. null when it is not known.
 const readNumber = (argument: ESTree.Node | undefined, { src }: Tools, { frame }: Moment): number | null => {
@@ -30,7 +31,7 @@ const readNumber = (argument: ESTree.Node | undefined, { src }: Tools, { frame }
 
 // Returns false when the step is not such a change. `hint` is what the sentence of a sort has to
 // add, see hints.ts.
-export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallExpression, written: string, isAlone: boolean, hint: string): boolean => {
+export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallExpression, _written: string, isAlone: boolean, hint: string): boolean => {
     const { src, show } = tools
     const { step, before, frame, memory, heap, value, valueText, note } = moment
     const name = step.nativeCall ?? ''
@@ -47,12 +48,13 @@ export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallE
     // An array that has no name, like `[3, 1].sort()`, is not spelled out twice.
     const isNamed = callee.object.type === 'Identifier' || callee.object.type === 'MemberExpression' || callee.object.type === 'ThisExpression'
     const owner = isNamed && ownerCode.length <= MAX_QUOTE / 2 ? ownerCode : 'the array'
-    const does = written.length <= MAX_QUOTE ? written : method
+    // The sentence names the method, not the call as written: the line shows that.
+    const does = method
     const was = old.elements.length
     const now = array.elements.length
     const sayItems = (items: JSValue[]) => {
         const text = listAll(items.map(item => formatHeld(item, heap)))
-        return text.length <= MAX_ITEMS_TEXT ? text : items.length === 1 ? 'the new item' : `${items.length} new items`
+        return text.length <= MAX_ITEMS_TEXT ? text : items.length === 1 ? say('the new item', 'the new element') : say(`${items.length} new items`, `${items.length} new elements`)
     }
     // The values that went in fly from where the code gives them to their rows.
     const fly = (items: JSValue[], from: number) => {
@@ -65,7 +67,8 @@ export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallE
         })
     }
     // What a sort or a reverse adds: the array has no copy. An array without a name shows how it is now.
-    const sameArray = !isNamed ? `: ${valueText}.` : isAlone ? '. No new array is made.' : '. It gives back the same array, not a copy.'
+    const sameArray = !isNamed ? `: ${valueText}.` : isAlone ? say('. No new array is made.', '. No new array is created.')
+        : say('. It gives back the same array, not a copy.', '. It returns a reference to the same array, not a copy.')
 
     switch (method) {
         case 'push':
@@ -73,8 +76,12 @@ export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallE
             if (now <= was) return false
             const isPush = method === 'push'
             const added = isPush ? array.elements.slice(was) : array.elements.slice(0, now - was)
-            const after = isAlone ? `It now has ${countItems(now)}.` : `It gives back the new length, ${valueText}, not the array.`
-            note.sentence = `${does} adds ${sayItems(added)} to the ${isPush ? 'end' : 'start'} of ${owner}. ${after}`
+            const after = isAlone ? say(`It now has ${countItems(now)}.`, `Its length is now ${now}.`)
+                : say(`It gives back the new length, ${valueText}, not the array.`, `It returns the new length, ${valueText}, not the array.`)
+            note.sentence = say(
+                `${does} adds ${sayItems(added)} to the ${isPush ? 'end' : 'start'} of ${owner}. ${after}`,
+                `${does} ${isPush ? 'appends' : 'prepends'} ${sayItems(added)} to ${owner}, mutating it in place. ${after}`,
+            )
             fly(added, isPush ? was : 0)
             return true
         }
@@ -82,7 +89,10 @@ export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallE
         case 'shift': {
             const side = method === 'pop' ? 'last' : 'first'
             if (was === 0) {
-                note.sentence = `${isNamed ? owner : 'The array'} is empty, so ${method}() takes nothing out. It gives back undefined.`
+                note.sentence = say(
+                    `${isNamed ? owner : 'The array'} is empty, so ${method} takes nothing out. It gives back undefined.`,
+                    `${isNamed ? owner : 'The array'} has no elements, so ${method} removes nothing and returns undefined.`,
+                )
                 return true
             }
             if (now !== was - 1) return false
@@ -97,18 +107,24 @@ export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallE
                 }
             }
             if (!isAlone) {
-                note.sentence = `${does} takes the ${side} item out of ${owner} and gives it back${isShort ? `: ${valueText}` : ''}.`
+                note.sentence = say(
+                    `${does} takes the ${side} item out of ${owner} and gives it back${isShort ? `: ${valueText}` : ''}.`,
+                    `${does} removes the ${side} element of ${owner} and returns it${isShort ? `: ${valueText}` : ''}.`,
+                )
                 return true
             }
-            const left = now === 0 ? `${owner} is empty now.` : `${countItems(now)} ${now === 1 ? 'is' : 'are'} left.`
-            note.sentence = `${does} takes the ${side} item${isShort ? `, ${valueText},` : ''} out of ${owner}. ${left}`
+            const left = say(now === 0 ? `${owner} is empty now.` : `${countItems(now)} ${now === 1 ? 'is' : 'are'} left.`, `Its length is now ${now}.`)
+            note.sentence = say(
+                `${does} takes the ${side} item${isShort ? `, ${valueText},` : ''} out of ${owner}. ${left}`,
+                `${does} removes the ${side} element${isShort ? `, ${valueText},` : ''} from ${owner}. ${left}`,
+            )
             return true
         }
         case 'sort':
-            note.sentence = `${does} puts the items of ${owner} in order${hint || sameArray}`
+            note.sentence = say(`${does} puts the items of ${owner} in order${hint || sameArray}`, `${does} reorders ${owner} in place${hint || sameArray}`)
             return true
         case 'reverse':
-            note.sentence = `${does} turns the order of ${owner} around${sameArray}`
+            note.sentence = say(`${does} turns the order of ${owner} around${sameArray}`, `${does} reverses ${owner} in place${sameArray}`)
             return true
         case 'splice': {
             const taken = value?.type === 'reference' ? heap[value.ref] : undefined
@@ -122,13 +138,19 @@ export const readArrayChange = (tools: Tools, moment: Moment, call: ESTree.CallE
             const where = start === null ? '' : ` at ${namePlaces(start, start + removed - 1)}`
             // `splice(-2)` counts from the end: "place 3" would come from nowhere
             const fromEnd = given !== null && given < 0 && start !== null && removed > 0 && start + removed === was
-            const takes = start === null ? `takes ${countItems(removed)} out of ${owner}`
-                : fromEnd ? `takes the last ${removed === 1 ? 'item' : `${removed} items`} out of ${owner}`
-                    : `takes the ${removed === 1 ? 'item' : 'items'}${where} out of ${owner}`
-            const back = isAlone || removed === 0 ? '' : ` It gives back what it took out, as a new array: ${valueText}.`
-            if (inserted === 0) note.sentence = `${does} ${takes}.${back}`
-            else if (removed === 0) note.sentence = `${does} puts ${items} into ${owner}${start === null ? '' : ` at place ${start}`}.`
-            else note.sentence = `${does} ${takes} and puts ${items} ${start === null ? 'in' : 'there'}.${back}`
+            const item = say('item', 'element')
+            const plural = say('items', 'elements')
+            const takes = say(start === null ? `takes ${countItems(removed)} out of ${owner}`
+                : fromEnd ? `takes the last ${removed === 1 ? item : `${removed} ${plural}`} out of ${owner}`
+                    : `takes the ${removed === 1 ? item : plural}${where} out of ${owner}`,
+            start === null ? `removes ${countItems(removed)} from ${owner}`
+                : fromEnd ? `removes the last ${removed === 1 ? item : `${removed} ${plural}`} from ${owner}`
+                    : `removes the ${removed === 1 ? item : plural}${where} from ${owner}`)
+            const back = isAlone || removed === 0 ? '' : say(` It gives back what it took out, as a new array: ${valueText}.`, ` It returns the removed ${plural} in a new array: ${valueText}.`)
+            const at = start === null ? '' : say(` at place ${start}`, ` at index ${start}`)
+            if (inserted === 0) note.sentence = `${does} ${takes}${say('', ', in place')}.${back}`
+            else if (removed === 0) note.sentence = say(`${does} puts ${items} into ${owner}${at}.`, `${does} inserts ${items} into ${owner}${at}, in place.`)
+            else note.sentence = say(`${does} ${takes} and puts ${items} ${start === null ? 'in' : 'there'}.${back}`, `${does} ${takes} and inserts ${items} in their place.${back}`)
             if (start !== null) fly(added, start)
             // Items that only leave keep their rows for this step, and fly into the new array
             // when the line keeps it.

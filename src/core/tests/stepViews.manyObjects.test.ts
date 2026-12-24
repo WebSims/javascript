@@ -91,7 +91,7 @@ describe('a loop that makes 40 objects', () => {
     })
 
     it('draws the object that is made and the array it goes into', () => {
-        const view = views.find(item => item.sentence.startsWith('users.push(object) adds') && item.sentence.includes('user25'))
+        const view = views.find(item => item.sentence.startsWith('push adds') && item.sentence.includes('user25'))
         expect(view && cardsOf(view)).toEqual(['array', '+24', '24', '25'])
     })
 

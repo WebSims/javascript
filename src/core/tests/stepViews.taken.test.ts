@@ -22,7 +22,7 @@ const rowsAt = (code: string) => viewsOf(code).map(view => {
 
 describe('the item a pop takes out', () => {
     const steps = rowsAt('const nums = [1, 9, 10]\nconst last = nums.pop()\nconsole.log(last)\n')
-    const pop = steps.findIndex(step => step.sentence.startsWith('nums.pop() takes the last item out'))
+    const pop = steps.findIndex(step => step.sentence.startsWith('pop takes the last item out'))
 
     it('keeps its row for the step that takes it out, marked as leaving', () => {
         expect(steps[pop].rows).toEqual(['0: 1', '1: 9', '2: 10'])
@@ -43,7 +43,7 @@ describe('the item a pop takes out', () => {
 
 describe('the item a shift takes out', () => {
     const steps = rowsAt('const nums = [1, 9, 10]\nconst first = nums.shift()\n')
-    const shift = steps.findIndex(step => step.sentence.startsWith('nums.shift() takes the first item out'))
+    const shift = steps.findIndex(step => step.sentence.startsWith('shift takes the first item out'))
 
     it('is the first row, and the others keep their places for that step', () => {
         expect(steps[shift].rows).toEqual(['0: 1', '1: 9', '2: 10'])
@@ -59,14 +59,14 @@ describe('the item a shift takes out', () => {
 describe('an item that is taken out', () => {
     it('leaves without a flight when nothing uses it', () => {
         const steps = rowsAt('const nums = [1, 9]\nnums.pop()\n')
-        const pop = steps.find(step => step.sentence.startsWith('nums.pop() takes the last item, 9, out of nums.'))
+        const pop = steps.find(step => step.sentence.startsWith('pop takes the last item, 9, out of nums.'))
         expect(pop?.leaving).toEqual(['1'])
         expect(pop?.flights).toEqual([])
     })
 
     it('shows the last item of an array before the array is empty', () => {
         const steps = rowsAt('const nums = [7]\nconst only = nums.pop()\n')
-        const pop = steps.findIndex(step => step.sentence.startsWith('nums.pop() takes the last item out'))
+        const pop = steps.findIndex(step => step.sentence.startsWith('pop takes the last item out'))
         expect(steps[pop].rows).toEqual(['0: 7'])
         expect(steps[pop].leaving).toEqual(['0'])
         expect(steps[pop + 1].rows).toEqual([])
@@ -93,7 +93,7 @@ describe('an item that is taken out', () => {
 // Every array on the stage at the step of the first splice.
 const spliceOf = (code: string) => {
     const views = viewsOf(code)
-    const at = views.findIndex(view => view.sentence.includes('.splice(') && !view.sentence.startsWith('Next:'))
+    const at = views.findIndex(view => view.sentence.startsWith('splice '))
     const arrays = (index: number) => views[index].objects.filter(object => object.type === 'array').map(array => ({
         ref: array.ref,
         from: array.from,
@@ -131,16 +131,16 @@ describe('the items a splice takes out', () => {
 
     it('do not fly when the line does not keep the new array', () => {
         const alone = spliceOf('const list = [10, 20, 30]\nlist.splice(0, 1)\nconsole.log(list)\n')
-        expect(alone.sentence).toBe('list.splice(0, 1) takes the item at place 0 out of list.')
+        expect(alone.sentence).toBe('splice takes the item at place 0 out of list.')
         expect(alone.arrays[0].leaving).toEqual(['0'])
         expect(alone.flights).toEqual([])
     })
 
     it('counts from the end in the words too', () => {
         expect(spliceOf('const list = [10, 20, 30]\nconst last = list.splice(-1)\n').sentence)
-            .toBe('list.splice(-1) takes the last item out of list. It gives back what it took out, as a new array: [30].')
+            .toBe('splice takes the last item out of list. It gives back what it took out, as a new array: [30].')
         const two = spliceOf('const list = [10, 20, 30]\nconst end = list.splice(-2)\n')
-        expect(two.sentence).toBe('list.splice(-2) takes the last 2 items out of list. It gives back what it took out, as a new array: [20, 30].')
+        expect(two.sentence).toBe('splice takes the last 2 items out of list. It gives back what it took out, as a new array: [20, 30].')
         expect(two.arrays[0].leaving).toEqual(['1', '2'])
     })
 

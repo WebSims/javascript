@@ -152,27 +152,27 @@ describe('an operator between two types', () => {
 describe('a built-in whose answer is not what the code seems to ask for', () => {
     it('says that sort compares numbers as texts, and how to sort them as numbers', () => {
         const sentences = sentencesOf('const a = [10, 9, 1]\na.sort()\nconst b = [1, 5, 10].toSorted()\n')
-        expect(sentences).toContain('a.sort() puts the items of a in order: sort compares as texts, so 10 comes before 9. Write sort((a, b) => a - b).')
-        expect(sentences).toContain('[1, 5, 10].toSorted() is [1, 10, 5]: toSorted compares as texts, so 10 comes before 5. Write toSorted((a, b) => a - b).')
+        expect(sentences).toContain('sort puts the items of a in order: it compares the items as texts, so 10 comes before 9. Write sort((a, b) => a - b).')
+        expect(sentences).toContain('[1, 5, 10].toSorted() is [1, 10, 5]: it compares the items as texts, so 10 comes before 5. Write toSorted((a, b) => a - b).')
     })
 
     it('says nothing more for a sort that came out right, for texts, or with a function', () => {
         const sentences = sentencesOf('const a = [3, 1, 2].sort()\nconst b = ["b", "a"].sort()\nconst c = [10, 9, 1].sort((x, y) => x - y)\nconst d = [10, "9", 1].sort()\n')
-        expect(sentences).toContain('[3, 1, 2].sort() puts the items of the array in order: [1, 2, 3].')
-        expect(sentences).toContain('["b", "a"].sort() puts the items of the array in order: ["a", "b"].')
+        expect(sentences).toContain('sort puts the items of the array in order: [1, 2, 3].')
+        expect(sentences).toContain('sort puts the items of the array in order: ["a", "b"].')
         expect(sentences.join(' ')).not.toContain('compares as texts')
     })
 
     it('says that push gives back the new length, where the line uses the answer', () => {
         const sentences = sentencesOf('const list = [1, 2, 3]\nconst more = list.push(4)\nconst size = list.unshift(0).length\n')
-        expect(sentences).toContain('list.push(4) adds 4 to the end of list. It gives back the new length, 4, not the array.')
-        expect(sentences).toContain('list.unshift(0) adds 0 to the start of list. It gives back the new length, 5, not the array.')
+        expect(sentences).toContain('push adds 4 to the end of list. It gives back the new length, 4, not the array.')
+        expect(sentences).toContain('unshift adds 0 to the start of list. It gives back the new length, 5, not the array.')
         expect(sentences).toContain('list.unshift(0).length is undefined: 5 is a number, and has no length.')
     })
 
     it('says how long the array is now for a push on a line of its own', () => {
         const sentences = sentencesOf('const list = [1]\nlist.push(2)\n')
-        expect(sentences).toContain('list.push(2) adds 2 to the end of list. It now has 2 items.')
+        expect(sentences).toContain('push adds 2 to the end of list. It now has 2 items.')
     })
 
     it('says that nothing keeps the new text of a method called on a line of its own', () => {
@@ -191,7 +191,7 @@ describe('a built-in whose answer is not what the code seems to ask for', () => 
         const sentences = sentencesOf('let name = "ana"\nname = name.toUpperCase()\nconst nums = [2, 1]\nconst rest = nums.slice(1)\nnums.reverse()\n')
         expect(sentences).toContain('"ana".toUpperCase() is "ANA": a new text in capital letters.')
         expect(sentences).toContain('nums.slice(1) is [1]: a new array with the items from place 1 to the end.')
-        expect(sentences).toContain('nums.reverse() turns the order of nums around. No new array is made.')
+        expect(sentences).toContain('reverse turns the order of nums around. No new array is made.')
         expect(sentences.join(' ')).not.toContain('nothing keeps it')
     })
 
@@ -461,7 +461,7 @@ describe('a test that asks something else than it seems to', () => {
 
     it('says what the second comparison of a chain compares', () => {
         const sentences = sentencesOf('const age = 30\nif (18 < age < 25) {\n  console.log("young")\n}\n')
-        expect(sentences).toContain('Is true less than 25? Yes: 18 < age is true by now, and true counts as 1. To check both, write 18 < age && age < 25. Run the code inside the if.')
+        expect(sentences).toContain('Is true less than 25? Yes: the first comparison is true by now, and true counts as 1. To check both, write 18 < age && age < 25. Run the code inside the if.')
         // a true or false that is compared on purpose gets no word
         expect(sentencesOf('const done = true\nconsole.log(done < 2)\n')).toContain('Is true less than 2? Yes, so it is true.')
     })
