@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.170.0 (2026-12-24)
+
+A switch in the header (in the menu on a phone) picks the words of the app: Beginner for plain words, Advanced for the words of JavaScript. The choice is kept on the device.
+
+### New
+
+- **level:** add the beginner and advanced switch for word levels (775aa3e)
+
 ## 2.169.1 (2026-12-22)
 
 The card of a function that a built-in calls says that the built-in waits for its answer, a do-while names its first round, and a join of one item says why the text between is missing.
