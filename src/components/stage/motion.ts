@@ -23,6 +23,8 @@ export const TIMING = {
     shock: 380,
     // an envelope of values opening just before it lands
     open: 140,
+    // the camera alone, when the player jumps further than one step: nothing else plays
+    jump: 300,
 }
 
 export const EASING = {

@@ -14,15 +14,21 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.170.0 (2026-12-24)
+## 2.171.0 (2026-12-24)
 
-Values on the canvas move like small objects: a laser beam reads them, envelopes carry them into a call, a glass tube takes an answer back, and a shockwave goes out where they land. New sounds play exactly backward, and the canvas glides after a drag.
+Drag the slider's glass knob to move through a step as slowly as you like; let go and it plays on to the nearest step. Jumps of more than one step move only the camera. The player has step buttons for each level, and the voice has play, pause, stop and again buttons beside the sentence.
 
 ### New
 
-- **stage:** written-out sounds that play exactly backward, new cues and a scrub tick (8b5af41)
-- **stage:** the canvas glides after a drag and slides with two fingers on a trackpad (13aa9d5)
-- **stage:** laser beams, envelopes, glass tubes, shockwaves and physical flights (6f00366)
+- **player:** seek inside a step while the knob is held, snap on release (d3656c3)
+
+## 2.170.0 (2026-12-24)
+
+A switch in the header (in the menu on a phone) picks the words of the app: Beginner for plain words, Advanced for the words of JavaScript. The choice is kept on the device.
+
+### New
+
+- **level:** add the beginner and advanced switch for word levels (775aa3e)
 
 ## 2.169.1 (2026-12-22)
 

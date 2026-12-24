@@ -7,6 +7,7 @@ import { useModeToggle } from '@/hooks/useModeToggle'
 import { MenuIcon, PlayIcon, CodeIcon } from 'lucide-react'
 import DesktopMenu from '@/layouts/components/DesktopMenu'
 import MobileMenu from '@/layouts/components/MobileMenu'
+import LevelSwitch from '@/layouts/components/LevelSwitch'
 import { getAppBuild, getAppVersion } from '@/lib/utils'
 import { getRunKeys, getRunKeysForAria } from '@/lib/keyboard'
 
@@ -66,6 +67,8 @@ const Header: React.FC<HeaderProps> = ({ actions, tools }) => {
             </div>
 
             <div className='flex items-center gap-2'>
+                {/* On a phone the level is in the menu: the header has no room. */}
+                {isDesktop && <LevelSwitch />}
                 {actions ?? <div className="flex items-center space-x-2">
                     {tools}
                     <Button

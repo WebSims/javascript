@@ -32,7 +32,7 @@ const StepStrip: React.FC<StepStripProps> = React.memo(({ steps, width }) => {
         })
     }, [steps, width])
 
-    return <canvas ref={canvasRef} aria-hidden='true' className='block h-full w-full [image-rendering:pixelated]' />
+    return <canvas ref={canvasRef} aria-hidden='true' className='block h-full w-full rounded-full [image-rendering:pixelated]' />
 })
 
 StepStrip.displayName = 'StepStrip'
