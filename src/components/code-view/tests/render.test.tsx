@@ -79,7 +79,7 @@ describe('code view', () => {
         const ast = parseCode(FIBONACCI)
         const html = renderToStaticMarkup(<CodeView code={FIBONACCI} node={ast} />)
         expect(html).toContain('data-label="Comparison"')
-        expect(html).toContain('data-cheat-sheet-id="st-flow-return"')
+        expect(html).toContain('data-cheat-sheet-id="st-end-value"')
         expect(html).not.toContain('UNKNOWN')
     })
 

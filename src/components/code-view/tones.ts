@@ -69,7 +69,7 @@ const PLAIN: Tone = {
     rail: 'border-slate-300',
 }
 
-// The group of a cheat sheet entry: 'exp' for 'exp-op-binary'.
+// The group of a cheat sheet entry: 'exp' for 'exp-read-var'.
 export const getGroup = (id: string | null | undefined): Group | null => {
     const group = id?.split('-')[0]
     return group === 'st' || group === 'exp' || group === 'data' ? group : null

@@ -24,12 +24,12 @@ export type Marked = {
 export const isSamePart = (a: PartRef | null | undefined, b: PartRef | null | undefined) =>
     Boolean(a && b && a.range[0] === b.range[0] && a.range[1] === b.range[1] && (!a.type || !b.type || a.type === b.type))
 
-// True for an entry and everything below it: 'exp-op' holds 'exp-op-binary'.
+// True for an entry and everything below it: 'exp-read' holds 'exp-read-var'.
 export const isUnder = (id: string, parent: string) => id === parent || id.startsWith(`${parent}-`)
 
-// Names only stand for an entry when they are one: a variable that is read or changed.
-// The name of a function or of an input belongs to the part around it.
-const NAME_ENTRIES = ['exp-read-var', 'exp-write-var', 'data-undefined']
+// Names only stand for an entry when they are one: a variable that is read.
+// The name of a function, of an input or of a variable that changes belongs to the part around it.
+const NAME_ENTRIES = ['exp-read-var', 'data-value-undefined']
 
 type Raw = {
     id: string
