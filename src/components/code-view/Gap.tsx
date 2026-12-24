@@ -1,7 +1,8 @@
 import React from 'react'
 import { cn } from '@/lib/utils'
-import { FOCUS_MARK, INK, useCode } from '@/components/code-view/context'
-import { Range, collapseSpaces, keyOf, splitByMark, tokenizeGap } from '@/components/code-view/source'
+import { FOCUS_MARK, useCode } from '@/components/code-view/context'
+import { Range, keyOf, splitByMark } from '@/components/code-view/source'
+import CodeText from '@/components/code/CodeText'
 
 type GapProps = {
     range: Range
@@ -17,11 +18,7 @@ const Gap: React.FC<GapProps> = ({ range }) => {
         <>
             {splitByMark(range, focus).map(piece => (
                 <span key={keyOf(piece.range)} className={cn(piece.isMarked && state && FOCUS_MARK[state.tone])}>
-                    {tokenizeGap(code.slice(piece.range[0], piece.range[1])).map((token, index) => (
-                        <span key={index} className={INK[token.kind]}>
-                            {token.kind === 'plain' ? collapseSpaces(token.text) : token.text}
-                        </span>
-                    ))}
+                    <CodeText code={code} range={piece.range} isCollapsed />
                 </span>
             ))}
         </>
