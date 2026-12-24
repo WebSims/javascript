@@ -14,11 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.176.0 (2026-12-24)
+## 2.175.1 (2026-12-24)
 
-### New
+The release builds the simulator package again: a merge had dropped its script. Nothing changes on screen.
 
-- **cheat-sheet:** ribbon words follow the beginner and advanced level (2fd6531c)
+### Fixes
+
+- **sim:** bring back the script that builds the package (9e6106d)
 
 ## 2.175.0 (2026-12-24)
 
