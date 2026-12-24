@@ -14,28 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.176.1 (2026-12-24)
+## 2.175.1 (2026-12-24)
 
-The seekbar names a step in beginner words too: "Line Done" in place of "Statement Executed". Advanced keeps the JavaScript names.
+The release builds the simulator package again: a merge had dropped its script. Nothing changes on screen.
 
 ### Fixes
 
-- **player:** name the steps in the words of the chosen level (3fe5512)
-
-## 2.176.0 (2026-12-24)
-
-The step sentences no longer read the code out: they say what happens. Beginner keeps plain words (memory, card, gives back). Advanced uses the words of JavaScript (scope, call stack, heap, hoisting, closure, evaluates to), and the stage names the main card Global, memory Scope and objects Heap.
-
-### New
-
-- **stage:** read step sentences in the words of the chosen level (3d0d59f)
-- **stage:** say calls, scopes and hoisting in the words of each level (6553420)
-- **stage:** say waits, queues, loop jumps and patterns in the words of each level (bb844a3)
-- **stage:** say the steps inside a card in beginner and advanced words without reading out code (2e2119c)
-- **stage:** say what a line and a part do in each level's words, without reading code out (96f1f52)
-- **stage:** say array methods, callbacks and built-in hints in the words of each level (1ad1c16)
-- **stage:** say classes and kept memory in the words of each level (0ceeab4)
-- **stage:** name the main card, memory and objects in the words of each level (152d786)
+- **sim:** bring back the script that builds the package (9e6106d)
 
 ## 2.175.0 (2026-12-24)
 
