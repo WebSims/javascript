@@ -58,7 +58,7 @@ export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const [pick, setPickState] = useState<Spot | null>(null)
     const [shown, setShown] = useState<Shown>(NOTHING_SHOWN)
     const [caret, setCaretState] = useState<Range | null>(null)
-    const [group, setGroup] = useState<Group>('st')
+    const [group, setGroup] = useState<Group>('data')
 
     // A spot in the code brings its group of the cheat sheet to the front.
     const showGroupOf = useCallback((spot: Spot | null) => {

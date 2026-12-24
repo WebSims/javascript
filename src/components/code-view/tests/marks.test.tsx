@@ -46,39 +46,50 @@ describe('parts that count for a cheat sheet entry', () => {
         expect(countEntries(code)).toEqual({
             'st-dec-func': 1,
             'st-cond-if': 1,
-            'st-flow-return': 2,
+            'st-end-value': 2,
             'st-dec-assign': 1,
-            'exp-op-binary': 4,
-            'exp-func': 3,
+            'exp-logic-compare': 1,
+            'exp-num-math': 3,
+            'exp-call-func': 3,
             'exp-read-var': 7,
-            'data-number': 4,
+            'data-value-number': 4,
         })
     })
 
     it('counts a declaration once, whatever stands inside it', () => {
-        expect(countEntries('let a = 1, b = 2')).toEqual({ 'st-dec-assign': 1, 'data-number': 2 })
+        expect(countEntries('let a = 1, b = 2')).toEqual({ 'st-dec-assign': 1, 'data-value-number': 2 })
         expect(countEntries('let a')).toEqual({ 'st-dec-var': 1 })
     })
 
     it('counts an object once and not its properties', () => {
         expect(countEntries('let user = { name: "Ada", pet: { name: "Tom" } }')).toEqual({
             'st-dec-assign': 1,
-            'data-object': 2,
-            'data-string': 2,
+            'exp-new-object': 2,
+            'data-value-string': 2,
         })
     })
 
     it('counts a call inside a call, and math inside math', () => {
         const counts = countEntries('add(add(1, 2), 3 * (4 + 5))')
-        expect(counts['exp-func']).toBe(2)
-        expect(counts['exp-op-binary']).toBe(2)
+        expect(counts['exp-call-func']).toBe(2)
+        expect(counts['exp-num-math']).toBe(2)
     })
 
     it('counts a change of a variable once, and reading a property once', () => {
         const counts = countEntries('count = user.age')
-        expect(counts['exp-write-var']).toBe(1)
-        expect(counts['exp-read-prop-static']).toBe(1)
+        expect(counts['exp-write-assign']).toBe(1)
+        expect(counts['exp-read-static']).toBe(1)
         expect(counts['exp-read-var']).toBe(1)
+    })
+
+    it('counts a change with an operator once, as that kind of change', () => {
+        expect(countEntries('total += 2')).toEqual({ 'st-exp-write': 1, 'exp-write-short': 1, 'data-value-number': 1 })
+        expect(countEntries('count++')).toEqual({ 'st-exp-write': 1, 'exp-write-update': 1 })
+    })
+
+    it('counts a ?. once, as what it reads or calls', () => {
+        expect(countEntries('let a = user?.name')).toEqual({ 'st-dec-assign': 1, 'exp-read-static': 1, 'exp-read-var': 1 })
+        expect(countEntries('user?.greet()')['st-exp-call']).toBe(1)
     })
 
     it('leaves out the names of a function and of its inputs', () => {
@@ -88,10 +99,10 @@ describe('parts that count for a cheat sheet entry', () => {
 
 describe('helpers', () => {
     it('knows which entries are below another', () => {
-        expect(isUnder('exp-op-binary', 'exp-op')).toBe(true)
-        expect(isUnder('exp-op', 'exp-op')).toBe(true)
-        expect(isUnder('exp-operation', 'exp-op')).toBe(false)
-        expect(isUnder('exp', 'exp-op')).toBe(false)
+        expect(isUnder('exp-read-var', 'exp-read')).toBe(true)
+        expect(isUnder('exp-read', 'exp-read')).toBe(true)
+        expect(isUnder('exp-reading', 'exp-read')).toBe(false)
+        expect(isUnder('exp', 'exp-read')).toBe(false)
     })
 
     it('tells parts apart that cover the same code', () => {
@@ -101,7 +112,7 @@ describe('helpers', () => {
     })
 
     it('finds the group of an entry', () => {
-        expect(getGroup('st-loop-for-of')).toBe('st')
+        expect(getGroup('st-loop-of')).toBe('st')
         expect(getGroup('data')).toBe('data')
         expect(getGroup(null)).toBeNull()
         expect(getGroup('other-thing')).toBeNull()

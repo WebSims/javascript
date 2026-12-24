@@ -1,4 +1,4 @@
-import React, { RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 
@@ -9,17 +9,16 @@ import { useLevel } from '@/hooks/useLevel'
 import CodeText from '@/components/code/CodeText'
 import GlideBox, { Box } from '@/components/motion/GlideBox'
 import { isUnder } from '@/components/code-view/marks'
-import { Group, getTone } from '@/components/code-view/tones'
+import { getTone } from '@/components/code-view/tones'
 import RibbonBand from './components/RibbonBand'
-import { getBands, getButtons, getFolds, getMostLevel } from './ribbon'
-import { SHEET, SheetEntry, flattenEntries, getWords } from './sheet'
+import { SHEET, Band, SheetEntry, SheetGroup, getFolds, getKinds, getMostSqueeze } from './sheet'
 
 // Layout effects only run in a browser; tests draw on the server.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 // The height of the row of tabs, which the tip of a ribbon at the bottom stands over.
 const TABS_HEIGHT = 36
-const TIP_WIDTH = 256
+const TIP_WIDTH = 288
 
 type Side = 'top' | 'bottom'
 
@@ -62,41 +61,58 @@ const useTipId = (id: string | null) => {
     return tipId
 }
 
-const ENTRIES = flattenEntries(SHEET)
-
 type TipProps = {
     entry: SheetEntry
+    isNote: boolean
     box: Box
+    hostWidth: number
     side: Side
 }
 
-// The whole idea of an entry, with its example, under the entry the mouse is on.
-const Tip: React.FC<TipProps> = ({ entry, box, side }) => {
+// What a kind does in one sentence, with real code of it, beside the entry the mouse is on.
+const Tip: React.FC<TipProps> = ({ entry, isNote, box, hostWidth, side }) => {
     const { counts } = useCodeLink()
     const { level } = useLevel()
-    const count = counts[entry.id] ?? 0
-    const left = Math.max(4, box.left + box.width / 2 - TIP_WIDTH / 2)
+    const count = counts[entry.partId] ?? 0
+    const left = Math.max(4, Math.min(box.left + box.width / 2 - TIP_WIDTH / 2, hostWidth - TIP_WIDTH - 4))
     return (
         <div
             role="tooltip"
             style={{ left, width: TIP_WIDTH, ...(side === 'top' ? { top: '100%', marginTop: 6 } : { bottom: `calc(100% + ${TABS_HEIGHT + 6}px)` }) }}
             className="pointer-events-none absolute z-30 animate-in rounded-lg bg-white px-3 py-2 text-slate-900 shadow-xl ring-1 ring-slate-900/10 fade-in-0 zoom-in-95"
         >
-            <p className="text-[13px] font-medium leading-snug">{getWords(entry, level).title}</p>
+            <p className="text-[13px] font-semibold leading-snug">{entry.label[level]}</p>
+            <p className="mt-0.5 text-xs leading-snug text-slate-700">{entry.about[level]}</p>
             {entry.example && (
                 <code className="mt-1.5 block truncate rounded bg-slate-50 px-1.5 py-0.5 font-code text-xs text-slate-700 ring-1 ring-slate-100">
                     <CodeText code={entry.example} />
                 </code>
             )}
-            <p className="mt-1.5 text-[11px] leading-4 text-slate-500">
-                {count > 0 ? `${count} in your code. Click to keep ${count === 1 ? 'it' : 'them'} lit.` : 'Not in your code yet.'}
-            </p>
+            {!isNote && (
+                <p className="mt-1.5 text-[11px] leading-4 text-slate-500">
+                    {count > 0 ? `${count} in your code. Click to keep ${count === 1 ? 'it' : 'them'} lit.` : 'Not in your code yet.'}
+                </p>
+            )}
         </div>
     )
 }
 
+// The button of an entry or a band on the row, or the folded band that holds it.
+const findPlace = (row: HTMLElement, bands: Band[], id: string): HTMLElement | null => {
+    const button = row.querySelector<HTMLElement>(`[data-part="${id}"]`)
+    if (button) return button
+    const band = bands.find(item => isUnder(id, item.id) || item.entries.some(entry => entry.partId === id))
+    return band ? row.querySelector<HTMLElement>(`button[data-band="${band.id}"]`) : null
+}
+
+const measure = (element: HTMLElement, frame: HTMLElement): Box => {
+    const rect = element.getBoundingClientRect()
+    const origin = frame.getBoundingClientRect()
+    return { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height }
+}
+
 type BodyProps = {
-    group: SheetEntry
+    group: SheetGroup
     side: Side
     // the whole ribbon: the tip stands outside it, so it is drawn there
     host: HTMLElement | null
@@ -107,48 +123,48 @@ const RibbonBody: React.FC<BodyProps> = ({ group, side, host }) => {
     const { spot, hover, counts } = useCodeLink()
     const { level } = useLevel()
     const rowRef = useRef<HTMLDivElement>(null)
-    const bands = useMemo(() => getBands(group), [group])
-    const usedKey = bands.flatMap(getButtons).filter(entry => counts[entry.id]).map(entry => entry.id).join(' ')
-    const fit = useFitLevel(rowRef, getMostLevel(bands), `${group.id}|${level}|${usedKey}`)
-    const folds = getFolds(bands, fit.level)
-    const spotId = spot?.id && isUnder(spot.id, group.id) && spot.id !== group.id ? spot.id : null
-    const hoverId = hover?.from === 'sheet' && hover.id !== group.id && isUnder(hover.id, group.id) ? hover.id : null
-    const tipId = useTipId(hoverId)
-    const tipEntry = tipId ? ENTRIES.find(entry => entry.id === tipId) : undefined
+    const { bands } = group
+    const countKey = getKinds(group).map(entry => counts[entry.partId] ?? 0).join(' ')
+    const fit = useFitLevel(rowRef, getMostSqueeze(bands.length), `${group.id}|${level}|${countKey}`)
+    const folds = getFolds(bands.length, fit.level)
+    const isTiled = folds.every(fold => fold === 'folded')
+    const spotId = spot?.id ?? null
+    const tipId = useTipId(hover?.from === 'sheet' ? hover.id : null)
+    const tipBand = tipId ? bands.find(band => band.entries.some(entry => entry.partId === tipId)) : undefined
+    const tipEntry = tipBand?.entries.find(entry => entry.partId === tipId)
     const [marker, setMarker] = useState<Box | null>(null)
     const [tipBox, setTipBox] = useState<Box | null>(null)
 
     useBrowserLayoutEffect(() => {
         const row = rowRef.current
-        const findButton = (id: string | null) => id && row ? row.querySelector<HTMLElement>(`[data-entry="${id}"]`) : null
-        // an entry in a folded band is marked on the band's button
-        const find = (id: string | null) => findButton(id) ?? (id && row ? row.querySelector<HTMLElement>(`[data-holds~="${id}"]`) : null)
-        const measure = (element: HTMLElement | null, origin: DOMRect): Box | null => {
-            if (!element) return null
-            const rect = element.getBoundingClientRect()
-            return { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height }
-        }
         if (!row) return
-        setMarker(measure(find(spotId), row.getBoundingClientRect()))
-        // a folded band opens with its own buttons, so it needs no tip
-        setTipBox(host ? measure(findButton(tipId), host.getBoundingClientRect()) : null)
-    }, [spotId, tipId, fit.level, fit.width, group.id, host, level])
+        const place = spotId ? findPlace(row, bands, spotId) : null
+        setMarker(place && measure(place, row))
+        // a folded band opens with its names and shapes, so it needs no tip
+        const button = tipId ? row.querySelector<HTMLElement>(`[data-part="${tipId}"]`) : null
+        setTipBox(button && host ? measure(button, host) : null)
+    }, [spotId, tipId, fit.level, fit.width, bands, host, level, countKey])
 
     return (
         <>
-            <div className="h-[112px] px-2 pb-1.5 pt-1">
-                <div ref={rowRef} className={cn('relative flex h-full overflow-hidden', folds.includes('folded') ? 'gap-1' : 'gap-1.5')}>
-                    <GlideBox box={marker} className="rounded-md bg-white shadow-[0_1px_3px_rgb(15_23_42/0.14)] ring-1 ring-slate-900/5" />
-                    {bands.map((band, index) => <RibbonBand key={band.id} band={band} fold={folds[index]} side={side} />)}
+            <div className={cn('px-2 py-1.5', side === 'top' ? 'h-[132px]' : 'h-[114px]')}>
+                <div
+                    ref={rowRef}
+                    style={isTiled ? { gridTemplateColumns: `repeat(${Math.ceil(bands.length / 2)}, minmax(0, 1fr))` } : undefined}
+                    className={cn('relative h-full gap-1 overflow-hidden', isTiled ? 'grid grid-rows-2' : 'flex')}
+                >
+                    {bands.map((band, index) => <RibbonBand key={band.id} band={band} fold={folds[index]} isTile={isTiled} side={side} />)}
+                    <GlideBox box={marker} className={cn('z-10 rounded-[4px] ring-2 ring-inset', getTone(spotId).ring)} />
                 </div>
             </div>
-            {host && tipEntry && tipBox && createPortal(<Tip entry={tipEntry} box={tipBox} side={side} />, host)}
+            {host && tipBand && tipEntry && tipBox && createPortal(
+                <Tip entry={tipEntry} isNote={tipBand.isNote} box={tipBox} hostWidth={host.clientWidth} side={side} />, host)}
         </>
     )
 }
 
 type TabProps = {
-    group: SheetEntry
+    group: SheetGroup
     isActive: boolean
     onShow: () => void
 }
@@ -159,14 +175,13 @@ const Tab: React.FC<TabProps> = ({ group, isActive, onShow }) => {
     const { counts, setHover } = useCodeLink()
     const { level } = useLevel()
     const tone = getTone(group.id)
-    const leaves = flattenEntries(group.items).filter(entry => entry.items.length === 0)
-    const used = leaves.filter(entry => counts[entry.id]).length
+    const kinds = getKinds(group)
+    const used = kinds.filter(entry => counts[entry.partId]).length
     return (
         <button
             type="button"
             role="tab"
             aria-selected={isActive}
-            data-entry={group.id}
             onMouseEnter={() => setHover({ from: 'sheet', id: group.id })}
             onMouseLeave={() => setHover(null)}
             onClick={onShow}
@@ -176,9 +191,9 @@ const Tab: React.FC<TabProps> = ({ group, isActive, onShow }) => {
             )}
         >
             <span aria-hidden="true" className={cn('h-2 w-2 flex-none rounded-full', tone.dot)} />
-            {getWords(group, level).label}
-            <span title={`${used} of ${leaves.length} kinds in your code`} className={cn('hidden rounded-full px-1.5 text-[10px] font-semibold leading-4 sm:inline', isActive ? tone.count : 'bg-slate-100 text-slate-500')}>
-                {used}/{leaves.length}
+            {group.title[level]}
+            <span title={`${used} of ${kinds.length} kinds in your code`} className={cn('hidden rounded-full px-1.5 text-[10px] font-semibold leading-4 sm:inline', isActive ? tone.count : 'bg-slate-100 text-slate-500')}>
+                {used}/{kinds.length}
             </span>
             <span aria-hidden="true" className={cn('absolute inset-x-2 bottom-0 h-0.5 rounded-full transition-opacity duration-200', tone.dot, isActive ? 'opacity-100' : 'opacity-0')} />
         </button>
@@ -209,13 +224,13 @@ const CheatSheet: React.FC<CheatSheetProps> = ({ isOpen, onOpenChange, side }) =
                         group={entry}
                         isActive={isOpen && entry.id === group.id}
                         onShow={() => {
-                            setGroup(entry.id as Group)
+                            setGroup(entry.id)
                             onOpenChange(true)
                         }}
                     />
                 ))}
                 <p className="ml-3 hidden min-w-0 truncate text-xs text-slate-500 xl:block">
-                    {getWords(group, level).about} Point at a kind to find it in your code.
+                    {group.about[level]} Point at a kind to find it in your code.
                 </p>
                 <Button
                     variant="ghost"
