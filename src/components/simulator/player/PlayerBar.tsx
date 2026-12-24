@@ -1,13 +1,12 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { PlayIcon, PauseIcon, RotateCcwIcon, SkipBackIcon, SkipForwardIcon, RedoDotIcon, ArrowUpFromDotIcon } from 'lucide-react'
+import { StepBackIcon, StepForwardIcon, RedoDotIcon, ArrowDownToDotIcon, CornerDownRightIcon, ArrowUpFromDotIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Kbd } from '@/components/ui/kbd'
-import { isOnControl } from '@/lib/keyboard'
-import { isPlayerUsed, markPlayerUsed, readPlaySpeed, savePlaySpeed } from '@/lib/storage'
-import { getNextPlaySpeed, getPlaySpeed } from '@/configs/playSpeeds'
+import { isPlayerUsed, markPlayerUsed } from '@/lib/storage'
+import { useLevel } from '@/hooks/useLevel'
 import StepSlider from './StepSlider'
 import StepNote from './StepNote'
 import EndChoices from './EndChoices'
@@ -99,9 +98,9 @@ const PlayerButton: React.FC<PlayerButtonProps> = ({ label, caption, hint, isDis
                             // on a phone: as big as a fingertip, with its name under it
                             'flex h-12 flex-1 touch-manipulation select-none flex-col items-center justify-center gap-0.5 rounded-xl [-webkit-touch-callout:none]',
                             'short:h-11 short:w-11 short:flex-none',
-                            'lg:h-auto lg:flex-none lg:rounded-full lg:p-2',
+                            'lg:h-12 lg:w-14 lg:flex-none lg:rounded-xl lg:px-1',
                             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600',
-                            isPrimary ? 'relative bg-slate-900 text-white lg:p-2.5' : 'text-gray-700',
+                            isPrimary ? 'relative bg-slate-900 text-white' : 'text-gray-700',
                             isDisabled
                                 ? 'opacity-50 cursor-not-allowed'
                                 : cn(isPrimary ? 'hover:bg-slate-700 max-lg:active:bg-slate-700' : 'hover:bg-gray-100 max-lg:active:bg-gray-200', 'max-lg:active:scale-95 max-lg:transition-transform'),
@@ -112,7 +111,7 @@ const PlayerButton: React.FC<PlayerButtonProps> = ({ label, caption, hint, isDis
                     >
                         {isCalling && <span aria-hidden='true' className='pointer-events-none absolute inset-0 rounded-[inherit] bg-slate-900/40 animate-ping [animation-duration:1.8s] motion-reduce:hidden' />}
                         {children}
-                        <span aria-hidden='true' className={cn('text-[11px] font-medium leading-none short:hidden lg:hidden', isPrimary ? 'text-white' : 'text-gray-600')}>{caption}</span>
+                        <span aria-hidden='true' className={cn('text-[11px] font-medium leading-none short:hidden lg:text-[10px]', isPrimary ? 'text-white' : 'text-gray-600')}>{caption}</span>
                     </button>
                 </TooltipTrigger>
                 <TooltipContent>
@@ -123,14 +122,14 @@ const PlayerButton: React.FC<PlayerButtonProps> = ({ label, caption, hint, isDis
     )
 }
 
-// How to start, said once: it stands over the play button on a wide screen until the learner
-// plays or steps for the first time.
+// How to start, said once: it stands over the buttons on a wide screen until the learner moves
+// through the run for the first time.
 const StartHint: React.FC = () => (
     <p
         role='note'
         className='pointer-events-none absolute bottom-full left-0 z-40 mb-3 hidden w-max max-w-xs rounded-xl bg-slate-900 px-3.5 py-2.5 text-sm leading-snug text-white shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none lg:block'
     >
-        Press <strong className='font-semibold'>Play</strong> to watch the code run.
+        <strong className='font-semibold'>Drag the knob</strong> to watch the code run, as slowly as you like.
         <br />
         <strong className='font-semibold'>Next</strong> goes one step at a time.
         <span aria-hidden='true' className='absolute left-4 top-full h-0 w-0 border-x-8 border-t-8 border-x-transparent border-t-slate-900' />
@@ -138,46 +137,34 @@ const StartHint: React.FC = () => (
 )
 
 type PlayerBarProps = {
-    // true in the playground, where the learner drives the player alone: the play button is the
-    // main button, Space plays, the end offers to play again, and a first visit is told how to
-    // start. A lesson has its coach and its own main button for all of that.
+    // true in the playground, where the learner drives the player alone: the end offers what
+    // to do next, and a first visit is told how to start. A lesson has its coach for all of that.
     isFree?: boolean
 }
 
 const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
     const {
         isPlaying,
-        togglePlaying,
         stepForward,
         stepBackward,
-        stepOver,
         stepOut,
+        nextStatement,
         changeStep,
         astError,
         currentStep,
         totalSteps,
         isRunning,
-        speed,
-        setSpeed,
     } = useSimulatorStore()
+    const { isAdvanced } = useLevel()
 
     // Disable player controls when there's an AST error or no current step, and while a program runs
     const isDisabled = Boolean(astError) || !currentStep || isRunning
 
-    // At the end of the run, the play button starts it over, like a video that has ended.
     const isAtEnd = !!currentStep && totalSteps > 1 && currentStep.index === totalSteps - 1
-    const canReplay = isFree && isAtEnd && !isPlaying
-    const handlePlay = () => {
-        if (canReplay) {
-            changeStep(0)
-            togglePlaying(true)
-        } else {
-            togglePlaying()
-        }
-    }
+    const hasEndChoices = isFree && isAtEnd && !isPlaying
 
-    // The first time in the playground, the player says how to start. Playing or leaving the
-    // first step is the end of that, for good.
+    // The first time in the playground, the player says how to start. Leaving the first step is
+    // the end of that, for good.
     const [isNew, setIsNew] = useState(() => isFree && !isPlayerUsed())
     const hasMoved = isPlaying || (!!currentStep && currentStep.index > 0)
     if (isNew && hasMoved) setIsNew(false)
@@ -186,28 +173,8 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
     }, [isFree, hasMoved])
     const hasHint = isNew && !isDisabled
 
-    // One button changes how fast Play goes: slow, normal, fast, and slow again. The choice is
-    // kept for the next visit. It is taken up here and not by the player itself, so that a
-    // speed is only ever in use where this button can change it. The new speed is said to a
-    // screen reader.
-    useLayoutEffect(() => {
-        setSpeed(getPlaySpeed(readPlaySpeed()).stepsASecond)
-    }, [setSpeed])
-    const playSpeed = getPlaySpeed(speed)
-    const nextSpeed = getNextPlaySpeed(speed)
-    const [saidSpeed, setSaidSpeed] = useState('')
-    const handleSpeed = () => {
-        setSpeed(nextSpeed.stepsASecond)
-        savePlaySpeed(nextSpeed.stepsASecond)
-        setSaidSpeed(`Speed: ${nextSpeed.name}`)
-    }
-
-    // Space plays and pauses, like a video. A button or a link the keyboard is on keeps its Space.
-    useHotkeys('space', event => {
-        if (isDisabled || isOnControl()) return
-        event.preventDefault()
-        handlePlay()
-    }, { enabled: isFree }, [isDisabled, handlePlay])
+    const stepIn = () => nextStatement(false)
+    const stepOver = () => nextStatement(true)
 
     // Arrow keys and presentation clickers (Page Up / Page Down) move one step
     useHotkeys('right, pagedown', () => !isDisabled && stepForward(), { preventDefault: true }, [isDisabled, stepForward])
@@ -216,9 +183,13 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
     // a lesson is a page that scrolls, and the two keys scroll it.
     useHotkeys('home', () => !isDisabled && changeStep(0), { preventDefault: true, enabled: isFree }, [isDisabled, changeStep])
     useHotkeys('end', () => !isDisabled && changeStep(totalSteps - 1), { preventDefault: true, enabled: isFree }, [isDisabled, changeStep, totalSteps])
-    // With Shift, a whole call is one step: a long run has far too many steps to take one by one
-    useHotkeys('shift+right', () => !isDisabled && stepOver(), { preventDefault: true }, [isDisabled, stepOver])
-    useHotkeys('shift+up', () => !isDisabled && stepOut(), { preventDefault: true }, [isDisabled, stepOut])
+    // With Shift, a statement at a time: for a beginner the next line that runs, for an advanced
+    // learner the next one of this call, with the calls it makes played as one step. The keys of
+    // a debugger work too.
+    useHotkeys('shift+right', () => !isDisabled && (isAdvanced ? stepOver() : stepIn()), { preventDefault: true }, [isDisabled, isAdvanced, nextStatement])
+    useHotkeys('shift+down, f11', () => !isDisabled && stepIn(), { preventDefault: true, enabled: isAdvanced }, [isDisabled, nextStatement])
+    useHotkeys('f10', () => !isDisabled && stepOver(), { preventDefault: true, enabled: isAdvanced }, [isDisabled, nextStatement])
+    useHotkeys('shift+up, shift+f11', () => !isDisabled && stepOut(), { preventDefault: true, enabled: isAdvanced }, [isDisabled, stepOut])
 
     // On a phone the player is three lines: the sentence of the step, the slider, and the buttons
     // under the thumbs. A phone on its side is short: the sentence stands beside the buttons.
@@ -227,7 +198,7 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
         <div className="w-full flex flex-wrap items-center lg:relative border-t border-slate-200 px-2.5 pt-1 pb-1.5 lg:py-0 lg:px-2.5 bg-slate-50">
             {/* At the end of a run: on a wide screen a card over the corner of the stage, on a phone
                 a line of the player. */}
-            {canReplay && (
+            {hasEndChoices && (
                 <EndChoices className="order-0 w-full pb-1 pt-0.5 short:hidden animate-in fade-in duration-300 motion-reduce:animate-none lg:absolute lg:bottom-full lg:right-3 lg:z-40 lg:mb-3 lg:w-auto lg:rounded-xl lg:border lg:border-slate-200 lg:bg-white lg:p-2 lg:pl-3.5 lg:shadow-lg lg:slide-in-from-bottom-2" />
             )}
             {/* In the playground, a run the simulator had to stop says so from its first step, in the
@@ -237,50 +208,42 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
             )}
             <StepNote className="order-1 w-full short:order-3 short:w-auto short:flex-1 lg:hidden" />
 
-            <div className="order-3 w-full sm:mx-auto sm:max-w-xl short:order-2 short:mx-0 short:w-auto lg:mx-0 lg:w-auto lg:absolute z-30 top-4 flex items-center gap-1 lg:gap-2 justify-start lg:px-0">
+            <div
+                role='toolbar'
+                aria-label={isAdvanced ? 'Debugger steps' : 'Steps'}
+                className="order-3 w-full sm:mx-auto sm:max-w-xl short:order-2 short:mx-0 short:w-auto lg:mx-0 lg:w-auto lg:absolute z-30 top-2.5 flex items-center gap-1 lg:gap-1.5 justify-start lg:px-0"
+            >
                 {hasHint && <StartHint />}
-                <PlayerButton
-                    label={isPlaying ? "Pause" : canReplay ? "Play again from the start" : "Play"}
-                    caption={isPlaying ? "Pause" : canReplay ? "Again" : "Play"}
-                    hint={<>{isPlaying ? "Pause" : canReplay ? "Play again from the start" : "Play"}{isFree && <Kbd>Space</Kbd>}</>}
-                    isDisabled={isDisabled}
-                    onPress={handlePlay}
-                    isPrimary={isFree}
-                    isCalling={hasHint}
-                >
-                    {isPlaying ? <PauseIcon size={20} fill="currentColor" /> : canReplay ? <RotateCcwIcon size={20} /> : <PlayIcon size={20} fill="currentColor" />}
+
+                <PlayerButton label="Step back" caption="Back" hint={<>{isAdvanced ? 'Step back' : 'One step back'} <Kbd>←</Kbd></>} isDisabled={isDisabled} onPress={stepBackward} repeats>
+                    <StepBackIcon size={20} />
                 </PlayerButton>
 
-                <PlayerButton label="Step backward" caption="Back" hint={<>Step backward <Kbd>←</Kbd></>} isDisabled={isDisabled} onPress={stepBackward} repeats>
-                    <SkipBackIcon size={20} />
+                <PlayerButton label={isAdvanced ? 'Step' : 'Next step'} caption={isAdvanced ? 'Step' : 'Next'} hint={<>{isAdvanced ? 'Next evaluation step' : 'One step on'} <Kbd>→</Kbd></>} isDisabled={isDisabled} onPress={stepForward} repeats isPrimary={isFree} isCalling={hasHint}>
+                    <StepForwardIcon size={20} />
                 </PlayerButton>
 
-                <PlayerButton label="Step forward" caption="Next" hint={<>Step forward <Kbd>→</Kbd></>} isDisabled={isDisabled} onPress={stepForward} repeats>
-                    <SkipForwardIcon size={20} />
-                </PlayerButton>
-
-                <PlayerButton label="Skip a call" caption="Skip call" hint={<>Step forward, but skip a call <Kbd>Shift</Kbd><Kbd>→</Kbd></>} isDisabled={isDisabled} onPress={stepOver}>
-                    <RedoDotIcon size={20} />
-                </PlayerButton>
-
-                <PlayerButton label="Finish this call" caption="Finish call" hint={<>Finish this call <Kbd>Shift</Kbd><Kbd>↑</Kbd></>} isDisabled={isDisabled} onPress={stepOut}>
-                    <ArrowUpFromDotIcon size={20} />
-                </PlayerButton>
-
-                <PlayerButton
-                    label={`Speed: ${playSpeed.name}`}
-                    caption="Speed"
-                    hint={<>Speed: {playSpeed.name}. Press for {nextSpeed.name.toLowerCase()}</>}
-                    isDisabled={isDisabled}
-                    onPress={handleSpeed}
-                >
-                    <span aria-hidden='true' className='flex h-5 w-8 items-center justify-center text-[13px] font-bold tabular-nums leading-none max-lg:text-sm'>{playSpeed.mark}</span>
-                </PlayerButton>
-                <span role='status' className='sr-only'>{saidSpeed}</span>
+                {isAdvanced ? (
+                    <>
+                        <PlayerButton label="Step over" caption="Over" hint={<>Step over: the next statement of this call <Kbd>F10</Kbd></>} isDisabled={isDisabled} onPress={stepOver} repeats>
+                            <RedoDotIcon size={20} />
+                        </PlayerButton>
+                        <PlayerButton label="Step in" caption="In" hint={<>Step in: the next statement, inside a call too <Kbd>F11</Kbd></>} isDisabled={isDisabled} onPress={stepIn} repeats>
+                            <ArrowDownToDotIcon size={20} />
+                        </PlayerButton>
+                        <PlayerButton label="Step out" caption="Out" hint={<>Step out: on to where this call returns <Kbd>Shift</Kbd><Kbd>F11</Kbd></>} isDisabled={isDisabled} onPress={stepOut}>
+                            <ArrowUpFromDotIcon size={20} />
+                        </PlayerButton>
+                    </>
+                ) : (
+                    <PlayerButton label="Next line" caption="Next line" hint={<>On to the next line of code that runs <Kbd>Shift</Kbd><Kbd>→</Kbd></>} isDisabled={isDisabled} onPress={stepIn} repeats>
+                        <CornerDownRightIcon size={20} />
+                    </PlayerButton>
+                )}
             </div>
 
             <div className='order-2 w-full short:order-1 px-1 lg:px-2'>
-                <StepSlider />
+                <StepSlider inset={isAdvanced ? 'lg:ml-80' : 'lg:ml-48'} />
             </div>
         </div>
     )

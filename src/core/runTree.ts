@@ -1,4 +1,5 @@
 import { KeptMemory, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
+import { ExecStep } from '@/core/types'
 
 // The whole run as a tree of calls: the main program, and under every call the calls it made.
 // The canvas shows all of it, so a call stays in view after it has finished.
@@ -131,4 +132,30 @@ export const getStepOut = (views: StepViews, index: number): number => {
     const last = views.length - 1
     const running = getRunningCall(views, index)
     return running ? Math.min(getLeaveStep(running, index), last) : Math.min(index + 1, last)
+}
+
+// A statement starts to run at this step: a line like `let total = 0` or `if (age > 17)`.
+const startsStatement = (step: ExecStep | undefined) => step?.type === 'executing'
+
+// The next step at which a statement starts to run, like the next line in a debugger.
+// `skipsCalls`: a call that the code makes plays as one step, the way a debugger's "step over"
+// does: the statement found is one of the call that runs now, or of a caller. Without it, the
+// first statement inside a call that is made is the next one ("step in"). With no statement
+// left, it is the last step.
+export const getNextStatement = (views: StepViews, steps: ExecStep[], index: number, skipsCalls = false): number => {
+    const last = Math.min(views.length, steps.length) - 1
+    const depth = views.at(index)?.layers.length ?? 0
+    let at = index + 1
+    while (at <= last) {
+        if (!startsStatement(steps[at])) {
+            at++
+            continue
+        }
+        const layers = skipsCalls ? views.at(at)?.layers : undefined
+        if (!layers || layers.length <= depth) return at
+        // inside a call made from here: on to where that call leaves the stack
+        const call = views.tree.calls.get(layers[depth].id)
+        at = call ? Math.max(at + 1, getLeaveStep(call, at)) : at + 1
+    }
+    return Math.max(0, last)
 }
