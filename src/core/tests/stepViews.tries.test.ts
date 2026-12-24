@@ -123,20 +123,20 @@ describe('a finally block', () => {
 
     it('runs after the catch', () => {
         const code = 'let r = 0\ntry {\n  null.x\n} catch {\n  r = 2\n} finally {\n  r = 3\n}\n'
-        expect(sentencesOf(code)).toContain('The finally block always runs. Next: run r = 3.')
+        expect(sentencesOf(code)).toContain('The finally block always runs. Next: put 3 in r.')
     })
 
     it('runs after a return, and the call is not marked as ended by an error', () => {
         const code = 'let r = 0\nfunction h() {\n  try {\n    return 1\n  } finally {\n    r = 3\n  }\n}\nh()\n'
         const steps = stepsOf(code)
-        expect(steps.map(step => step.sentence)).toContain('The finally block always runs. Next: run r = 3.')
+        expect(steps.map(step => step.sentence)).toContain('The finally block always runs. Next: put 3 in r.')
         expect(steps.every(step => step.failed.length === 0)).toBe(true)
     })
 
     it('runs before an error goes on, when the try has no catch', () => {
         const code = 'let r = 0\nfunction h() {\n  try {\n    null.x\n  } finally {\n    r = 3\n  }\n}\ntry {\n  h()\n} catch {\n  r = 4\n}\n'
         const sentences = sentencesOf(code)
-        const last = sentences.indexOf('The finally block always runs. Next: run r = 3.')
+        const last = sentences.indexOf('The finally block always runs. Next: put 3 in r.')
         expect(last).toBeGreaterThan(0)
         expect(sentences.slice(last)).toContain('The error ends h() and goes back to the main program.')
     })

@@ -89,7 +89,7 @@ describe('one = where a test is meant', () => {
     it('does not warn when a value is fetched in the test on purpose', () => {
         const sentences = sentencesOf('const list = [1]\nlet item\nwhile (item = list.pop()) {\n  console.log(item)\n}\nif (item === undefined) {}\n')
         expect(sentences.join(' ')).not.toContain('Careful')
-        expect(sentences).toContain('Next: check the if. Is item === undefined?')
+        expect(sentences).toContain('Next: check the if. Is its test true or false?')
     })
 })
 
@@ -132,7 +132,7 @@ describe('an operator between two types', () => {
     it('says nothing more where a text is joined on purpose', () => {
         expect(sentencesOf('const a = "Total: " + 5')).toContain('"Total: " + 5 is "Total: 5".')
         expect(first('const a = "a" + "b"')).toBe('"a" + "b" is "ab".')
-        expect(sentencesOf('let line = "n = "\nline += 4\n')).toContain('line += 4 means line = line + 4. "n = " + 4 is "n = 4", so line now holds "n = 4".')
+        expect(sentencesOf('let line = "n = "\nline += 4\n')).toContain('+= changes line using the right side. "n = " + 4 is "n = 4", so line now holds "n = 4".')
     })
 
     it('says why a sum is NaN', () => {
@@ -152,27 +152,27 @@ describe('an operator between two types', () => {
 describe('a built-in whose answer is not what the code seems to ask for', () => {
     it('says that sort compares numbers as texts, and how to sort them as numbers', () => {
         const sentences = sentencesOf('const a = [10, 9, 1]\na.sort()\nconst b = [1, 5, 10].toSorted()\n')
-        expect(sentences).toContain('a.sort() puts the items of a in order: sort compares as texts, so 10 comes before 9. Write sort((a, b) => a - b).')
-        expect(sentences).toContain('[1, 5, 10].toSorted() is [1, 10, 5]: toSorted compares as texts, so 10 comes before 5. Write toSorted((a, b) => a - b).')
+        expect(sentences).toContain('sort puts the items of a in order: it compares the items as texts, so 10 comes before 9. Write sort((a, b) => a - b).')
+        expect(sentences).toContain('[1, 5, 10].toSorted() is [1, 10, 5]: it compares the items as texts, so 10 comes before 5. Write toSorted((a, b) => a - b).')
     })
 
     it('says nothing more for a sort that came out right, for texts, or with a function', () => {
         const sentences = sentencesOf('const a = [3, 1, 2].sort()\nconst b = ["b", "a"].sort()\nconst c = [10, 9, 1].sort((x, y) => x - y)\nconst d = [10, "9", 1].sort()\n')
-        expect(sentences).toContain('[3, 1, 2].sort() puts the items of the array in order: [1, 2, 3].')
-        expect(sentences).toContain('["b", "a"].sort() puts the items of the array in order: ["a", "b"].')
+        expect(sentences).toContain('sort puts the items of the array in order: [1, 2, 3].')
+        expect(sentences).toContain('sort puts the items of the array in order: ["a", "b"].')
         expect(sentences.join(' ')).not.toContain('compares as texts')
     })
 
     it('says that push gives back the new length, where the line uses the answer', () => {
         const sentences = sentencesOf('const list = [1, 2, 3]\nconst more = list.push(4)\nconst size = list.unshift(0).length\n')
-        expect(sentences).toContain('list.push(4) adds 4 to the end of list. It gives back the new length, 4, not the array.')
-        expect(sentences).toContain('list.unshift(0) adds 0 to the start of list. It gives back the new length, 5, not the array.')
+        expect(sentences).toContain('push adds 4 to the end of list. It gives back the new length, 4, not the array.')
+        expect(sentences).toContain('unshift adds 0 to the start of list. It gives back the new length, 5, not the array.')
         expect(sentences).toContain('list.unshift(0).length is undefined: 5 is a number, and has no length.')
     })
 
     it('says how long the array is now for a push on a line of its own', () => {
         const sentences = sentencesOf('const list = [1]\nlist.push(2)\n')
-        expect(sentences).toContain('list.push(2) adds 2 to the end of list. It now has 2 items.')
+        expect(sentences).toContain('push adds 2 to the end of list. It now has 2 items.')
     })
 
     it('says that nothing keeps the new text of a method called on a line of its own', () => {
@@ -191,7 +191,7 @@ describe('a built-in whose answer is not what the code seems to ask for', () => 
         const sentences = sentencesOf('let name = "ana"\nname = name.toUpperCase()\nconst nums = [2, 1]\nconst rest = nums.slice(1)\nnums.reverse()\n')
         expect(sentences).toContain('"ana".toUpperCase() is "ANA": a new text in capital letters.')
         expect(sentences).toContain('nums.slice(1) is [1]: a new array with the items from place 1 to the end.')
-        expect(sentences).toContain('nums.reverse() turns the order of nums around. No new array is made.')
+        expect(sentences).toContain('reverse turns the order of nums around. No new array is made.')
         expect(sentences.join(' ')).not.toContain('nothing keeps it')
     })
 
@@ -243,7 +243,7 @@ describe('a sum of decimals', () => {
 describe('a write that does nothing', () => {
     it('says that a text cannot be changed', () => {
         const sentences = sentencesOf('let word = "cat"\nword[0] = "b"\n')
-        expect(sentences).toContain('Nothing changes: a text cannot be changed, so JavaScript skips word[0] = "b".')
+        expect(sentences).toContain('Nothing changes: a text cannot be changed, so JavaScript skips the change to word[0].')
     })
 })
 
@@ -269,7 +269,7 @@ describe('a function that builds an object, called without new', () => {
 describe('a return alone on its line', () => {
     it('warns that the line under it never runs', () => {
         const sentences = sentencesOf('function total(a, b) {\n  return\n    a + b\n}\nconst t = total(1, 2)\n')
-        expect(sentences).toContain('Careful: return is alone on its line, so it gives back nothing. a + b never runs.')
+        expect(sentences).toContain('Careful: return is alone on its line, so it gives back nothing. The line under it never runs.')
     })
 
     it('says nothing new for a return that ends a function early', () => {
@@ -282,7 +282,7 @@ describe('a return alone on its line', () => {
 describe('a case without a break', () => {
     it('says that the code runs on into the next case', () => {
         const sentences = sentencesOf('const day = 2\nswitch (day) {\n  case 2:\n    console.log("two")\n  case 3:\n    console.log("three")\n    break\n  default:\n    console.log("other")\n}\n')
-        expect(sentences).toContain('No break ends case 2, so the code runs on into case 3. Next: run console.log("three").')
+        expect(sentences).toContain('No break ends case 2, so the code runs on into case 3. Next: print a line on the screen.')
         expect(sentences.join(' ')).not.toContain('into default')
     })
 
@@ -298,7 +298,7 @@ describe('a case without a break', () => {
 
     it('says nothing new when the case that has no break did not run', () => {
         const sentences = sentencesOf('switch (2) {\n  case 1:\n    console.log("one")\n  case 2:\n    console.log("two")\n}\n')
-        expect(sentences).toContain('Next: run console.log("two").')
+        expect(sentences).toContain('Next: print a line on the screen.')
     })
 })
 
@@ -461,7 +461,7 @@ describe('a test that asks something else than it seems to', () => {
 
     it('says what the second comparison of a chain compares', () => {
         const sentences = sentencesOf('const age = 30\nif (18 < age < 25) {\n  console.log("young")\n}\n')
-        expect(sentences).toContain('Is true less than 25? Yes: 18 < age is true by now, and true counts as 1. To check both, write 18 < age && age < 25. Run the code inside the if.')
+        expect(sentences).toContain('Is true less than 25? Yes: the first comparison is true by now, and true counts as 1. To check both, write 18 < age && age < 25. Run the code inside the if.')
         // a true or false that is compared on purpose gets no word
         expect(sentencesOf('const done = true\nconsole.log(done < 2)\n')).toContain('Is true less than 2? Yes, so it is true.')
     })
@@ -533,7 +533,7 @@ describe('a value that is missing where the code reads it', () => {
         const sentences = sentencesOf('let total\ntotal += 5\nlet text\ntext += "a"\nlet count\ncount++\n')
         expect(sentences).toContain('undefined + 5 is NaN: total has no value yet. Give it one to start from, like total = 0. total now holds NaN.')
         expect(sentences).toContain('undefined + "a" is "undefineda": text has no value yet. Give it one to start from, like text = "". text now holds "undefineda".')
-        expect(sentences).toContain('count++ adds 1 to count. count now holds NaN. count had no value yet. Give it one to start from, like count = 0.')
+        expect(sentences).toContain('The ++ adds 1 to count. count now holds NaN. count had no value yet. Give it one to start from, like count = 0.')
     })
 
     it('says that a text is not found among numbers, and a number not among texts', () => {
@@ -663,9 +663,9 @@ describe('a value that is kept another way than the code reads or writes it', ()
 describe('code that waits, written so that nothing waits', () => {
     it('says that a promise whose function never calls resolve stays pending', () => {
         const sentences = sentencesOf('const p = new Promise(resolve => { return 5 })\nconst q = new Promise(() => {})\nconst ok = new Promise(done => setTimeout(done, 5))\nconst bad = new Promise((yes, no) => no(new Error("x")))\nbad.catch(() => 0)\n')
-        expect(sentences).toContain('new Promise(resolve => { return 5 }) is a new promise. It is pending: it has no value yet. Careful: the function never calls resolve, so this promise stays pending for good.')
-        expect(sentences).toContain('new Promise(() => {}) is a new promise. It is pending: it has no value yet. Careful: the function takes no input to call, so nothing can ever give this promise a value.')
-        expect(sentences).toContain('new Promise(done => setTimeout(done, 5)) is a new promise. It is pending: it has no value yet.')
+        expect(sentences).toContain('A new promise is made. It is pending: it has no value yet. Careful: the function never calls resolve, so this promise stays pending for good.')
+        expect(sentences).toContain('A new promise is made. It is pending: it has no value yet. Careful: the function takes no input to call, so nothing can ever give this promise a value.')
+        expect(sentences).toContain('A new promise is made. It is pending: it has no value yet.')
         expect(sentences.filter(sentence => sentence.includes('never calls'))).toHaveLength(1)
     })
 
@@ -687,12 +687,12 @@ describe('code that waits, written so that nothing waits', () => {
 describe('an arrow where greater or equal is meant', () => {
     it('says that => makes a function, which counts as true', () => {
         const sentences = sentencesOf('const age = 12\nif (age => 18) {\n  console.log("adult")\n}\n')
-        expect(sentences).toContain('A new function is made: age => 18. Its code does not run yet. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: age >= 18. Run the code inside the if.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: age >= 18. Run the code inside the if.')
     })
 
     it('says so for the test of a loop too', () => {
         const sentences = sentencesOf('for (let i = 5; i => 0; i--) {\n  break\n}\n')
-        expect(sentences).toContain('A new function is made: i => 0. Its code does not run yet. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: i >= 0. Round 1 starts.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: i >= 0. Round 1 starts.')
     })
 
     it('leaves a function that a test calls alone', () => {
@@ -725,7 +725,7 @@ describe('a loop with a mistake in it', () => {
 
     it('offers return for the last line of a function that has none', () => {
         const sentences = sentencesOf('function add(a, b) {\n  a + b\n}\nadd(2, 3)\n')
-        expect(sentences).toContain('2 + 3 is 5. Careful: nothing keeps this answer. To give it back, write return a + b.')
+        expect(sentences).toContain('2 + 3 is 5. Careful: nothing keeps this answer. To give it back, put return in front of it.')
     })
 
     it('takes a line that only tries a thing out for no mistake', () => {

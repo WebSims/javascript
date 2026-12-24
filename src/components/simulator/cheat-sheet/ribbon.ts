@@ -1,3 +1,4 @@
+import type { Level } from '@/lib/level'
 import { SheetEntry } from './sheet'
 
 // The cheat sheet as a ribbon: one tab per group (Statements, Expressions, Data), and in each
@@ -16,6 +17,8 @@ export type Band = {
     // the entry the band stands for, when it is one; the bands of Data are only a way to sort
     entry?: SheetEntry
     title: string
+    // the title in the words of JavaScript
+    advancedTitle: string
     // the entries on the band: buttons, and entries with buttons of their own below them
     items: SheetEntry[]
     hue: Hue
@@ -45,10 +48,10 @@ const HUES: Record<string, Hue> = {
 const PLAIN_HUE: Hue = { ink: 'text-slate-600', label: 'text-slate-700', wash: 'bg-slate-50', count: 'bg-slate-100 text-slate-700' }
 
 // Data has no entries in between, so its bands are set here.
-const SORTED_BANDS: Record<string, { id: string, title: string, ids: string[] }[]> = {
+const SORTED_BANDS: Record<string, { id: string, title: string, advancedTitle: string, ids: string[] }[]> = {
     data: [
-        { id: 'data-simple', title: 'Simple values', ids: ['data-number', 'data-boolean', 'data-string', 'data-null', 'data-undefined'] },
-        { id: 'data-new', title: 'Make new', ids: ['data-object', 'data-array', 'data-function', 'data-arrow'] },
+        { id: 'data-simple', title: 'Simple values', advancedTitle: 'Primitives', ids: ['data-number', 'data-boolean', 'data-string', 'data-null', 'data-undefined'] },
+        { id: 'data-new', title: 'Make new', advancedTitle: 'Objects', ids: ['data-object', 'data-array', 'data-function', 'data-arrow'] },
     ],
 }
 
@@ -59,6 +62,7 @@ export const getBands = (group: SheetEntry): Band[] => {
         return sorted.map(band => ({
             id: band.id,
             title: band.title,
+            advancedTitle: band.advancedTitle,
             items: band.ids.flatMap(id => group.items.filter(entry => entry.id === id)),
             hue: HUES[band.id] ?? PLAIN_HUE,
         }))
@@ -67,6 +71,7 @@ export const getBands = (group: SheetEntry): Band[] => {
         id: entry.id,
         entry,
         title: entry.label,
+        advancedTitle: entry.advanced.label,
         items: entry.items.length > 0 ? entry.items : [entry],
         hue: HUES[entry.id] ?? PLAIN_HUE,
     }))
@@ -91,3 +96,6 @@ export const getFolds = (bands: Band[], level: number): Fold[] => {
 
 // The most squeezed level: every band folded.
 export const getMostLevel = (bands: Band[]) => 2 * bands.length
+
+// The name of a band at a level.
+export const getBandTitle = (band: Band, level: Level) => level === 'advanced' ? band.advancedTitle : band.title

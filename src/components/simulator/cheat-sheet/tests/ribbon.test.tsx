@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { SHEET, flattenEntries } from '@/components/simulator/cheat-sheet/sheet'
+import { SHEET, flattenEntries, getWords } from '@/components/simulator/cheat-sheet/sheet'
 import { getBands, getButtons, getFolds, getMostLevel } from '@/components/simulator/cheat-sheet/ribbon'
 import Drawing from '@/components/simulator/cheat-sheet/visuals'
 
@@ -19,11 +19,19 @@ describe('cheat sheet ribbon', () => {
         })
     })
 
-    it('gives every entry a short name for its button', () => {
+    it.each(['beginner', 'advanced'] as const)('gives every entry a short name and a sentence for the %s level', (level) => {
         flattenEntries(SHEET).forEach(entry => {
-            expect(entry.label, entry.id).toBeTruthy()
-            expect(entry.label.length, entry.label).toBeLessThanOrEqual(16)
+            const words = getWords(entry, level)
+            expect(words.label, entry.id).toBeTruthy()
+            expect(words.label.length, words.label).toBeLessThanOrEqual(16)
+            expect(words.title.length, words.title).toBeLessThanOrEqual(42)
         })
+        SHEET.forEach(group => expect(getWords(group, level).about, group.id).toBeTruthy())
+    })
+
+    it('keeps the words of JavaScript out of the beginner names of the groups', () => {
+        const names = SHEET.map(group => `${getWords(group, 'beginner').label} ${getWords(group, 'beginner').about}`).join(' ')
+        expect(names).not.toMatch(/statement|expression|literal/i)
     })
 
     it('squeezes step by step from the right, until every band is folded', () => {

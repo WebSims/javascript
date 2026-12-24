@@ -3,6 +3,7 @@ import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import NarrationControls from '@/voice/NarrationControls'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { useLevel } from '@/hooks/useLevel'
 import { getStepTag, getStepClassName, getStepTooltip } from '@/components/simulator/player/steps'
 
 type StepNoteProps = {
@@ -20,6 +21,7 @@ type StepNoteProps = {
 // help comes after them.
 const StepNote: React.FC<StepNoteProps> = ({ className, canOpenItself = true }) => {
     const { steps, stepViews, currentStep, astError, isRunning, isPlaying } = useSimulatorStore()
+    const { level } = useLevel()
     const textRef = useRef<HTMLSpanElement>(null)
     const [isCut, setIsCut] = useState(false)
     // the step whose whole sentence is open: the next step starts cut again
@@ -30,7 +32,7 @@ const StepNote: React.FC<StepNoteProps> = ({ className, canOpenItself = true }) 
     const index = currentStep?.index ?? -1
     const hasStep = !!currentStep && !astError && !isRunning
     const sentence = currentStep && hasStep
-        ? stepViews.at(currentStep.index)?.sentence || getStepTooltip(currentStep.type)
+        ? stepViews.at(currentStep.index)?.sentence || getStepTooltip(currentStep.type, level)
         : astError ? 'Fix the syntax error to run the code' : isRunning ? '' : 'No steps to show'
     // Not while the run plays: the sentence would flash by over the canvas.
     const opensItself = canOpenItself && hasStep && isCut && currentStep.bubbleUp === 'throw' && !isPlaying && !(shut?.steps === steps && shut.index === index)

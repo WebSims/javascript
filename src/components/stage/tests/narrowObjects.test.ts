@@ -102,14 +102,14 @@ const n = 1
     })
 
     it('is as big as the card was: the view moves, it does not zoom', () => {
-        const next = find('Next: put the array [0, ...list, 3] in more')
+        const next = find('Next: make a new array and put it in more')
         const made = find('A new array is made: [0, 1, 2, 3]')
         expect(sees(getCameraAt(farCanvas, next, tall, around), rectOf(made, 5))).toBe(false)
         expect(getCameraAt(farCanvas, made, tall, around).zoom).toBeCloseTo(getCameraAt(farCanvas, next, tall, around).zoom)
     })
 
     it('lets the view go back to the code for a step that is about no object', () => {
-        const next = find('Next: put the array [0, ...list, 3] in more')
+        const next = find('Next: make a new array and put it in more')
         const plain = find('Next: put 1 in n')
         expect(getCameraAt(farCanvas, plain, tall, around)).toEqual(getCameraAt(farCanvas, next, tall, around))
     })
@@ -143,13 +143,13 @@ const more = last + 1
     const bottomOf = (camera: Camera) => camera.y + (phone.height / 2 - phoneMargins.bottom) / camera.zoom
 
     it('shows the row that leaves at the step of the pop', () => {
-        const pop = find('nums.pop() takes the last item out')
+        const pop = find('pop takes the last item out')
         const rect = arrayRect(pop)
         expect(bottomOf(getCameraAt(popCanvas, pop, phone, phoneMargins))).toBeGreaterThanOrEqual(rect.y + rect.height - 1)
     })
 
     it('does not go to the array again when the row is gone', () => {
-        const pop = find('nums.pop() takes the last item out')
+        const pop = find('pop takes the last item out')
         const held = find('last now holds 10')
         expect(held).toBe(pop + 1)
         const rect = arrayRect(held)
