@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.175.2 (2026-12-24)
+
+A call's line now leaves its call with no bar under it and no circle at the card's edge, and an answer's glass tube runs from the answer to the value in "gives back".
+
+### Fixes
+
+- **stage:** call lines leave the call without a bar or a port, and an answer's tube runs from the answer to its value (d2e203e)
+
 ## 2.175.1 (2026-12-24)
 
 The release builds the simulator package again: a merge had dropped its script. Nothing changes on screen.
