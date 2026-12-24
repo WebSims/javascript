@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.171.0 (2026-12-24)
+
+Drag the slider's glass knob to move through a step as slowly as you like; let go and it plays on to the nearest step. Jumps of more than one step move only the camera. The player has step buttons for each level, and the voice has play, pause, stop and again buttons beside the sentence.
+
+### New
+
+- **player:** seek inside a step while the knob is held, snap on release (d3656c3)
+
 ## 2.170.0 (2026-12-24)
 
 A switch in the header (in the menu on a phone) picks the words of the app: Beginner for plain words, Advanced for the words of JavaScript. The choice is kept on the device.
