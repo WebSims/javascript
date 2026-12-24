@@ -14,6 +14,17 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.172.0 (2026-12-24)
+
+Values on the canvas move like small objects: a laser beam reads them, envelopes carry them into a call, a glass tube takes an answer back, and a shockwave goes out where they land. New sounds play exactly backward, a slow scrub ticks, a fast one stays silent, and the canvas glides after a drag.
+
+### New
+
+- **stage:** written-out sounds that play exactly backward, new cues and a scrub tick (8b5af41)
+- **stage:** the canvas glides after a drag and slides with two fingers on a trackpad (13aa9d5)
+- **stage:** laser beams, envelopes, glass tubes, shockwaves and physical flights (6f00366)
+- **stage:** a slow scrub ticks at each step and a released knob plays the rest of its sound (eddc697)
+
 ## 2.171.0 (2026-12-24)
 
 Drag the slider's glass knob to move through a step as slowly as you like; let go and it plays on to the nearest step. Jumps of more than one step move only the camera. The player has step buttons for each level, and the voice has play, pause, stop and again buttons beside the sentence.
