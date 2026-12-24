@@ -73,7 +73,7 @@ describe('the camera on a phone, with a program of a dozen lines', () => {
     })
 
     it('has the line that runs in view when the step is about a variable', () => {
-        for (const [start, line] of [['Next: put 1 in a', 3], ['c now holds 3', 5], ['Next: put 7 in g', 9], ['Next: run a = a + b', 11]] as const) {
+        for (const [start, line] of [['Next: put 1 in a', 3], ['c now holds 3', 5], ['Next: put 7 in g', 9], ['Next: a gets a new value', 11]] as const) {
             const seen = seenBy(getCameraAt(canvas, stepThat(start), stage, margins))
             expect(seen.top, start).toBeLessThanOrEqual(lineRect(line).top)
             expect(seen.bottom, start).toBeGreaterThanOrEqual(lineRect(line).bottom)

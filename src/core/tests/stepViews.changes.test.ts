@@ -25,51 +25,53 @@ text += "b"
 score = 8
 `
     const views = viewsOf(CODE)
+    // the step of ++score: the same words as score++, and then which value the line goes on with
+    const NEW_SCORE = 'The ++ adds 1 to score: 7 + 1 is 8. score now holds 8. The line'
 
     it('spells out what += does, with the old value and the new one', () => {
-        const view = findView(views, 'score += 2')
-        expect(view.sentence).toBe('score += 2 means score = score + 2. 5 + 2 is 7, so score now holds 7.')
-        expect(findView(views, 'text += "b"').sentence).toBe('text += "b" means text = text + "b". "a" + "b" is "ab", so text now holds "ab".')
+        const view = findView(views, '+= changes score')
+        expect(view.sentence).toBe('+= changes score using the right side. 5 + 2 is 7, so score now holds 7.')
+        expect(findView(views, '+= changes text').sentence).toBe('+= changes text using the right side. "a" + "b" is "ab", so text now holds "ab".')
     })
 
-    it('puts ( ) around a right side that is worked out as a whole', () => {
-        expect(sentencesOf('let total = 2\ntotal *= total + 1\n')).toContain('total *= total + 1 means total = total * (total + 1). 2 * 3 is 6, so total now holds 6.')
-        expect(sentencesOf('let line = "a"\nline += 1 + 2\n')).toContain('line += 1 + 2 means line = line + (1 + 2). "a" + 3 is "a3", so line now holds "a3".')
-        expect(sentencesOf('const n = 4\nlet sum = 1\nsum += n\n')).toContain('sum += n means sum = sum + n. 1 + 4 is 5, so sum now holds 5.')
+    it('works the right side out as a whole before the sum, without reading the code out', () => {
+        expect(sentencesOf('let total = 2\ntotal *= total + 1\n')).toContain('*= changes total using the right side. 2 * 3 is 6, so total now holds 6.')
+        expect(sentencesOf('let line = "a"\nline += 1 + 2\n')).toContain('+= changes line using the right side. "a" + 3 is "a3", so line now holds "a3".')
+        expect(sentencesOf('const n = 4\nlet sum = 1\nsum += n\n')).toContain('+= changes sum using the right side. 1 + 4 is 5, so sum now holds 5.')
     })
 
     it('spells out what ++ and -- do', () => {
-        expect(findView(views, 'score++').sentence).toBe('score++ adds 1 to score: 7 + 1 is 8. score now holds 8.')
+        expect(findView(views, 'The ++ adds 1 to score').sentence).toBe('The ++ adds 1 to score: 7 + 1 is 8. score now holds 8.')
     })
 
     it('says which value the line goes on with, where the line uses it', () => {
-        expect(findView(views, 'score--').sentence).toBe('score-- takes 1 away from score: 8 - 1 is 7. score now holds 7. The line goes on with the old value, 8.')
-        expect(findView(views, '++score').sentence).toBe('++score adds 1 to score: 7 + 1 is 8. score now holds 8. The line goes on with this new value.')
+        expect(findView(views, 'The -- takes').sentence).toBe('The -- takes 1 away from score: 8 - 1 is 7. score now holds 7. The line goes on with the old value, 8.')
+        expect(findView(views, NEW_SCORE).sentence).toBe('The ++ adds 1 to score: 7 + 1 is 8. score now holds 8. The line goes on with this new value.')
     })
 
     it('flies the new value from the code to the variable', () => {
-        for (const start of ['score += 2', 'score++', 'score--', '++score', 'text += "b"']) {
+        for (const start of ['+= changes score', 'The ++ adds 1 to score', 'The -- takes', NEW_SCORE, '+= changes text']) {
             const view = findView(views, start)
             expect(view.flights).toHaveLength(1)
-            expect(view.flights[0]).toMatchObject({ kind: 'write', to: { place: 'memory', name: start.startsWith('text') ? 'text' : 'score' } })
+            expect(view.flights[0]).toMatchObject({ kind: 'write', to: { place: 'memory', name: start.includes('text') ? 'text' : 'score' } })
         }
-        expect(findView(views, 'score += 2').flights[0]).toMatchObject({ text: '7', from: { place: 'code', range: [14, 24] } })
+        expect(findView(views, '+= changes score').flights[0]).toMatchObject({ text: '7', from: { place: 'code', range: [14, 24] } })
     })
 
     it('keeps ++ on a line of its own as code, and shows its value where the line uses it', () => {
-        const alone = findView(views, 'score++').layers[0]
+        const alone = findView(views, 'The ++ adds 1 to score').layers[0]
         expect(alone.subs).toEqual([])
-        const used = findView(views, 'score--').layers[0]
+        const used = findView(views, 'The -- takes').layers[0]
         expect(used.subs.map(sub => sub.text)).toEqual(['8'])
     })
 
     it('says what a changed variable held until this step', () => {
-        expect(cellOf(findView(views, 'score += 2'), 'score')).toMatchObject({ value: '7', changed: true, was: { text: '5', type: 'number' } })
-        expect(cellOf(findView(views, 'text += "b"'), 'text')).toMatchObject({ value: '"ab"', was: { text: '"a"', type: 'string' } })
+        expect(cellOf(findView(views, '+= changes score'), 'score')).toMatchObject({ value: '7', changed: true, was: { text: '5', type: 'number' } })
+        expect(cellOf(findView(views, '+= changes text'), 'text')).toMatchObject({ value: '"ab"', was: { text: '"a"', type: 'string' } })
     })
 
     it('says so only at the step of the change', () => {
-        const index = findView(views, 'score += 2').index
+        const index = findView(views, '+= changes score').index
         expect(cellOf(views[index + 1], 'score')?.was).toBeUndefined()
         expect(cellOf(views[index - 1], 'score')?.was).toBeUndefined()
     })
@@ -90,18 +92,18 @@ for (let i = 1; i <= 2; i++) {
 `)
 
     it('says what i++ does in every round, and leaves it as code in the head', () => {
-        const rounds = views.filter(view => view.sentence.startsWith('i++'))
+        const rounds = views.filter(view => view.sentence.startsWith('The ++ adds 1 to i'))
         expect(rounds.map(view => view.sentence)).toEqual([
-            'i++ adds 1 to i: 1 + 1 is 2. i now holds 2.',
-            'i++ adds 1 to i: 2 + 1 is 3. i now holds 3.',
+            'The ++ adds 1 to i: 1 + 1 is 2. i now holds 2.',
+            'The ++ adds 1 to i: 2 + 1 is 3. i now holds 3.',
         ])
         for (const view of rounds) expect(view.layers[0].subs).toEqual([])
     })
 
     it('uses the value of the right side in the sum', () => {
-        expect(views.filter(view => view.sentence.startsWith('sum += i')).map(view => view.sentence)).toEqual([
-            'sum += i means sum = sum + i. 0 + 1 is 1, so sum now holds 1.',
-            'sum += i means sum = sum + i. 1 + 2 is 3, so sum now holds 3.',
+        expect(views.filter(view => view.sentence.startsWith('+= changes sum')).map(view => view.sentence)).toEqual([
+            '+= changes sum using the right side. 0 + 1 is 1, so sum now holds 1.',
+            '+= changes sum using the right side. 1 + 2 is 3, so sum now holds 3.',
         ])
     })
 })
@@ -116,13 +118,13 @@ box.size = 2
     const rowOf = (view: StepView, key: string) => view.objects.flatMap(object => object.entries).find(entry => entry.key === key)
 
     it('spells out ++ and += on a property', () => {
-        expect(findView(views, 'box.n++').sentence).toBe('box.n++ adds 1 to box.n: 1 + 1 is 2. box.n now holds 2.')
-        expect(findView(views, 'box.n += 5').sentence).toBe('box.n += 5 means box.n = box.n + 5. 2 + 5 is 7, so box.n now holds 7.')
+        expect(findView(views, 'The ++ adds 1 to box.n').sentence).toBe('The ++ adds 1 to box.n: 1 + 1 is 2. box.n now holds 2.')
+        expect(findView(views, '+= changes box.n').sentence).toBe('+= changes box.n using the right side. 2 + 5 is 7, so box.n now holds 7.')
     })
 
     it('says what a changed property or item held until this step', () => {
-        expect(rowOf(findView(views, 'box.n++'), 'n')).toMatchObject({ text: '2', changed: true, was: { text: '1' } })
-        expect(rowOf(findView(views, 'box.n += 5'), 'n')).toMatchObject({ text: '7', was: { text: '2' } })
+        expect(rowOf(findView(views, 'The ++ adds 1 to box.n'), 'n')).toMatchObject({ text: '2', changed: true, was: { text: '1' } })
+        expect(rowOf(findView(views, '+= changes box.n'), 'n')).toMatchObject({ text: '7', was: { text: '2' } })
         expect(rowOf(findView(views, 'box.tags[0] now holds'), '0')).toMatchObject({ text: '"b"', was: { text: '"a"' } })
     })
 
@@ -146,8 +148,8 @@ counter()
 `)
 
     it('says where the variable lives, and flies the new value there', () => {
-        const view = findView(views, 'count++')
-        expect(view.sentence).toBe('count++ adds 1 to count: 0 + 1 is 1. count now holds 1, in the memory kept from makeCounter().')
+        const view = findView(views, 'The ++ adds 1 to count')
+        expect(view.sentence).toBe('The ++ adds 1 to count: 0 + 1 is 1. count now holds 1, in the memory kept from makeCounter().')
         expect(view.flights).toHaveLength(1)
         expect(view.flights[0]).toMatchObject({ kind: 'write', text: '1', to: { place: 'memory', name: 'count' } })
         expect(view.flights[0].to.layerId).not.toBe(view.flights[0].from.layerId)

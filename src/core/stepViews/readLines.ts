@@ -1,6 +1,6 @@
 import * as ESTree from 'estree'
 import { errorName, formatHeld, isGlobalObject, formatPrint, formatSaid, isBuiltin, isClassValue, isFunctionValue, isSameValue, isTaken, listRowKeys, readDialog } from '@/core/stepViews/values'
-import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, getRootRange, isInside, listPatternNames, MAX_QUOTE, nameLongCode, rangeKey, renderInWords, squash, findCallGiven, usesThis } from '@/core/stepViews/code'
+import { HEADED, LINE_ROOTS, LOOPS, LoopNode, RangedNode, isInside, listPatternNames, MAX_QUOTE, rangeKey, renderInWords, findCallGiven, usesThis } from '@/core/stepViews/code'
 import { findProperty, findRow, findScopeIndexOf, findVariable } from '@/core/stepViews/memory'
 import { Side, TYPE_WORDS, describeBinary, describeDialog, describeNative, describePrint, listAll, namePlaces, sayPromise } from '@/core/stepViews/words'
 import { ExecStep, Heap, JSValue, PrimitiveValue, isHole } from '@/core/types'
@@ -13,6 +13,7 @@ import { explainError, readThis, suggestBuiltinKey, suggestKey, suggestName } fr
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
 import { endsInOneRound } from '@/core/stuck'
+import { say } from '@/core/stepViews/level'
 import { NativeAnswer, adviseSecondTest, explainComparison, explainJoinOrder, explainNative, warnOfCounting, warnOfJsonText, warnOfOtherKey } from '@/core/stepViews/hints'
 import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
@@ -84,6 +85,158 @@ const startStatement = ({ node, frame }: Moment) => {
     }
 }
 
+// Code that a sentence may name as it is written: a name, a property like user.name or list[i],
+// a value, or a short call with only names and values in its ( ), like greet("Ana"). Any other
+// code is not read out: the stage marks it already, so the sentence says what happens instead.
+const isPlain = (part: ESTree.Node): boolean => {
+    switch (part.type) {
+        case 'Identifier':
+        case 'ThisExpression':
+        case 'Super':
+        case 'Literal':
+            return true
+        case 'TemplateLiteral':
+            return part.expressions.length === 0
+        case 'UnaryExpression':
+            return part.operator === '-' && part.argument.type === 'Literal'
+        case 'ChainExpression':
+            return isPlain(part.expression)
+        case 'MemberExpression':
+            return isPlain(part.object) && (!part.computed || part.property.type === 'Literal' || part.property.type === 'Identifier')
+        case 'CallExpression':
+        case 'NewExpression':
+            return part.callee.type !== 'CallExpression' && isPlain(part.callee)
+                && part.arguments.every(argument => argument.type !== 'CallExpression' && argument.type !== 'NewExpression' && isPlain(argument))
+        default:
+            return false
+    }
+}
+
+// The code of `part` when a sentence may name it (see isPlain) and it is short. undefined otherwise.
+const namePlain = (part: ESTree.Node, src: Tools['src'], max = MAX_QUOTE / 2) => {
+    const written = src(part)
+    return isPlain(part) && written.length <= max ? written : undefined
+}
+
+// An array or object written with values only, like [1, 2, 3]: its code is its value.
+const isPlainValue = (part: ESTree.Node): boolean => {
+    if (part.type === 'Literal' || part.type === 'UnaryExpression' || part.type === 'TemplateLiteral') return isPlain(part)
+    if (part.type === 'ArrayExpression') return part.elements.every(item => item !== null && isPlainValue(item))
+    if (part.type === 'ObjectExpression') return part.properties.every(item => item.type === 'Property' && !item.computed && item.kind === 'init' && !item.method && isPlainValue(item.value))
+    return false
+}
+
+// The code of `part` when it is a name, a short call, or a value like [1, 2] or { a: 1 }: a
+// sentence may say it. undefined for other code.
+const nameValue = (part: ESTree.Node, src: Tools['src']) => {
+    const written = src(part)
+    return written.length <= MAX_QUOTE && (isPlain(part) || isPlainValue(part)) ? written : undefined
+}
+
+// What `left` is called in a sentence that changes it: count, user.name, or "a place in grid".
+const nameTarget = (left: ESTree.Node, src: Tools['src']) => {
+    const plain = namePlain(left, src)
+    if (plain) return plain
+    let root = left
+    while (root.type === 'MemberExpression') root = root.object
+    if (root.type === 'Identifier') return say(`a place in ${root.name}`, `a property of ${root.name}`)
+    return root.type === 'ThisExpression' ? say('a place in this object', 'a property of this') : say('this place', 'this property')
+}
+
+// The shorthands like `+=`, as the "Next:" sentence of their line says what they do.
+const CHANGE_WORDS: Record<string, (name: string) => string> = {
+    '+=': name => `add the right side to ${name}`,
+    '-=': name => `take the right side away from ${name}`,
+    '*=': name => `multiply ${name} by the right side`,
+    '/=': name => `divide ${name} by the right side`,
+    '%=': name => `${name} gets the remainder of dividing it by the right side`,
+    '**=': name => `raise ${name} to the power of the right side`,
+}
+
+// `a ||= b` and the like give a new value only sometimes: [beginner, advanced] words for when.
+const LOGICAL_WORDS: Record<string, [string, string]> = {
+    '||=': ['only if it holds false, 0, "" or no value', 'only if it is falsy'],
+    '&&=': ['only if it holds a value that counts as true', 'only if it is truthy'],
+    '??=': ['only if it holds null or undefined', 'only if it is nullish'],
+}
+
+// The console methods that print a line.
+const PRINTS = ['log', 'info', 'warn', 'error', 'debug']
+
+// A name or a value that needs no working out: count, user.name, 3, "hi".
+const isRead = (part: ESTree.Node): boolean => part.type === 'MemberExpression' ? isRead(part.object) && isPlain(part)
+    : part.type === 'Identifier' || part.type === 'ThisExpression' || ((part.type === 'Literal' || part.type === 'TemplateLiteral' || part.type === 'UnaryExpression') && isPlain(part))
+
+const isFunctionCode = (part: ESTree.Node) => part.type === 'FunctionExpression' || part.type === 'ArrowFunctionExpression'
+
+// A call on a line of its own, as its "Next:" sentence says it.
+const describeCallLine = (call: ESTree.CallExpression, src: Tools['src']) => {
+    const { callee } = call
+    const isWorked = call.arguments.some(argument => !isRead(argument) && !isFunctionCode(argument))
+    if (callee.type === 'MemberExpression' && callee.object.type === 'Identifier' && callee.object.name === 'console' && !callee.computed && callee.property.type === 'Identifier' && PRINTS.includes(callee.property.name)) {
+        const print = say('Next: print a line on the screen.', `Next: call console.${callee.property.name} to print a line.`)
+        return isWorked ? `${print}${say(' What it shows is worked out first.', ' Its arguments are evaluated first.')}` : print
+    }
+    const written = namePlain(call, src, MAX_QUOTE)
+    if (written) return say(`Next: call ${written}.`, `Next: evaluate the call ${written}.`)
+    // `order.then(…).then(…)`: each call works on the answer of the one before it.
+    if (callee.type === 'MemberExpression' && callee.object.type === 'CallExpression') return say('Next: run a chain of calls, one after another, from left to right.', 'Next: evaluate a chain of method calls, left to right.')
+    const name = namePlain(callee, src)
+    if (!name) return say('Next: run this line.', 'Next: evaluate this call expression.')
+    if (call.arguments.some(isFunctionCode)) return say(`Next: call ${name} and give it a function.`, `Next: call ${name} with a callback.`)
+    return say(`Next: call ${name}. Its inputs are worked out first.`, `Next: evaluate the arguments, then call ${name}.`)
+}
+
+// A line that is one expression, as its "Next:" sentence says what it does.
+const describeLine = (expression: ESTree.Expression, src: Tools['src']): string => {
+    if (expression.type === 'AssignmentExpression') {
+        const { left, right, operator } = expression
+        if (left.type === 'ObjectPattern' || left.type === 'ArrayPattern') {
+            return say('Next: give new values to several places at once. The right side is worked out first.', 'Next: a destructuring assignment. Evaluate the right-hand side, then assign each part to its target.')
+        }
+        const name = nameTarget(left, src)
+        if (operator === '=') {
+            const value = right.type === 'Literal' && src(right).length <= MAX_QUOTE / 2 ? src(right) : undefined
+            if (value) return say(`Next: put ${value} in ${name}.`, `Next: an assignment: ${name} is assigned ${value}.`)
+            if (isFunctionCode(right)) return say(`Next: put a new function in ${name}.`, `Next: an assignment: ${name} is assigned a new function.`)
+            return say(`Next: ${name} gets a new value. First the right side of the = is worked out.`, `Next: an assignment. Evaluate the right-hand side, then assign it to ${name}.`)
+        }
+        const logical = LOGICAL_WORDS[operator] as [string, string] | undefined
+        if (logical) return say(`Next: ${name} gets a new value, ${logical[0]}.`, `Next: a logical assignment: ${name} is assigned ${logical[1]}.`)
+        const change = CHANGE_WORDS[operator] as ((name: string) => string) | undefined
+        return change ? say(`Next: ${change(name)}. The right side is worked out first.`, `Next: a ${operator} compound assignment. Evaluate the right-hand side, then update ${name}.`)
+            : say(`Next: ${name} gets a new value.`, `Next: a ${operator} compound assignment to ${name}.`)
+    }
+    if (expression.type === 'UpdateExpression') {
+        const name = nameTarget(expression.argument, src)
+        const isUp = expression.operator === '++'
+        return say(isUp ? `Next: add 1 to ${name}.` : `Next: take 1 away from ${name}.`, `Next: ${isUp ? 'increment' : 'decrement'} ${name}.`)
+    }
+    if (expression.type === 'CallExpression') return describeCallLine(expression, src)
+    if (expression.type === 'AwaitExpression') {
+        const awaited = namePlain(expression.argument, src)
+        if (awaited && expression.argument.type === 'CallExpression') return say(`Next: call ${awaited} and wait for its answer.`, `Next: await ${awaited}. The async function is suspended until the promise settles.`)
+        return awaited ? say(`Next: wait for ${awaited}.`, `Next: await ${awaited}. The async function is suspended until it settles.`)
+            : say('Next: work out a value, then wait for it.', 'Next: an await expression. Evaluate its operand, then suspend until it settles.')
+    }
+    if (expression.type === 'YieldExpression') {
+        const what = expression.argument ? namePlain(expression.argument, src) : undefined
+        if (expression.delegate) return say(`Next: hand over every item of ${what ?? 'the value after yield*'}, one at a time.`, `Next: yield* delegates to ${what ?? 'its operand'}, yielding each of its values.`)
+        if (!expression.argument) return say('Next: pause and hand over nothing.', 'Next: yield undefined and suspend the generator.')
+        return what ? say(`Next: hand over ${what} and pause.`, `Next: yield ${what} and suspend the generator.`)
+            : say('Next: work out a value, then hand it over and pause.', 'Next: evaluate the operand, then yield it and suspend the generator.')
+    }
+    if (expression.type === 'NewExpression') {
+        const made = namePlain(expression.callee, src)
+        if (made) return say(`Next: make a new ${made}.`, `Next: construct a new ${made} instance.`)
+    }
+    if (expression.type === 'UnaryExpression' && expression.operator === 'delete') {
+        const name = nameTarget(expression.argument, src)
+        return say(`Next: remove ${name} from its object.`, `Next: delete the property ${name}.`)
+    }
+    return say('Next: run this line.', 'Next: evaluate this expression statement.')
+}
+
 export const readExecuting: Reader = (tools, moment) => {
     const { code, src } = tools
     const { node, frame, note, memory } = moment
@@ -92,7 +245,7 @@ export const readExecuting: Reader = (tools, moment) => {
     startStatement(moment)
     // `export` in front of a declaration changes nothing in this file.
     const isExported = /\bexport\s+(default\s+)?$/.test(code.slice(0, node.range[0]))
-    const exportNote = isExported ? ' export lets other files use it.' : ''
+    const exportNote = isExported ? say(' export lets other files use it.', ' export makes it available to other modules.') : ''
     if (statement.type === 'VariableDeclaration') {
         // Each variable of `let a = 1, b = 2` has its own step: the one after the last one made.
         const isNext = frame.declaring?.node === (statement as ESTree.Node) && moment.before?.type === 'executed' && (moment.before.node as ESTree.Node) === (statement as ESTree.Node)
@@ -100,62 +253,80 @@ export const readExecuting: Reader = (tools, moment) => {
         frame.declaring = { node: statement, index }
         const declarator = statement.declarations[index]
         const name = declarator?.id.type === 'Identifier' ? declarator.id.name : 'a variable'
-        note.sentence = (declarator?.init ? `Next: put ${describeRightSide(declarator.init, src)} in ${name}.` : `Next: create ${name}.`) + exportNote
+        const loop = findLoopOf(frame, statement)
+        note.sentence = (declarator?.init ? describeDeclaration(declarator.init, name, statement.kind, src)
+            : loop ? say(`Next: create ${name}.`, `Next: bind ${name} to the value of this iteration.`)
+                : say(`Next: create ${name}.`, `Next: declare ${name}. With no initializer, it holds undefined.`)) + exportNote
         // `const { name, age } = user`: the names take their values out of the object.
         const taken = declarator && declarator.id.type !== 'Identifier' ? listPatternNames(declarator.id) : []
         if (declarator && taken.length > 0) {
-            const written = declarator.init ? src(declarator.init) : ''
             // In the head of a for...of loop they come out of the item of the round.
-            const source = !declarator.init ? describeLoopSource(findLoopOf(frame, statement), memory, src)
-                : written.length <= MAX_QUOTE ? written : nameLongCode(declarator.init) ?? 'the right side'
-            note.sentence = `Next: take ${listAll(taken)} out of ${source}.${exportNote}`
+            const source = !declarator.init ? describeLoopSource(loop, memory, src)
+                : nameValue(declarator.init, src) ?? say('the value on the right', 'the right-hand side')
+            note.sentence = say(`Next: take ${listAll(taken)} out of ${source}.`, `Next: a destructuring ${statement.kind} declaration: bind ${listAll(taken)} from ${source}.`) + exportNote
         }
     } else if (statement.type === 'IfStatement') {
         // An if written right after an else is the next question of the same chain.
         const isElseIf = /\belse\s*$/.test(code.slice(0, node.range[0]))
         const warning = warnOfAssignment(statement.test, src)
-        note.sentence = `Next: check the ${isElseIf ? 'else if' : 'if'}.${warning ? ` ${warning}` : askTest(statement.test, src)}`
+        const head = isElseIf ? say('Next: check the else if.', 'Next: an else if clause.') : say('Next: check the if.', 'Next: an if statement.')
+        note.sentence = `${head}${warning ? ` ${warning}` : askTest(statement.test, src)}`
     } else if (statement.type === 'ReturnStatement') {
         const lost = tools.deciders.dead.get(statement)
-        note.sentence = statement.argument ? `Next: give back ${describeGiven(statement.argument, src)}.`
-            : lost ? `Careful: return is alone on its line, so it gives back nothing. ${nameLost(lost, src)} never runs.`
-                : 'Next: stop and give back nothing.'
+        const given = statement.argument ? describeGiven(statement.argument, src) : undefined
+        note.sentence = statement.argument
+            ? given ? say(`Next: give back ${given}.`, `Next: return ${given} to the caller.`) : say('Next: work out the answer and give it back.', 'Next: a return statement. Evaluate its expression and return the value.')
+            : lost ? say('Careful: return is alone on its line, so it gives back nothing. The line under it never runs.', 'Careful: the line break ends the return statement (automatic semicolon insertion), so it returns undefined. The line under it is unreachable.')
+                : say('Next: stop and give back nothing.', 'Next: a return statement with no value: return undefined.')
     } else if (statement.type === 'ExpressionStatement') {
-        // A very long line is on the screen, marked: the sentence does not read it out.
-        const written = src(statement.expression)
-        note.sentence = written.length > 2 * MAX_QUOTE ? 'Next: run this line.' : `Next: run ${written}.`
+        note.sentence = describeLine(statement.expression, src)
     } else if (statement.type === 'ForStatement') {
-        note.sentence = statement.test ? `Next: a for loop. It repeats while ${src(statement.test)}.` : 'Next: a for loop.'
+        note.sentence = statement.test
+            ? say('Next: a for loop. It repeats while its test is true.', 'Next: a for statement. The body repeats while the loop condition is truthy.')
+            : say('Next: a for loop with no test. Only a break or a return stops it.', 'Next: a for statement with no condition. Only a break or a return ends it.')
     } else if (statement.type === 'WhileStatement') {
-        note.sentence = `Next: a while loop. It repeats while ${src(statement.test)}.`
+        note.sentence = say('Next: a while loop. It repeats while its test is true.', 'Next: a while statement. The body repeats while the condition is truthy.')
     } else if (statement.type === 'DoWhileStatement') {
-        note.sentence = `Next: a do-while loop. Round 1 runs right away, with no test. Then the loop repeats while ${src(statement.test)}.`
+        note.sentence = say('Next: a do-while loop. Round 1 runs right away, with no test. Then the loop repeats while its test is true.', 'Next: a do...while statement. The body runs once first, then repeats while the condition is truthy.')
     } else if (statement.type === 'ForOfStatement') {
+        const source = nameValue(statement.right, src) ?? say('the value after of', 'the iterable')
+        const kind = nameLoopItems(statement, memory, src)?.kind ?? 'item'
         note.sentence = statement.await
-            ? `Next: go through each item of ${src(statement.right)}, and wait for each one.`
-            : `Next: go through each ${nameLoopItems(statement, memory, src)?.kind ?? 'item'} of ${src(statement.right)}, one at a time.`
+            ? say(`Next: go through each item of ${source}, and wait for each one.`, `Next: a for await...of statement. Iterate over ${source}, awaiting each value.`)
+            : say(`Next: go through each ${kind} of ${source}, one at a time.`, `Next: a for...of statement. Iterate over each ${kind} of ${source}.`)
     } else if (statement.type === 'ForInStatement') {
-        note.sentence = `Next: go through each property name of ${src(statement.right)}, one at a time.`
+        const source = nameValue(statement.right, src) ?? say('the object after in', 'the object')
+        note.sentence = say(`Next: go through each property name of ${source}, one at a time.`, `Next: a for...in statement. Iterate over the enumerable property keys of ${source}.`)
     } else if (statement.type === 'SwitchStatement') {
-        note.sentence = `Next: find the case that matches ${src(statement.discriminant)}.`
+        const matched = namePlain(statement.discriminant, src)
+        note.sentence = matched
+            ? say(`Next: find the case that matches ${matched}.`, `Next: a switch statement. Compare ${matched} with each case using ===.`)
+            : say('Next: work out the value of the switch, then find the case that matches it.', 'Next: a switch statement. Evaluate its expression, then compare it with each case using ===.')
     } else if (statement.type === 'BreakStatement' || statement.type === 'ContinueStatement') {
         note.sentence = describeJump(tools, frame, statement)
     } else if (statement.type === 'ThrowStatement') {
-        note.sentence = `Next: throw ${src(statement.argument)} as an error.`
+        const thrown = statement.argument
+        const made = thrown.type === 'NewExpression' ? namePlain(thrown.callee, src) : undefined
+        const named = namePlain(thrown, src)
+        note.sentence = made ? say(`Next: make a new ${made} and throw it.`, `Next: throw a new ${made} as an exception.`)
+            : named ? say(`Next: throw ${named} as an error.`, `Next: a throw statement. Throw ${named} as an exception.`)
+                : say('Next: work out a value and throw it as an error.', 'Next: a throw statement. Evaluate the exception, then throw it.')
     } else if (statement.type === 'TryStatement') {
-        note.sentence = 'Next: try the code inside try.'
+        note.sentence = say('Next: try the code inside try.', statement.handler ? 'Next: a try statement. Run the try block; an exception jumps to catch.' : 'Next: a try statement. Run the try block.')
     } else if (statement.type === 'ClassDeclaration') {
-        note.sentence = `Next: make the class ${statement.id?.name ?? ''}.${exportNote}`
+        note.sentence = say(`Next: make the class ${statement.id?.name ?? ''}.`, `Next: a class declaration. Create the class ${statement.id?.name ?? ''}.`) + exportNote
     } else if ((statement as ESTree.Node).type === 'ExportDefaultDeclaration') {
-        const exported = (statement as unknown as ESTree.ExportDefaultDeclaration).declaration
-        note.sentence = `Next: work out ${squash(src(exported as ESTree.Node))}, the value this file exports.`
+        note.sentence = say('Next: work out the value this file exports.', 'Next: an export default declaration. Evaluate the default export.')
     } else if ((statement as ESTree.Node).type === 'PropertyDefinition') {
         const field = statement as unknown as ESTree.PropertyDefinition
+        const key = src(field.key)
+        const isPrivate = field.key.type === 'PrivateIdentifier'
         note.sentence = field.static
-            ? `Next: give the class itself the field ${src(field.key)}. It is static: the class holds it, not its objects.`
-            : `Next: give the new object its field ${src(field.key)}.${field.key.type === 'PrivateIdentifier' ? ' The # makes it private: only code inside the class can use it.' : ''}`
+            ? say(`Next: give the class itself the field ${key}. It is static: the class holds it, not its objects.`, `Next: a static field. ${key} is defined on the class itself, not on its instances.`)
+            : say(`Next: give the new object its field ${key}.${isPrivate ? ' The # makes it private: only code inside the class can use it.' : ''}`,
+                `Next: initialize the instance field ${key}.${isPrivate ? ' It is a private field: only code inside the class body can access it.' : ''}`)
     } else {
-        note.sentence = `Next: ${squash(code.slice(...getRootRange(code, node)))}.`
+        note.sentence = say('Next: run this line.', 'Next: execute this statement.')
     }
     // Two lines that JavaScript reads as one, since no ; stands between them.
     const joined = findJoined(tools, node.range)
@@ -163,29 +334,29 @@ export const readExecuting: Reader = (tools, moment) => {
     // `if (x > 5); { ... }`: the ; is all the if decides about.
     if (tools.deciders.emptied.has(statement)) {
         note.sentence = statement.type === 'IfStatement'
-            ? 'Careful: the ; after the ) ends this if. The { } block under it is not part of it and always runs.'
-            : 'Careful: the ; after the ) is the whole body of this loop. The { } block under it runs once, after the loop.'
+            ? say('Careful: the ; after the ) ends this if. The { } block under it is not part of it and always runs.', 'Careful: the ; after the ) is an empty statement and the whole body of this if. The block under it is not part of the if and always runs.')
+            : say('Careful: the ; after the ) is the whole body of this loop. The { } block under it runs once, after the loop.', 'Careful: the ; after the ) is an empty statement and the whole loop body. The block under it runs once, after the loop.')
     }
     // The first line of a case that the code runs into from the case above: that one has no break.
     const fall = tools.deciders.falls.get(statement)
     if (fall && lineBefore && isInside(lineBefore.range, (fall.from as unknown as RangedNode).range)) {
-        note.sentence = `No break ends ${nameCase(fall.from, src)}, so the code runs on into ${nameCase(fall.to, src)}. ${note.sentence}`
+        const [from, to] = [nameCase(fall.from, src), nameCase(fall.to, src)]
+        note.sentence = `${say(`No break ends ${from}, so the code runs on into ${to}.`, `No break ends ${from}, so execution falls through into ${to}.`)} ${note.sentence}`
     }
     // The first line of a finally. It runs after the try and its catch, whatever happened.
     const ended = tools.deciders.finals.get(statement)
-    if (ended) note.sentence = passCatch(frame, ended) ? 'No error, so the catch is skipped. The finally block always runs.' : `The finally block always runs. ${note.sentence}`
+    if (ended) {
+        note.sentence = passCatch(frame, ended) ? say('No error, so the catch is skipped. The finally block always runs.', 'No exception was thrown, so the catch block is skipped. The finally block always runs.')
+            : `The finally block always runs. ${note.sentence}`
+    }
 }
 
-// A case of a switch as a sentence names it: "case 2", "default".
+// A case of a switch as a sentence names it: "case 2", "default". A case whose test is code, not
+// a value, is "this case".
 const nameCase = (part: ESTree.SwitchCase, src: Tools['src']) => {
-    const written = part.test ? src(part.test) : ''
-    return !part.test ? 'default' : written.length > MAX_QUOTE / 2 ? 'this case' : `case ${written}`
-}
-
-// The line under a `return` that stands alone, as a sentence names it.
-const nameLost = (lost: ESTree.Node, src: Tools['src']) => {
-    const written = src(lost).replace(/;$/, '')
-    return written.length > MAX_QUOTE / 2 ? 'The line under it' : written
+    if (!part.test) return 'default'
+    const written = namePlain(part.test, src)
+    return written ? `case ${written}` : 'this case'
 }
 
 // A try has run its block without an error: its catch is passed over. False when the try
@@ -198,11 +369,17 @@ const passCatch = (frame: FrameState, statement: ESTree.TryStatement) => {
 
 const MEMBER_WORDS = { method: 'method', get: 'getter', set: 'setter' }
 
-// What a method, a getter or a setter is, said once where it is made.
+// What a method, a getter or a setter is, said once where it is made, in the words of the level.
 const MEMBER_MEANINGS = {
-    method: 'a function that belongs to the object',
-    get: 'a function that runs when the code reads this property',
-    set: 'a function that runs when the code gives this property a value',
+    get method() {
+        return say('a function that belongs to the object', 'a function stored as a property of the object')
+    },
+    get get() {
+        return say('a function that runs when the code reads this property', 'a function that runs when this property is read')
+    },
+    get set() {
+        return say('a function that runs when the code gives this property a value', 'a function that runs when this property is assigned')
+    },
 }
 
 // Back to the head of a loop: its test is the line the computer is on now.
@@ -218,19 +395,23 @@ const goToHead = (tools: Tools, moment: Moment) => {
 
 const COMPARISONS = ['<', '>', '<=', '>=', '==', '===', '!=', '!==']
 
-// A test as a question, with a space before it: " Is n > 3?". A test that compares nothing,
-// like a name or a call, is asked as " Is ready true?". '' for a test too long to quote.
-const askTest = (test: ESTree.Node, src: Tools['src']) => {
-    const written = src(test)
-    if (written.length > MAX_QUOTE) return ''
-    return test.type === 'BinaryExpression' && COMPARISONS.includes(test.operator) ? ` Is ${written}?` : ` Is ${written} true?`
+// A test as a question, with a space before it. A test that is a name, like `ready` or
+// `user.isAdmin`, is asked by that name: " Is ready true?". Any other test is not read out: the
+// steps after this one work it out with its values. A loop asks only by a name ('' otherwise),
+// its sentence has said that it checks its test.
+const askTest = (test: ESTree.Node, src: Tools['src'], isLoop = false) => {
+    if (test.type === 'Literal') return ''
+    const name = namePlain(test, src)
+    if (name) return say(` Is ${name} true?`, ` Is ${name} truthy?`)
+    return isLoop ? '' : say(' Is its test true or false?', ' Is its condition truthy or falsy?')
 }
 
 // A test like `count = 0` asks nothing: one = puts the value in. With a plain value on its
 // right it is almost always meant as ===, so the sentence warns in place of the question.
 const warnOfAssignment = (test: ESTree.Node, src: Tools['src']): string | null => {
     if (test.type !== 'AssignmentExpression' || test.operator !== '=' || test.right.type !== 'Literal') return null
-    return `Careful: one = puts ${src(test.right)} in ${src(test.left)}. To compare, write ===.`
+    const [value, name] = [src(test.right), src(test.left)]
+    return say(`Careful: one = puts ${value} in ${name}. To compare, write ===.`, `Careful: a single = is an assignment: it assigns ${value} to ${name}. To compare, use ===.`)
 }
 
 // The test of a loop, or the last part of a for, is about to be worked out: the sentence says
@@ -240,28 +421,83 @@ const describeLoopPart = (tools: Tools, moment: Moment): string | null => {
     const loop = tools.heads.get(step.node as ESTree.Node)
     if (!loop || node.type === 'Identifier' || node.type === 'Literal') return null
     const rounds = [...(frame.loops ?? [])].reverse().find(item => item.node === loop)?.rounds ?? 0
-    const written = tools.src(node)
     const warning = warnOfAssignment(node, tools.src)
-    if (warning) return `The loop checks its test. ${warning}`
-    const asks = askTest(node, tools.src)
+    if (warning) return say(`The loop checks its test. ${warning}`, `The loop evaluates its condition. ${warning}`)
+    const asks = askTest(node, tools.src, true)
+    const of = ofLoop(tools, loop)
+    const isOver = say(`Round ${rounds}${of} is over.`, `Iteration ${rounds}${of} is over.`)
+    const again = say(`The loop checks its test again.${asks}`, `The loop condition is evaluated again.${asks}`)
     if ((loop.type === 'ForStatement' || loop.type === 'WhileStatement') && loop.test === (step.node as ESTree.Node)) {
-        if (rounds === 0) return `Before each round, the loop checks its test.${asks}`
+        if (rounds === 0) return say(`Before each round, the loop checks its test.${asks}`, `Before each iteration, the loop condition is evaluated.${asks}`)
         // the last part of a for has said that the round is over
-        return loop.type === 'ForStatement' && loop.update ? `Then the loop checks its test again.${asks}` : `Round ${rounds}${ofLoop(tools, loop)} is over. The loop checks its test again.${asks}`
+        return loop.type === 'ForStatement' && loop.update ? say(`Then the loop checks its test again.${asks}`, `Then the loop condition is evaluated again.${asks}`) : `${isOver} ${again}`
     }
     if (loop.type === 'DoWhileStatement' && loop.test === (step.node as ESTree.Node)) {
-        return rounds <= 1 ? `After each round, the loop checks its test.${asks}` : `Round ${rounds}${ofLoop(tools, loop)} is over. The loop checks its test again.${asks}`
+        return rounds <= 1 ? say(`After each round, the loop checks its test.${asks}`, `After each iteration, the loop condition is evaluated.${asks}`) : `${isOver} ${again}`
     }
     if (loop.type === 'ForStatement' && loop.update === (step.node as ESTree.Node)) {
-        return `Round ${rounds}${ofLoop(tools, loop)} is over. The for loop runs its last part${written.length > MAX_QUOTE ? '' : `, ${written}`}.`
+        return `${isOver} ${say('The for loop runs its last part.', 'The update expression runs.')}`
     }
     return null
 }
 
+// A part of the line that is about to be worked out, said in general: what kind of part it is
+// and what comes first. Its code is not read out: the stage marks it.
+const describeWorkOut = (expression: ESTree.Expression, src: Tools['src']): string => {
+    switch (expression.type) {
+        case 'FunctionExpression':
+        case 'ArrowFunctionExpression':
+            return say('Look at this function.', 'Evaluate the function expression.')
+        case 'ClassExpression':
+            return say('Look at this class.', 'Evaluate the class expression.')
+        case 'BinaryExpression': {
+            const { operator } = expression
+            return COMPARISONS.includes(operator)
+                ? say(`Compare with ${operator}. First find the value on each side.`, `Evaluate the ${operator} comparison: both operands first, left to right.`)
+                : say(`Work out the ${operator}. First find the value on each side.`, `Evaluate the ${operator} expression: both operands first, left to right.`)
+        }
+        case 'LogicalExpression':
+            return say(`Work out the ${expression.operator}. The left side comes first, the right side only if it is needed.`, `Evaluate the ${expression.operator} expression. It short-circuits: the right operand is evaluated only if needed.`)
+        case 'ConditionalExpression':
+            return say('Work out the ? : choice. First check the test before the ?.', 'Evaluate the conditional expression: the condition first, then one branch.')
+        case 'MemberExpression': {
+            const name = namePlain(expression, src)
+            if (name) return say(`Look up ${name}.`, `Evaluate the property access ${name}.`)
+            const holder = namePlain(expression.object, src)
+            if (expression.computed && holder) return say(`Look up an item of ${holder}. First work out which place.`, `Evaluate the computed member access: the key first, then look it up in ${holder}.`)
+            return say('Look up a property. First work out where it is.', 'Evaluate this member expression.')
+        }
+        case 'UnaryExpression':
+            return say(`Work out the ${expression.operator}. First find the value after it.`, `Evaluate the unary ${expression.operator} expression.`)
+        case 'UpdateExpression': {
+            const name = nameTarget(expression.argument, src)
+            return say(expression.operator === '++' ? `Add 1 to ${name}.` : `Take 1 away from ${name}.`, `Evaluate the ${expression.operator} on ${name}.`)
+        }
+        case 'NewExpression': {
+            const made = namePlain(expression.callee, src)
+            if (made) return say(`Get ready to make a new ${made}.`, `Evaluate the new expression: construct a ${made}.`)
+            break
+        }
+        case 'TemplateLiteral':
+            return say('Build the text. Each value in it is worked out first.', 'Evaluate the template literal: each substitution, then the joined string.')
+        case 'ObjectExpression':
+            return say('Make a new object from its parts.', 'Evaluate the object literal.')
+        case 'ArrayExpression':
+            return say('Make a new array from its items.', 'Evaluate the array literal.')
+        case 'AssignmentExpression':
+            return say(`Work out a new value for ${nameTarget(expression.left, src)}.`, 'Evaluate the assignment expression.')
+        case 'SequenceExpression':
+            return say('Work out each part, from left to right.', 'Evaluate the comma expression, left to right.')
+        default:
+            break
+    }
+    return say('Work out this part of the line.', 'Evaluate this expression.')
+}
+
 // A part of the line is about to be worked out.
 export const readEvaluating: Reader = (tools, moment) => {
-    const { code, members, src } = tools
-    const { step, node, frame, note } = moment
+    const { members, src } = tools
+    const { step, node, note } = moment
     const expression = node as ESTree.Expression
     const member = members.get(step.node as ESTree.Node)
     goToHead(tools, moment)
@@ -272,50 +508,69 @@ export const readEvaluating: Reader = (tools, moment) => {
         note.sentence = loopPart
     } else if (expression.type === 'Identifier') {
         // Only a name built into JavaScript that is a test, like `while (undefined)`.
-        note.sentence = `Read ${expression.name}.`
+        note.sentence = say(`Read ${expression.name}.`, `Evaluate ${expression.name}.`)
     } else if (expression.type === 'Literal') {
-        note.sentence = tools.deciders.cases.has(expression) ? `Look at case ${src(expression)}.` : `Read the value ${src(expression)}.`
+        const value = src(expression)
+        note.sentence = tools.deciders.cases.has(expression) ? say(`Look at case ${value}.`, `Evaluate case ${value}.`) : say(`Read the value ${value}.`, `Evaluate the literal ${value}.`)
     } else if (expression.type === 'CallExpression') {
-        note.sentence = `${describeWaitingCall(tools, moment)}Get ready to call ${src(expression.callee)}.`
+        const callee = namePlain(expression.callee, src)
+        const asked = callee ? say(`Get ready to call ${callee}.`, `Evaluate the call to ${callee}${expression.arguments.length > 0 ? ': its arguments come first' : ''}.`)
+            : say('Get ready to call a function.', 'Evaluate this call expression.')
+        note.sentence = `${describeWaitingCall(tools, moment)}${asked}`
     } else if (expression.type === 'AwaitExpression') {
-        note.sentence = `An await: work out ${src(expression.argument)} first, then wait for it.`
+        const awaited = namePlain(expression.argument, src)
+        note.sentence = awaited ? say(`An await: work out ${awaited} first, then wait for it.`, `An await expression: evaluate ${awaited}, then suspend until it settles.`)
+            : say('An await: first work out the value after it, then wait for it.', 'An await expression: evaluate its operand, then suspend until it settles.')
     } else if (expression.type === 'TaggedTemplateExpression') {
-        note.sentence = `Get ready to call ${src(expression.tag)} with the pieces of the text.`
+        const tag = namePlain(expression.tag, src) ?? say('the function in front', 'the tag')
+        note.sentence = say(`Get ready to call ${tag} with the pieces of the text.`, `A tagged template: call ${tag} with the string parts and the substituted values.`)
     } else if (expression.type === 'YieldExpression') {
-        const what = expression.argument ? src(expression.argument) : 'nothing'
+        const what = expression.argument ? namePlain(expression.argument, src) : undefined
         note.sentence = expression.delegate
-            ? `A yield*: hand over every item of ${what}, one at a time.`
-            : `A yield: work out ${what}, then pause and hand it over.`
+            ? say(`A yield*: hand over every item of ${what ?? 'the value after it'}, one at a time.`, `A yield* expression: delegate to ${what ?? 'its operand'}, yielding each of its values.`)
+            : !expression.argument ? say('A yield: pause and hand over nothing.', 'A yield expression: suspend the generator and yield undefined.')
+                : what ? say(`A yield: work out ${what}, then pause and hand it over.`, `A yield expression: evaluate ${what}, then suspend the generator and yield it.`)
+                    : say('A yield: work out the value after it, then pause and hand it over.', 'A yield expression: evaluate its operand, then suspend the generator and yield it.')
     } else if (member) {
-        note.sentence = `Read the ${MEMBER_WORDS[member.kind]} ${member.name}.`
+        note.sentence = say(`Read the ${MEMBER_WORDS[member.kind]} ${member.name}.`, `Create the ${MEMBER_WORDS[member.kind]} ${member.name}.`)
     } else {
-        const words = renderInWords(code, node.range, frame.subs.values())
-        const isFunction = expression.type === 'FunctionExpression' || expression.type === 'ArrowFunctionExpression'
-        note.sentence = isFunction ? `Look at ${words.length > MAX_QUOTE / 2 ? 'this function' : nameFunction(words)}.`
-            : `Work out ${words.length > MAX_QUOTE ? nameLongCode(expression) ?? 'this part of the line' : words}.`
+        note.sentence = describeWorkOut(expression, src)
     }
 }
 
-// What a new variable gets, as its "Next:" sentence says it. Long code is not quoted.
-const describeRightSide = (init: ESTree.Expression, src: Tools['src']) => {
+// The "Next:" sentence of a variable that gets a value. Code is not read out: a value, a name
+// or a short call is named; for anything else the sentence says what happens.
+const describeDeclaration = (init: ESTree.Expression, name: string, kind: string, src: Tools['src']) => {
     const written = src(init)
+    const declared = `Next: a ${kind} declaration`
     // a value written as it is, like 12 or "hi", is no sum to work out
-    if (init.type === 'Literal' && written.length <= MAX_QUOTE) return written
+    if (init.type === 'Literal' && written.length <= MAX_QUOTE) return say(`Next: put ${written} in ${name}.`, `${declared}: ${name} is initialized to ${written}.`)
     // a function is no value to work out either: it is made as it is written
-    if (init.type === 'FunctionExpression' || init.type === 'ArrowFunctionExpression') return written.length <= MAX_QUOTE / 2 ? nameFunction(written) : 'this function'
+    if (isFunctionCode(init)) {
+        return say(`Next: put a new function in ${name}.`, `${declared}: ${name} is bound to a new ${init.type === 'ArrowFunctionExpression' ? 'arrow function' : 'function'}.`)
+    }
     // an object or an array is made as it is written too: "the object { name: "Tom" }"
     if (init.type === 'ObjectExpression' || init.type === 'ArrayExpression') {
-        const kind = init.type === 'ObjectExpression' ? 'object' : 'array'
+        const word = init.type === 'ObjectExpression' ? 'object' : 'array'
         const isEmpty = (init.type === 'ObjectExpression' ? init.properties : init.elements).length === 0
-        if (isEmpty) return `an empty ${kind}`
-        if (written.length <= MAX_QUOTE) return `the ${kind} ${written}`
+        if (isEmpty) return say(`Next: put an empty ${word} in ${name}.`, `${declared}: ${name} is bound to a new, empty ${word}.`)
+        if (isPlainValue(init) && written.length <= MAX_QUOTE) return say(`Next: put the ${word} ${written} in ${name}.`, `${declared}: ${name} is bound to the ${word} ${written}.`)
+        return say(`Next: make a new ${word} and put it in ${name}.`, `${declared}: an ${word} literal is evaluated and bound to ${name}.`)
     }
-    if (written.length <= MAX_QUOTE) return `the value of ${written}`
-    return nameLongCode(init) ?? 'the value of the right side'
+    if (init.type === 'NewExpression') {
+        const made = namePlain(init.callee, src)
+        if (made) return say(`Next: make a new ${made} and put it in ${name}.`, `${declared}: construct a new ${made}, then bind it to ${name}.`)
+    }
+    if (init.type === 'AwaitExpression') {
+        const awaited = namePlain(init.argument, src)
+        return awaited ? say(`Next: wait for ${awaited}, then put its value in ${name}.`, `${declared}: await ${awaited}, then bind the fulfilled value to ${name}.`)
+            : say(`Next: work out the right side and wait for it. Then put its value in ${name}.`, `${declared}: await the initializer, then bind the fulfilled value to ${name}.`)
+    }
+    if (init.type === 'TemplateLiteral' && init.expressions.length > 0) return say(`Next: build a text from its parts, then put it in ${name}.`, `${declared}: evaluate the template literal, then bind the string to ${name}.`)
+    const plain = namePlain(init, src, MAX_QUOTE)
+    if (plain) return say(`Next: put the value of ${plain} in ${name}.`, `${declared}: evaluate ${plain}, then bind the result to ${name}.`)
+    return say(`Next: work out the right side of the =, then put the answer in ${name}.`, `${declared}: evaluate the initializer, then bind the result to ${name}.`)
 }
-
-// A function as its code writes it, said as one: "the function n => n * 2", "function (n) { … }".
-const nameFunction = (written: string) => written.startsWith('function') ? written : `the function ${written}`
 
 // A call that is written as an input of another call runs first: "add needs its inputs first. "
 // Said for the first such call among the inputs.
@@ -330,9 +585,10 @@ const describeWaitingCall = (tools: Tools, { node, frame }: Moment) => {
         const part = item as ESTree.Node
         if (typeof part.type !== 'string') return
         if ((part.type === 'CallExpression' || part.type === 'NewExpression') && part.arguments.includes(node as ESTree.Expression)) {
-            const callee = tools.src(part.callee)
+            const callee = namePlain(part.callee, tools.src)
             const isFirst = !part.arguments.slice(0, part.arguments.indexOf(node as ESTree.Expression)).some(argument => argument.type === 'CallExpression')
-            if (isFirst && callee.length <= MAX_QUOTE / 2) found = `${callee} needs its ${part.arguments.length > 1 ? 'inputs' : 'input'} first. `
+            const isMany = part.arguments.length > 1
+            if (isFirst && callee) found = say(`${callee} needs its ${isMany ? 'inputs' : 'input'} first. `, `The ${isMany ? 'arguments' : 'argument'} of ${callee} ${isMany ? 'are' : 'is'} evaluated first. `)
             return
         }
         for (const [key, value] of Object.entries(part)) if (key !== 'parent' && key !== 'loc' && key !== 'range') visit(value)
@@ -341,19 +597,26 @@ const describeWaitingCall = (tools: Tools, { node, frame }: Moment) => {
     return found
 }
 
-// What a return gives back, as its "Next:" sentence says it. Long code is not quoted.
-const describeGiven = (argument: ESTree.Expression, src: Tools['src']) => {
+// What a return gives back, as its "Next:" sentence names it: a name, a value or a short call,
+// "a new Promise", "a new object". undefined for any other code: it is not read out.
+const describeGiven = (argument: ESTree.Expression, src: Tools['src']): string | undefined => {
+    if (argument.type === 'NewExpression') {
+        const made = namePlain(argument.callee, src)
+        if (made) return say(`a new ${made}`, `a new ${made} instance`)
+    }
     const written = src(argument)
-    if (written.length <= MAX_QUOTE) return written
-    const callee = argument.type === 'NewExpression' ? src(argument.callee) : ''
-    return callee !== '' && callee.length <= MAX_QUOTE / 2 ? `a new ${callee}` : nameLongCode(argument) ?? 'the value of this line'
+    if (isPlain(argument) && written.length <= MAX_QUOTE) return written
+    if (argument.type === 'ObjectExpression' || argument.type === 'ArrayExpression') {
+        return isPlainValue(argument) && written.length <= MAX_QUOTE ? written : `a new ${argument.type === 'ObjectExpression' ? 'object' : 'array'}`
+    }
+    return isFunctionCode(argument) ? 'a new function' : undefined
 }
 
 // "x is y" for a call of a built-in. A long call goes by the name of what was called.
 const describeAnswer = (expression: ESTree.Expression, written: string, valueText: string, src: Tools['src']) => {
     const callee = expression.type === 'CallExpression' || expression.type === 'NewExpression' ? src(expression.callee) : ''
-    if (written.length <= MAX_QUOTE || callee === '' || callee.length > MAX_QUOTE / 2) return `${written} is ${valueText}.`
-    return expression.type === 'NewExpression' ? `new ${callee} makes ${valueText}.` : `${callee} gives back ${valueText}.`
+    if (written.length <= MAX_QUOTE || callee === '' || callee.length > MAX_QUOTE / 2) return say(`${written} is ${valueText}.`, `${written} evaluates to ${valueText}.`)
+    return expression.type === 'NewExpression' ? say(`new ${callee} makes ${valueText}.`, `new ${callee} creates ${valueText}.`) : say(`${callee} gives back ${valueText}.`, `${callee} returns ${valueText}.`)
 }
 
 const isSameRange = (a: [number, number] | undefined, b: [number, number]) => !!a && a[0] === b[0] && a[1] === b[1]
@@ -375,10 +638,11 @@ const warnOfLostInput = ({ deciders, code }: Tools, { frame }: Moment, assign: E
     const name = assign.left.name
     const range = frame.calledBy ? undefined : frame.argRanges[position] as [number, number] | undefined
     const given = range ? code.slice(range[0], range[1]) : ''
-    const outside = frame.itemCall ? ' The item in the array stays as it is.'
+    const outside = frame.itemCall ? say(' The item in the array stays as it is.', ' The array element is not changed.')
         : !/^[A-Za-z_$][\w$]*$/.test(given) ? ' Nothing outside the function changes.'
-            : given === name ? ` The ${given} outside is another variable, and stays as it is.` : ` The ${given} that the call passed in stays as it is.`
-    return ` Careful: this changes only ${name}, the function's own variable.${outside}`
+            : given === name ? say(` The ${given} outside is another variable, and stays as it is.`, ` The ${given} outside is a different binding and is unchanged.`)
+                : say(` The ${given} that the call passed in stays as it is.`, ` The ${given} passed as the argument is unchanged.`)
+    return say(` Careful: this changes only ${name}, the function's own variable.${outside}`, ` Careful: this reassigns only the parameter ${name}, a local binding.${outside}`)
 }
 
 const SUM_SIGNS = ['+', '-', '*', '/', '%', '**']
@@ -389,18 +653,19 @@ const MAX_STILL = 20
 // `held` is the value of the left side, as the sentence says it.
 const warnOfDropped = ({ src, code, deciders }: Tools, { frame, node }: Moment, sum: ESTree.BinaryExpression, held: string) => {
     if (!isOnItsOwn(frame, node.range)) return ''
-    const written = src(sum)
     // The last line of a function that has no return: the answer was meant to go back.
     const isLast = frame.id !== 0 && frame.root?.type === 'ExpressionStatement' && code.slice(frame.root.range[1], frame.codeRange[1]).trim() === '}'
     if (isLast && !deciders.returns.has(frame.codeRange[1])) {
-        return ` Careful: nothing keeps this answer.${written.length <= MAX_QUOTE / 2 ? ` To give it back, write return ${written}.` : ''}`
+        return say(' Careful: nothing keeps this answer. To give it back, put return in front of it.', ' Careful: the value of this expression is discarded. To return it, put return in front of it.')
     }
-    const target = sum.left.type === 'Identifier' || sum.left.type === 'MemberExpression' ? src(sum.left) : null
+    const target = sum.left.type === 'Identifier' || sum.left.type === 'MemberExpression' ? namePlain(sum.left, src) : undefined
     // `2 + 3` or `a === b` on a line of its own is someone trying a thing out, not a mistake.
     if (!target || !SUM_SIGNS.includes(sum.operator)) return ''
+    // the fix, as a new line to write: `text += i`
     const advice = `${target} ${sum.operator}= ${src(sum.right)}`
+    const isShort = advice.length <= MAX_QUOTE / 2
     const still = sum.left.type === 'Identifier' && held.length <= MAX_STILL ? `, so ${target} is still ${held}` : ''
-    return ` Careful: nothing keeps this answer${still}.${advice.length <= MAX_QUOTE / 2 ? ` To change ${target}, write ${advice}.` : ''}`
+    return say(` Careful: nothing keeps this answer${still}.${isShort ? ` To change ${target}, write ${advice}.` : ''}`, ` Careful: the result is discarded${still}.${isShort ? ` To update ${target}, write ${advice}.` : ''}`)
 }
 
 // The code a call wrote for one input of the function it called: `twice(5)` for fn in apply(twice(5), 5).
@@ -423,7 +688,8 @@ const readCalls = ({ deciders }: Tools, frames: FrameState[]) => {
 const warnOfNoCall = ({ src }: Tools, { frame, node }: Moment) => {
     if (!isOnItsOwn(frame, node.range) || (frame.root as ESTree.Node).type !== 'ExpressionStatement') return ''
     const written = src(node)
-    return written.length > MAX_QUOTE / 2 ? ' Without ( ) it is not called.' : ` Without ( ) it is not called: write ${written}().`
+    const told = say(' Without ( ) it is not called', ' Without ( ) the function is only referenced, not called')
+    return written.length > MAX_QUOTE / 2 ? `${told}.` : `${told}: write ${written}().`
 }
 
 // The longest code of an object that the note on a method taken off it names.
@@ -444,7 +710,7 @@ const warnOfLostThis = ({ src }: Tools, { frame, node, value, memory, isShown }:
     const call = holder ? findCallGiven(frame.root, node) : undefined
     if (!call || !holder) return ''
     const getter = call.type === 'CallExpression' && src(call.callee).length <= MAX_TAKEN_HOLDER ? src(call.callee) : 'The call'
-    return ` Careful: ${getter} gets the function alone. When it runs, this is not ${holder}.`
+    return say(` Careful: ${getter} gets the function alone. When it runs, this is not ${holder}.`, ` Careful: ${getter} receives the method alone, unbound. When it runs, this is not ${holder}.`)
 }
 
 // `user.pet?.name` where user.pet is null: the `?.` stops there, and the whole chain is
@@ -459,17 +725,18 @@ const describeChainStop = ({ src, deciders }: Tools, { frame, step }: Moment, ch
     const headOf = (part: ESTree.MemberExpression | ESTree.CallExpression) => part.type === 'MemberExpression' ? part.object : part.callee
     const isMissing = (part: ESTree.MemberExpression | ESTree.CallExpression) => ['null', 'undefined'].includes(sideOf(frame, headOf(part))?.type ?? '')
     const stop = asked.find(isMissing) ?? (asked.length === 1 ? asked[0] : undefined)
-    const whole = src(chain).length <= MAX_QUOTE ? src(chain) : 'the answer'
+    const whole = namePlain(chain, src, MAX_QUOTE) ?? say('the answer', 'the chain')
     // `?? 0` comes next and says what happens to the undefined: this sentence stays short
-    const end = deciders.lefts.has(step.node as ESTree.Node) ? '.' : ', not an error.'
-    if (!stop) return `A ?. found no value and stopped: ${whole} is undefined${end}`
+    const end = deciders.lefts.has(step.node as ESTree.Node) ? '.' : say(', not an error.', ', not a TypeError.')
+    if (!stop) return say(`A ?. found no value and stopped: ${whole} is undefined${end}`, `An optional chain short-circuited: ${whole} evaluates to undefined${end}`)
     const head = headOf(stop)
     const nothing = sideOf(frame, head)?.type === 'null' ? 'null' : 'undefined'
-    const named = src(head).length <= MAX_QUOTE / 2 ? src(head) : 'The part before the ?.'
-    const skips = stop !== chain.expression ? 'skips the rest'
+    const named = namePlain(head, src) ?? 'The part before the ?.'
+    const property = stop.type === 'MemberExpression' && !stop.computed && stop.property.type === 'Identifier' ? stop.property.name : undefined
+    const skips = stop !== chain.expression ? say('skips the rest', 'skips the rest of the chain')
         : stop.type === 'CallExpression' ? 'calls nothing'
-            : !stop.computed && stop.property.type === 'Identifier' ? `does not look for ${stop.property.name}` : 'does not look inside'
-    return `${named} is ${nothing}, so the ?. ${skips}: ${whole} is undefined${end}`
+            : property ? say(`does not look for ${property}`, `does not access ${property}`) : say('does not look inside', 'accesses nothing')
+    return say(`${named} is ${nothing}, so the ?. ${skips}: ${whole} is undefined${end}`, `${named} is ${nothing}, so ?. short-circuits and ${skips}: ${whole} evaluates to undefined${end}`)
 }
 
 // A value as a hint about an operator needs it: its type and, for an object, which one.
@@ -498,7 +765,9 @@ const findJoined = ({ deciders, code }: Tools, range: [number, number]): string 
         if (!isInside((part as RangedNode).range, range)) continue
         // What JavaScript reads, when it is short: 2[a, b].
         const read = code.slice(...(part as RangedNode).range).replace(/\s*\n\s*/, '')
-        return `no ; ends the line above the ${sign}, so JavaScript reads both lines as one${read.length <= MAX_QUOTE / 2 ? `: ${read}` : ''}. Put a ; in front of the ${sign}.`
+        const shown = read.length <= MAX_QUOTE / 2 ? `: ${read}` : ''
+        return say(`no ; ends the line above the ${sign}, so JavaScript reads both lines as one${shown}. Put a ; in front of the ${sign}.`,
+            `no ; ends the line above the ${sign}, and no semicolon is inserted there, so both lines parse as one expression${shown}. Put a ; in front of the ${sign}.`)
     }
     return undefined
 }
@@ -537,7 +806,9 @@ const warnOfSwapped = ({ code, src }: Tools, expression: ESTree.AssignmentExpres
     const between = code.slice((left as RangedNode).range[1], (right.argument as RangedNode).range[0])
     if (!/^\s*=[+-]\s+$/.test(between)) return ''
     const sign = right.operator
-    return ` Careful: =${sign} is not ${sign}=. To ${sign === '+' ? 'add' : 'take away'} ${src(right.argument)}, write ${src(left)} ${sign}= ${src(right.argument)}.`
+    const [amount, name] = [src(right.argument), src(left)]
+    return say(` Careful: =${sign} is not ${sign}=. To ${sign === '+' ? 'add' : 'take away'} ${amount}, write ${name} ${sign}= ${amount}.`,
+        ` Careful: =${sign} is not ${sign}=: here ${sign} is a unary operator, and ${name} is assigned ${sign}${amount}. To ${sign === '+' ? 'add' : 'subtract'} ${amount}, write ${name} ${sign}= ${amount}.`)
 }
 
 // `name = name` in a constructor: the input is given its own value back, and the object gets
@@ -546,7 +817,9 @@ const warnOfSelf = ({ memory }: Moment, expression: ESTree.AssignmentExpression)
     const { left, right } = expression
     if (expression.operator !== '=' || left.type !== 'Identifier' || right.type !== 'Identifier' || left.name !== right.name) return ''
     const name = left.name
-    return ` Careful: this gives ${name} its own value back, so nothing changes.${readThis(memory) ? ` To keep it in the object, write this.${name} = ${name}.` : ''}`
+    const isMethod = !!readThis(memory)
+    return say(` Careful: this gives ${name} its own value back, so nothing changes.${isMethod ? ` To keep it in the object, write this.${name} = ${name}.` : ''}`,
+        ` Careful: this assigns ${name} to itself, so nothing changes.${isMethod ? ` To set the property, write this.${name} = ${name}.` : ''}`)
 }
 
 // The shorthands that work a new value out from the old one: `+=` and the like.
@@ -586,9 +859,6 @@ const sayHolder = (object: ESTree.Expression | ESTree.Super, frame: FrameState, 
     return key === null ? src(object) : `${sayHolder(object.object, frame, src)}${sayPlace(key)}`
 }
 
-// A right side of these kinds needs ( ) when `a += right` is written out as `a = a + right`.
-const WHOLES: ESTree.Node['type'][] = ['BinaryExpression', 'LogicalExpression', 'ConditionalExpression', 'AssignmentExpression', 'ArrowFunctionExpression', 'YieldExpression', 'SequenceExpression']
-
 // `count++`, `count += 2` and the like: the step takes the old value, works the new one out and
 // puts it back, all at once. The sentence spells that out, and the new value flies to its place.
 // Returns false when the step is not such a change.
@@ -615,46 +885,47 @@ const readChange = (tools: Tools, moment: Moment): boolean => {
         const owner = frames.find(item => item.id === ownerId)
         const where = change.type !== 'write_variable' || ownerId === undefined ? ''
             : change.scopeIndex < 0 ? `, in ${keptPlace(ownerId, reading)}`
-                : owner && owner !== frame ? `, in ${nameOf(owner)}'s memory` : ''
+                : owner && owner !== frame ? say(`, in ${nameOf(owner)}'s memory`, `, in ${owner.id === 0 ? 'the global scope' : `the scope of ${nameOf(owner)}`}`) : ''
         // `counts[word] += 1`: the place the key leads to this time, like counts.the
-    let place = name
-    if (change.type === 'write_property' && target.type === 'MemberExpression' && src(target.object).length <= MAX_QUOTE / 2) {
-        const holder = sayHolder(target.object, frame, src)
-        if (hasValueKey(target)) place = `${holder}${sayPlace(String(change.property))}`
-        else if (name.startsWith(src(target.object))) place = `${holder}${name.slice(src(target.object).length)}`
-    }
-    const holds = `${place} now holds ${newText}${where}.`
+        let place = name
+        if (change.type === 'write_property' && target.type === 'MemberExpression' && src(target.object).length <= MAX_QUOTE / 2) {
+            const holder = sayHolder(target.object, frame, src)
+            if (hasValueKey(target)) place = `${holder}${sayPlace(String(change.property))}`
+            else if (name.startsWith(src(target.object))) place = `${holder}${name.slice(src(target.object).length)}`
+        }
+        const holds = say(`${place} now holds ${newText}${where}.`, `${place} is assigned ${newText}${where}.`)
 
         if (isUpdate) {
             const isUp = expression.operator === '++'
-            const does = isUp ? `adds 1 to ${name}` : `takes 1 away from ${name}`
             const math = isNumber(old) ? `: ${oldText} ${isUp ? '+' : '-'} 1 is ${newText}` : ''
-            note.sentence = `${src(expression)} ${does}${math}. ${holds}`
-            if (old?.type === 'primitive' && old.value === undefined) note.sentence += ` ${name} had no value yet. Give it one to start from, like ${name} = 0.`
+            note.sentence = `${say(`The ${expression.operator} ${isUp ? `adds 1 to ${name}` : `takes 1 away from ${name}`}`, `The ${expression.operator} operator ${isUp ? 'increments' : 'decrements'} ${name}`)}${math}. ${holds}`
+            if (old?.type === 'primitive' && old.value === undefined) note.sentence += say(` ${name} had no value yet. Give it one to start from, like ${name} = 0.`, ` ${name} was undefined, so the result is NaN. Initialize it first, like ${name} = 0.`)
             // Where the line goes on with the value, it matters which one: the old or the new.
             if (!isOnItsOwn(frame, node.range)) {
-                note.sentence += expression.prefix ? ' The line goes on with this new value.' : ` The line goes on with the old value, ${oldText}.`
+                note.sentence += expression.prefix ? say(' The line goes on with this new value.', ' The prefix form evaluates to the new value.')
+                    : say(` The line goes on with the old value, ${oldText}.`, ` The postfix form evaluates to the old value, ${oldText}.`)
             }
         } else {
             const operator = expression.operator.slice(0, -1)
             const right = renderInWords(code, (expression.right as RangedNode).range, frame.subs.values())
-            // A long line is not said twice: the sum alone tells what happens.
-            const written = src(expression)
-            // `total *= a + b` is total * (a + b): the right side is worked out first, as a whole.
-            const asWhole = WHOLES.includes(expression.right.type) ? `(${src(expression.right)})` : src(expression.right)
-            const meaning = written.length > MAX_QUOTE / 2 ? '' : `${written} means ${name} = ${name} ${operator} ${asWhole}. `
+            // What the shorthand does, said in general: the sum after it gives the values.
+            const meaning = say(`${expression.operator} changes ${name} using the right side. `, `A compound ${expression.operator} assignment. `)
             const plain = describeBinary(operator, oldText, right, newText)
             // `let total` and then `total += 5`: the sum starts from undefined.
             const isText = change.value.type === 'primitive' && typeof change.value.value === 'string'
-            const noStart = old?.type === 'primitive' && old.value === undefined ? `${name} has no value yet. Give it one to start from, like ${name} = ${isText ? '""' : 0}.` : ''
+            const start = isText ? '""' : 0
+            const noStart = old?.type === 'primitive' && old.value === undefined
+                ? say(`${name} has no value yet. Give it one to start from, like ${name} = ${start}.`, `${name} is undefined. Initialize it first, like ${name} = ${start}.`) : ''
             const told = describeBinary(operator, oldText, right, newText, [old && sideOfValue(old, before.memorySnapshot.heap), sideOf(frame, expression.right)], warnOfPromiseSide(tools, moment, operator, null, expression.right) || noStart)
             // An answer that needs a why, like "03" for 0 + '3', gets the room of the first sentence.
             note.sentence = told === plain ? `${meaning}${plain.slice(0, -1)}, so ${holds[0].toLowerCase()}${holds.slice(1)}` : `${told} ${holds}`
             // A long text that grows: the sentence does not write it out three times.
             const grown = change.value.type === 'primitive' && typeof change.value.value === 'string' ? change.value.value : undefined
             if (operator === '+' && grown !== undefined && old?.type === 'primitive' && typeof old.value === 'string' && grown.length > MAX_QUOTE && told === plain) {
-                const added = right.length <= MAX_QUOTE / 2 ? right : src(expression.right).length <= MAX_QUOTE / 2 ? src(expression.right) : 'the right side'
-                note.sentence = `${written.length <= MAX_QUOTE / 2 ? written : 'This line'} adds ${added} to the end of ${name}. ${name} now has ${grown.length.toLocaleString('en-US')} letters${where}.`
+                const count = grown.length.toLocaleString('en-US')
+                note.sentence = right.length <= MAX_QUOTE / 2
+                    ? say(`This line adds ${right} to the end of ${name}. ${name} now has ${count} letters${where}.`, `${right} is appended to ${name}. ${name} now has ${count} characters${where}.`)
+                    : say(`This line adds the right side to the end of ${name}. ${name} now has ${count} letters${where}.`, `The right-hand side is appended to ${name}. ${name} now has ${count} characters${where}.`)
             }
         }
     }
@@ -682,7 +953,8 @@ const readMade = (tools: Tools, moment: Moment): boolean => {
     const made = heap[change.ref]
     const word = expression.type === 'ArrayExpression' ? 'array' : 'object'
     const parts: (ESTree.Node | null)[] = expression.type === 'ArrayExpression' ? expression.elements : expression.properties
-    note.sentence = parts.length === 0 ? `A new, empty ${word} is made.` : `A new ${word} is made: ${moment.valueText}.`
+    note.sentence = parts.length === 0 ? say(`A new, empty ${word} is made.`, `An empty ${word} literal creates a new ${word} on the heap.`)
+        : say(`A new ${word} is made: ${moment.valueText}.`, `An ${word} literal creates a new ${word} on the heap: ${moment.valueText}.`)
     note.sentence += describeSpread(expression, change.ref, memory, tools.src)
     if (!made || parts.length > MAX_MADE_FLIGHTS) return true
 

@@ -72,7 +72,7 @@ describe('the side of an if that does not run', () => {
 
     it('is forgotten when a break leaves the if', () => {
         const code = 'let n = 0\nwhile (true) {\n  if (n === 0) {\n    break\n  } else {\n    n = 1\n  }\n}\nn = 5\n'
-        const [after] = at(code, 'Next: run n = 5')
+        const [after] = at(code, 'Next: put 5 in n')
         expect(after.skipped).toEqual([])
     })
 

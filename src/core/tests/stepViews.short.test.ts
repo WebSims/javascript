@@ -7,12 +7,12 @@ const sentencesOf = (code: string) => buildStepViews(runEngine(code), code).map(
 describe('sentences about long code', () => {
     it('names an object or an array that is too long to quote', () => {
         const sentences = sentencesOf('const user = {\n  name: "Ana",\n  city: "Lisbon",\n  job: "teacher",\n  pets: ["Milo", "Rex"]\n}\nconst days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]')
-        expect(sentences).toContain('Next: put this object in user.')
+        expect(sentences).toContain('Next: make a new object and put it in user.')
         // the value a line is about has no step of its own: an object after its first part has one
-        expect(sentences).not.toContain('Work out this object.')
-        expect(sentencesOf('const points = 2\nconst users = [points, {\n  name: "Ana",\n  city: "Lisbon",\n  job: "teacher",\n  points: points * 2\n}]')).toContain('Work out this object.')
-        expect(sentences).toContain('Next: put this array in days.')
-        // short code is quoted as before
+        expect(sentences).not.toContain('Make a new object from its parts.')
+        expect(sentencesOf('const points = 2\nconst users = [points, {\n  name: "Ana",\n  city: "Lisbon",\n  job: "teacher",\n  points: points * 2\n}]')).toContain('Make a new object from its parts.')
+        expect(sentences).toContain('Next: make a new array and put it in days.')
+        // an object of values only is said as its value
         expect(sentencesOf('const point = { x: 1 }')).toContain('Next: put the object { x: 1 } in point.')
     })
 
@@ -20,18 +20,18 @@ describe('sentences about long code', () => {
         const sentences = sentencesOf('let age = 12\nlet name = "Sam"\nlet next = age + 1')
         expect(sentences).toContain('Next: put 12 in age.')
         expect(sentences).toContain('Next: put "Sam" in name.')
-        expect(sentences).toContain('Next: put the value of age + 1 in next.')
+        expect(sentences).toContain('Next: work out the right side of the =, then put the answer in next.')
     })
 
     it('points at the right side when long code has no word of its own', () => {
         const sentences = sentencesOf('const price = 10\nconst total = price * 2 + price * 3 + price * 4 + price * 5 + price * 6 + price * 7')
-        expect(sentences).toContain('Next: put the value of the right side in total.')
+        expect(sentences).toContain('Next: work out the right side of the =, then put the answer in total.')
     })
 
     it('does not say a long += twice', () => {
         const sentences = sentencesOf('const parts = ["a", "b"]\nlet text = ""\ntext += parts[0] + " and " + parts[1] + "!"')
-        expect(sentences).toContain('"" + "a and b!" is "a and b!", so text now holds "a and b!".')
-        expect(sentencesOf('let n = 1\nn += 2')).toContain('n += 2 means n = n + 2. 1 + 2 is 3, so n now holds 3.')
+        expect(sentences).toContain('+= changes text using the right side. "" + "a and b!" is "a and b!", so text now holds "a and b!".')
+        expect(sentencesOf('let n = 1\nn += 2')).toContain('+= changes n using the right side. 1 + 2 is 3, so n now holds 3.')
     })
 
     it('calls a long call of a built-in by its name', () => {
@@ -78,12 +78,13 @@ describe('a property read through a name or a sum', () => {
 })
 
 describe('a test that compares nothing', () => {
-    it('is asked as "Is x true?"', () => {
+    it('is asked as "Is x true?" when it is a name, and is not read out when it is code', () => {
         const sentences = sentencesOf('const list = [1]\nlet done = false\nif (!done) { done = true }\nif (done) { done = false }\nif (done) { done = true } else if (list.length) { done = true }\nif (list.length > 0) { done = false }')
-        expect(sentences).toContain('Next: check the if. Is !done true?')
+        expect(sentences).toContain('Next: check the if. Is its test true or false?')
         expect(sentences).toContain('Next: check the if. Is done true?')
         expect(sentences).toContain('Next: check the else if. Is list.length true?')
-        expect(sentences).toContain('Next: check the if. Is list.length > 0?')
+        expect(sentences).not.toContain('Next: check the if. Is list.length > 0?')
+        expect(sentences).not.toContain('Next: check the if. Is !done true?')
     })
 })
 
@@ -109,8 +110,8 @@ describe('a call that changes a variable of another card', () => {
     it('says where that variable lives', () => {
         const sentences = sentencesOf('let count = 0\nfunction add() { count = count + 1 }\nfunction bump() { count++ }\nfunction more() { count += 2 }\nadd()\nbump()\nmore()\ncount = 9')
         expect(sentences).toContain('count now holds 1. It lives in the main program\'s memory.')
-        expect(sentences).toContain('count++ adds 1 to count: 1 + 1 is 2. count now holds 2, in the main program\'s memory.')
-        expect(sentences).toContain('count += 2 means count = count + 2. 2 + 2 is 4, so count now holds 4, in the main program\'s memory.')
+        expect(sentences).toContain('The ++ adds 1 to count: 1 + 1 is 2. count now holds 2, in the main program\'s memory.')
+        expect(sentences).toContain('+= changes count using the right side. 2 + 2 is 4, so count now holds 4, in the main program\'s memory.')
         // its own card changes it: nothing to add
         expect(sentences).toContain('count now holds 9.')
     })
@@ -135,6 +136,6 @@ describe('long code around a promise', () => {
         const sentences = sentencesOf('const double = n => n * 2\nconst p = new Promise(() => {})\nfunction two() {\n  return 1 + 1\n}\ntwo()')
         expect(sentences).toContain('A new function is made: n => n * 2. Its code does not run yet.')
         expect(sentences).toContain('new Promise(() => {}) is a new promise. It is pending: it has no value yet. Careful: the function takes no input to call, so nothing can ever give this promise a value.')
-        expect(sentences).toContain('Next: give back 1 + 1.')
+        expect(sentences).toContain('Next: work out the answer and give it back.')
     })
 })
