@@ -75,7 +75,8 @@ type Playhead = {
 }
 
 // The run view: the whole run on one endless canvas. A camera follows the call that is running.
-// The viewer can drag the canvas and zoom in and out; the player underneath moves through the steps.
+// The viewer can move the whole canvas and zoom in and out, but never move what is on it; the
+// player underneath moves through the steps.
 // The canvas follows the player like the picture of a video follows its playhead: every change of
 // step is a film that plays forward or backward, at the speed the player moves.
 type StageProps = {
@@ -371,6 +372,8 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
+            // The viewer only looks: nothing on the canvas can be picked up and dragged away.
+            onDragStart={event => event.preventDefault()}
             className={cn(
                 'relative h-full touch-none select-none overflow-hidden bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]',
                 isHeld ? 'cursor-grabbing' : 'cursor-grab',
