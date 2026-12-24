@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react'
 import { cn } from '@/lib/utils'
 import { ExecStep } from '@/core/types'
+import { useLevel } from '@/hooks/useLevel'
 import { TOOLTIP_WIDTH, getStepClassName, getStepTag, getStepTooltip } from '@/components/simulator/player/steps'
 
 // The picture of the hovered step comes with the canvas, which is loaded on its own.
@@ -21,8 +22,9 @@ type StepTooltipProps = {
 
 // What the slider says about one step, above the place of that step.
 const StepTooltip: React.FC<StepTooltipProps> = ({ box, x, step, index, total, hasSnapshot }) => {
+    const { level } = useLevel()
     const stepTag = getStepTag(step.type, step)
-    const stepType = getStepTooltip(step.type)
+    const stepType = getStepTooltip(step.type, level)
     const stepNumber = `${index + 1}/${total}`
     const stepClassName = getStepClassName(step.type, step)
 

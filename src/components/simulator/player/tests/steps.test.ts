@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EXEC_STEP_TYPE } from '@/core/types'
-import { getStopNotice, getStripColumns, hslToRgb } from '@/components/simulator/player/steps'
+import { getStepTooltip, getStopNotice, getStripColumns, hslToRgb } from '@/components/simulator/player/steps'
 import { runEngine } from '@/core/tests/run'
 
 const CODE = `function double(n) {
@@ -87,5 +87,18 @@ describe('a run the simulator stopped', () => {
         expect(last.stopped && getStopNotice(last.stopped)).toBe('This program has a loop that never ends, so the simulator stops it.')
         expect(getStopNotice({ reason: 'steps' })).toBe('This program is too long to follow to its end, so the simulator stops it.')
         expect(getStripColumns(stoppedSteps, 40).length).toBe(40)
+    })
+})
+
+describe('the name of a step', () => {
+    it('has the words of the level', () => {
+        expect(getStepTooltip(EXEC_STEP_TYPE.EXECUTED, 'beginner')).toBe('Line Done')
+        expect(getStepTooltip(EXEC_STEP_TYPE.EXECUTED, 'advanced')).toBe('Statement Executed')
+    })
+
+    it('keeps the advanced words out of the beginner names', () => {
+        for (const type of Object.values(EXEC_STEP_TYPE)) {
+            expect(getStepTooltip(type, 'beginner')).not.toMatch(/statement|expression|scope|hoist|closure|heap|stack|execut|evaluat|script/i)
+        }
     })
 })
