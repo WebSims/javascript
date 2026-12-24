@@ -5,7 +5,8 @@ import { ArrowLeftIcon, PauseIcon, PlayIcon, XIcon, ZapIcon } from 'lucide-react
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { isMotionReduced } from '@/components/stage/motion'
+import { VoiceButton } from '@/sim'
+import { isMotionReduced } from '@/sim/light'
 import BeatBar from '@/components/learn/BeatBar'
 import { BLUE, BUTTON, GREEN, QUIET, RED } from '@/components/learn/buttons'
 import Coach, { CoachMood } from '@/components/learn/Coach'
@@ -22,7 +23,6 @@ import { LessonRun } from '@/containers/learn/useLessonRun'
 import { LESSONS, getLessonNumber } from '@/lessons/lessons'
 import { PRACTICE_LINE, TRY_LINE } from '@/lessons/lines'
 import { countStars } from '@/lessons/progress'
-import VoiceButton from '@/voice/VoiceButton'
 import { getPathPlace } from '@/lessons/path'
 
 type LessonPanelProps = {

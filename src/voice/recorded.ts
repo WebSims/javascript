@@ -1,11 +1,18 @@
-import names from '@/voice/recorded.json'
 import { VOICE } from '@/voice/protocol'
 
 // The sentences of the lessons are recorded ahead with the same voice (scripts/voice.mjs), one
 // small sound file each in public/voice. Such a sentence is heard at once, and the model that
 // makes sentences on the device is not needed for it.
 
-const recorded = new Set<string>(names)
+let recorded = new Set<string>()
+let folder = `${import.meta.env.BASE_URL}voice/`
+
+// The site says which sentences it recorded (their names, see getRecordedName) and the folder
+// its files are served from. Until then nothing is recorded, and the model says every sentence.
+export const setRecordings = (names: Iterable<string>, from = folder) => {
+    recorded = new Set(names)
+    folder = from
+}
 
 // The name of a sentence's file: a number made from its letters, the same on every device.
 export const getRecordedName = (sentence: string) => {
@@ -24,4 +31,4 @@ export const getRecordedName = (sentence: string) => {
 
 export const isRecorded = (sentence: string) => recorded.has(getRecordedName(sentence))
 
-export const getRecordedUrl = (sentence: string) => `${import.meta.env.BASE_URL}voice/${getRecordedName(sentence)}.mp3`
+export const getRecordedUrl = (sentence: string) => `${folder}${getRecordedName(sentence)}.mp3`

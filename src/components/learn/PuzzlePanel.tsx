@@ -12,7 +12,7 @@ import { useLineDrag } from '@/components/learn/useLineDrag'
 import { PuzzleRun } from '@/containers/learn/usePuzzleRun'
 import { getPuzzleVerdict } from '@/lessons/lines'
 import { XP } from '@/lessons/progress'
-import VoiceButton from '@/voice/VoiceButton'
+import { VoiceButton } from '@/sim'
 import { getPathPlace } from '@/lessons/path'
 
 type PuzzlePanelProps = {

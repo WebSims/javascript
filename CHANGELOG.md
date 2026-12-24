@@ -14,6 +14,50 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.175.0 (2026-12-24)
+
+Values on the canvas move like small objects: a laser beam reads them, envelopes carry them into a call, a glass tube takes an answer back, and a shockwave goes out where they land. New sounds play exactly backward, a slow scrub ticks, a fast one stays silent, and the canvas glides after a drag.
+
+### New
+
+- **stage:** written-out sounds that play exactly backward, new cues and a scrub tick (8b5af41)
+- **stage:** the canvas glides after a drag and slides with two fingers on a trackpad (13aa9d5)
+- **stage:** laser beams, envelopes, glass tubes, shockwaves and physical flights (6f00366)
+- **stage:** a slow scrub ticks at each step and a released knob plays the rest of its sound (eddc697)
+
+## 2.174.0 (2026-12-24)
+
+The cheat sheet is a colorful ribbon with small drawings, like an Office ribbon, so it needs no scrolling.
+
+### New
+
+- **cheat-sheet:** show the cheat sheet as a colorful ribbon with drawings (7d502a1)
+
+## 2.173.0 (2026-12-24)
+
+The simulator is also a package that other sites install, like the lessons site to come: every release carries it as a file. Nothing changes on screen.
+
+### New
+
+- **sim:** one public entry for sites built on the simulator (0e2c750)
+- **sim:** build the simulator as a package (271bbfe)
+
+## 2.172.0 (2026-12-24)
+
+Code now has quiet, dim syntax colors, and the editor and the run view draw code with the same component.
+
+### New
+
+- **code:** quiet syntax colors shared by every code view (eab85f5)
+
+## 2.171.0 (2026-12-24)
+
+Drag the slider's glass knob to move through a step as slowly as you like; let go and it plays on to the nearest step. Jumps of more than one step move only the camera. The player has step buttons for each level, and the voice has play, pause, stop and again buttons beside the sentence.
+
+### New
+
+- **player:** seek inside a step while the knob is held, snap on release (d3656c3)
+
 ## 2.170.0 (2026-12-24)
 
 A switch in the header (in the menu on a phone) picks the words of the app: Beginner for plain words, Advanced for the words of JavaScript. The choice is kept on the device.

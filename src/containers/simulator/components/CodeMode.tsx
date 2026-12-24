@@ -8,7 +8,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 import CodeArea from '@/components/simulator/code-area/CodeArea'
-import CheatSheetAccordion from './CheatSheetAccordion'
+import CheatSheet from '@/components/simulator/cheat-sheet/CheatSheet'
 import { useResponsive } from '@/hooks/useResponsive'
 import CodeEditor, { CodeEditorRef } from '@/components/code-editor/CodeEditor'
 import { askEditorJump, hasEditorJump, onJumpAsked, type EditorPlace } from '@/lib/editorJump'
@@ -17,12 +17,18 @@ type PhoneTab = 'EDITOR' | 'PARSED'
 
 // The tab of the phone layout that was open last, kept while the page is.
 let lastTab: PhoneTab = 'EDITOR'
+// Whether the cheat sheet ribbon is open on a computer, kept while the page is.
+let isWideSheetOpen = true
 
 const CodeMode: React.FC = () => {
   const { isDesktop } = useResponsive()
   const codeEditorRef = useRef<CodeEditorRef>(null)
 
-  const [isCheatSheetOpen, setIsCheatSheetOpen] = useState(true)
+  const [isCheatSheetOpen, setIsCheatSheetOpenState] = useState(isWideSheetOpen)
+  const setIsCheatSheetOpen = (isOpen: boolean) => {
+    isWideSheetOpen = isOpen
+    setIsCheatSheetOpenState(isOpen)
+  }
   // On a phone the editor shows first: the whole program is there to read and to change. Later
   // in the visit, code mode opens on the tab the learner was on, unless the run view sent them
   // to a place in the code.
@@ -60,10 +66,12 @@ const CodeMode: React.FC = () => {
     }
   }
 
+  // On a computer the cheat sheet is a ribbon over the editor and the parts, like in Office.
   if (isDesktop) {
     return (
-      <ResizablePanelGroup orientation="vertical">
-        <ResizablePanel>
+      <div className="flex h-full flex-col">
+        <CheatSheet side="top" isOpen={isCheatSheetOpen} onOpenChange={setIsCheatSheetOpen} />
+        <div className="min-h-0 flex-1">
           <ResizablePanelGroup orientation="horizontal">
             <ResizablePanel minSize="20%" maxSize="80%">
               <CodeEditor />
@@ -72,23 +80,16 @@ const CodeMode: React.FC = () => {
             <ResizablePanel>
               <CodeArea onShowPlace={handleShowPlace} />
             </ResizablePanel>
-          </ResizablePanelGroup >
-        </ResizablePanel>
-        <ResizableHandle withHandle aria-label="Height of the cheat sheet" className="bg-slate-100 hover:bg-slate-200 transition-colors" />
-        <ResizablePanel
-          defaultSize="30%"
-          minSize="30%"
-          maxSize={isCheatSheetOpen ? "70%" : "5%"}
-        >
-          <CheatSheetAccordion onOpenChange={setIsCheatSheetOpen} />
-        </ResizablePanel>
-      </ ResizablePanelGroup>
+          </ResizablePanelGroup>
+        </div>
+      </div>
     )
   }
 
+  // On a phone the ribbon sits at the bottom, under the thumb.
   return (
-    <ResizablePanelGroup orientation="vertical">
-      <ResizablePanel className='p-1'>
+    <div className="flex h-full flex-col">
+      <div className="min-h-0 flex-1 p-1">
         <Tabs
           className='h-full'
           value={tab}
@@ -107,21 +108,9 @@ const CodeMode: React.FC = () => {
             </TabsContent>
           </div>
         </Tabs>
-      </ResizablePanel>
-      <ResizableHandle withHandle aria-label="Height of the cheat sheet" className="bg-slate-100 hover:bg-slate-200 transition-colors" />
-      <ResizablePanel
-        defaultSize="50%"
-        maxSize={isPhoneSheetOpen ? "70%" : "5%"}
-        minSize="30%"
-        onResize={(size) => {
-          if (Math.round(size.asPercentage) === 5) {
-            setIsPhoneSheetOpen(false)
-          }
-        }}
-      >
-        <CheatSheetAccordion open={isPhoneSheetOpen} onOpenChange={setIsPhoneSheetOpen} />
-      </ResizablePanel>
-    </ResizablePanelGroup >
+      </div>
+      <CheatSheet side="bottom" isOpen={isPhoneSheetOpen} onOpenChange={setIsPhoneSheetOpen} />
+    </div>
   )
 }
 

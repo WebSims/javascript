@@ -55,35 +55,39 @@ const StepTooltip: React.FC<StepTooltipProps> = ({ box, x, step, index, total, h
         arrowTransform = 'translateX(0)'
     }
 
+    // One card: the picture of the canvas on top, joined to the line that names the step. Its
+    // bottom edge stands a little above the slider, and its arrow points at the step.
     return (
         <div
-            className="fixed rounded-md bg-gray-900 px-3 py-2 text-sm text-white shadow-lg pointer-events-none border border-gray-700 z-50"
+            className="fixed z-50 pointer-events-none"
             style={{
                 left,
-                top: box.top - 60,
-                transform,
-                minWidth: `${TOOLTIP_WIDTH}px`,
+                top: box.top - 14,
+                transform: `${transform} translateY(-100%)`,
+                width: `${TOOLTIP_WIDTH}px`,
             }}
         >
-            {hasSnapshot && (
-                <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 overflow-hidden rounded-md border border-gray-700 bg-slate-100 shadow-lg">
-                    <Suspense fallback={<div style={{ width: TOOLTIP_WIDTH, height: SNAPSHOT_HEIGHT }} />}>
-                        <Snapshot index={index} width={TOOLTIP_WIDTH} height={SNAPSHOT_HEIGHT} />
-                    </Suspense>
-                </div>
-            )}
-            <div className="flex items-center gap-2 text-nowrap">
-                {stepTag && stepTag.trim() && (
-                    <span className={cn("inline-flex items-center justify-center w-6 h-6 text-gray-800 text-xs font-bold rounded-full", stepClassName)}>
-                        {stepTag}
-                    </span>
+            <div className="overflow-hidden rounded-lg border border-gray-700 bg-gray-900 text-sm text-white shadow-lg">
+                {hasSnapshot && (
+                    <div className="bg-slate-100">
+                        <Suspense fallback={<div style={{ width: TOOLTIP_WIDTH - 2, height: SNAPSHOT_HEIGHT }} />}>
+                            <Snapshot index={index} width={TOOLTIP_WIDTH - 2} height={SNAPSHOT_HEIGHT} />
+                        </Suspense>
+                    </div>
                 )}
-                <span className="flex-1 text-white">{stepType}</span>
-                <span className="text-xs opacity-75">{stepNumber}</span>
+                <div className="flex items-center gap-2 text-nowrap px-3 py-2">
+                    {stepTag && stepTag.trim() && (
+                        <span className={cn("inline-flex items-center justify-center w-6 h-6 text-gray-800 text-xs font-bold rounded-full", stepClassName)}>
+                            {stepTag}
+                        </span>
+                    )}
+                    <span className="flex-1 truncate text-white">{stepType}</span>
+                    <span className="text-xs opacity-75">{stepNumber}</span>
+                </div>
             </div>
             {/* Arrow pointing down */}
             <div
-                className="absolute top-full border-l-[9px] border-r-[9px] border-t-[9px] border-l-transparent border-r-transparent border-t-gray-900"
+                className="absolute top-full -mt-px border-l-[9px] border-r-[9px] border-t-[9px] border-l-transparent border-r-transparent border-t-gray-900"
                 style={{
                     left: arrowLeft,
                     transform: arrowTransform,

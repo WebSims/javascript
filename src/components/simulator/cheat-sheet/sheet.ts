@@ -5,6 +5,8 @@ import CHEAT_SHEET_DATA from './CheatSheetData.json'
 export type SheetEntry = {
     id: string
     title: string
+    // a short name for the button of the entry, a word or two
+    label: string
     // a tiny piece of code that shows the entry
     example?: string
     // what a group is, in one sentence for someone who has never coded
@@ -54,6 +56,63 @@ const EXAMPLES: Record<string, string> = {
     'data-arrow': '(a) => a * 2',
 }
 
+// The short name of every entry, for its button on the ribbon. The title says the whole idea.
+const LABELS: Record<string, string> = {
+    st: 'Statements',
+    'st-exp': 'Run a value',
+    'st-exp-useful': 'Has an effect',
+    'st-exp-useless': 'No effect',
+    'st-dec': 'Make new',
+    'st-dec-var': 'Empty variable',
+    'st-dec-assign': 'Variable + value',
+    'st-dec-func': 'Function',
+    'st-dec-class': 'Class',
+    'st-cond': 'Choose',
+    'st-cond-if': 'If',
+    'st-cond-else': 'If / else',
+    'st-cond-switch': 'Switch',
+    'st-loop': 'Repeat',
+    'st-loop-for': 'For',
+    'st-loop-for-3statements': 'With a counter',
+    'st-loop-for-in': 'Over names (in)',
+    'st-loop-for-of': 'Over items (of)',
+    'st-loop-while': 'While',
+    'st-loop-while-standard': 'Check, then run',
+    'st-loop-while-dowhile': 'Run, then check',
+    'st-flow': 'Jump out',
+    'st-flow-return': 'Return',
+    'st-flow-throw': 'Throw',
+    'st-flow-break': 'Break',
+    'st-flow-continue': 'Continue',
+    'st-error': 'Catch errors',
+    'st-error-trycatch': 'Try / catch',
+    'st-error-trycatchfinally': 'With finally',
+    exp: 'Expressions',
+    'exp-read': 'Read',
+    'exp-read-var': 'Variable',
+    'exp-read-prop': 'Property',
+    'exp-read-prop-static': 'By name',
+    'exp-read-prop-dynamic': 'By position',
+    'exp-write': 'Change',
+    'exp-write-var': 'Variable',
+    'exp-write-prop': 'Property',
+    'exp-func': 'Call',
+    'exp-op': 'Work out',
+    'exp-op-unary': 'One value',
+    'exp-op-binary': 'Two values',
+    'exp-op-ternary': 'Pick one',
+    data: 'Data',
+    'data-number': 'Number',
+    'data-boolean': 'True / false',
+    'data-string': 'Text',
+    'data-null': 'null',
+    'data-undefined': 'undefined',
+    'data-object': 'Object',
+    'data-array': 'Array',
+    'data-function': 'Function',
+    'data-arrow': 'Arrow',
+}
+
 // What each group is.
 const ABOUTS: Record<string, string> = {
     st: 'A statement is one step of the program. It does something.',
@@ -69,7 +128,7 @@ const buildEntries = (data: Record<string, string>, parentPath: string | null): 
         .filter(path => path.split('/').length === depth && (!parentPath || path.startsWith(`${parentPath}/`)))
         .map(path => {
             const id = toId(path)
-            return { id, title: data[path], example: EXAMPLES[id], about: ABOUTS[id], items: buildEntries(data, path) }
+            return { id, title: data[path], label: LABELS[id] ?? data[path], example: EXAMPLES[id], about: ABOUTS[id], items: buildEntries(data, path) }
         })
 }
 
