@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.173.0 (2026-12-24)
+
+The simulator is also a package that other sites install, like the lessons site to come: every release carries it as a file. Nothing changes on screen.
+
+### New
+
+- **sim:** one public entry for sites built on the simulator (0e2c750)
+- **sim:** build the simulator as a package (271bbfe)
+
 ## 2.172.0 (2026-12-24)
 
 Code now has quiet, dim syntax colors, and the editor and the run view draw code with the same component.
