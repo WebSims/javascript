@@ -663,9 +663,9 @@ describe('a value that is kept another way than the code reads or writes it', ()
 describe('code that waits, written so that nothing waits', () => {
     it('says that a promise whose function never calls resolve stays pending', () => {
         const sentences = sentencesOf('const p = new Promise(resolve => { return 5 })\nconst q = new Promise(() => {})\nconst ok = new Promise(done => setTimeout(done, 5))\nconst bad = new Promise((yes, no) => no(new Error("x")))\nbad.catch(() => 0)\n')
-        expect(sentences).toContain('new Promise(resolve => { return 5 }) is a new promise. It is pending: it has no value yet. Careful: the function never calls resolve, so this promise stays pending for good.')
-        expect(sentences).toContain('new Promise(() => {}) is a new promise. It is pending: it has no value yet. Careful: the function takes no input to call, so nothing can ever give this promise a value.')
-        expect(sentences).toContain('new Promise(done => setTimeout(done, 5)) is a new promise. It is pending: it has no value yet.')
+        expect(sentences).toContain('A new promise is made. It is pending: it has no value yet. Careful: the function never calls resolve, so this promise stays pending for good.')
+        expect(sentences).toContain('A new promise is made. It is pending: it has no value yet. Careful: the function takes no input to call, so nothing can ever give this promise a value.')
+        expect(sentences).toContain('A new promise is made. It is pending: it has no value yet.')
         expect(sentences.filter(sentence => sentence.includes('never calls'))).toHaveLength(1)
     })
 
