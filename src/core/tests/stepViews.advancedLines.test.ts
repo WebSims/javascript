@@ -27,7 +27,7 @@ describe('the steps inside a card, for an advanced learner', () => {
 
     it('says evaluates to for names and properties', () => {
         const sentences = sentencesOf('const list = [3, 1]\nlet x = list[5]\nlet n = list.length\n')
-        expect(sentences).toContain('list evaluates to a link to [3, 1].')
+        expect(sentences).toContain('list evaluates to a reference to [3, 1].')
         expect(sentences).toContain('list[5] evaluates to undefined: the array has no element at index 5. Its 2 elements are at indexes 0 to 1.')
         expect(sentences).toContain('list.length evaluates to 2: the array has 2 elements.')
     })
@@ -39,8 +39,8 @@ describe('the steps inside a card, for an advanced learner', () => {
 
     it('counts iterations of a loop, and says it exits', () => {
         const sentences = sentencesOf('let i = 0\nwhile (i < 2) {\n  i++\n}\n')
-        expect(sentences).toContain('Is 0 less than 2? Yes, so it is true. Iteration 1 starts.')
-        expect(sentences).toContain('Is 2 less than 2? No, so it is false. The loop exits after 2 iterations.')
+        expect(sentences).toContain('0 < 2 evaluates to true. Iteration 1 starts.')
+        expect(sentences).toContain('2 < 2 evaluates to false. The loop exits after 2 iterations.')
         expect(sentences).toContain('Execution continues after the loop.')
     })
 
@@ -79,7 +79,7 @@ describe('the steps inside a card, for an advanced learner', () => {
     })
 
     it('says that an arrow function with an expression body returns its value', () => {
-        expect(sentencesOf('const double = n => n * 2\ndouble(4)\n')).toContain('4 * 2 is 8. An expression body, so the arrow function returns it.')
+        expect(sentencesOf('const double = n => n * 2\ndouble(4)\n')).toContain('4 * 2 evaluates to 8. An expression body, so the arrow function returns it.')
     })
 
     it('says assigned, and that an assignment to a frozen object is ignored', () => {

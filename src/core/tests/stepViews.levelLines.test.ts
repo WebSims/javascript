@@ -54,7 +54,7 @@ describe('the sentences of a line in advanced words', () => {
         expect(sentences).toContain('Next: increment count.')
         expect(sentences.some(sentence => sentence.startsWith('The ++ operator increments count: 0 + 1 is 1. count is assigned 1'))).toBe(true)
         expect(sentences).toContain('Next: a += compound assignment. Evaluate the right-hand side, then update total.')
-        expect(sentences).toContain('A compound += assignment. 0 + 1 is 1, so total is assigned 1.')
+        expect(sentences).toContain('A compound += assignment. 0 + 1 evaluates to 1, so total is assigned 1.')
         expect(sentences).toContain('Next: an assignment. Evaluate the right-hand side, then assign it to total.')
     })
 

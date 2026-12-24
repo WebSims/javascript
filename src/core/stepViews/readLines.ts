@@ -8,7 +8,7 @@ import type { Anchor, Sub } from '@/core/stepViews/types'
 import { FrameState, Moment, Reader, Tools, forgetTraces, nameOf } from '@/core/stepViews/reading'
 import { isSpecialKey, keyLabel } from '@/core/keys'
 import { readAwaited, readYielded } from '@/core/stepViews/readPauses'
-import { ARROW_GIVES, readNative } from '@/core/stepViews/readQueues'
+import { ARROW_GIVES, ARROW_RETURNS, readNative } from '@/core/stepViews/readQueues'
 import { explainError, readThis, suggestBuiltinKey, suggestKey, suggestName } from '@/core/stepViews/errorHelp'
 import { describeClass, describeMethodHome, describeThis } from '@/core/stepViews/readClasses'
 import { describeHeld, describeSameLink, describeSharedChange, describeSpread } from '@/core/stepViews/readShared'
@@ -19,7 +19,6 @@ import { CHANGES_ARRAY, readArrayChange } from '@/core/stepViews/readArrays'
 import { describeItemsAnswer } from '@/core/stepViews/readItems'
 import { describeTaken, findPlace, followPlace } from '@/core/stepViews/readPatterns'
 import { describeJump, describeJumped, describeLoopSource, nameLoop, nameLoopItems, ofLoop } from '@/core/stepViews/readLoops'
-import { say } from '@/core/stepViews/level'
 
 // The steps inside a card: a statement runs, a part of it gets its value.
 
@@ -1285,7 +1284,7 @@ const readShortAnswer = (tools: Tools, moment: Moment) => {
     frame.resultRange = node.range
     // After a long sentence only the fact is said: a phone shows two lines.
     // The sentence of a timer says it already.
-    if (!note.sentence.includes(ARROW_GIVES)) {
+    if (!note.sentence.includes(ARROW_GIVES) && !note.sentence.includes(ARROW_RETURNS)) {
         note.sentence += note.sentence.length > LONG_SENTENCE ? say(' The arrow function gives that back.', ' The arrow function returns it.')
             : say(' No { }, so the arrow function gives that back.', ' An expression body, so the arrow function returns it.')
     }
@@ -1475,7 +1474,7 @@ const readValue: Reader = (tools, moment) => {
         const line = printed.length <= 2 * MAX_QUOTE ? printed : `${printed.slice(0, MAX_QUOTE).trimEnd()}…`
         const length = printed.length.toLocaleString('en-US')
         note.sentence = describePrint(step.nativeCall as string, line, entry?.type === 'table')
-            ?? (line ? say(`Print ${line} on the screen${line === printed ? '' : `, ${length} letters in all`}.`, `${step.nativeCall} writes ${line} to the console${line === printed ? '' : `, ${length} characters in all`}.`)
+            ?? (line ? say(`Print ${line} on the screen${line === printed ? '' : `, ${length} letters in all`}.`, `${step.nativeCall} writes a line to the console: ${line}${line === printed ? '' : `, ${length} characters in all`}.`)
                 : say('Print an empty line on the screen.', 'An empty line is printed to the console.'))
     } else if (step.nativeCall) {
         // `new Error("no")`: said like any other object that is made

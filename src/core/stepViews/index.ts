@@ -16,7 +16,7 @@ import { findCurrentItems, markCurrentItems } from '@/core/stepViews/readItems'
 import { refOfBuilt, withBuilt } from '@/core/stepViews/building'
 import { withDropped, withTaken } from '@/core/stepViews/taken'
 import { LastUses, describeLetGo, findCut, findLoose, keepLinked, noteShown, noteUses } from '@/core/stepViews/loose'
-import { Level, withLevel } from '@/core/stepViews/level'
+import { Level, say, withLevel } from '@/core/stepViews/level'
 
 // Turns the engine's steps into what the stage shows at each step:
 // one layer per running part of the code (the main program, then one per function call),
@@ -202,9 +202,10 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
     // from a scope that ended, or in the memory of a call that has paused.
     const keptPlace = (owner: number, { frames, paused }: Reading) => {
         const running = frames.find(frame => frame.id === owner)
-        if (running) return running === frames[frames.length - 1] ? 'the memory kept here' : `${nameOf(running)}'s kept memory`
-        for (const frame of paused.values()) if (frame.id === owner) return `the memory of ${frame.title}, which is paused`
-        return `the memory kept from ${calls.get(owner)?.title ?? 'an earlier call'}`
+        if (running) return running === frames[frames.length - 1] ? say('the memory kept here', 'a closure scope of this call') : say(`${nameOf(running)}'s kept memory`, `a closure scope of ${nameOf(running)}`)
+        for (const frame of paused.values()) if (frame.id === owner) return say(`the memory of ${frame.title}, which is paused`, `the scope of ${frame.title}, which is suspended`)
+        const title = calls.get(owner)?.title
+        return say(`the memory kept from ${title ?? 'an earlier call'}`, `the closure of ${title ?? 'an earlier call'}`)
     }
     const setSub = (frame: FrameState, range: [number, number], shown: Shown) => {
         frame.subs.set(rangeKey(range), { range, ...shown })

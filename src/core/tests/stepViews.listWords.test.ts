@@ -82,9 +82,9 @@ describe('hints and operators, advanced', () => {
 
     it('say index and string where a beginner reads place and text', () => {
         const sentences = sentencesOf('const s = "banana"\nconst at = s.indexOf("an")\nconst part = s.slice(1, 3)\nconst big = Math.floor(3.7)\n')
-        expect(sentences).toContain('"banana".indexOf("an") is 1: the first "an" starts at index 1 of the string.')
-        expect(sentences).toContain('"banana".slice(1, 3) is "an": the characters from index 1 to index 2. The end index 3 is not included.')
-        expect(sentences).toContain('Math.floor(3.7) is 3: rounded down to an integer.')
+        expect(sentences).toContain('"banana".indexOf("an") evaluates to 1: the first "an" starts at index 1 of the string.')
+        expect(sentences).toContain('"banana".slice(1, 3) evaluates to "an": the characters from index 1 to index 2. The end index 3 is not included.')
+        expect(sentences).toContain('Math.floor(3.7) evaluates to 3: rounded down to an integer.')
         const beginner = sentencesOf('const s = "banana"\nconst at = s.indexOf("an")\n', 'beginner')
         expect(beginner).toContain('"banana".indexOf("an") is 1: the first "an" starts at place 1 of the text.')
     })
