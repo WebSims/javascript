@@ -103,7 +103,7 @@ describe('an object that is no longer needed', () => {
 
     it('goes one step after pop gave it back and nothing kept it', () => {
         const code = 'const list = [{ id: 1 }, { id: 2 }]\nlist.pop()\nconst n = 1\n'
-        const { now, next } = columnAt(code, 'list.pop() takes the last item')
+        const { now, next } = columnAt(code, 'pop takes the last item')
         expect(now).toEqual(['1', '2', 'object'])
         expect(next).toEqual(['1', '2*', 'object'])
     })

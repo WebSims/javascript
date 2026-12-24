@@ -104,7 +104,7 @@ describe('the camera on a phone, with a program of a dozen lines', () => {
         const popViews = createStepViews(runEngine(pops), pops)
         const popCanvas = layoutCanvas(popViews, pops, true)
         let popped = 0
-        while (!popViews.at(popped)?.sentence.startsWith('list.pop() takes')) popped++
+        while (!popViews.at(popped)?.sentence.startsWith('pop takes')) popped++
         const [rect] = layoutShelf(popViews.at(popped)!.objects)
         const seen = seenBy(getCameraAt(popCanvas, popped, stage, margins))
         expect(seen.bottom).toBeGreaterThanOrEqual(rect.y + popCanvas.shelfPlace.y + rect.height)

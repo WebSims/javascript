@@ -143,13 +143,13 @@ const more = last + 1
     const bottomOf = (camera: Camera) => camera.y + (phone.height / 2 - phoneMargins.bottom) / camera.zoom
 
     it('shows the row that leaves at the step of the pop', () => {
-        const pop = find('nums.pop() takes the last item out')
+        const pop = find('pop takes the last item out')
         const rect = arrayRect(pop)
         expect(bottomOf(getCameraAt(popCanvas, pop, phone, phoneMargins))).toBeGreaterThanOrEqual(rect.y + rect.height - 1)
     })
 
     it('does not go to the array again when the row is gone', () => {
-        const pop = find('nums.pop() takes the last item out')
+        const pop = find('pop takes the last item out')
         const held = find('last now holds 10')
         expect(held).toBe(pop + 1)
         const rect = arrayRect(held)

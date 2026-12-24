@@ -139,7 +139,7 @@ describe('a chain of methods', () => {
         expect(sentences.slice(sentences.indexOf('word is "abc".'))).toEqual([
             'word is "abc".',
             '"abc".split("") is ["a", "b", "c"]: a new array with each character of the text.',
-            '["a", "b", "c"].reverse() turns the order of the array around: ["c", "b", "a"].',
+            'reverse turns the order of the array around: ["c", "b", "a"].',
             '["c", "b", "a"].join("") is "cba": the items joined into one text.',
             'back now holds "cba".',
             'Done! word is "abc", back is "cba".',
