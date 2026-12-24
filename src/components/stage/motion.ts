@@ -17,6 +17,12 @@ export const TIMING = {
     camera: 620,
     // memory that stays alive when its call is over: it comes forward while the card steps back
     keep: 700,
+    // a value that lands is squashed for a moment
+    impact: 220,
+    // the shockwave that goes out from where a value lands
+    shock: 380,
+    // an envelope of values opening just before it lands
+    open: 140,
 }
 
 export const EASING = {
