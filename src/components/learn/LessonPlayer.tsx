@@ -1,9 +1,7 @@
 import React from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { SkipBackIcon, SkipForwardIcon } from 'lucide-react'
-import StepNote from '@/components/simulator/player/StepNote'
-import StepSlider from '@/components/simulator/player/StepSlider'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { StepNote, StepSlider, useSimulatorStore } from '@/sim'
 
 const BUTTON = 'flex size-10 shrink-0 touch-manipulation items-center justify-center rounded-xl text-slate-700 outline-none hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-blue-400 active:scale-95 active:bg-slate-200 disabled:opacity-40'
 

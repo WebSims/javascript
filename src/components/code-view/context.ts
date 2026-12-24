@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import { CodeState } from '@/components/code-view/state'
+import { INK_CLASS } from '@/lib/codeInk'
 
 export type CodeContextValue = {
     code: string
@@ -61,19 +62,19 @@ export const RING_ROOMS: Record<Look, [number, number]> = {
     none: [2, 2],
 }
 
-// Tailwind classes for the text of each kind of token. Numbers, text, true/false and functions
-// use the colors of their value tokens on the stage.
+// Tailwind classes for the text of each kind of token: the quiet syntax colors that every place
+// showing code shares (lib/codeInk.ts). Names that a line makes stand out by weight, not color.
 export const INK = {
-    keyword: 'font-medium text-indigo-700',
-    comment: 'italic text-slate-500',
-    plain: 'text-slate-500',
-    name: 'text-slate-900',
-    declaration: 'font-semibold text-slate-900',
-    function: 'font-medium text-teal-800',
-    number: 'text-sky-700',
-    string: 'text-rose-700',
-    boolean: 'text-violet-700',
-    empty: 'text-slate-500',
+    keyword: INK_CLASS.keyword,
+    comment: INK_CLASS.comment,
+    plain: INK_CLASS.sign,
+    name: '',
+    declaration: 'font-semibold',
+    function: INK_CLASS.function,
+    number: INK_CLASS.number,
+    string: INK_CLASS.string,
+    boolean: INK_CLASS.literal,
+    empty: INK_CLASS.literal,
 } as const
 
 // The mark on the part the computer works on in this step.

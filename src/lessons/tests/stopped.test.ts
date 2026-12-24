@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runEngine } from '@/core/tests/run'
+import { runEngine } from '@/lessons/tests/run'
 import { getStopLine, getTryState } from '@/lessons/beats'
 import { getPuzzleVerdict } from '@/lessons/lines'
 

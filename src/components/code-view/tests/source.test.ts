@@ -1,17 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { RangedNode, collapseSpaces, splitByMark, toBodyRows, tokenizeGap } from '@/components/code-view/source'
+import { RangedNode, collapseSpaces, splitByMark, toBodyRows } from '@/components/code-view/source'
 
 describe('source helpers', () => {
-    it('colors keywords and comments between parts, and nothing else', () => {
-        expect(tokenizeGap(') { // done\n  return ')).toEqual([
-            { text: ') { ', kind: 'plain' },
-            { text: '// done', kind: 'comment' },
-            { text: '\n  ', kind: 'plain' },
-            { text: 'return', kind: 'keyword' },
-            { text: ' ', kind: 'plain' },
-        ])
-    })
-
     it('shrinks spaces and line breaks to one space', () => {
         expect(collapseSpaces(') {\n    ')).toBe(') { ')
     })

@@ -1,5 +1,5 @@
 import gsap from 'gsap'
-import { isMotionReduced } from '@/components/stage/motion'
+import { isMotionReduced } from '@/sim/light'
 
 // Tailwind reads these names here, so the pieces can be made outside React.
 const COLORS = ['bg-amber-400', 'bg-sky-400', 'bg-rose-400', 'bg-emerald-400', 'bg-violet-400', 'bg-blue-600']

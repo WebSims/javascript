@@ -6,6 +6,7 @@ import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, getRestLine, pa
 import { EASING, TIMING, getCodeLanding, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import CodeRow from '@/components/stage/CodeRow'
 import ValueTile from '@/components/stage/ValueTile'
+import CodeText from '@/components/code/CodeText'
 
 type CodeSheetProps = {
     layer: Layer
@@ -199,7 +200,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
             <CodeRow pieces={old} mark={getMark(previous)}>
                 {item => item.value
                     ? <ValueTile key={keyOf(item.range)} value={item.value} isNow={item.isFresh} />
-                    : <span key={keyOf(item.range)}>{item.text.replace(/\s+/g, ' ')}</span>}
+                    : <span key={keyOf(item.range)}><CodeText code={code} range={item.range} isCollapsed /></span>}
             </CodeRow>
         )
     }
@@ -238,7 +239,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                                                 {...(piece.inFocus && !isReturning ? { 'data-focus': '' } : {})}
                                                 {...(skipped ? { 'data-skipped': '', style: { opacity: SKIPPED_OPACITY } } : {})}
                                             >
-                                                {piece.text}
+                                                <CodeText code={code} range={piece.range} />
                                             </span>
                                         )
                                     }

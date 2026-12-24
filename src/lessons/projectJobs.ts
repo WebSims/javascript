@@ -1,5 +1,4 @@
-import { ExecStep } from '@/core/types'
-import { parseCode, runProgram } from '@/core'
+import { ExecStep, parseCode, runProgram } from '@/sim/engine'
 import { getUncaughtError, readVariable } from '@/lessons/beats'
 import { Job, Project } from '@/lessons/types'
 

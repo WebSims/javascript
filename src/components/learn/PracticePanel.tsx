@@ -6,7 +6,8 @@ import { ArrowRightIcon, PauseIcon, PlayIcon, XIcon, ZapIcon } from 'lucide-reac
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { isMotionReduced } from '@/components/stage/motion'
+import { VoiceButton } from '@/sim'
+import { isMotionReduced, isOnControl } from '@/sim/light'
 import { BLUE, BUTTON, GREEN, QUIET, RED } from '@/components/learn/buttons'
 import Coach from '@/components/learn/Coach'
 import Feedback from '@/components/learn/Feedback'
@@ -14,8 +15,6 @@ import QuestionCard from '@/components/learn/QuestionCard'
 import RichText from '@/components/learn/RichText'
 import { PracticeRound } from '@/containers/learn/usePracticeRound'
 import { getLessonNumber } from '@/lessons/lessons'
-import { isOnControl } from '@/lib/keyboard'
-import VoiceButton from '@/voice/VoiceButton'
 
 type PracticePanelProps = {
     round: PracticeRound

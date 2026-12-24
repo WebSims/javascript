@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { runEngine } from '@/core/tests/run'
-import { buildStepViews } from '@/core/stepViews'
+import { runEngine } from '@/lessons/tests/run'
+import { buildStepViews } from '@/sim/engine'
 import { LESSONS, UNITS, getLesson, getLessonNumber } from '@/lessons/lessons'
 import { PATH_STEPS, getNextStep, getStepAfter } from '@/lessons/path'
 import { addDay, countStars, getDay, getStreak, mergeProgress } from '@/lessons/progress'

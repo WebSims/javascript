@@ -1,14 +1,12 @@
 import { useEffect, useInsertionEffect, useMemo, useRef, useState } from 'react'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { useSimulatorStore, useVoice, voice } from '@/sim'
+import { ExecStep } from '@/sim/engine'
 import { Answer } from '@/containers/learn/useLessonRun'
 import { Asked, askQuestion, getAnchorStep, getBeatSteps, isPickComplete, isPickRight } from '@/lessons/beats'
 import { REVIEW_LINE, getAnswerLine, getReadQuestion } from '@/lessons/lines'
 import { ReviewItem } from '@/lessons/review'
-import { ExecStep } from '@/core/types'
 import { Picked, Question } from '@/lessons/types'
 import { playSound } from '@/components/learn/sounds'
-import { useVoice } from '@/voice/useVoice'
-import { voice } from '@/voice/voice'
 
 export type PracticeRound = {
     item: ReviewItem

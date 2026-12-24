@@ -1,6 +1,7 @@
 import React from 'react'
 import type { CodeExcerpt } from '@/lib/codeError'
 import { cn } from '@/lib/utils'
+import CodeText from '@/components/code/CodeText'
 import '@fontsource/jetbrains-mono/latin-500.css'
 
 type MistakeLinesProps = {
@@ -18,7 +19,7 @@ const MistakeLines: React.FC<MistakeLinesProps> = ({ excerpt, hasMark = true, la
             <React.Fragment key={line.number}>
                 <div className={line.number === excerpt.markLine ? 'bg-rose-50' : undefined}>
                     <span aria-hidden='true' className='inline-block w-8 select-none pr-3 text-right text-slate-500'>{line.number}</span>
-                    {line.text || ' '}
+                    {line.text ? <CodeText code={line.text} /> : ' '}
                 </div>
                 {hasMark && line.number === excerpt.markLine && (
                     <div aria-hidden='true' className='bg-rose-50 font-bold leading-4 text-rose-600'>

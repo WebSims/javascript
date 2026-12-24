@@ -12,8 +12,8 @@ import SolvedNote from '@/components/learn/SolvedNote'
 import { ReadRun } from '@/containers/learn/useReadRun'
 import { READ_MISSED, READ_QUESTION, READ_RIGHT, getReadLead } from '@/lessons/lines'
 import { XP } from '@/lessons/progress'
-import VoiceButton from '@/voice/VoiceButton'
-import { isOnControl } from '@/lib/keyboard'
+import { VoiceButton } from '@/sim'
+import { isOnControl } from '@/sim/light'
 import { getPathPlace } from '@/lessons/path'
 
 type ReadPanelProps = {

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import gsap from 'gsap'
-import { isMotionReduced } from '@/components/stage/motion'
+import { isMotionReduced } from '@/sim/light'
 
 export type TrailPoint = { x: number, y: number }
 

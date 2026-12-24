@@ -9,6 +9,17 @@
 @theme {
   --font-code:
     'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Syntax colors of every place that shows code (src/lib/codeInk.ts, the editor too). Quiet on
+     purpose: little color, close to the gray of the text, so code is not plain but nothing
+     shouts. The hues follow the value tokens: numbers blue, text red, true/false violet. */
+  --color-code-keyword: oklch(0.5 0.075 285);
+  --color-code-function: oklch(0.48 0.055 190);
+  --color-code-string: oklch(0.52 0.07 30);
+  --color-code-number: oklch(0.5 0.07 245);
+  --color-code-literal: oklch(0.5 0.07 315);
+  --color-code-comment: oklch(0.63 0.012 260);
+  --color-code-sign: oklch(0.58 0.015 260);
 }
 
 @theme inline {

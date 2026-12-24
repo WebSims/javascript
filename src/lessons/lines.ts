@@ -1,4 +1,4 @@
-import { createStepViews, parseCode, runProgram } from '@/core'
+import { createStepViews, parseCode, runProgram } from '@/sim/engine'
 import { VERDICTS, getVerdict } from '@/components/learn/verdict'
 import { Answer } from '@/containers/learn/useLessonRun'
 import { Asked, TryState, askQuestion, buildCode, getBeatSteps, getTryState } from '@/lessons/beats'

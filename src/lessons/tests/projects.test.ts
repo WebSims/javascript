@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runEngine } from '@/core/tests/run'
+import { runEngine } from '@/lessons/tests/run'
 import { BUGS } from '@/lessons/bugs'
 import { LESSONS, UNITS } from '@/lessons/lessons'
 import { getProjectTexts } from '@/lessons/lines'
