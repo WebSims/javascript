@@ -79,29 +79,29 @@ describe('a call written as an input of another call', () => {
 })
 
 describe('a function that is made where it is used', () => {
-    it('says that its code does not run yet', () => {
+    it('says that its code runs only when called, without quoting it', () => {
         const sentences = sentencesOf('const triple = (n) => n * 3\n')
-        expect(sentences).toContain('Next: put the function (n) => n * 3 in triple.')
-        expect(sentences).toContain('A new function is made: (n) => n * 3. Its code does not run yet.')
+        expect(sentences).toContain('Next: put a new function in triple.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it.')
         expect(sentences).toContain('triple now holds a function.')
     })
 
     it('does not say "the function function"', () => {
         const sentences = sentencesOf('const hi = function () { return 1 }\n')
-        expect(sentences).toContain('Next: put function () { return 1 } in hi.')
-        expect(sentences).toContain('A new function is made: function () { return 1 }. Its code does not run yet.')
+        expect(sentences).toContain('Next: put a new function in hi.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it.')
     })
 
     it('does not quote a long function', () => {
         const sentences = sentencesOf('const greet = function (who) {\n  console.log("Hello there, " + who + ", how are you today?")\n}\n')
-        expect(sentences).toContain('Next: put this function in greet.')
-        expect(sentences).toContain('This function is made. Its code does not run yet.')
+        expect(sentences).toContain('Next: put a new function in greet.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it.')
     })
 
     it('is made in one step when it is an input', () => {
         const sentences = sentencesOf('const list = [1, 2].map(n => n + 1)\n')
         expect(sentences).not.toContain('Look at the function n => n + 1.')
-        expect(sentences).toContain('A new function is made: n => n + 1. Its code does not run yet.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it.')
     })
 
     it('leaves a function read by its name as it was', () => {

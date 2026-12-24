@@ -5,6 +5,7 @@ import { Layer, Shown } from '@/core/stepViews'
 import { getKeptColor } from '@/components/stage/colors'
 import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCardHeightAt, getCardWidth, getCodeHeight, getMemoryRoom, getNarrowHeight, getNarrowRowsIn, isMemoryOpen, shorten, toSummary } from '@/components/stage/geometry'
 import { EASING, TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
+import { useCardTitle } from '@/components/stage/words'
 import { FAR_LOOK } from '@/components/stage/sight'
 import CodeRow from '@/components/stage/CodeRow'
 import CodeSheet from '@/components/stage/CodeSheet'
@@ -175,6 +176,8 @@ FarCard.displayName = 'FarCard'
 // A card with the call's name on top, its code, and its own memory.
 // A card whose call has finished looks the same at every later step, so it is drawn once.
 const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was }) => {
+    const title = useCardTitle(layer.title, layer.depth)
+    const callerTitle = useCardTitle(caller?.layer.title ?? '', caller?.layer.depth ?? 1)
     const cardRef = useRef<HTMLDivElement>(null)
     const tabRef = useRef<HTMLDivElement>(null)
     const sectionRef = useRef<HTMLElement>(null)
@@ -299,7 +302,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                     style={{ top: -TREE.rise, height: TREE.rise, backgroundColor: caller.color.backgroundColor, color: caller.color.textColor }}
                 >
                     <span className={cn('shrink-0 text-sm font-bold opacity-90', caller.layer.depth > 0 && 'font-code')}>
-                        {shorten(caller.layer.title, MAX_TITLE_LENGTH)}
+                        {shorten(callerTitle, MAX_TITLE_LENGTH)}
                     </span>
                     <WaitingLine layer={caller.layer} code={code} marks={caller.marks} />
                     <MemoryChips layer={caller.layer} textColor={caller.color.textColor} />
@@ -310,7 +313,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                 <div ref={bodyRef} className={cn('origin-center', LOOKS[look].className)}>
                     <section
                         ref={sectionRef}
-                        aria-label={`${layer.title}, ${isOver ? 'finished' : layer.status}`}
+                        aria-label={`${title}, ${isOver ? 'finished' : layer.status}`}
                         className={cn(
                             'relative overflow-hidden rounded-2xl border bg-white transition-shadow duration-500',
                             layer.status === 'running' || layer.status === 'returning' ? 'border-slate-300 shadow-2xl' : 'border-slate-200 shadow-lg',
@@ -322,7 +325,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                             style={{ height: CARD.header, backgroundColor: color.backgroundColor, color: color.textColor }}
                         >
                             <h2 data-title='' className={cn('min-w-0 truncate text-lg font-bold', layer.depth > 0 && 'font-code')}>
-                                {shorten(layer.title, MAX_TITLE_LENGTH)}
+                                {shorten(title, MAX_TITLE_LENGTH)}
                             </h2>
                             <span className='ml-auto shrink-0'>
                                 <Status layer={layer} isOver={isOver} />
@@ -362,7 +365,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
 
             {/* Seen from far away, the far look comes over the card. */}
             <FarLook
-                title={layer.title}
+                title={title}
                 isMain={layer.depth === 0}
                 result={layer.status === 'returning' || isOver ? layer.result : undefined}
                 color={color}

@@ -7,6 +7,7 @@ import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
 import { StepViews } from '@/core/stepViews'
 import { Camera, MAIN_ORIGIN, ORIGIN, Origin, clamp, getOriginAt, isNearOrigin, seePlaceFrom } from '@/components/stage/geometry'
+import { useStageWords } from '@/components/stage/words'
 import { getCameraAt, getOverview, getPeekAt, seeCanvasFrom, useCanvas } from '@/components/stage/canvas'
 import { Sight, getFlightPath, getSight, uniteSights } from '@/components/stage/sight'
 import { Film, TIMING, createFilm, getNow, isMotionReduced } from '@/components/stage/motion'
@@ -87,6 +88,7 @@ type StageProps = {
 
 const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     const { stepViews, currentStep, simulatorError, runLimit, astError, isRunning, isPlaying, speed, changeStep, seekHead } = useSimulatorStore()
+    const words = useStageWords()
     const [sizeRef, stageSize] = useElementSize<HTMLDivElement>()
     const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null)
     const hasCameraRef = useRef(false)
@@ -454,7 +456,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
         flyTo(overview, TIMING.camera)
     }
 
-    const description = `Canvas with every call so far. On the stack now, newest last: ${view.layers.map(layer => `${layer.title} is ${layer.status}`).join(', ')}.`
+    const description = `Canvas with every call so far. ${words.open}, newest last: ${view.layers.map(layer => `${layer.depth === 0 ? words.main : layer.title} is ${layer.status}`).join(', ')}.`
 
     return (
         <div

@@ -5,6 +5,7 @@ import { useResponsive } from '@/hooks/useResponsive'
 
 import { Slider } from '@/components/ui/slider'
 import useElementSize from '@/hooks/useElementSize'
+import { useLevel } from '@/hooks/useLevel'
 import { getStepTooltip } from '@/components/simulator/player/steps'
 import { useStepScrub } from '@/components/simulator/player/useStepScrub'
 import { useSeekPlace } from '@/contexts/simulator/seekHead'
@@ -68,6 +69,7 @@ const StepSlider: React.FC<StepSliderProps> = ({ inset }) => {
         stepLimit,
         seekHead,
     } = useSimulatorStore()
+    const { level } = useLevel()
 
     const { isMobile } = useResponsive()
     const [stepsContainerRef, containerSize] = useElementSize<HTMLDivElement>()
@@ -191,7 +193,7 @@ const StepSlider: React.FC<StepSliderProps> = ({ inset }) => {
 
             {/* Desktop Description */}
             {!isMobile && (() => {
-                const sentence = stepViews.at(currentStep.index)?.sentence || getStepTooltip(currentStep.type)
+                const sentence = stepViews.at(currentStep.index)?.sentence || getStepTooltip(currentStep.type, level)
                 return (
                     <div className="pl-0.5 pr-2.5 pb-2 text-sm flex items-center gap-1">
                         <span className="flex-1 text-lg font-medium text-gray-900" aria-live="polite">{sentence}</span>

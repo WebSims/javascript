@@ -27,7 +27,7 @@ describe('the round a loop is in', () => {
         const steps = roundsOf(code)
         const first = steps.findIndex(step => step.sentence.endsWith('Round 1 starts.'))
         expect(steps.slice(0, first).every(step => step.rounds.length === 0)).toBe(true)
-        const after = steps.findIndex(step => step.sentence.startsWith('Next: run t = 5'))
+        const after = steps.findIndex(step => step.sentence.startsWith('Next: put 5 in t'))
         expect(steps[after].rounds).toEqual([])
     })
 
@@ -42,7 +42,7 @@ describe('the round a loop is in', () => {
     it('starts at 1 for a do-while loop, which runs before it tests', () => {
         const code = 'let n = 0\ndo {\n  n++\n} while (n < 2)\n'
         const steps = roundsOf(code)
-        const inside = steps.find(step => step.sentence.startsWith('Next: run n++'))
+        const inside = steps.find(step => step.sentence.startsWith('Next: add 1 to n'))
         expect(inside?.rounds).toEqual([1])
         expect(tests(code).map(step => step.sentence)).toEqual([
             'Is 1 less than 2? Yes, so it is true. Round 2 starts.',
@@ -66,11 +66,11 @@ describe('the round a loop is in', () => {
         const code = 'let t = 0\nfor (let i = 0; i < 2; i++) {\n  t += i\n}\n'
         const said = roundsOf(code).map(step => step.sentence).filter(sentence => /checks its test|last part/.test(sentence))
         expect(said).toEqual([
-            'Before each round, the loop checks its test. Is i < 2?',
-            'Round 1 is over. The for loop runs its last part, i++.',
-            'Then the loop checks its test again. Is i < 2?',
-            'Round 2 is over. The for loop runs its last part, i++.',
-            'Then the loop checks its test again. Is i < 2?',
+            'Before each round, the loop checks its test.',
+            'Round 1 is over. The for loop runs its last part.',
+            'Then the loop checks its test again.',
+            'Round 2 is over. The for loop runs its last part.',
+            'Then the loop checks its test again.',
         ])
     })
 
@@ -78,11 +78,11 @@ describe('the round a loop is in', () => {
         const code = 'let n = 2\nwhile (n > 0) {\n  n--\n}\ndo {\n  n++\n} while (n < 2)\n'
         const said = roundsOf(code).map(step => step.sentence).filter(sentence => sentence.includes('checks its test'))
         expect(said).toEqual([
-            'Before each round, the loop checks its test. Is n > 0?',
-            'Round 1 is over. The loop checks its test again. Is n > 0?',
-            'Round 2 is over. The loop checks its test again. Is n > 0?',
-            'After each round, the loop checks its test. Is n < 2?',
-            'Round 2 is over. The loop checks its test again. Is n < 2?',
+            'Before each round, the loop checks its test.',
+            'Round 1 is over. The loop checks its test again.',
+            'Round 2 is over. The loop checks its test again.',
+            'After each round, the loop checks its test.',
+            'Round 2 is over. The loop checks its test again.',
         ])
     })
 
@@ -95,7 +95,7 @@ describe('the round a loop is in', () => {
     it('ends with a break', () => {
         const code = 'let n = 0\nwhile (true) {\n  n++\n  if (n === 2) break\n}\nn = 9\n'
         const steps = roundsOf(code)
-        expect(steps.find(step => step.sentence.startsWith('Next: run n = 9'))?.rounds).toEqual([])
+        expect(steps.find(step => step.sentence.startsWith('Next: put 9 in n'))?.rounds).toEqual([])
     })
 
     it('stays on the card of a call that gave its answer from inside a loop', () => {

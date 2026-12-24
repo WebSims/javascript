@@ -192,13 +192,13 @@ describe('step views of loops, jumps and errors', () => {
 
     it('ends a chain of else if in one step', () => {
         const sentences = sentencesOf('const n = 7\nlet size\nif (n > 10) { size = "big" } else if (n > 5) { size = "medium" } else { size = "small" }')
-        expect(sentences.filter(sentence => sentence.startsWith('Next: check the'))).toEqual(['Next: check the if. Is n > 10?', 'Next: check the else if. Is n > 5?'])
+        expect(sentences.filter(sentence => sentence.startsWith('Next: check the'))).toEqual(['Next: check the if. Is its test true or false?', 'Next: check the else if. Is its test true or false?'])
         expect(sentences.filter(sentence => sentence === 'The if is finished. Go to the next line.')).toHaveLength(1)
     })
 
     it('says what each loop does', () => {
-        expect(sentencesOf('let n = 0\nwhile (n < 2) { n++ }')).toContain('Next: a while loop. It repeats while n < 2.')
-        expect(sentencesOf('let n = 0\ndo { n++ } while (n < 2)')).toContain('Next: a do-while loop. Round 1 runs right away, with no test. Then the loop repeats while n < 2.')
+        expect(sentencesOf('let n = 0\nwhile (n < 2) { n++ }')).toContain('Next: a while loop. It repeats while its test is true.')
+        expect(sentencesOf('let n = 0\ndo { n++ } while (n < 2)')).toContain('Next: a do-while loop. Round 1 runs right away, with no test. Then the loop repeats while its test is true.')
         expect(sentencesOf('for (const x of [1, 2]) {}')).toContain('Next: go through each item of [1, 2], one at a time.')
         expect(sentencesOf('for (const k in { a: 1 }) {}')).toContain('Next: go through each property name of { a: 1 }, one at a time.')
         expect(sentencesOf('for (let i = 0; i < 1; i++) {}').slice(-3, -1)).toEqual(['The loop is finished. i is gone from memory: it lived only inside the loop.', 'Go on with the line after the loop.'])
@@ -266,7 +266,7 @@ describe('step views of built-ins and classes', () => {
     it('names built-in things instead of spelling them out', () => {
         const sentences = sentencesOf('let r = Math.max(2, 7)\nconst list = [1]\nlist.push(r)')
         expect(sentences).toContain('Math.max(2, 7) is 7: the biggest of the numbers.')
-        expect(sentences).toContain('list.push(7) adds 7 to the end of list. It now has 2 items.')
+        expect(sentences).toContain('push adds 7 to the end of list. It now has 2 items.')
         expect(sentencesOf('const list = [1]\nconst add = list.push')).toContain('list.push is a function built into JavaScript.')
         // a name built into JavaScript, and a function read from it, take no step
         expect(sentences.filter(sentence => sentence.includes('Math'))).toEqual(['Next: put the value of Math.max(2, 7) in r.', 'Math.max(2, 7) is 7: the biggest of the numbers.'])
@@ -544,7 +544,7 @@ describe('step views of a tagged template', () => {
         expect(viewsOf('function tag(texts) {\n  return texts[0]\n}\nconsole.log(tag`Hi`)').map(view => view.sentence)).toContain('Get ready to call tag with the pieces of the text.')
         expect(sentences).toContain('Call tag(array, "Ana"). The main program pauses here and waits for the answer.')
         expect(sentences).toContain('tag(array, "Ana") gets its own memory: texts = ["Hi ", ""] and value = "Ana".')
-        expect(sentences).toContain('Back in the main program: tag`Hi ${"Ana"}` is replaced by its answer, "Hi Ana".')
+        expect(sentences).toContain('Back in the main program: the call to tag is replaced by its answer, "Hi Ana".')
     })
 
     it('keeps the pieces of a built-in tag off the stage', () => {
@@ -712,7 +712,7 @@ describe('step views of code with export', () => {
         const sentences = views.map(view => view.sentence)
         expect(sentences).toContain('Next: put 5 in price. export lets other files use it.')
         expect(sentences).toContain('price now holds 5.')
-        expect(sentences).toContain('Next: work out price * 2, the value this file exports.')
+        expect(sentences).toContain('Next: work out the value this file exports.')
         expect(sentences).toContain('5 * 2 is 10.')
         expect(sentences).toContain('Next: make the class Cart. export lets other files use it.')
         expect(sentences[2]).toBe('First, the computer reads all the code. It saves the function half in memory. It makes room for price and Cart, empty for now.')
@@ -728,11 +728,11 @@ describe('step views of code with export', () => {
 describe('a line that makes several variables', () => {
     it('names the variable each step makes', () => {
         const sentences = viewsOf('let a = 1, b = a + 1, c\nfor (let i = 0; i < 2; i++) var x = i, y = x * 2').map(view => view.sentence)
-        expect(sentences.filter(sentence => sentence.startsWith('Next: put') || sentence.startsWith('Next: create'))).toEqual([
-            'Next: put 1 in a.', 'Next: put the value of a + 1 in b.', 'Next: create c.',
+        expect(sentences.filter(sentence => /^Next: (put|create|work out the right side)/.test(sentence))).toEqual([
+            'Next: put 1 in a.', 'Next: work out the right side of the =, then put the answer in b.', 'Next: create c.',
             'Next: put 0 in i.',
-            'Next: put the value of i in x.', 'Next: put the value of x * 2 in y.',
-            'Next: put the value of i in x.', 'Next: put the value of x * 2 in y.',
+            'Next: put the value of i in x.', 'Next: work out the right side of the =, then put the answer in y.',
+            'Next: put the value of i in x.', 'Next: work out the right side of the =, then put the answer in y.',
         ])
     })
 })

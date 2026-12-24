@@ -81,7 +81,7 @@ describe('the sentences of a class', () => {
 
 describe('an object in a sentence', () => {
     it('keeps the name the code gives it', () => {
-        expect(sentences()).toContain('list.push(7) adds 7 to the end of list. It now has 2 items.')
+        expect(sentences()).toContain('push adds 7 to the end of list. It now has 2 items.')
         expect(sentences()).toContain('Back in the main program: user.hi() is replaced by its answer, 1.')
     })
     const sentences = () => sentencesOf('const list = [1]\nlist.push(7)\nconst user = { hi() { return 1 } }\nconst one = user.hi()')

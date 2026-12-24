@@ -48,11 +48,11 @@ describe('a long array on the stage', () => {
     const views = viewsOf(code)
 
     it('shows all its rows while it is short', () => {
-        expect(rowsOf(findView(views, 'list.push(19)'))).toHaveLength(20)
+        expect(rowsOf(findView(views, 'push adds 19 '))).toHaveLength(20)
     })
 
     it('counts the rows in the middle once it is long, and still shows the new one', () => {
-        const view = findView(views, 'list.push(25)')
+        const view = findView(views, 'push adds 25 ')
         expect(rowsOf(view)).toEqual(['0', '1', '2', '3', '4', '5', '+14', '20', '21', '22', '23', '24', '25'])
         expect(view.objects[0].entries[12].changed).toBe(true)
     })

@@ -1,6 +1,7 @@
 import { ConsoleEntry, ExecStep, Heap, HeapObject, JSValue, PropertyFlags, Scope, Wrapped, isHole } from '@/core/types'
 import { ENTRY_KEY, ENTRY_VALUE, isEntryKey, isPrivateKey, isSpecialKey, keyLabel } from '@/core/keys'
 import type { Shown, ValueType } from '@/core/stepViews/types'
+import { say } from '@/core/stepViews/level'
 
 // Values, as text and by type.
 
@@ -293,7 +294,7 @@ export const formatHeld = (value: JSValue | undefined, heap: Heap) => {
     const text = formatSaid(value, heap)
     // "double now holds a function."
     const article = text === 'function' || text === 'class' ? 'a ' : ''
-    return `${isLink ? 'a link to ' : article}${text}`
+    return `${isLink ? say('a link to ', 'a reference to ') : article}${text}`
 }
 
 // Short form for code and titles: objects and arrays are named, not spelled out

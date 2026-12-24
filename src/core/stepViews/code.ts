@@ -1,5 +1,6 @@
 import * as ESTree from 'estree'
 import type { Sub } from '@/core/stepViews/types'
+import { say } from '@/core/stepViews/level'
 
 // The code of a run: its lines, its parts and where a part is rewritten with a value.
 
@@ -649,16 +650,20 @@ export const renderInWords = (code: string, range: [number, number], subs: Itera
 // phone shows two lines of words.
 export const MAX_QUOTE = 60
 
-const LONG_CODE_WORDS: Partial<Record<ESTree.Node['type'], string>> = {
-    ObjectExpression: 'this object',
-    ArrayExpression: 'this array',
-    FunctionExpression: 'this function',
-    ArrowFunctionExpression: 'this function',
-    ClassExpression: 'this class',
-    TemplateLiteral: 'this text',
+// The beginner words, then the advanced ones.
+const LONG_CODE_WORDS: Partial<Record<ESTree.Node['type'], [string, string]>> = {
+    ObjectExpression: ['this object', 'this object literal'],
+    ArrayExpression: ['this array', 'this array literal'],
+    FunctionExpression: ['this function', 'this function expression'],
+    ArrowFunctionExpression: ['this function', 'this arrow function'],
+    ClassExpression: ['this class', 'this class expression'],
+    TemplateLiteral: ['this text', 'this template literal'],
 }
 
 // What a sentence calls code that is too long to quote, like "this object". null for code
 // that has no word of its own, such as a long sum.
-export const nameLongCode = (node: ESTree.Node): string | null => LONG_CODE_WORDS[node.type] ?? null
+export const nameLongCode = (node: ESTree.Node): string | null => {
+    const words = LONG_CODE_WORDS[node.type]
+    return words ? say(...words) : null
+}
 

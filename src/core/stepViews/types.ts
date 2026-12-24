@@ -1,3 +1,4 @@
+import type { Level } from '@/lib/level'
 import type { RunTree } from '@/core/runTree'
 
 // What the stage is given for each step: layers, memory, values that move and one sentence.
@@ -266,4 +267,8 @@ export type StepViews = {
     // The most characters the name of a variable and the text of its value ever have together:
     // memory is made wide enough to show both. A link counts as the word on it.
     widestCell: number
+    // the words of the sentences: 'beginner' or 'advanced'
+    level: Level
+    // the same run, with the sentences in the words of another level
+    inLevel: (level: Level) => StepViews
 }

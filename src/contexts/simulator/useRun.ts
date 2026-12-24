@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import * as ESTree from 'estree'
 import { CannotRunError, Host, Limit, LimitError, NO_STEP_VIEWS, StepViews, createStepViews, runProgram } from '@/core'
 import { ExecStep } from '@/core/types'
+import { useLevel } from '@/hooks/useLevel'
 
 // The steps of a program and the code they came from.
 type Run = {
@@ -98,11 +99,18 @@ export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
 
     // Beginner view of each step: layers, memory and one sentence (from the code the steps came from).
     // The view of a step is built when it is shown, so a step that can't be drawn shows nothing.
-    const stepViews = useMemo((): StepViews => {
+    const allViews = useMemo((): StepViews => {
         if (run.steps.length === 0) return NO_STEP_VIEWS
-        const views = guard(createStepViews)(run.steps, run.code)
-        return views ? { ...views, at: guard(views.at), lastOf: guard(views.lastOf) } : NO_STEP_VIEWS
+        return guard(createStepViews)(run.steps, run.code) ?? NO_STEP_VIEWS
     }, [run])
+    // The sentences take the words of the level the learner chose. A change of level reads the
+    // same run again with other words: the steps and what the stage shows stay.
+    const { level } = useLevel()
+    const stepViews = useMemo((): StepViews => {
+        if (allViews === NO_STEP_VIEWS) return NO_STEP_VIEWS
+        const views = guard(allViews.inLevel)(level)
+        return views ? { ...views, at: guard(views.at), lastOf: guard(views.lastOf) } : NO_STEP_VIEWS
+    }, [allViews, level])
 
     return {
         steps: run.steps,

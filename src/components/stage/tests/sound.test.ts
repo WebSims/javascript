@@ -47,7 +47,7 @@ describe('the sounds of a step', () => {
     })
 
     it('clicks when a part of the code is worked out, and only ticks when nothing changes', () => {
-        expect(namesAt('Next: check the if. Is n <= 1?')).toEqual(['tick'])
+        expect(namesAt('Next: check the if. Is its test true or false?')).toEqual(['tick'])
         const solved = views.findIndex((view, index) => index > 0 && view.flights.length === 0 && /^\d+ [-+] \d+ is \d+\.$/.test(view.sentence))
         expect(solved).toBeGreaterThan(0)
         expect(getCues(views[solved], views[solved - 1], { flight: FLIGHT, isLastStep: false }).map(cue => cue.name)).toEqual(['solve'])
