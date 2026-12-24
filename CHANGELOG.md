@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.174.0 (2026-12-24)
+
+The cheat sheet is a colorful ribbon with small drawings, like an Office ribbon, so it needs no scrolling.
+
+### New
+
+- **cheat-sheet:** show the cheat sheet as a colorful ribbon with drawings (7d502a1)
+
 ## 2.173.0 (2026-12-24)
 
 The simulator is also a package that other sites install, like the lessons site to come: every release carries it as a file. Nothing changes on screen.
