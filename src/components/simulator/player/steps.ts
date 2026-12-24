@@ -1,4 +1,5 @@
 import { EXEC_STEP_TYPE, ExecStep, ExecStepType, RunStop } from '@/core/types'
+import type { Level } from '@/lib/level'
 
 // The steps as the player shows them: the tag, color and name of each kind of step,
 // the color of a scope by its depth, and the colors of the strip under the slider.
@@ -6,14 +7,15 @@ import { EXEC_STEP_TYPE, ExecStep, ExecStepType, RunStop } from '@/core/types'
 interface StepConfigItem {
     tag: string | ((step: ExecStep) => string)
     className: string | ((step: ExecStep) => string)
-    tooltip: string
+    // the name of the step, in the words of each level
+    tooltip: Record<Level, string>
 }
 
 const STEP_CONFIG: Record<ExecStepType, StepConfigItem> = {
     [EXEC_STEP_TYPE.SCRIPT_EXECUTION]: {
         tag: 'S',
         className: 'bg-white',
-        tooltip: 'Script Execution',
+        tooltip: { beginner: 'Program Starts', advanced: 'Script Execution' },
     },
     [EXEC_STEP_TYPE.PUSH_SCOPE]: {
         tag: '{',
@@ -23,12 +25,12 @@ const STEP_CONFIG: Record<ExecStepType, StepConfigItem> = {
             }
             return 'bg-gray-100'
         },
-        tooltip: 'Create Scope',
+        tooltip: { beginner: 'Space Opens', advanced: 'Create Scope' },
     },
     [EXEC_STEP_TYPE.HOISTING]: {
         tag: 'H',
         className: 'bg-orange-200',
-        tooltip: 'Hoisting',
+        tooltip: { beginner: 'Making Room', advanced: 'Hoisting' },
     },
     [EXEC_STEP_TYPE.POP_SCOPE]: {
         tag: '}',
@@ -38,57 +40,57 @@ const STEP_CONFIG: Record<ExecStepType, StepConfigItem> = {
             }
             return 'bg-gray-100'
         },
-        tooltip: 'Remove Scope',
+        tooltip: { beginner: 'Space Closes', advanced: 'Remove Scope' },
     },
     [EXEC_STEP_TYPE.EXECUTING]: {
         tag: 'S',
         className: 'bg-yellow-200',
-        tooltip: 'Executing Statement',
+        tooltip: { beginner: 'Next Line', advanced: 'Executing Statement' },
     },
     [EXEC_STEP_TYPE.EXECUTED]: {
         tag: ';',
         className: 'bg-yellow-200',
-        tooltip: 'Statement Executed',
+        tooltip: { beginner: 'Line Done', advanced: 'Statement Executed' },
     },
     [EXEC_STEP_TYPE.EVALUATING]: {
         tag: '(',
         className: 'bg-green-100',
-        tooltip: 'Evaluating Expression',
+        tooltip: { beginner: 'Working It Out', advanced: 'Evaluating Expression' },
     },
     [EXEC_STEP_TYPE.EVALUATED]: {
         tag: ')',
         className: 'bg-green-100',
-        tooltip: 'Expression Evaluated',
+        tooltip: { beginner: 'Value Ready', advanced: 'Expression Evaluated' },
     },
     [EXEC_STEP_TYPE.FUNCTION_CALL]: {
         tag: 'F',
         className: 'bg-purple-100',
-        tooltip: 'Function Call',
+        tooltip: { beginner: 'Function Call', advanced: 'Function Call' },
     },
     [EXEC_STEP_TYPE.PAUSE]: {
         tag: '⏸',
         className: 'bg-indigo-100',
-        tooltip: 'Call Paused',
+        tooltip: { beginner: 'Function Pauses', advanced: 'Call Paused' },
     },
     [EXEC_STEP_TYPE.RESUME]: {
         tag: '▶',
         className: 'bg-indigo-100',
-        tooltip: 'Call Resumed',
+        tooltip: { beginner: 'Function Goes On', advanced: 'Call Resumed' },
     },
     [EXEC_STEP_TYPE.JOB]: {
         tag: 'Q',
         className: 'bg-teal-100',
-        tooltip: 'Queued Job Starts',
+        tooltip: { beginner: 'Waiting Code Starts', advanced: 'Queued Job Starts' },
     },
     [EXEC_STEP_TYPE.SETTLE]: {
         tag: 'P',
         className: 'bg-teal-100',
-        tooltip: 'Promise Settled',
+        tooltip: { beginner: 'Promise Done', advanced: 'Promise Settled' },
     },
     [EXEC_STEP_TYPE.SCRIPT_EXECUTED]: {
         tag: 'S',
         className: 'bg-white',
-        tooltip: 'Script Executed',
+        tooltip: { beginner: 'Program Done', advanced: 'Script Executed' },
     },
 }
 
@@ -116,8 +118,8 @@ export const getStepClassName = (stepType: ExecStepType, step?: ExecStep): strin
     return typeof className === 'string' ? className : ''
 }
 
-export const getStepTooltip = (stepType: ExecStepType): string => {
-    return STEP_CONFIG[stepType].tooltip
+export const getStepTooltip = (stepType: ExecStepType, level: Level): string => {
+    return STEP_CONFIG[stepType].tooltip[level]
 }
 
 export interface ScopeColorConfig {

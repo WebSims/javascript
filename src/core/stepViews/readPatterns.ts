@@ -1,6 +1,7 @@
 import * as ESTree from 'estree'
 import { Heap, JSValue, isHole } from '@/core/types'
 import { MAX_QUOTE } from '@/core/stepViews/code'
+import { say } from '@/core/stepViews/level'
 
 // `const { name, age } = user` and `const [first, second] = prices` take values out of an
 // object or an array. The sentences say where each value comes from, in the words the learner
@@ -81,13 +82,18 @@ export const followPlace = (place: PatternPlace, from: JSValue | undefined, heap
 // sentence says it, `source` the code the pattern takes from (null when that is long or has
 // no name), `isMissing` that nothing was found at the place, `holder` what the place is in.
 export const describeTaken = (name: string, held: string, place: PatternPlace, source: string | null, isMissing: boolean, holder?: 'array' | 'object'): string => {
-    if (place.rest === 'array') return `${name} now holds ${held}: a new array with the items that are left.`
-    if (place.rest === 'object') return `${name} now holds ${held}: a new object with the properties that are left.`
+    if (place.rest === 'array') return say(`${name} now holds ${held}: a new array with the items that are left.`, `${name} is assigned ${held}: the rest element collects the remaining elements in a new array.`)
+    if (place.rest === 'object') return say(`${name} now holds ${held}: a new object with the properties that are left.`, `${name} is assigned ${held}: the rest property collects the remaining own properties in a new object.`)
     const path = source !== null && source.length + writeHops(place.hops).length <= MAX_QUOTE / 2 ? `${source}${writeHops(place.hops)}` : null
-    if (place.hasDefault && isMissing) return `${name} now holds ${held}, the value after the =${path ? `: ${path} is undefined` : ''}.`
-    if (path) return `${name} now holds ${held}, from ${path}.`
+    if (place.hasDefault && isMissing) {
+        const why = path ? `: ${path} is undefined` : ''
+        return say(`${name} now holds ${held}, the value after the =${why}.`, `${name} is assigned ${held}, its default value${why}.`)
+    }
+    if (path) return say(`${name} now holds ${held}, from ${path}.`, `${name} is assigned ${held}, destructured from ${path}.`)
     // Without a name for the source: "from place 0 of the array", "from the age property of the object".
     const [hop] = place.hops
-    if (!holder || isMissing || place.hops.length !== 1) return `${name} now holds ${held}.`
-    return `${name} now holds ${held}, from ${'index' in hop ? `place ${hop.index} of the array` : `the ${hop.key} property of the ${holder}`}.`
+    if (!holder || isMissing || place.hops.length !== 1) return say(`${name} now holds ${held}.`, `${name} is assigned ${held}.`)
+    return 'index' in hop
+        ? say(`${name} now holds ${held}, from place ${hop.index} of the array.`, `${name} is assigned ${held}, from index ${hop.index} of the array.`)
+        : say(`${name} now holds ${held}, from the ${hop.key} property of the ${holder}.`, `${name} is assigned ${held}, from the ${hop.key} property of the ${holder}.`)
 }

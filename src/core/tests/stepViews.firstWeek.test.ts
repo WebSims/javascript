@@ -139,7 +139,7 @@ describe('a chain of methods', () => {
         expect(sentences.slice(sentences.indexOf('word is "abc".'))).toEqual([
             'word is "abc".',
             '"abc".split("") is ["a", "b", "c"]: a new array with each character of the text.',
-            '["a", "b", "c"].reverse() turns the order of the array around: ["c", "b", "a"].',
+            'reverse turns the order of the array around: ["c", "b", "a"].',
             '["c", "b", "a"].join("") is "cba": the items joined into one text.',
             'back now holds "cba".',
             'Done! word is "abc", back is "cba".',
@@ -161,7 +161,7 @@ describe('a chain of methods', () => {
         const sentences = sentencesOf('const text = " a b "\nconst parts = text\n  .trim()\n  .split(" ")\nconsole.log(text\n  .trim()\n  .toUpperCase())\n')
         expect(sentences).toContain('Next: put the value of text.trim().split(" ") in parts.')
         expect(sentences).toContain('"a b".split(" ") is ["a", "b"]: a new array of the pieces between the spaces.')
-        expect(sentences).toContain('Next: run console.log(text.trim().toUpperCase()).')
+        expect(sentences).toContain('Next: print a line on the screen. What it shows is worked out first.')
     })
 })
 
@@ -173,8 +173,8 @@ describe('the spaces of a text in quotes', () => {
     })
 
     it('still puts code that runs over lines on one line', () => {
-        expect(sentencesOf('const sum = 1 +\n    2\n')).toContain('Next: put the value of 1 + 2 in sum.')
-        expect(sentencesOf('const list = [\n  ...[1],\n  2,\n]\n')).toContain('Next: put the array [ ...[1], 2, ] in list.')
+        expect(sentencesOf('const most = Math.max(1,\n    2)\n')).toContain('Next: put the value of Math.max(1, 2) in most.')
+        expect(sentencesOf('const list = [\n  1,\n  2,\n]\n')).toContain('Next: put the array [ 1, 2, ] in list.')
     })
 })
 

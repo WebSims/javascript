@@ -26,8 +26,8 @@ describe('a loop inside a loop', () => {
 
     it('says which loop a round is over in', () => {
         const sentences = sentencesOf(GRID)
-        expect(sentences).toContain('Round 1 of the inner loop is over. The for loop runs its last part, col++.')
-        expect(sentences).toContain('Round 2 of the outer loop is over. The for loop runs its last part, row++.')
+        expect(sentences).toContain('Round 1 of the inner loop is over. The for loop runs its last part.')
+        expect(sentences).toContain('Round 2 of the outer loop is over. The for loop runs its last part.')
     })
 
     it('says which loop starts and which one ends', () => {

@@ -8,6 +8,7 @@ import { TIMING, useFilmParts, useRowLanding, useStageMotion } from '@/component
 import Token, { ObjectBadge, TokenText } from '@/components/stage/Token'
 import { fitWas } from '@/components/stage/memoryFit'
 import WasValue from '@/components/stage/WasValue'
+import { useStageWords } from '@/components/stage/words'
 
 type ObjectsShelfProps = {
     objects: HeapItem[]
@@ -299,6 +300,7 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
 // Objects, arrays and promises stand on the canvas in one column, apart from the calls, because every call
 // can reach them. A variable does not hold one: it holds a link, drawn with the object's badge.
 const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, peek, hasPlate }) => {
+    const words = useStageWords()
     const peekRef = useRef<HTMLDivElement>(null)
 
     // A peek comes in with the card of its call, once the camera is there.
@@ -319,7 +321,7 @@ const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, p
                 {hasPlate && !peek && <div aria-hidden='true' data-plate='' className='absolute -inset-2 rounded-2xl border border-slate-200 bg-slate-100' />}
                 <h3 className='relative flex items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
                     {peek ? <Telescope aria-hidden='true' className='h-4 w-4 text-indigo-500' /> : <Shapes aria-hidden='true' className='h-4 w-4 text-indigo-500' />}
-                    {peek ? 'Objects this call uses' : 'Objects'}
+                    {peek ? words.peek : words.objects}
                 </h3>
                 <div className='relative flex flex-col' style={{ gap: SHELF.between }}>
                     {objects.map(object => {

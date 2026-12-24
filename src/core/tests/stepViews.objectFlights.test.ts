@@ -92,9 +92,9 @@ describe('values that travel to and from the rows of an object', () => {
     })
 
     it('flies the new value of ++ and += to the row', () => {
-        expect(findView(views, 'user.age++').flights[0]).toMatchObject({ kind: 'write', text: '32', to: { place: 'object', ref: user, key: 'age' } })
-        const shorthand = findView(views, 'user["age"] += 1')
-        expect(shorthand.sentence).toBe('user["age"] += 1 means user["age"] = user["age"] + 1. 32 + 1 is 33, so user["age"] now holds 33.')
+        expect(findView(views, 'The ++ adds 1 to user.age').flights[0]).toMatchObject({ kind: 'write', text: '32', to: { place: 'object', ref: user, key: 'age' } })
+        const shorthand = findView(views, '+= changes user["age"]')
+        expect(shorthand.sentence).toBe('+= changes user["age"] using the right side. 32 + 1 is 33, so user["age"] now holds 33.')
         expect(shorthand.flights[0]).toMatchObject({ kind: 'write', text: '33', to: { place: 'object', ref: user, key: 'age' } })
     })
 })

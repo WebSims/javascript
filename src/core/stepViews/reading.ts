@@ -2,6 +2,7 @@ import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
 import { Memory, formatSaid } from '@/core/stepViews/values'
+import { say } from '@/core/stepViews/level'
 import { ChoiceNode, Deciders, LoopNode, LoopPlace, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
 import type { CompareCall, ItemCall, ItemSpot } from '@/core/stepViews/readItems'
@@ -325,6 +326,6 @@ export const functionOf = (title: string) => title.replace(/\(.*$/s, '').split('
 
 export const nameOf = (frame: FrameState | undefined, atStart = false) => {
     if (!frame) return ''
-    if (frame.id === 0) return atStart ? 'The main program' : 'the main program'
+    if (frame.id === 0) return say(atStart ? 'The main program' : 'the main program', atStart ? 'The global code' : 'the global code')
     return frame.title
 }

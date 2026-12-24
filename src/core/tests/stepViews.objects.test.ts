@@ -59,7 +59,7 @@ describe('step views of getters and setters', () => {
         expect(sentences).toContain('set size(5) gets its own memory: value = 5.')
         const closed = findView('The set size(5) card is finished. A setter gives no answer back.')
         expect(closed.layers[0].line).toBe('object.size = 5')
-        expect(sentences).toContain('Back in the main program: the setter size did the work for rect.size = 5.')
+        expect(sentences).toContain('Back in the main program: the setter size did the work of changing rect.size.')
     })
 
     it('flies the new value from the assignment into the setter', () => {
@@ -159,7 +159,7 @@ describe('step views of frozen objects, symbols, maps and sets', () => {
         const code = 'const point = Object.freeze({ x: 1 })\npoint.x = 2'
         const all = sentencesOf(code)
         expect(all).toContain('Object.freeze({ x: 1 }) freezes the object: from now on its properties cannot change.')
-        expect(all).toContain('Nothing changes: the object is frozen, so JavaScript skips point.x = 2.')
+        expect(all).toContain('Nothing changes: the object is frozen, so JavaScript skips the change to point.x.')
         const [object] = lastOf(code).objects
         expect(object.locked).toBe('frozen')
         expect(object.entries).toMatchObject([{ key: 'x', text: '1', isReadonly: true }])
@@ -168,7 +168,7 @@ describe('step views of frozen objects, symbols, maps and sets', () => {
     it('says that a write to a read-only property changes nothing', () => {
         const code = 'const user = {}\nObject.defineProperty(user, "id", { value: 7 })\nuser.id = 8'
         const all = sentencesOf(code)
-        expect(all).toContain('Nothing changes: this property cannot be changed, so JavaScript skips user.id = 8.')
+        expect(all).toContain('Nothing changes: this property cannot be changed, so JavaScript skips the change to user.id.')
     })
 
     it('still says that a property now holds a value when the write works', () => {
@@ -238,8 +238,8 @@ describe('a key that comes from a value', () => {
     it('names the place it leads to when the property changes', () => {
         const code = 'const counts = { cat: 1 }\nconst word = "cat"\n'
         expect(sentencesOf(`${code}counts[word] = 5\n`)).toContain('counts.cat now holds 5.')
-        expect(sentencesOf(`${code}counts[word] += 2\n`)).toContain('counts[word] += 2 means counts[word] = counts[word] + 2. 1 + 2 is 3, so counts.cat now holds 3.')
-        expect(sentencesOf(`${code}counts[word]++\n`)).toContain('counts[word]++ adds 1 to counts[word]: 1 + 1 is 2. counts.cat now holds 2.')
+        expect(sentencesOf(`${code}counts[word] += 2\n`)).toContain('+= changes counts[word] using the right side. 1 + 2 is 3, so counts.cat now holds 3.')
+        expect(sentencesOf(`${code}counts[word]++\n`)).toContain('The ++ adds 1 to counts[word]: 1 + 1 is 2. counts.cat now holds 2.')
         expect(sentencesOf('const list = [1, 2, 3]\nconst i = 1\nlist[i + 1] = 9\n')).toContain('list[2] now holds 9.')
         expect(sentencesOf('const prices = {}\nconst name = "ice cream"\nprices[name] = 2\nprices[name] = 3\n')).toContain('prices["ice cream"] now holds 3.')
     })
@@ -249,7 +249,7 @@ describe('a key that comes from a value', () => {
         expect(sentencesOf(`${code}const cell = grid[row][col]\n`)).toContain('grid[row][col] is grid[1][0] here: 3.')
         expect(sentencesOf(`${code}grid[row][col] = 9\n`)).toContain('grid[1][0] now holds 9.')
         expect(sentencesOf(`${code}grid[row][0] = 9\n`)).toContain('grid[1][0] now holds 9.')
-        expect(sentencesOf('const users = { ana: { age: 3 } }\nconst who = "ana"\nusers[who].age++\n')).toContain('users[who].age++ adds 1 to users[who].age: 3 + 1 is 4. users.ana.age now holds 4.')
+        expect(sentencesOf('const users = { ana: { age: 3 } }\nconst who = "ana"\nusers[who].age++\n')).toContain('The ++ adds 1 to users[who].age: 3 + 1 is 4. users.ana.age now holds 4.')
     })
 
     it('keeps the code for a key written in the code', () => {

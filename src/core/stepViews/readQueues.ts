@@ -3,8 +3,8 @@ import { ExecStep, Heap, JSValue, QueuedJob } from '@/core/types'
 import type { QueueItem, QueuesView } from '@/core/stepViews/types'
 import { formatError, formatPrint, formatShort, formatSaid } from '@/core/stepViews/values'
 import { FrameState, Moment, Reader, Reading, Tools } from '@/core/stepViews/reading'
-import { MAX_QUOTE } from '@/core/stepViews/code'
 import { warnOfNoResolve } from '@/core/stepViews/hints'
+import { say } from '@/core/stepViews/level'
 
 // The steps of code that runs later: something waits in a queue, a job that waited starts,
 // a promise gets its value. And the queues themselves, as the stage lists them.
@@ -13,6 +13,8 @@ const MAX_CODE = 28
 
 // How a sentence starts that says what an arrow function without { } gives back.
 export const ARROW_GIVES = 'The arrow function gives back'
+// The same, in the words of an advanced learner.
+export const ARROW_RETURNS = 'The arrow function returns'
 
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1)
 
@@ -51,6 +53,12 @@ const nameFunction = (fn: JSValue | undefined, heap: Heap, { src }: Tools, site?
 // The title of the async call that gave back a promise.
 const findAsync = (promise: number | undefined, { asyncCalls }: Reading) =>
     promise === undefined ? undefined : asyncCalls.get(promise)
+
+// The same, as a sentence says it: the main program is the top-level code for an advanced learner.
+const sayAsync = (promise: number | undefined, reading: Reading) => {
+    const title = findAsync(promise, reading)
+    return title === 'the main program' ? say(title, 'the top-level code') : title
+}
 
 // The jobs and timers that joined a queue at this step.
 const findNew = (step: ExecStep, before: ExecStep | undefined) => {
@@ -105,7 +113,7 @@ export const viewQueues = (tools: Tools, step: ExecStep, before: ExecStep | unde
 // Said once, at the first step that runs something from a queue: the main program is over.
 export const startTurn = ({ before, frames }: Moment) =>
     before && !before.memorySnapshot.queues.running && !frames[0]?.awaitsAt
-        ? 'The main program is done. Now the event loop runs what waits, one at a time. '
+        ? say('The main program is done. Now the event loop runs what waits, one at a time. ', 'The script has finished and the call stack is empty. From here the event loop runs queued jobs, one at a time. ')
         : ''
 
 // A promise by a name the viewer can find on the screen: the variable that holds it, or else
@@ -117,29 +125,34 @@ const namePromise = (ref: number, tools: Tools, { memory, heap, reading }: Momen
         }
     }
     const origin = heap[ref]?.origin
-    if (origin?.type === 'NewExpression') return 'the promise made by new Promise'
+    if (origin?.type === 'NewExpression') return say('the promise made by new Promise', 'the promise created by new Promise')
     if (origin?.type !== 'CallExpression') return 'the promise'
     const callee = origin.callee
+    const back = (maker: string) => say(`the promise that ${maker} gave back`, `the promise returned by ${maker}`)
     if (callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier') {
         const method = callee.property.name
-        if (callee.object.type === 'Identifier' && callee.object.name === 'Promise') return `the promise that Promise.${method} gave back`
-        if (method === 'then' || method === 'catch' || method === 'finally') return `the promise that ${method} gave back`
+        if (callee.object.type === 'Identifier' && callee.object.name === 'Promise') return back(`Promise.${method}`)
+        if (method === 'then' || method === 'catch' || method === 'finally') return back(method)
     }
-    return `the promise of ${findAsync(ref, reading) ?? `${tools.src(callee)}()`}`
+    const maker = sayAsync(ref, reading) ?? (isName(tools.src(callee)) ? `${tools.src(callee)}()` : null)
+    return maker ? `the promise of ${maker}` : 'the promise'
 }
 
 // Who waited for a promise and now goes to the microtask queue.
 const describeWaiter = (job: QueuedJob, reading: Reading) => {
-    if (job.kind === 'await') return `the rest of ${findAsync(job.promise, reading) ?? 'an async function'}`
-    if (job.kind === 'item') return 'a job of the for await loop'
-    if (job.kind === 'yield') return `the yield of ${findAsync(job.promise, reading) ?? GENERATOR}`
-    if (job.kind === 'close') return `the end of ${findAsync(job.promise, reading) ?? GENERATOR}`
+    const called = sayAsync(job.promise, reading)
+    if (job.kind === 'await') return say(`the rest of ${called ?? 'an async function'}`, `the continuation of ${called ?? 'an async function'}`)
+    if (job.kind === 'item') return say('a job of the for await loop', 'a job of the for await...of loop')
+    if (job.kind === 'yield') return `the yield of ${called ?? GENERATOR}`
+    if (job.kind === 'close') return say(`the end of ${called ?? GENERATOR}`, `the completion of ${called ?? GENERATOR}`)
     if (job.kind === 'pass') {
         const method = methodOf(job)
-        if (['all', 'allSettled', 'race', 'any'].includes(method)) return `a job that tells Promise.${method}`
-        return `a job that passes ${job.status === 'rejected' ? 'the error' : 'the value'} on to the next promise`
+        if (['all', 'allSettled', 'race', 'any'].includes(method)) return say(`a job that tells Promise.${method}`, `a job that reports to Promise.${method}`)
+        return job.status === 'rejected'
+            ? say('a job that passes the error on to the next promise', 'a job that forwards the rejection reason to the next promise')
+            : say('a job that passes the value on to the next promise', 'a job that forwards the value to the next promise')
     }
-    return `the function given to ${methodOf(job)}`
+    return say(`the function given to ${methodOf(job)}`, `the ${methodOf(job)} callback`)
 }
 
 // A promise gets its value or its error, or starts to wait for another promise.
@@ -151,12 +164,15 @@ export const readSettle: Reader = (tools, moment) => {
     if (ref !== undefined && reading.closedAsync) reading.asyncCalls.set(ref, reading.closedAsync)
     reading.closedAsync = null
     if (ref === undefined || !state) {
-        note.sentence = 'A promise has its value.'
+        note.sentence = say('A promise has its value.', 'A promise is settled.')
         return
     }
     const name = capitalize(namePromise(ref, tools, moment))
     if (state.status === 'pending') {
-        note.sentence = `${name} was given another promise, so it waits for that one and will end the same way. A job that links the two goes to the microtask queue.`
+        note.sentence = say(
+            `${name} was given another promise, so it waits for that one and will end the same way. A job that links the two goes to the microtask queue.`,
+            `${name} is resolved with another promise, so it stays pending and follows that one. A job that subscribes to it is queued as a microtask.`,
+        )
         return
     }
     const what = state.status === 'fulfilled'
@@ -165,19 +181,25 @@ export const readSettle: Reader = (tools, moment) => {
     const waiters = findNew(step, before).jobs.map(job => describeWaiter(job, reading))
     if (waiters.length === 0) {
         note.sentence = state.status === 'fulfilled'
-            ? `${name} ${what}. Nothing waits for it.`
-            : `${name} ${what}. Nothing waits for it yet: a catch can still take the error.`
+            ? say(`${name} ${what}. Nothing waits for it.`, `${name} ${what}. It has no reactions registered.`)
+            : say(`${name} ${what}. Nothing waits for it yet: a catch can still take the error.`, `${name} ${what}. No handler is attached yet: a later catch can still handle the rejection.`)
     } else if (waiters.length === 1) {
-        note.sentence = `${name} ${what}. ${capitalize(waiters[0])} waited for it and goes to the microtask queue.`
+        note.sentence = say(
+            `${name} ${what}. ${capitalize(waiters[0])} waited for it and goes to the microtask queue.`,
+            `${name} ${what}. Its reaction, ${waiters[0]}, is queued as a microtask.`,
+        )
     } else {
-        note.sentence = `${name} ${what}. ${waiters.length} jobs waited for it. They go to the microtask queue in the order they were set up.`
+        note.sentence = say(
+            `${name} ${what}. ${waiters.length} jobs waited for it. They go to the microtask queue in the order they were set up.`,
+            `${name} ${what}. ${waiters.length} reactions are queued as microtasks, in the order they were registered.`,
+        )
     }
 }
 
 // What a built-in printed in this step, for the end of a sentence.
 const describePrint = ({ step, heap }: Moment) => {
     const entry = step.consoleAdded?.[step.consoleAdded.length - 1]
-    return entry ? ` It prints ${formatPrint(entry.values, heap)}.` : ''
+    return entry ? say(` It prints ${formatPrint(entry.values, heap)}.`, ` It logs ${formatPrint(entry.values, heap)}.`) : ''
 }
 
 // Something that waited in a queue starts to run.
@@ -195,53 +217,74 @@ export const readJob: Reader = (tools, moment) => {
         const { clock } = step.memorySnapshot.queues
         const was = before?.memorySnapshot.queues.clock ?? 0
         const due = clock > was
-            ? `The microtask queue is empty, so the clock jumps to ${clock} ms. A timer is due`
-            : `Another timer is due at ${clock} ms`
+            ? say(`The microtask queue is empty, so the clock jumps to ${clock} ms. A timer is due`, `The microtask queue is empty, so the clock moves to ${clock} ms and a timer task is dequeued`)
+            : say(`Another timer is due at ${clock} ms`, `Another timer task is due at ${clock} ms`)
         const args = (job.args ?? []).map(item => formatShort(item, heap)).join(', ')
         // A function without a name is not quoted: its card opens at the next step.
-        const runs = isNative ? `it calls ${fn}(${args}).${describePrint(moment)}` : `${isName(fn) ? fn : 'its function'} runs now.`
+        const runs = isNative ? `it calls ${fn}(${args}).${describePrint(moment)}`
+            : isName(fn) ? say(`${fn} runs now.`, `${fn} is called now.`) : say('its function runs now.', 'its callback is called now.')
         note.sentence = `${turn}${due}: ${runs}`
         return
     }
-    const next = `${turn}Next from the microtask queue: `
+    const next = `${turn}${say('Next from the microtask queue: ', 'The event loop dequeues a microtask: ')}`
+    const value = formatSaid(job.value, heap)
     if (method === 'finally' && (job.kind === 'thenable' || job.kind === 'pass')) {
         // finally waits for what its function gave back before it passes on what the promise had.
-        note.sentence = `${next}a job of finally itself, with no code of the program. It brings what the promise had one turn closer to the next promise.`
+        note.sentence = next + say(
+            'a job of finally itself, with no code of the program. It brings what the promise had one turn closer to the next promise.',
+            'an internal job of finally, with no user code. It forwards the original settlement one microtask closer to the next promise.',
+        )
     } else if (job.kind === 'item') {
         // A for await loop over a plain list gets each item one turn later than an await would.
-        let brings = `brings ${formatSaid(job.value, heap)} one turn closer to the loop`
-        if (job.status === 'rejected') brings = `brings the error, ${formatError(job.value, heap)}, one turn closer to the loop`
-        else if (job.loopWait === 'none') brings = 'tells the loop, one turn later, that the list has no more items'
-        else if (job.loopWait === 'leave') brings = 'brings the end of the loop one turn closer'
-        note.sentence = `${next}a job of for await itself. It ${brings}.`
+        let brings = say(`brings ${value} one turn closer to the loop`, `forwards the value ${value} one microtask closer to the loop`)
+        if (job.status === 'rejected') brings = say(`brings the error, ${formatError(job.value, heap)}, one turn closer to the loop`, `forwards the rejection reason, ${formatError(job.value, heap)}, one microtask closer to the loop`)
+        else if (job.loopWait === 'none') brings = say('tells the loop, one turn later, that the list has no more items', 'tells the loop, one microtask later, that the iterator is done')
+        else if (job.loopWait === 'leave') brings = say('brings the end of the loop one turn closer', 'brings the completion of the loop one microtask closer')
+        note.sentence = next + say(`a job of for await itself. It ${brings}.`, `an internal job of for await...of. It ${brings}.`)
     } else if (job.kind === 'yield' || job.kind === 'close') {
         // An async generator answers whoever asked, one turn after its yield or after return().
-        const name = findAsync(job.promise, moment.reading) ?? GENERATOR
-        if (job.kind === 'close') note.sentence = `${next}${name} was told to stop. None of its code runs: it only says that it is done.`
-        else if (job.status === 'rejected') note.sentence = `${next}the promise ${name} yielded was rejected with ${formatError(job.value, heap)}.`
-        else note.sentence = `${next}${name} hands over its item, ${formatSaid(job.value, heap)}.`
+        const name = sayAsync(job.promise, moment.reading) ?? GENERATOR
+        if (job.kind === 'close') {
+            note.sentence = next + say(
+                `${name} was told to stop. None of its code runs: it only says that it is done.`,
+                `${name} was closed by return(). No user code runs: it only resolves its promise with done: true.`,
+            )
+        } else if (job.status === 'rejected') {
+            note.sentence = next + say(`the promise ${name} yielded was rejected with ${formatError(job.value, heap)}.`, `the promise yielded by ${name} was rejected with ${formatError(job.value, heap)}.`)
+        } else {
+            note.sentence = next + say(`${name} hands over its item, ${value}.`, `${name} delivers its yielded value, ${value}, as an iterator result.`)
+        }
     } else if (job.kind === 'thenable') {
-        note.sentence = `${next}a promise was given another promise, so it asks that one to tell it when it is done.`
+        note.sentence = next + say(
+            'a promise was given another promise, so it asks that one to tell it when it is done.',
+            'a promise was resolved with another promise, so this job calls its then to follow it.',
+        )
     } else if (job.kind === 'pass') {
-        const target = ['all', 'allSettled', 'race', 'any'].includes(method) ? `to Promise.${method}` : 'on to the next promise'
-        note.sentence = job.status === 'rejected'
-            ? `${next}a job without a function. It only passes the error, ${formatError(job.value, heap)}, ${target}.`
-            : `${next}a job without a function. It only passes the value, ${formatSaid(job.value, heap)}, ${target}.`
+        const isGroup = ['all', 'allSettled', 'race', 'any'].includes(method)
+        const target = isGroup ? `to Promise.${method}` : say('on to the next promise', 'to the next promise in the chain')
+        note.sentence = next + (job.status === 'rejected'
+            ? say(`a job without a function. It only passes the error, ${formatError(job.value, heap)}, ${target}.`, `an internal job with no callback. It forwards the rejection reason, ${formatError(job.value, heap)}, ${target}.`)
+            : say(`a job without a function. It only passes the value, ${value}, ${target}.`, `an internal job with no callback. It forwards the value, ${value}, ${target}.`))
     } else if (job.kind === 'microtask') {
-        note.sentence = `${next}${isNative ? `${fn}, given to queueMicrotask, is called.${describePrint(moment)}` : `the function given to queueMicrotask, ${fn}.`}`
+        // A function without a name is not quoted: its card opens at the next step.
+        const named = isName(fn) ? `, ${fn}` : ''
+        note.sentence = next + (isNative
+            ? say(`${fn}, given to queueMicrotask, is called.`, `${fn}, passed to queueMicrotask, is called.`) + describePrint(moment)
+            : say(`the function given to queueMicrotask${named}.`, `the callback passed to queueMicrotask${named}.`))
     } else {
-        let gets = `It gets ${formatSaid(job.value, heap)}, the value of the promise it waited for.`
-        if (job.status === 'rejected') gets = `It gets the error of the promise it waited for, ${formatError(job.value, heap)}.`
-        if (job.kind === 'finally') gets = 'It gets nothing: it runs whether the promise was fulfilled or rejected.'
-        note.sentence = isNative
-            ? `${next}${fn}, given to ${method}. ${gets}${describePrint(moment)}`
-            : `${next}the function given to ${method}. ${gets}`
+        let gets = say(`It gets ${value}, the value of the promise it waited for.`, `It receives ${value}, the fulfillment value.`)
+        if (job.status === 'rejected') gets = say(`It gets the error of the promise it waited for, ${formatError(job.value, heap)}.`, `It receives the rejection reason, ${formatError(job.value, heap)}.`)
+        if (job.kind === 'finally') gets = say('It gets nothing: it runs whether the promise was fulfilled or rejected.', 'It receives no argument: it runs on fulfillment and on rejection.')
+        note.sentence = next + (isNative
+            ? `${say(`${fn}, given to ${method}.`, `${fn}, passed to ${method}, is called.`)} ${gets}${describePrint(moment)}`
+            : `${say(`the function given to ${method}.`, `the ${method} callback.`)} ${gets}`)
     }
 }
 
 // A built-in of promises or timers was called: what it did, in place of "x is y". Says whether
-// it read the step: when not, the reader of any other value goes on.
-export const readNative = (tools: Tools, moment: Moment, code: string): boolean => {
+// it read the step: when not, the reader of any other value goes on. The code of the call is
+// not quoted, the stage marks it: `code` is not read.
+export const readNative: (tools: Tools, moment: Moment, code?: string) => boolean = (tools, moment) => {
     const { step, before, node, heap, value, valueText, note } = moment
     const native = step.nativeCall
     const call = node as unknown as ESTree.CallExpression
@@ -249,70 +292,102 @@ export const readNative = (tools: Tools, moment: Moment, code: string): boolean 
     const added = findNew(step, before)
     const firstArgument = call.arguments?.[0] as ESTree.Node | undefined
     // The function by its name. One without a name is not quoted: it is on the line that runs.
-    let fn = firstArgument ? shortCode(tools.src(firstArgument)) : 'the function'
-    if (firstArgument?.type === 'FunctionExpression' || firstArgument?.type === 'ArrowFunctionExpression') {
-        fn = firstArgument.type === 'FunctionExpression' && firstArgument.id ? firstArgument.id.name : 'the function'
-    }
+    const written = firstArgument ? tools.src(firstArgument) : ''
+    const named = firstArgument?.type === 'FunctionExpression' && firstArgument.id ? firstArgument.id.name
+        : firstArgument && firstArgument.type !== 'ArrowFunctionExpression' && firstArgument.type !== 'FunctionExpression' && isName(written) ? written : null
+    const fn = named ?? say('the function', 'the callback')
+    // What a promise holds already, in a sentence: " It is fulfilled already, with 1."
+    const holds = (status: 'fulfilled' | 'rejected', held: JSValue | undefined) => status === 'fulfilled'
+        ? say(`It is fulfilled already, with ${formatSaid(held, heap)}.`, `It is already fulfilled with ${formatSaid(held, heap)}.`)
+        : say(`It is rejected already, with ${formatError(held, heap)}.`, `It is already rejected with ${formatError(held, heap)}.`)
 
     if (native === 'Promise') {
-        // long code is on the line that runs: it is not quoted
-        const made = code.length > MAX_QUOTE ? 'new Promise made a promise.' : `${code} is a new promise.`
-        if (state?.status === 'fulfilled') note.sentence = `${made} It is fulfilled already, with ${formatSaid(state.value, heap)}.`
-        else if (state?.status === 'rejected') note.sentence = `${made} It is rejected already, with ${formatError(state.value, heap)}.`
-        else note.sentence = `${made} It is pending: it has no value yet.${warnOfNoResolve(firstArgument, tools.src)}`
+        // The code that made it is on the line that runs: it is not quoted.
+        const made = say('A new promise is made.', 'new Promise creates a promise object.')
+        if (state?.status === 'fulfilled' || state?.status === 'rejected') note.sentence = `${made} ${holds(state.status, state.value)}`
+        else note.sentence = `${made} ${say('It is pending: it has no value yet.', 'It is pending: not settled yet.')}${warnOfNoResolve(firstArgument, tools.src)}`
     } else if (native === 'Promise.prototype.then' || native === 'Promise.prototype.catch' || native === 'Promise.prototype.finally') {
         const method = native.slice('Promise.prototype.'.length)
-        const back = `${method} gives back a new promise`
-        const when = method === 'then' ? 'when the promise is fulfilled' : method === 'catch' ? 'only if the promise is rejected' : 'when the promise is done, fulfilled or rejected'
+        const back = say(`${method} gives back a new promise`, `${method} returns a new promise`)
+        const when = method === 'then' ? say('when the promise is fulfilled', 'on fulfillment')
+            : method === 'catch' ? say('only if the promise is rejected', 'only on rejection')
+                : say('when the promise is done, fulfilled or rejected', 'once the promise settles, fulfilled or rejected')
         const job = added.jobs[0]
-        if (job?.kind === 'pass') note.sentence = `The promise is ${job.status} already, and this ${method} has no function for that. ${back}: the ${job.status === 'rejected' ? 'error' : 'value'} will pass on to it.`
-        else if (job) note.sentence = `The promise has its ${job.status === 'rejected' ? 'error' : 'value'} already, so the function goes to the microtask queue: it runs after this code. ${back}, for the function's answer.`
-        else note.sentence = `${method} keeps the function for later: it runs ${when}. ${back}, for the function's answer.`
+        const isError = job?.status === 'rejected'
+        if (job?.kind === 'pass') {
+            note.sentence = say(
+                `The promise is ${job.status} already, and this ${method} has no function for that. ${back}: the ${isError ? 'error' : 'value'} will pass on to it.`,
+                `The promise is already ${job.status}, and this ${method} has no handler for that. ${back}, and the ${isError ? 'rejection reason' : 'value'} is forwarded to it.`,
+            )
+        } else if (job) {
+            note.sentence = say(
+                `The promise has its ${isError ? 'error' : 'value'} already, so the function goes to the microtask queue: it runs after this code. ${back}, for the function's answer.`,
+                `The promise is settled already, so the callback is queued as a microtask: it runs after the current code. ${back} for the callback's return value.`,
+            )
+        } else {
+            note.sentence = say(
+                `${method} keeps the function for later: it runs ${when}. ${back}, for the function's answer.`,
+                `${method} registers the callback: it runs ${when}. ${back} for the callback's return value.`,
+            )
+        }
     } else if (native?.startsWith('AsyncGenerator.prototype.') && state) {
         const method = native.slice('AsyncGenerator.prototype.'.length)
-        const gives = method === 'next' ? 'next() gives a promise for the next item.'
-            : method === 'return' ? 'return() tells the generator to stop. It gives a promise for the last answer.'
-                : 'throw() sends an error into the generator. It gives a promise for what comes next.'
-        const now = state.status === 'pending' ? 'It is still pending.'
-            : state.status === 'fulfilled' ? `It is fulfilled already, with ${formatSaid(state.value, heap)}.`
-                : `It is rejected already, with ${formatError(state.value, heap)}.`
+        const gives = method === 'next' ? say('next() gives a promise for the next item.', 'next() returns a promise for the next iterator result.')
+            : method === 'return' ? say('return() tells the generator to stop. It gives a promise for the last answer.', 'return() closes the generator. It returns a promise for the final iterator result.')
+                : say('throw() sends an error into the generator. It gives a promise for what comes next.', 'throw() throws an exception into the generator. It returns a promise for the next iterator result.')
+        const now = state.status === 'pending' ? say('It is still pending.', 'It is pending.') : holds(state.status, state.value)
         note.sentence = `${gives} ${now}`
     } else if (native === 'resolve' || native === 'reject') {
         note.sentence = before?.type === 'settle'
-            ? `${native} gives nothing back. The code goes on with what comes next.`
-            : `This promise was settled before, so ${native} changes nothing.`
+            ? say(`${native} gives nothing back. The code goes on with what comes next.`, `${native} returns undefined. Execution continues.`)
+            : say(`This promise was settled before, so ${native} changes nothing.`, `The promise is already settled, so this ${native} call is ignored.`)
     } else if (native === 'setTimeout' || native === 'setInterval') {
         const timer = added.timers[0]
         const delay = timer?.delay ?? 0
         const when = native === 'setInterval'
-            ? `every ${Math.max(1, delay)} ms, until clearInterval stops it`
-            : delay > 0 ? `after ${delay} ms` : 'as soon as it can, after this code and every promise job'
-        const goesOn = native === 'setTimeout' && delay <= 0 ? '' : ' The code does not wait.'
+            ? say(`every ${Math.max(1, delay)} ms, until clearInterval stops it`, `every ${Math.max(1, delay)} ms, until clearInterval cancels it`)
+            : delay > 0 ? say(`after ${delay} ms`, `as a task after ${delay} ms`) : say('as soon as it can, after this code and every promise job', 'as a task, after the current code and every microtask')
+        const goesOn = native === 'setTimeout' && delay <= 0 ? '' : say(' The code does not wait.', ' The call does not block.')
         // The timer's number matters only where the code keeps it.
         const isAlone = moment.frame.root?.type === 'ExpressionStatement' && (moment.frame.root as unknown as ESTree.ExpressionStatement).expression === (call as ESTree.Expression)
         const isShortAnswer = tools.deciders.shorts.has(step.node as ESTree.Node) && moment.frame.id !== 0
-        const number = isAlone ? '' : isShortAnswer ? ` ${ARROW_GIVES} the timer's number, ${valueText}.` : ` ${native} gives back the timer's number, ${valueText}.`
-        note.sentence = `A timer is set: ${fn} runs ${when}.${goesOn}${number}`
+        const number = isAlone ? ''
+            : isShortAnswer ? say(` ${ARROW_GIVES} the timer's number, ${valueText}.`, ` ${ARROW_RETURNS} the timer ID, ${valueText}.`)
+                : say(` ${native} gives back the timer's number, ${valueText}.`, ` ${native} returns the timer ID, ${valueText}.`)
+        note.sentence = say(`A timer is set: ${fn} runs ${when}.${goesOn}${number}`, `${native} schedules a timer: ${fn} runs ${when}.${goesOn}${number}`)
     } else if (native === 'clearTimeout' || native === 'clearInterval') {
         const old = before?.memorySnapshot.queues
         const isGone = (old?.timers.length ?? 0) > step.memorySnapshot.queues.timers.length || step.memorySnapshot.queues.running?.kind === 'interval'
+        const again = native === 'clearInterval' ? ' again' : ''
         note.sentence = isGone
-            ? `The timer is stopped: its function will not run${native === 'clearInterval' ? ' again' : ''}.`
-            : 'No such timer waits any more, so nothing changes.'
+            ? say(`The timer is stopped: its function will not run${again}.`, `The timer is cancelled: its callback will not run${again}.`)
+            : say('No such timer waits any more, so nothing changes.', 'No pending timer has that ID, so nothing changes.')
     } else if (native === 'queueMicrotask') {
-        note.sentence = `${capitalize(fn)} goes to the microtask queue. It runs right after this code, before any timer.`
+        note.sentence = say(
+            `${capitalize(fn)} goes to the microtask queue. It runs right after this code, before any timer.`,
+            `${capitalize(fn)} is queued as a microtask. It runs as soon as the call stack is empty, before any timer task.`,
+        )
     } else if (native === 'Promise.resolve' && state?.status === 'fulfilled') {
-        note.sentence = `Promise.resolve gives a promise that is fulfilled already, with ${formatSaid(state.value, heap)}.`
+        note.sentence = say(`Promise.resolve gives a promise that is fulfilled already, with ${formatSaid(state.value, heap)}.`, `Promise.resolve returns a promise already fulfilled with ${formatSaid(state.value, heap)}.`)
     } else if (native === 'Promise.reject' && state?.status === 'rejected') {
-        note.sentence = `Promise.reject gives a promise that is rejected already, with ${formatError(state.value, heap)}.`
+        note.sentence = say(`Promise.reject gives a promise that is rejected already, with ${formatError(state.value, heap)}.`, `Promise.reject returns a promise already rejected with ${formatError(state.value, heap)}.`)
     } else if (native === 'Promise.all') {
-        note.sentence = 'Promise.all gives one promise for the whole list. It is fulfilled when every promise in the list is, with the list of their values. One rejection rejects it.'
+        note.sentence = say(
+            'Promise.all gives one promise for the whole list. It is fulfilled when every promise in the list is, with the list of their values. One rejection rejects it.',
+            'Promise.all returns one promise for the whole iterable. It fulfills with an array of the values once all inputs fulfill, and rejects on the first rejection.',
+        )
     } else if (native === 'Promise.allSettled') {
-        note.sentence = 'Promise.allSettled gives one promise for the whole list. It is fulfilled when every promise in the list is done, with what became of each.'
+        note.sentence = say(
+            'Promise.allSettled gives one promise for the whole list. It is fulfilled when every promise in the list is done, with what became of each.',
+            'Promise.allSettled returns one promise that fulfills once every input settles, with an array of outcome objects.',
+        )
     } else if (native === 'Promise.race') {
-        note.sentence = 'Promise.race gives one promise that ends the way the first promise in the list ends.'
+        note.sentence = say('Promise.race gives one promise that ends the way the first promise in the list ends.', 'Promise.race returns a promise that settles the same way as the first input to settle.')
     } else if (native === 'Promise.any') {
-        note.sentence = 'Promise.any gives one promise that is fulfilled with the first value. It is rejected only when every promise in the list is rejected.'
+        note.sentence = say(
+            'Promise.any gives one promise that is fulfilled with the first value. It is rejected only when every promise in the list is rejected.',
+            'Promise.any returns a promise that fulfills with the first fulfillment value. It rejects with an AggregateError only if every input rejects.',
+        )
     } else {
         return false
     }
@@ -326,21 +401,21 @@ export const describeCallbackEnd = (finished: FrameState, step: ExecStep, answer
     const { title, calledBy } = finished
     const failed = step.bubbleUp === 'throw'
     if (calledBy === 'then' || calledBy === 'catch' || calledBy === 'finally') {
-        if (failed) return `An error ends ${title}. It goes into the promise that ${calledBy} gave back.`
-        if (isLost && calledBy === 'then') return `The ${title} card is finished. It has no return, so the next then gets undefined.`
+        if (failed) return say(`An error ends ${title}. It goes into the promise that ${calledBy} gave back.`, `${title} throws, so the promise returned by ${calledBy} is rejected with the exception.`)
+        if (isLost && calledBy === 'then') return say(`The ${title} card is finished. It has no return, so the next then gets undefined.`, `${title} has no return statement, so it returns undefined and the next then receives undefined.`)
         return calledBy === 'finally'
-            ? `The ${title} card is finished. finally does not use its answer: it passes on what the promise had.`
-            : `The ${title} card is finished. Its answer, ${answer}, goes into the promise that ${calledBy} gave back.`
+            ? say(`The ${title} card is finished. finally does not use its answer: it passes on what the promise had.`, `${title} is popped off the call stack. finally ignores its return value and passes the original settlement on.`)
+            : say(`The ${title} card is finished. Its answer, ${answer}, goes into the promise that ${calledBy} gave back.`, `${title} returns ${answer}, which resolves the promise returned by ${calledBy}.`)
     }
     if (calledBy === 'new Promise') {
         return failed
-            ? `An error ends ${title}. new Promise catches it and rejects the promise with it.`
-            : `The ${title} card is finished. new Promise does not use its answer.`
+            ? say(`An error ends ${title}. new Promise catches it and rejects the promise with it.`, `${title} throws. The Promise constructor catches the exception and rejects the promise with it.`)
+            : say(`The ${title} card is finished. new Promise does not use its answer.`, `${title} is popped off the call stack. The Promise constructor ignores its return value.`)
     }
     if (calledBy === 'setTimeout' || calledBy === 'setInterval' || calledBy === 'queueMicrotask') {
         return failed
-            ? `An error ends ${title}. No code is left around it that could catch the error.`
-            : `The ${title} card is finished. Nothing uses its answer.`
+            ? say(`An error ends ${title}. No code is left around it that could catch the error.`, `${title} throws. No try...catch encloses it, so the exception is uncaught.`)
+            : say(`The ${title} card is finished. Nothing uses its answer.`, `${title} is popped off the call stack. Its return value is ignored.`)
     }
     return undefined
 }

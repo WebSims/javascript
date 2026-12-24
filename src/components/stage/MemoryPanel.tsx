@@ -8,6 +8,7 @@ import { EASING, TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '
 import { getKeptColor } from '@/components/stage/colors'
 import Token, { KeptBadge, TokenText } from '@/components/stage/Token'
 import WasValue from '@/components/stage/WasValue'
+import { useStageWords } from '@/components/stage/words'
 
 type MemoryPanelProps = {
     layer: Layer
@@ -194,6 +195,7 @@ const toSlots = (memory: MemoryCell[]) => {
 // The memory of one call: a panel on the call's card. When the call is over and a function can
 // still use its variables, the panel says so: it is memory that was kept.
 const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, width, rows = 1, style, ref }) => {
+    const words = useStageWords()
     const headRef = useRef<HTMLHeadingElement>(null)
     const narrow = isNarrow ? layNarrowCells(layer.memory, width, rows) : null
     const bounds = narrow ? narrow.bounds : layWideCells(layer.memory, MEMORY.maxRows)
@@ -229,13 +231,13 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                     <>
                         <Backpack aria-hidden='true' className='h-4 w-4 shrink-0' color={color} strokeWidth={2.5} />
                         <span className='min-w-0 truncate' style={{ color }}>
-                            {keptFor.length > 0 ? <>Kept for <span className='font-code normal-case tracking-normal'>{keptFor.join(', ')}</span></> : 'Kept alive'}
+                            {keptFor.length > 0 ? <>{words.keptFor} <span className='font-code normal-case tracking-normal'>{keptFor.join(', ')}</span></> : words.kept}
                         </span>
                     </>
                 ) : (
                     <>
                         <Brain aria-hidden='true' className='h-4 w-4 text-pink-500' />
-                        Memory
+                        {words.memory}
                     </>
                 )}
                 {hidden > 0 && <span className='ml-auto shrink-0 font-semibold normal-case tracking-normal text-slate-400'>+{hidden} more</span>}

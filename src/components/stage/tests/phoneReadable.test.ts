@@ -73,7 +73,7 @@ describe('the camera on a phone, with a program of a dozen lines', () => {
     })
 
     it('has the line that runs in view when the step is about a variable', () => {
-        for (const [start, line] of [['Next: put 1 in a', 3], ['c now holds 3', 5], ['Next: put 7 in g', 9], ['Next: run a = a + b', 11]] as const) {
+        for (const [start, line] of [['Next: put 1 in a', 3], ['c now holds 3', 5], ['Next: put 7 in g', 9], ['Next: a gets a new value', 11]] as const) {
             const seen = seenBy(getCameraAt(canvas, stepThat(start), stage, margins))
             expect(seen.top, start).toBeLessThanOrEqual(lineRect(line).top)
             expect(seen.bottom, start).toBeGreaterThanOrEqual(lineRect(line).bottom)
@@ -104,7 +104,7 @@ describe('the camera on a phone, with a program of a dozen lines', () => {
         const popViews = createStepViews(runEngine(pops), pops)
         const popCanvas = layoutCanvas(popViews, pops, true)
         let popped = 0
-        while (!popViews.at(popped)?.sentence.startsWith('list.pop() takes')) popped++
+        while (!popViews.at(popped)?.sentence.startsWith('pop takes')) popped++
         const [rect] = layoutShelf(popViews.at(popped)!.objects)
         const seen = seenBy(getCameraAt(popCanvas, popped, stage, margins))
         expect(seen.bottom).toBeGreaterThanOrEqual(rect.y + popCanvas.shelfPlace.y + rect.height)
