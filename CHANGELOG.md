@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.179.0 (2026-12-24)
+
+The cheat sheet has the map of the printed one: Data, Expressions and Statements, with bands such as Read, Write, New and Finish function. Each kind shows the shape of its code with colored blanks, in place of a small drawing.
+
+### New
+
+- **cheat-sheet:** follow the printed sheet's map and code shapes (8b1a50bb)
+
 ## 2.178.0 (2026-12-24)
 
 The cheat sheet ribbon follows the word level: plain names for beginners, JavaScript terms such as Statements and Expressions for advanced. The examples in its tips have the quiet code colors.
