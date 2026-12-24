@@ -1,5 +1,5 @@
 import * as ESTree from 'estree'
-import type { JSValue, RunStop, Scope } from '@/core/types'
+import type { DeclarationType, JSValue, RunStop, Scope } from '@/core/types'
 import type { Anchor, Layer } from '@/core/stepViews/types'
 import { isHole } from '@/core/types'
 import { Memory, formatError, formatShort, formatSaid, isEmptyScope, isFunctionValue, isSameValue, isTaken, isTdz } from '@/core/stepViews/values'
@@ -13,6 +13,7 @@ import { describeNew, describeNewEnd, describeSuper } from '@/core/stepViews/rea
 import { BUILDERS, addBuilt, refOfBuilt, startBuilding } from '@/core/stepViews/building'
 import { CompareCall, ItemCall, describeCompareCall, describeCompareEnd, describeItemCall, describeItemEnd, readCompareCall, readItemCall } from '@/core/stepViews/readItems'
 import { Stuck, findStuck } from '@/core/stuck'
+import { isAdvanced, say } from '@/core/stepViews/level'
 
 // The steps that open and close cards: the start and the end of the run, scopes, calls.
 
@@ -31,15 +32,43 @@ export const readScriptStart: Reader = (tools, moment) => {
         waitingAt: null,
         argRanges: [],
     })
-    note.sentence = 'The computer is ready to run this code, one small step at a time.'
+    note.sentence = say('The computer is ready to run this code, one small step at a time.', 'Ready to execute the script, one step at a time.')
+}
+
+type Declared = { variableName: string, declarationType: DeclarationType }
+
+// "is" for one name, "are" for more.
+const isAre = (names: string[]) => names.length > 1 ? 'are' : 'is'
+
+// The words of JavaScript for the names a scope sets up before its code runs: a function
+// declaration is hoisted whole, let, const and class wait in the TDZ, var starts as undefined.
+const sayHoisted = (declared: Declared[]): string => {
+    const names = [...new Set(declared.map(item => item.variableName))]
+    // a function written in a block is set up twice under its one name
+    const typeOf = (name: string) => declared.some(item => item.variableName === name && item.declarationType === 'function') ? 'function'
+        : declared.find(item => item.variableName === name)?.declarationType
+    const functions = names.filter(name => typeOf(name) === 'function')
+    const waiting = names.filter(name => ['let', 'const', 'class'].includes(typeOf(name) ?? ''))
+    const vars = names.filter(name => !functions.includes(name) && !waiting.includes(name))
+    const parts: string[] = []
+    if (functions.length) parts.push(`the function declaration${functions.length > 1 ? 's' : ''} ${listAll(functions)} ${isAre(functions)} created whole.`)
+    if (waiting.length) parts.push(`${listAll(waiting)} ${isAre(waiting)} hoisted but ${waiting.length > 1 ? 'stay' : 'stays'} uninitialized (TDZ) until ${waiting.length > 1 ? 'their lines run' : 'its line runs'}.`)
+    if (vars.length) parts.push(`${listAll(vars)} ${isAre(vars)} hoisted and initialized to undefined.`)
+    if (!parts.length) return 'Hoisting: there is nothing to declare.'
+    return `Hoisting: ${parts.join(' ')}`
 }
 
 // Room is made for the names of a scope. A variable made in a loop or a block is gone when
 // that part of the code is done.
-const describeRoom = (all: string[], block: string | undefined) => {
+const describeRoom = (declared: Declared[], block: string | undefined) => {
     // a function written in a block is set up twice under its one name
-    const names = [...new Set(all)]
+    const names = [...new Set(declared.map(item => item.variableName))]
     const lives = names.length > 1 ? 'They live' : 'It lives'
+    if (isAdvanced()) {
+        return block
+            ? `${listAll(names)} ${isAre(names)} declared in the block scope of ${block === 'block' ? 'this block' : `the ${block}`}.`
+            : sayHoisted(declared)
+    }
     return block
         ? `Make room for ${listAll(names)}. ${lives} only inside ${block === 'block' ? 'this { } block' : `the ${block}`}.`
         : `Make room for ${names.join(', ')} here.`
@@ -61,7 +90,7 @@ const sayHidden = (names: string[], opened: Scope, memory: Moment['memory']): st
     }
     const hidden = [...new Set(names)].filter(isHeld)
     if (hidden.length !== 1) return ''
-    return ` The ${hidden[0]} outside is another variable, and keeps its value.`
+    return say(` The ${hidden[0]} outside is another variable, and keeps its value.`, ` It shadows the outer ${hidden[0]}, which keeps its value.`)
 }
 
 // A scope opens: the card of a call, or a block inside a card. A loop or a block makes room
@@ -70,11 +99,12 @@ export const readScopeOpening: Reader = (tools, moment) => {
     const { reading, frames, frame, step, node, heap, note } = moment
     const change = step.memoryChange
     if (change.type !== 'push_scope') return
-    const names = (change.declarations ?? []).map(declaration => declaration.variableName)
-    const made = (change.declarations ?? []).filter(declaration => declaration.declarationType === 'let' || declaration.declarationType === 'const').map(declaration => declaration.variableName)
-    const room = names.length ? describeRoom(names, tools.blockOf(change.scope.id)) + sayHidden(made, change.scope, moment.memory) : ''
+    const declared = change.declarations ?? []
+    const names = declared.map(declaration => declaration.variableName)
+    const made = declared.filter(declaration => declaration.declarationType === 'let' || declaration.declarationType === 'const').map(declaration => declaration.variableName)
+    const room = names.length ? describeRoom(declared, tools.blockOf(change.scope.id)) + sayHidden(made, change.scope, moment.memory) : ''
     if (change.kind === 'program') {
-        note.sentence = 'The main program gets the first card, with its own memory.'
+        note.sentence = say('The main program gets the first card, with its own memory.', 'The global execution context is pushed onto the call stack, with the global scope.')
     } else if (change.kind === 'function' && reading.pendingCall) {
         const call: PendingCall = reading.pendingCall
         reading.pendingCall = null
@@ -106,18 +136,33 @@ export const readScopeOpening: Reader = (tools, moment) => {
             params: call.params,
             defaults: call.defaults,
         })
-        if (call.accessor === 'set') note.sentence = `A new card opens for the setter, ${call.title}. ${nameOf(caller, true)} waits until it is done.`
-        else if (call.accessor === 'get') note.sentence = `A new card opens for the getter, ${call.title}. ${nameOf(caller, true)} waits for its answer.`
-        else if (call.isAsync) note.sentence = `A new card opens for ${call.title}. It is an async function: it runs like any other call until its first await.`
-        else if (isQueueCaller(call.calledBy)) note.sentence = `A new card opens for ${call.title}.`
-        // The answer of a function that a built-in calls goes to the built-in, not to the line.
-        else if (call.calledBy && USES_ANSWER.includes(call.calledBy)) note.sentence = `A new card opens for ${call.title}. ${call.calledBy} waits for its answer.`
-        else if (call.calledBy === 'forEach') note.sentence = `A new card opens for ${call.title}. forEach waits until it is done.`
-        else note.sentence = `A new card opens for ${call.title}. ${nameOf(caller, true)} waits for its answer.`
+        const { title } = call
+        const waiter = nameOf(caller, true)
+        if (call.accessor === 'set') {
+            note.sentence = say(`A new card opens for the setter, ${title}. ${waiter} waits until it is done.`, `The setter ${title} is pushed onto the call stack. ${waiter} waits until it returns.`)
+        } else if (call.accessor === 'get') {
+            note.sentence = say(`A new card opens for the getter, ${title}. ${waiter} waits for its answer.`, `The getter ${title} is pushed onto the call stack. ${waiter} waits for its return value.`)
+        } else if (call.isAsync) {
+            note.sentence = say(`A new card opens for ${title}. It is an async function: it runs like any other call until its first await.`, `${title} is pushed onto the call stack. An async function runs synchronously until its first await.`)
+        } else if (isQueueCaller(call.calledBy)) {
+            note.sentence = say(`A new card opens for ${title}.`, `${title} is pushed onto the call stack.`)
+        } else if (call.calledBy && USES_ANSWER.includes(call.calledBy)) {
+            // The answer of a function that a built-in calls goes to the built-in, not to the line.
+            note.sentence = say(`A new card opens for ${title}. ${call.calledBy} waits for its answer.`, `${title} is pushed onto the call stack. ${call.calledBy} waits for its return value.`)
+        } else if (call.calledBy === 'forEach') {
+            note.sentence = say(`A new card opens for ${title}. forEach waits until it is done.`, `${title} is pushed onto the call stack. forEach waits until it returns.`)
+        } else {
+            note.sentence = say(`A new card opens for ${title}. ${waiter} waits for its answer.`, `${title} is pushed onto the call stack with a new function scope. ${waiter} waits for its return value.`)
+        }
         // A function without inputs has no step that names them: said here.
-        if (call.extra?.length && call.params.length === 0) note.sentence += ` The function takes no values, so ${listAll(call.extra)} ${call.extra.length > 1 ? 'are' : 'is'} not used.`
+        if (call.extra?.length && call.params.length === 0) {
+            const extra = `${listAll(call.extra)} ${isAre(call.extra)}`
+            note.sentence += say(` The function takes no values, so ${extra} not used.`, ` It declares no parameters, so the extra argument${call.extra.length > 1 ? 's' : ''} ${extra} ignored.`)
+        }
     } else if (change.kind === 'loop') {
-        note.sentence = names.length ? `Start ${nameLoop(tools, node)}. ${room}` : `Start ${nameLoop(tools, node)}.`
+        const named = nameLoop(tools, node)
+        const start = say(`Start ${named}.`, `Enter ${named}.`)
+        note.sentence = names.length ? `${start} ${room}` : start
     } else if (change.kind === 'catch') {
         // The error passes over what is left of the try, from the line that stopped on.
         const tried = tools.deciders.catches.get(node as ESTree.Node)
@@ -127,17 +172,22 @@ export const readScopeOpening: Reader = (tools, moment) => {
         const failedAt = rest !== null && rest[0] >= (tried?.block as RangedNode).range[0] ? { failedAt: rest[0] } : null
         if (tried) frame.choices = [...(frame.choices ?? []).filter(choice => choice.node !== tried), { node: tried, skipped: isLeft ? rest : null, isOver: false, ...failedAt }]
         frame.failedAt = undefined
-        note.sentence = isLeft ? 'Jump to the catch block. The rest of the try is skipped.' : 'Jump to the catch block.'
+        note.sentence = isLeft
+            ? say('Jump to the catch block. The rest of the try is skipped.', 'Control jumps to the catch block. The rest of the try block is skipped.')
+            : say('Jump to the catch block.', 'Control jumps to the catch block.')
     } else if (node.type === 'ClassBody') {
         // The scope of a class's own (static) parts has the class as `this`.
         note.sentence = isFunctionValue(change.scope.thisValue, heap)
-            ? 'Set up what the class keeps for itself: its static parts.'
-            : 'Set up the fields of the new object.'
+            ? say('Set up what the class keeps for itself: its static parts.', 'Evaluate the static members of the class, with this bound to the class.')
+            : say('Set up the fields of the new object.', 'Initialize the fields of the new instance.')
     } else if (node.type === 'StaticBlock') {
-        note.sentence = `Go inside the static { } block. It runs once, now that the class is made.${names.length ? ` ${room}` : ''}`
+        const rest = names.length ? ` ${room}` : ''
+        note.sentence = say(`Go inside the static { } block. It runs once, now that the class is made.${rest}`, `Enter the static initialization block. It runs once, when the class is defined.${rest}`)
     } else {
         // A block opens a scope only when it has names: making room for them says that it starts.
-        note.sentence = names.length ? room : node.type === 'SwitchStatement' ? 'Go inside the switch.' : 'Go inside the { } block.'
+        note.sentence = names.length ? room : node.type === 'SwitchStatement'
+            ? say('Go inside the switch.', 'Enter the switch block.')
+            : say('Go inside the { } block.', 'Enter the block statement.')
     }
 }
 
@@ -156,7 +206,7 @@ export const readHoisting: Reader = (tools, moment) => {
         if (functions.length) parts.push(`It saves the ${functions.length > 1 ? 'functions' : 'function'} ${listAll(functions)} in memory.`)
         if (variables.length) parts.push(`It makes room for ${listAll(variables)}, empty for now.`)
         if (!functions.length && !variables.length) parts.push('There is nothing to set up yet.')
-        note.sentence = parts.join(' ')
+        note.sentence = say(parts.join(' '), sayHoisted(declarations))
         // Each function goes from where it is written into memory, under its name.
         for (const statement of (node as unknown as ESTree.Program).body) {
             if (statement.type !== 'FunctionDeclaration' || !statement.id || !functions.includes(statement.id.name)) continue
@@ -177,27 +227,36 @@ export const readHoisting: Reader = (tools, moment) => {
     if (params.length && block === 'catch') {
         // The error that was thrown lands in the name the catch gives it.
         const others = declarations.filter(d => d.declarationType !== 'param').map(d => d.variableName)
-        note.sentence = `The catch gets the error as ${params[0].variableName}: ${formatError(params[0].initialValue, heap)}.`
-        if (others.length) note.sentence += ` It also makes room for ${listAll(others)}.`
+        const error = formatError(params[0].initialValue, heap)
+        note.sentence = say(`The catch gets the error as ${params[0].variableName}: ${error}.`, `The exception is bound to the catch parameter ${params[0].variableName}: ${error}.`)
+        if (others.length) note.sentence += say(` It also makes room for ${listAll(others)}.`, ` ${listAll(others)} ${isAre(others)} declared in the catch block.`)
     } else if (params.length) {
         // An input that takes the value after its =, like the `b = 10` of add(a, b = 10): the
         // call gave no value for it, or undefined.
         const defaults = (frame.defaults ?? []).filter(item => params.some(d => d.variableName === item.name))
         const isDefault = (name: string) => defaults.some(item => item.name === name)
         const areAllDefaults = params.length > 1 && params.every(d => isDefault(d.variableName))
-        const inputs = listAll(params.map(d => `${d.variableName} = ${formatSaid(d.initialValue, heap)}${isDefault(d.variableName) && !areAllDefaults ? ', the value after its =' : ''}`))
-        note.sentence = `${frame.title} gets its own memory: ${inputs}${areAllDefaults ? ', the values after their =' : ''}.`
+        const one = say(', the value after its =', ', its default value')
+        const all = say(', the values after their =', ', their default values')
+        const inputs = listAll(params.map(d => `${d.variableName} = ${formatSaid(d.initialValue, heap)}${isDefault(d.variableName) && !areAllDefaults ? one : ''}`))
+        note.sentence = say(`${frame.title} gets its own memory: ${inputs}${areAllDefaults ? all : ''}.`, `The parameters of ${frame.title} are bound in its scope: ${inputs}${areAllDefaults ? all : ''}.`)
         // An input the call gave no value for is undefined: said, since a sum with it is NaN later.
         const missing = params.filter(d => frame.missing?.includes(d.variableName)).map(d => d.variableName)
-        if (missing.length) note.sentence += ` The call gives no value for ${listAll(missing)}.`
+        if (missing.length) note.sentence += say(` The call gives no value for ${listAll(missing)}.`, ` No argument is passed for ${listAll(missing)}.`)
         // `add(2, 3, 4)` for add(a, b): the 4 lands nowhere
         const extra = frame.extra ?? []
         const taken = frame.params?.length ?? 0
-        if (extra.length) note.sentence += ` The function takes ${taken === 1 ? '1 value' : `${taken} values`}, so ${listAll(extra)} ${extra.length > 1 ? 'are' : 'is'} not used.`
+        if (extra.length) {
+            note.sentence += say(
+                ` The function takes ${taken === 1 ? '1 value' : `${taken} values`}, so ${listAll(extra)} ${isAre(extra)} not used.`,
+                ` It declares ${taken === 1 ? '1 parameter' : `${taken} parameters`}, so the extra argument${extra.length > 1 ? 's' : ''} ${listAll(extra)} ${isAre(extra)} ignored.`,
+            )
+        }
         const caller = frames[frames.length - 2]
         // A function that calls itself: the call that waits has the same names, with its own values.
         const isSame = !!caller && !frame.calledBy && caller.codeRange[0] === frame.codeRange[0] && caller.codeRange[1] === frame.codeRange[1]
-        if (isSame && defaults.length === 0 && missing.length === 0) note.sentence += ` ${caller.title} keeps its own ${listAll(params.map(d => d.variableName))}.`
+        const own = listAll(params.map(d => d.variableName))
+        if (isSame && defaults.length === 0 && missing.length === 0) note.sentence += say(` ${caller.title} keeps its own ${own}.`, ` ${caller.title} keeps its own ${own}: each call has its own execution context.`)
         params.forEach((param, position) => {
             const from = frame.argRanges[position] ?? caller?.waitingAt
             // A value after an = does not come from the call.
@@ -212,9 +271,9 @@ export const readHoisting: Reader = (tools, moment) => {
             })
         })
     } else if (names.length) {
-        note.sentence = describeRoom(names, block)
+        note.sentence = describeRoom(declarations, block)
     } else {
-        note.sentence = 'Nothing new to remember here.'
+        note.sentence = say('Nothing new to remember here.', 'There is nothing to declare here.')
     }
 }
 
@@ -230,13 +289,14 @@ const HAS_INSTANCE = '[Symbol.hasInstance]'
 
 // What the asker needs when it calls a method no code calls: the one an object turns itself
 // into a plain value with, or the one that says what JSON writes for it.
-const CONVERSION_ASKS: Record<string, string | undefined> = {
-    toString: 'needs this object as text',
-    valueOf: 'needs this object as a plain value',
-    '[Symbol.toPrimitive]': 'needs this object as a plain value',
-    toJSON: 'asks this object what to write for it',
-    [HAS_INSTANCE]: 'asks the right side of instanceof whether the left side counts as one of its own',
-}
+// The words by level: beginner, then advanced.
+const CONVERSION_ASKS = new Map<string, [string, string]>([
+    ['toString', ['needs this object as text', 'coerces this object to a string']],
+    ['valueOf', ['needs this object as a plain value', 'coerces this object to a primitive']],
+    ['[Symbol.toPrimitive]', ['needs this object as a plain value', 'coerces this object to a primitive']],
+    ['toJSON', ['asks this object what to write for it', 'asks this object for its JSON value']],
+    [HAS_INSTANCE, ['asks the right side of instanceof whether the left side counts as one of its own', 'asks the right-hand operand of instanceof whether the left one is an instance']],
+])
 
 // The longest code of an object that a sentence about `this` names it by.
 const MAX_HOLDER = 24
@@ -278,13 +338,20 @@ export const readCall: Reader = (tools, moment) => {
             accessor: kind,
             keepsCode: kind === 'set' || site.type !== 'MemberExpression',
         }
-        const waits = `${nameOf(frame, true)} waits ${kind === 'get' ? 'for the answer' : 'until it is done'}.`
+        const waiter = nameOf(frame, true)
+        const waits = kind === 'get'
+            ? say(`${waiter} waits for the answer.`, `${waiter} waits for its return value.`)
+            : say(`${waiter} waits until it is done.`, `${waiter} waits until it returns.`)
+        const accessor = kind === 'get' ? 'getter' : 'setter'
         if (calledBy) {
-            note.sentence = `${calledBy} ${kind === 'get' ? 'reads' : 'writes to'} ${property}. That runs the ${kind === 'get' ? 'getter' : 'setter'} ${title}. ${nameOf(frame, true)} waits until ${calledBy} is done.`
+            note.sentence = say(
+                `${calledBy} ${kind === 'get' ? 'reads' : 'writes to'} ${property}. That runs the ${accessor} ${title}. ${waiter} waits until ${calledBy} is done.`,
+                `${calledBy} ${kind === 'get' ? 'gets' : 'sets'} ${property}, which calls the ${accessor} ${title}. ${waiter} waits until ${calledBy} returns.`,
+            )
         } else if (kind === 'get') {
-            note.sentence = `${property} is a getter: reading it runs a function that works out the value. ${waits}`
+            note.sentence = say(`${property} is a getter: reading it runs a function that works out the value. ${waits}`, `${property} is an accessor property: getting it calls its getter. ${waits}`)
         } else {
-            note.sentence = `${property} is a setter: writing to it runs a function that gets the new value, ${written}. ${waits}`
+            note.sentence = say(`${property} is a setter: writing to it runs a function that gets the new value, ${written}. ${waits}`, `${property} is an accessor property: assigning to it calls its setter with ${written}. ${waits}`)
         }
         return
     }
@@ -395,27 +462,32 @@ export const readCall: Reader = (tools, moment) => {
         const isPlain = source?.type === 'array' && !source.elements.some(isHole) && !fnNode?.async && !fnNode?.generator
         frame.building = isPlain ? startBuilding(itemCall.method, step.index) : undefined
     }
+    const waiter = nameOf(frame, true)
     if (isQueueCaller(calledBy)) {
-        note.sentence = `The event loop calls ${title}.`
+        note.sentence = say(`The event loop calls ${title}.`, `The event loop runs the callback ${title}.`)
     } else if (calledBy === 'new Promise') {
-        note.sentence = `new Promise calls ${title} right away. ${nameOf(frame, true)} waits until it is done.`
+        note.sentence = say(`new Promise calls ${title} right away. ${waiter} waits until it is done.`, `The Promise constructor calls the executor ${title} synchronously. ${waiter} waits until it returns.`)
     } else if (calledAs && calledBy) {
         // A built-in like join keeps its name as code writes it.
-        const asker = CONVERSION_ASKS[calledAs] ? calledBy : calledBy[0].toUpperCase() + calledBy.slice(1)
-        const ask = CONVERSION_ASKS[calledAs] ?? (calledAs === 'next' ? 'asks for the next item' : calledAs === 'return' ? 'needs no more items' : 'asks for an iterator')
-        note.sentence = `${asker} ${ask}: it calls ${title}. ${nameOf(frame, true)} waits for the answer.`
+        const conversion = CONVERSION_ASKS.get(calledAs)
+        const asker = conversion ? calledBy : calledBy[0].toUpperCase() + calledBy.slice(1)
+        const ask = conversion ? say(...conversion)
+            : calledAs === 'next' ? say('asks for the next item', 'requests the next value from the iterator')
+                : calledAs === 'return' ? say('needs no more items', 'closes the iterator early')
+                    : say('asks for an iterator', 'gets an iterator from the object')
+        note.sentence = say(`${asker} ${ask}: it calls ${title}. ${waiter} waits for the answer.`, `${asker} ${ask}: it calls ${title}. ${waiter} waits for its return value.`)
     } else if (made === 'new' && !calledBy && callNode.type === 'NewExpression') {
         note.sentence = describeNew(title, src(callee), fnObject, frame)
     } else if (made === 'super' && !calledBy) {
         note.sentence = describeSuper(title, fnObject, frame)
     } else {
-        const waits = `${nameOf(frame, true)} waits until ${calledBy} is done.`
+        const waits = say(`${waiter} waits until ${calledBy} is done.`, `${waiter} waits until ${calledBy} returns.`)
         // The first call of a sort comes after the code of the line, a later one after a card that closed.
         const forItem = itemCall ? describeItemCall(itemCall, title, args, writtenArgs.length > 1, waits)
             : compare ? describeCompareCall(compare, title, waits, moment.before?.type !== 'pop_scope') : ''
         note.sentence = forItem || (calledBy
-            ? `${calledBy} calls ${title}. ${waits}`
-            : `Call ${title}. ${nameOf(frame, true)} pauses here and waits for the answer.`)
+            ? say(`${calledBy} calls ${title}. ${waits}`, `${calledBy} calls the callback ${title}. ${waits}`)
+            : say(`Call ${title}. ${waiter} pauses here and waits for the answer.`, `Call ${title}. ${waiter} pauses here until the call returns.`))
     }
 }
 
@@ -522,40 +594,46 @@ export const readScopeClosing: Reader = (tools, moment) => {
             ? { name: functionOf(finished.title), missedNew: finished.missedNew, returns: isEmpty ? 'empty' : tools.deciders.returns.get(finished.codeRange[1]) }
             : undefined
         const isLost = isBare && tools.deciders.chained.has(finished.codeRange[1]) && !tools.deciders.returns.has(finished.codeRange[1])
-        const callbackEnd = describeCallbackEnd(finished, step, finished.result ?? moment.valueText, isLost)
+        const answer = finished.result ?? moment.valueText
+        const callbackEnd = describeCallbackEnd(finished, step, answer, isLost)
+        const { title } = finished
+        const popped = say(`The ${title} card is finished.`, `${title} is popped off the call stack.`)
         if (finished.accessor === 'set') {
-            note.sentence = `The ${finished.title} card is finished. A setter gives no answer back.`
+            note.sentence = say(`${popped} A setter gives no answer back.`, `${popped} The return value of a setter is ignored.`)
         } else if (finished.isAsync) {
-            reading.closedAsync = finished.title
+            reading.closedAsync = title
             note.sentence = step.bubbleUp === 'throw'
-                ? `An error ends ${finished.title}. It goes into the promise of ${finished.title}, not to the code that called it.`
-                : `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes into the promise of ${finished.title}.`
+                ? say(`An error ends ${title}. It goes into the promise of ${title}, not to the code that called it.`, `An exception ends ${title}. It rejects the promise of ${title} instead of reaching the caller.`)
+                : say(`${popped} Its answer, ${answer}, goes into the promise of ${title}.`, `${popped} Its return value, ${answer}, resolves the promise of ${title}.`)
         } else if (callbackEnd) {
             note.sentence = callbackEnd
         } else if (isPausable) {
-            const answer = finished.result ?? moment.valueText
+            const last = answer === 'undefined' ? '' : say(` Its last answer is ${answer}.`, ` Its return value is ${answer}, with done: true.`)
             note.sentence = step.bubbleUp === 'throw'
-                ? `The ${finished.title} card is finished: the error ends this generator.`
-                : `The ${finished.title} card is finished: this generator has nothing more to hand over.${answer === 'undefined' ? '' : ` Its last answer is ${answer}.`}`
+                ? say(`${popped.slice(0, -1)}: the error ends this generator.`, `${popped.slice(0, -1)}: the exception closes this generator.`)
+                : say(`${popped.slice(0, -1)}: this generator has nothing more to hand over.${last}`, `${popped.slice(0, -1)}: this generator is done.${last}`)
         } else if (asksItself) {
-            const answer = finished.result ?? moment.valueText
+            const isInstance = title.startsWith(HAS_INSTANCE)
             note.sentence = step.bubbleUp === 'return'
-                ? `The ${finished.title} card is finished. JavaScript uses its answer, ${answer}, ${finished.title.startsWith(HAS_INSTANCE) ? 'to answer instanceof' : 'in place of the object'}.`
-                : `The ${finished.title} card is finished.`
+                ? say(
+                    `${popped} JavaScript uses its answer, ${answer}, ${isInstance ? 'to answer instanceof' : 'in place of the object'}.`,
+                    `${popped} Its return value, ${answer}, is used ${isInstance ? 'as the result of instanceof' : 'as the primitive value of the object'}.`,
+                )
+                : popped
         } else if (finished.calledBy) {
             // map, filter and the like work with the answer: without a return they get undefined.
             note.sentence = isBare && USES_ANSWER.includes(finished.calledBy)
-                ? `The ${finished.title} card is finished. It has no return, so ${finished.calledBy} gets undefined.`
+                ? say(`${popped} It has no return, so ${finished.calledBy} gets undefined.`, `${popped} It has no return statement, so ${finished.calledBy} gets undefined.`)
                 : finished.itemCall && step.bubbleUp !== 'throw'
-                    ? describeItemEnd(finished.itemCall, finished.title, value, finished.result ?? moment.valueText, step.bubbleUp === 'return' && !isShort)
-                    : (finished.compare && step.bubbleUp !== 'throw' ? describeCompareEnd(finished.compare, finished.title, value, finished.result ?? moment.valueText) : null)
-                        ?? `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${finished.calledBy}.`
+                    ? describeItemEnd(finished.itemCall, title, value, answer, step.bubbleUp === 'return' && !isShort)
+                    : (finished.compare && step.bubbleUp !== 'throw' ? describeCompareEnd(finished.compare, title, value, answer) : null)
+                        ?? say(`${popped} Its answer, ${answer}, goes back to ${finished.calledBy}.`, `${popped} Its return value, ${answer}, goes back to ${finished.calledBy}.`)
         } else {
             note.sentence = gaveBack && !isEmpty
-                ? `The ${finished.title} card is finished. Its answer, ${finished.result ?? moment.valueText}, goes back to ${nameOf(caller)}.`
+                ? say(`${popped} Its answer, ${answer}, goes back to ${nameOf(caller)}.`, `${popped} Its return value, ${answer}, goes back to ${nameOf(caller)}.`)
                 : step.bubbleUp === 'throw'
-                    ? `The error ends ${finished.title} and goes back to ${nameOf(caller)}.`
-                    : finished.made ? describeNewEnd(finished, caller) : `The ${finished.title} card is finished.`
+                    ? say(`The error ends ${title} and goes back to ${nameOf(caller)}.`, `The exception unwinds ${title} off the call stack and propagates to ${nameOf(caller)}.`)
+                    : finished.made ? describeNewEnd(finished, caller) : popped
         }
     } else if (change.kind === 'loop') {
         // What the loop made for itself goes with it, unless a function still uses it (said below).
@@ -569,31 +647,44 @@ export const readScopeClosing: Reader = (tools, moment) => {
         const out = step.bubbleUp || !before || before.bubbleUp === 'break' ? null : describeLoopOut(node, before.memorySnapshot, tools.src)
         const named = nameLoop(tools, node)
         // A return or an error inside the loop: the loop did not run to its end.
-        const finished = step.bubbleUp === 'return' ? `The return ends ${named} too.`
-            : step.bubbleUp === 'throw' ? `The error ends ${named} too.`
-                : out ? `${out}, so ${named} is finished.` : `${named.replace('t', 'T')} is finished.`
+        const finished = step.bubbleUp === 'return' ? say(`The return ends ${named} too.`, `The return statement exits ${named} too.`)
+            : step.bubbleUp === 'throw' ? say(`The error ends ${named} too.`, `The exception exits ${named} too.`)
+                : out ? say(`${out}, so ${named} is finished.`, `${out}, so ${named} ends.`) : say(`${named.replace('t', 'T')} is finished.`, `${named.replace('t', 'T')} ends.`)
         note.sentence = own.length > 0
-            ? `${finished} ${listNames(own)} ${own.length > 1 ? 'are' : 'is'} gone from memory: ${own.length > 1 ? 'they' : 'it'} lived only inside the loop.`
+            ? say(
+                `${finished} ${listNames(own)} ${isAre(own)} gone from memory: ${own.length > 1 ? 'they' : 'it'} lived only inside the loop.`,
+                `${finished} Its block scope is discarded, and ${listNames(own)} ${own.length > 1 ? 'go' : 'goes'} out of scope.`,
+            )
             : finished
     } else if (node.type === 'ClassBody') {
         const closedScope = before?.memorySnapshot.scopes[change.scopeIndex]
-        note.sentence = isFunctionValue(closedScope?.thisValue, heap) ? 'The static parts of the class are set.' : 'The fields are set.'
+        note.sentence = isFunctionValue(closedScope?.thisValue, heap)
+            ? say('The static parts of the class are set.', 'The static members of the class are initialized.')
+            : say('The fields are set.', 'The fields of the instance are initialized.')
     } else if (node.type === 'StaticBlock') {
-        note.sentence = 'Leave the static { } block.'
+        note.sentence = say('Leave the static { } block.', 'Leave the static initialization block.')
     } else {
-        const block = node.type === 'SwitchStatement' ? 'switch' : '{ } block'
-        note.sentence = step.bubbleUp === 'return' ? `Leave the ${block}, carrying the answer.` : `Leave the ${block}.${describeGone(tools, moment)}`
+        const block = node.type === 'SwitchStatement' ? 'switch' : say('{ } block', 'block')
+        note.sentence = step.bubbleUp === 'return'
+            ? say(`Leave the ${block}, carrying the answer.`, `Leave the ${block}, carrying the return value.`)
+            : `Leave the ${block}.${describeGone(tools, moment)}`
     }
     // The scope that ends here stays alive when a function made in it can still be reached.
     const ended = before?.memorySnapshot.scopes[change.scopeIndex]
     const stays = ended ? memory.ended[ended.id] : undefined
     if (stays && !isEmptyScope(stays)) {
         const names = Object.entries(stays.variables).filter(([, variable]) => !isFunctionValue(variable.value, heap)).map(([name]) => name)
-        const what = names.length > 0 ? listNames(names) : 'what is in it'
+        const what = names.length > 0 ? listNames(names) : say('what is in it', 'its variables')
         // Said in place of where the answer goes: the next step says that again.
         note.sentence = change.kind === 'function'
-            ? `The ${closed} card is finished, but its memory stays alive: a function made here can still use ${what}.`
-            : `${note.sentence} The memory of this part stays alive: a function made here can still use ${what}.`
+            ? say(
+                `The ${closed} card is finished, but its memory stays alive: a function made here can still use ${what}.`,
+                `${closed} is popped off the call stack. Its scope stays alive in a closure: a function made here still references ${what}.`,
+            )
+            : say(
+                `${note.sentence} The memory of this part stays alive: a function made here can still use ${what}.`,
+                `${note.sentence} This scope stays alive in a closure: a function made here still references ${what}.`,
+            )
     }
 }
 
@@ -609,7 +700,7 @@ const LONG = 5000
 // one big array that is copied at each change, or a great many objects.
 const explainFull = (memory: Memory, calls: number | undefined): string => {
     const count = (n: number) => n.toLocaleString('en-US')
-    if (calls) return `${count(calls)} calls wait inside each other, and every step keeps them all. Does a function call itself without end?`
+    if (calls) return say(`${count(calls)} calls wait inside each other, and every step keeps them all. Does a function call itself without end?`, `${count(calls)} frames are on the call stack, and every step keeps them all. Does a recursion lack a base case?`)
     let biggest: { ref: number, size: number } | null = null
     let objects = 0
     for (const key of Object.keys(memory.heap)) {
@@ -624,7 +715,7 @@ const explainFull = (memory: Memory, calls: number | undefined): string => {
             const held = scope.variables[name].value
             return held.type === 'reference' && held.ref === ref
         }))
-        return `${holders[0] ?? 'an array'} has ${count(size)} items, and every change keeps a copy of it. Try it with fewer items.`
+        return say(`${holders[0] ?? 'an array'} has ${count(size)} items, and every change keeps a copy of it. Try it with fewer items.`, `${holders[0] ?? 'an array'} has ${count(size)} elements, and every change stores a copy of it. Try it with fewer elements.`)
     }
     let longest: { name: string, size: number } | null = null
     for (const scope of memory.scopes) {
@@ -633,41 +724,55 @@ const explainFull = (memory: Memory, calls: number | undefined): string => {
             if (held.type === 'primitive' && typeof held.value === 'string' && held.value.length > (longest?.size ?? 0)) longest = { name, size: held.value.length }
         }
     }
-    if (longest && longest.size >= LONG) return `${longest.name} has ${count(longest.size)} letters, and every change keeps a copy of it. Try it with fewer rounds.`
-    if (objects >= BIG) return `the program has ${count(objects)} objects, and every step keeps track of them all. Try it with fewer.`
-    return 'this code changes more data, step by step, than the simulator can keep. Try it with fewer items or fewer rounds.'
+    if (longest && longest.size >= LONG) return say(`${longest.name} has ${count(longest.size)} letters, and every change keeps a copy of it. Try it with fewer rounds.`, `${longest.name} is a string of ${count(longest.size)} characters, and every change stores a copy of it. Try it with fewer iterations.`)
+    if (objects >= BIG) return say(`the program has ${count(objects)} objects, and every step keeps track of them all. Try it with fewer.`, `the heap holds ${count(objects)} objects, and every step tracks them all. Try it with fewer.`)
+    return say('this code changes more data, step by step, than the simulator can keep. Try it with fewer items or fewer rounds.', 'this code writes more state, step by step, than the simulator can record. Try it with fewer elements or fewer iterations.')
 }
 
 // The simulator stopped the program in the middle. The cards stay as they are: nothing has
 // finished. A phone shows two lines of a sentence, so the reason comes first, and the round
 // is left to the card.
 // Why a loop never ends, when its code shows it: the reason comes first.
-const explainStuck = (stuck: Stuck, test: ESTree.Node, src: Tools['src']): string => {
-    const stays = `${src(test)} ${ASKS.includes(test.type) ? 'stays true forever' : 'keeps the loop going'}`
-    if (stuck.why === 'unchanged') return `Nothing inside the loop changes ${listAll(stuck.names).replace(/ and (?!.* and )/, ' or ')}, so ${stays}.`
-    if (stuck.why === 'way') return `${stuck.name} gets ${stuck.way} in every round, so ${stays}.`
-    if (stuck.why === 'grows') return `The loop adds items to ${stuck.list}, so ${stuck.name} never reaches ${stuck.list}.length.`
-    return `${src(stuck.line)} is not inside the loop: without { }, a loop repeats only the line right after it.`
+// The test is marked on the stage: the words say what it does, not its code.
+const sayStays = (test: ESTree.Node | null) => !test || ASKS.includes(test.type)
+    ? say("the loop's test stays true forever", 'the loop condition never becomes false')
+    : say("the loop's test keeps the loop going", 'the loop condition stays truthy forever')
+
+const explainStuck = (stuck: Stuck, test: ESTree.Node): string => {
+    const stays = sayStays(test)
+    if (stuck.why === 'unchanged') {
+        const names = listAll(stuck.names).replace(/ and (?!.* and )/, ' or ')
+        return say(`Nothing inside the loop changes ${names}, so ${stays}.`, `The loop body never changes ${names}, so ${stays}.`)
+    }
+    if (stuck.why === 'way') return say(`${stuck.name} gets ${stuck.way} in every round, so ${stays}.`, `${stuck.name} gets ${stuck.way} in every iteration, so ${stays}.`)
+    if (stuck.why === 'grows') return say(`The loop adds items to ${stuck.list}, so ${stuck.name} never reaches ${stuck.list}.length.`, `The loop body pushes to ${stuck.list}, so ${stuck.name} never reaches ${stuck.list}.length.`)
+    const names = listAll(stuck.names)
+    return say(
+        `The line that changes ${names} is not inside the loop: without { }, a loop repeats only the line right after it.`,
+        `The statement that updates ${names} is outside the loop body: without { }, the body is only the next statement.`,
+    )
 }
 
 // more functions than this that nothing calls are a library, not a slip
 const MAX_UNCALLED = 2
 
-const readStop = ({ src, deciders }: Tools, { reading, frame, step, memory, note }: Moment, { reason, loop, calls }: RunStop) => {
+const readStop = ({ deciders }: Tools, { reading, frame, step, memory, note }: Moment, { reason, loop, calls }: RunStop) => {
     const test = loop && 'test' in loop.node ? loop.node.test : null
     const stuck = loop && test ? findStuck(loop.node, deciders.unbraced.get(loop.node)) : null
     if (reason === 'memory') {
         note.sentence = `Stopped: ${explainFull(memory, calls)}`
     } else if (stuck && test) {
-        note.sentence = `${explainStuck(stuck, test, src)} The simulator stops here.`
+        note.sentence = `${explainStuck(stuck, test)} The simulator stops here.`
     } else if (reason === 'same') {
         // `while (true)` and `for (;;)` have no test that could turn false.
-        const why = !test || test.type === 'Literal' ? 'Nothing changes and no break ends the loop'
-            : `Nothing changes, so ${src(test)} ${ASKS.includes(test.type) ? 'stays true forever' : 'keeps the loop going'}`
+        const why = !test || test.type === 'Literal' ? say('Nothing changes and no break ends the loop', 'Nothing changes and no break exits the loop')
+            : `Nothing changes, so ${sayStays(test)}`
         note.sentence = `${why}. The simulator stops here.`
     } else {
         const steps = `Stopped after ${step.index.toLocaleString('en-US')} steps.`
-        note.sentence = loop ? `${steps} Does the loop on line ${loop.node.loc?.start.line} ever end?` : `${steps} Try it with a smaller number.`
+        note.sentence = loop
+            ? say(`${steps} Does the loop on line ${loop.node.loc?.start.line} ever end?`, `${steps} Does the loop on line ${loop.node.loc?.start.line} ever terminate?`)
+            : say(`${steps} Try it with a smaller number.`, `${steps} Try it with a smaller input.`)
     }
     // The test of the loop shows as the place to look, when the loop runs on the top card.
     if (test && frame.loops?.some(item => item.node === loop?.node)) note.focusOverride = (test as RangedNode).range
@@ -686,8 +791,12 @@ const describeGone = (tools: Tools, moment: Moment): string => {
     if (!scope || names.length === 0 || memory.ended[scope.id]) return ''
     const word = tools.blockOf(scope.id)
     const [are, they] = names.length > 1 ? ['are', 'they'] : ['is', 'it']
+    const isLoop = word?.endsWith('loop')
+    if (isAdvanced()) return isLoop
+        ? ` ${listNames(names)} ${names.length > 1 ? 'go' : 'goes'} out of scope: each iteration gets a fresh binding.`
+        : ` Its block scope is discarded, and ${listNames(names)} ${names.length > 1 ? 'go' : 'goes'} out of scope.`
     // each round of a loop goes into the block anew
-    const why = word?.endsWith('loop') ? 'each round makes its own' : `${they} lived only inside ${word && word !== 'block' ? `the ${word}` : 'this { } block'}`
+    const why = isLoop ? 'each round makes its own' : `${they} lived only inside ${word && word !== 'block' ? `the ${word}` : 'this { } block'}`
     return ` ${listNames(names)} ${are} gone from memory: ${why}.`
 }
 
@@ -703,14 +812,18 @@ export const readScriptEnd: Reader = (tools, moment) => {
         const printed = entry?.values[0]?.type === 'primitive' ? String(entry.values[0].value) : 'Uncaught an error'
         const text = printed.replace(/^Uncaught (\(in promise\) )?/, '')
         note.sentence = printed.startsWith('Uncaught (in promise)')
-            ? `The program stopped: a promise was rejected with ${text}, and nothing caught it.`
-            : `The program stopped: nothing caught the error ${text.replace(/\.$/, '')}.`
+            ? say(`The program stopped: a promise was rejected with ${text}, and nothing caught it.`, `The script stopped: a promise was rejected with ${text}, and no handler caught it.`)
+            : say(`The program stopped: nothing caught the error ${text.replace(/\.$/, '')}.`, `The script stopped with an uncaught exception: ${text.replace(/\.$/, '')}.`)
         frames.forEach(item => { item.status = 'done' })
         return
     }
     if (frames[0]?.awaitsAt) {
         // The main program waits at an await of its own, and nothing is left that could wake it.
-        note.sentence = `The program ends here: the main program still waits at its ${frames[0].awaitsLoop ? 'for await' : 'await'}, but nothing is left that could give the promise a value.`
+        const wait = frames[0].awaitsLoop ? 'for await' : 'await'
+        note.sentence = say(
+            `The program ends here: the main program still waits at its ${wait}, but nothing is left that could give the promise a value.`,
+            `The script ends here: the global code is still suspended at its ${wait}, and nothing is left that could settle the promise.`,
+        )
         frames.forEach(item => { item.status = 'done' })
         return
     }
@@ -718,8 +831,8 @@ export const readScriptEnd: Reader = (tools, moment) => {
         // A setInterval that nothing clears, or a function that sets a timer for itself each time.
         const rounds = step.timersStopped
         note.sentence = step.memorySnapshot.queues.timers[0]?.kind === 'interval'
-            ? `The simulator stops here: setInterval ran its function ${rounds} times, and it never stops on its own.`
-            : `The simulator stops here: ${rounds} timers in a row each set the next one. That is its limit.`
+            ? say(`The simulator stops here: setInterval ran its function ${rounds} times, and it never stops on its own.`, `The simulator stops here: setInterval ran its callback ${rounds} times, and nothing clears it.`)
+            : say(`The simulator stops here: ${rounds} timers in a row each set the next one. That is its limit.`, `The simulator stops here: ${rounds} timers in a row each scheduled the next one. That is its limit.`)
         frames.forEach(item => { item.status = 'done' })
         return
     }
@@ -730,13 +843,23 @@ export const readScriptEnd: Reader = (tools, moment) => {
         .map(([name, variable]) => `${name} is ${formatSaid(variable.value, heap)}`)
     // A long list is not read out: the memory of the main program shows every value.
     const list = results.join(', ')
-    note.sentence = `Done! ${list === '' ? 'The program has finished.' : list.length > MAX_DONE_LIST ? 'The program has finished. Its memory shows what each variable holds now.' : `${list}.`}`
+    note.sentence = isAdvanced()
+        ? list === '' ? 'The script has finished. The call stack is empty.'
+            : list.length > MAX_DONE_LIST ? 'The script has finished. The global scope shows the final value of each variable.' : `The script has finished: ${list}.`
+        : `Done! ${list === '' ? 'The program has finished.' : list.length > MAX_DONE_LIST ? 'The program has finished. Its memory shows what each variable holds now.' : `${list}.`}`
     // A function that no line calls: its code never ran, and nothing said so.
     const { names, isAll } = tools.deciders.uncalled
     const said = listAll(names.map(item => item.name))
     const its = names.length > 1 ? 'their' : 'its'
     const call = names.length > 0 ? `${names[0].name}(${names[0].takes ? '...' : ''})` : ''
-    if (isAll) note.sentence = `Done! But nothing ran: no line calls ${said.replace(/ and (?!.* and )/, ' or ')}. To run ${names.length > 1 ? 'one' : 'it'}, add a line like ${call}.`
-    else if (names.length > 0 && names.length <= MAX_UNCALLED) note.sentence += ` Careful: no line calls ${said}, so ${its} code did not run.`
+    const either = said.replace(/ and (?!.* and )/, ' or ')
+    if (isAll) {
+        note.sentence = say(
+            `Done! But nothing ran: no line calls ${either}. To run ${names.length > 1 ? 'one' : 'it'}, add a line like ${call}.`,
+            `The script has finished, but no function body ran: nothing calls ${either}. To run ${names.length > 1 ? 'one' : 'it'}, add a call like ${call}.`,
+        )
+    } else if (names.length > 0 && names.length <= MAX_UNCALLED) {
+        note.sentence += say(` Careful: no line calls ${said}, so ${its} code did not run.`, ` Careful: nothing calls ${said}, so ${its} body never ran.`)
+    }
     frames.forEach(item => { item.status = 'done' })
 }

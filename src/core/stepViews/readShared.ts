@@ -4,6 +4,7 @@ import { Memory, formatHeld, listRowKeys } from '@/core/stepViews/values'
 import { keyLabel } from '@/core/keys'
 import { findScopeIndexOf } from '@/core/stepViews/memory'
 import { listAll } from '@/core/stepViews/words'
+import { say } from '@/core/stepViews/level'
 
 // Words about an object that more than one name leads to. A variable holds a link, not the
 // object: `const same = user` copies the link, so a change made through one name shows
@@ -59,13 +60,15 @@ export const describeSameLink = (value: JSValue | undefined, memory: Memory, own
     if (value?.type !== 'reference') return undefined
     const kind = kindOf(memory, value.ref)
     const other = findHolders(memory, value.ref).find(name => name !== own)
-    return kind && other ? `a link to the same ${kind} as ${other}` : undefined
+    return kind && other ? say(`a link to the same ${kind} as ${other}`, `a reference to the same ${kind} as ${other}`) : undefined
 }
 
 // "x now holds …", with the note that nothing is copied when the link is shared.
 export const describeHeld = (name: string, value: JSValue | undefined, memory: Memory) => {
     const same = describeSameLink(value, memory, name)
-    return same ? `${name} now holds ${same}. Nothing is copied.` : `${name} now holds ${formatHeld(value, memory.heap)}.`
+    return same
+        ? say(`${name} now holds ${same}. Nothing is copied.`, `${name} is assigned ${same}. No copy is made.`)
+        : say(`${name} now holds ${formatHeld(value, memory.heap)}.`, `${name} is assigned ${formatHeld(value, memory.heap)}.`)
 }
 
 // An object was changed through one name: who else leads to it and sees the change. `own` is
@@ -78,7 +81,7 @@ export const describeSharedChange = (ref: number, memory: Memory, own: ESTree.No
     const path = src(own)
     if (!kind || !holders.includes(path)) return ''
     const other = holders.find(name => name !== path)
-    return other ? ` ${other} links to the same ${kind}, so it changes too.` : ''
+    return other ? say(` ${other} links to the same ${kind}, so it changes too.`, ` ${other} references the same ${kind}, so it sees the change too.`) : ''
 }
 
 // `{ ...book, price: 8 }`: a property written after the dots takes the place of the copied
@@ -95,10 +98,16 @@ const describeReplaced = (expression: ESTree.ObjectExpression, spread: ESTree.Sp
     const isCopied = (key: string | null): key is string => key !== null && Object.prototype.hasOwnProperty.call(source.properties, key)
     const before = expression.properties.slice(0, at).map(keyOf).filter(isCopied)
     const after = expression.properties.slice(at + 1).map(keyOf).filter(isCopied)
-    if (before.length) return ` Careful: ${before[0]} stands before the ..., so the ${before[0]} of ${from} takes its place. To keep it, write it after ...${from}.`
-    if (after.length !== 1) return after.length ? ` Then ${listAll(after)} get their new values.` : ''
+    if (before.length) {
+        return say(
+            ` Careful: ${before[0]} stands before the ..., so the ${before[0]} of ${from} takes its place. To keep it, write it after ...${from}.`,
+            ` Careful: ${before[0]} comes before the spread, so the ${before[0]} of ${from} overwrites it. To keep it, write it after ...${from}.`,
+        )
+    }
+    if (after.length !== 1) return after.length ? say(` Then ${listAll(after)} get their new values.`, ` Then ${listAll(after)} are overwritten.`) : ''
     const value = formatHeld(made.properties[after[0]], memory.heap)
-    return ` Then ${after[0]} gets its new value${value.length <= MAX_VALUE ? `, ${value}` : ''}.`
+    const shown = value.length <= MAX_VALUE ? `, ${value}` : ''
+    return say(` Then ${after[0]} gets its new value${shown}.`, ` Then ${after[0]} is overwritten${shown ? ` with ${value}` : ''}.`)
 }
 
 // The longest value such a sentence writes out.
@@ -113,13 +122,13 @@ export const describeSpread = (expression: ESTree.ObjectExpression | ESTree.Arra
     const from = src(spreads[0].argument)
     const isArray = made?.type === 'array'
     const replaced = expression.type === 'ObjectExpression' ? describeReplaced(expression, spreads[0], from, ref, memory) : ''
-    const copies = ` The ... copies each ${isArray ? 'item' : 'property'} of ${from}.${replaced}`
+    const copies = say(` The ... copies each ${isArray ? 'item' : 'property'} of ${from}.${replaced}`, ` The spread makes a shallow copy of each ${isArray ? 'element' : 'own property'} of ${from}.${replaced}`)
     // the first value that is a link: the copy and the first one share what it leads to
     const held: [string, JSValue | undefined][] = isArray
-        ? made.elements.map((item, position) => [`Item ${position}`, item])
+        ? made.elements.map((item, position) => [say(`Item ${position}`, `Element ${position}`), item])
         : made ? listRowKeys(made).map(key => [keyLabel(key), made.properties[key]]) : []
     const shared = held.find(([, value]) => value?.type === 'reference' && kindOf(memory, value.ref) !== undefined && findHolders(memory, value.ref).length > 0)
     const link = shared?.[1]
     if (!shared || link?.type !== 'reference') return copies
-    return `${copies} ${shared[0]} is a link, so both share one ${kindOf(memory, link.ref)}.`
+    return say(`${copies} ${shared[0]} is a link, so both share one ${kindOf(memory, link.ref)}.`, `${copies} ${shared[0]} is a reference, so both share one ${kindOf(memory, link.ref)}.`)
 }

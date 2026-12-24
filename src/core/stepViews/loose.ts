@@ -1,6 +1,7 @@
 import { findReachable } from '@/core/reach'
 import { ExecStep, JSValue } from '@/core/types'
 import { formatSaid } from '@/core/stepViews/values'
+import { say } from '@/core/stepViews/level'
 import type { Flight } from '@/core/stepViews/types'
 import type { FrameState } from '@/core/stepViews/reading'
 
@@ -126,5 +127,6 @@ export const describeLetGo = (step: ExecStep, cut: number | undefined): string =
     const { heap } = step.memorySnapshot
     const text = formatSaid({ type: 'reference', ref: cut }, heap)
     const kind = heap[cut]?.type === 'array' ? 'array' : 'object'
-    return ` Nothing links to ${text.length <= MAX_LET_GO ? text : `this ${kind}`} any more: JavaScript throws it away.`
+    const what = text.length <= MAX_LET_GO ? text : `this ${kind}`
+    return say(` Nothing links to ${what} any more: JavaScript throws it away.`, ` Nothing references ${what} any more, so it can be garbage-collected.`)
 }

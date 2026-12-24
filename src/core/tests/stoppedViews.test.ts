@@ -15,25 +15,25 @@ const endOf = (code: string, limits?: Partial<Limits>) => {
 describe('the last step of a run the simulator stops', () => {
     it('says that nothing changed, with the test that stays true', () => {
         const { last } = endOf('let i = 0\nwhile (i < 3) {\n  console.log(i)\n}\n')
-        expect(last?.sentence).toBe('Nothing inside the loop changes i, so i < 3 stays true forever. The simulator stops here.')
-        expect(endOf('let done = false\nwhile (!done) {}\n').last?.sentence).toBe('Nothing inside the loop changes done, so !done stays true forever. The simulator stops here.')
+        expect(last?.sentence).toBe("Nothing inside the loop changes i, so the loop's test stays true forever. The simulator stops here.")
+        expect(endOf('let done = false\nwhile (!done) {}\n').last?.sentence).toBe("Nothing inside the loop changes done, so the loop's test stays true forever. The simulator stops here.")
         // a test that reads more than names can change in ways the code of the loop does not show
-        expect(endOf('const list = [1]\nwhile (list.length < 3) {}\n').last?.sentence).toBe('Nothing changes, so list.length < 3 stays true forever. The simulator stops here.')
+        expect(endOf('const list = [1]\nwhile (list.length < 3) {}\n').last?.sentence).toBe("Nothing changes, so the loop's test stays true forever. The simulator stops here.")
     })
 
     it('says which name the loop never changes, also when other things change', () => {
         const { last, marked } = endOf('let n = 3\nlet sum = 0\nwhile (n > 0) {\n  sum += n\n}\n', { maxSteps: 500 })
-        expect(last?.sentence).toBe('Nothing inside the loop changes n, so n > 0 stays true forever. The simulator stops here.')
+        expect(last?.sentence).toBe("Nothing inside the loop changes n, so the loop's test stays true forever. The simulator stops here.")
         expect(marked).toBe('n > 0')
         expect(endOf('let a = 0\nlet b = 5\nlet c = 0\nwhile (a < b) {\n  c++\n}\n', { maxSteps: 500 }).last?.sentence)
-            .toBe('Nothing inside the loop changes a or b, so a < b stays true forever. The simulator stops here.')
+            .toBe("Nothing inside the loop changes a or b, so the loop's test stays true forever. The simulator stops here.")
     })
 
     it('says that the counter goes the wrong way', () => {
         expect(endOf('for (let i = 0; i < 10; i--) {\n  console.log(i)\n}\n', { maxSteps: 500 }).last?.sentence)
-            .toBe('i gets smaller in every round, so i < 10 stays true forever. The simulator stops here.')
+            .toBe("i gets smaller in every round, so the loop's test stays true forever. The simulator stops here.")
         expect(endOf('let n = 5\nwhile (0 < n) {\n  n += 2\n}\n', { maxSteps: 500 }).last?.sentence)
-            .toBe('n gets bigger in every round, so 0 < n stays true forever. The simulator stops here.')
+            .toBe("n gets bigger in every round, so the loop's test stays true forever. The simulator stops here.")
     })
 
     it('says that the array grows as fast as the counter', () => {
@@ -43,7 +43,7 @@ describe('the last step of a run the simulator stops', () => {
 
     it('says that the line under a loop without { } is not in the loop', () => {
         expect(endOf('let count = 0\nwhile (count < 3)\n  console.log(count)\n  count++\n').last?.sentence)
-            .toBe('count++ is not inside the loop: without { }, a loop repeats only the line right after it. The simulator stops here.')
+            .toBe('The line that changes count is not inside the loop: without { }, a loop repeats only the line right after it. The simulator stops here.')
     })
 
     it('keeps to the number of steps where the code does not show why', () => {
@@ -55,7 +55,7 @@ describe('the last step of a run the simulator stops', () => {
 
     it('does not call a test true that is no question', () => {
         expect(endOf('const user = { name: "Ana" }\nwhile (user.name) {}\n').last?.sentence)
-            .toBe('Nothing changes, so user.name keeps the loop going. The simulator stops here.')
+            .toBe("Nothing changes, so the loop's test keeps the loop going. The simulator stops here.")
     })
 
     it('says that no break was reached for a loop without a test', () => {
