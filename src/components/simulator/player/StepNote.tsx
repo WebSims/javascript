@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import NarrationControls from '@/voice/NarrationControls'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { getStepTag, getStepClassName, getStepTooltip } from '@/components/simulator/player/steps'
 
@@ -57,12 +58,12 @@ const StepNote: React.FC<StepNoteProps> = ({ className, canOpenItself = true }) 
     )
 
     return (
-        <div className={cn('relative min-w-0', className)}>
+        <div className={cn('relative flex min-w-0 items-center', className)}>
             <button
                 type='button'
                 onClick={handleToggle}
                 aria-expanded={isCut || isOpen ? isOpen : undefined}
-                className={cn('flex h-11 w-full touch-manipulation items-center gap-2 px-1.5 text-left', !isCut && !isOpen && 'cursor-default')}
+                className={cn('flex h-11 min-w-0 flex-1 touch-manipulation items-center gap-2 px-1.5 text-left', !isCut && !isOpen && 'cursor-default')}
             >
                 {tag}
                 <span
@@ -83,6 +84,8 @@ const StepNote: React.FC<StepNoteProps> = ({ className, canOpenItself = true }) 
                     </span>
                 )}
             </button>
+            {/* The voice that reads the sentence out, beside it */}
+            {hasStep && <NarrationControls isCompact />}
 
             {/* The whole sentence, over the canvas: the player keeps its height. */}
             {isOpen && (

@@ -15,14 +15,17 @@ import { NAME_SOURCES, NO_NAMES } from './editorNames'
 // beside it. The editor's listeners tell these from what the learner did.
 export const byProgram = Annotation.define<boolean>()
 
-// The same colors as the parts beside the editor: numbers, text and true/false match their
-// value tokens.
+// The quiet syntax colors that every place showing code shares (see lib/codeInk.ts). They live
+// in index.css, so the editor and the code beside it can never drift apart.
+const ink = (name: string) => `var(--color-code-${name})`
 const colors = HighlightStyle.define([
-    { tag: [tags.keyword, tags.definitionKeyword, tags.controlKeyword, tags.operatorKeyword, tags.modifier, tags.self], color: '#4338ca' },
-    { tag: [tags.number, tags.bool, tags.null, tags.atom], color: '#0369a1' },
-    { tag: [tags.string, tags.special(tags.string), tags.regexp], color: '#be123c' },
-    { tag: [tags.lineComment, tags.blockComment], color: '#64748b', fontStyle: 'italic' },
-    { tag: [tags.punctuation, tags.bracket, tags.operator], color: '#64748b' },
+    { tag: [tags.keyword, tags.definitionKeyword, tags.controlKeyword, tags.operatorKeyword, tags.modifier, tags.self], color: ink('keyword') },
+    { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: ink('function') },
+    { tag: [tags.number], color: ink('number') },
+    { tag: [tags.bool, tags.null, tags.atom], color: ink('literal') },
+    { tag: [tags.string, tags.special(tags.string), tags.regexp], color: ink('string') },
+    { tag: [tags.lineComment, tags.blockComment], color: ink('comment'), fontStyle: 'italic' },
+    { tag: [tags.punctuation, tags.bracket, tags.operator], color: ink('sign') },
 ])
 
 const look = EditorView.theme({

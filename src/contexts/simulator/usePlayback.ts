@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { StepViews } from '@/core'
-import { getStepOut, getStepOver } from '@/core/runTree'
+import { getNextStatement, getStepOut, getStepOver } from '@/core/runTree'
+import { createSeekHead } from '@/contexts/simulator/seekHead'
 import { ExecStep } from '@/core/types'
 import { NORMAL_SPEED } from '@/configs/playSpeeds'
 
@@ -19,6 +20,8 @@ export const usePlayback = (steps: ExecStep[], stepViews: StepViews) => {
     const [limitHits, setLimitHits] = useState(0)
     const [isHeld, setIsHeld] = useState(false)
     const wasHeldRef = useRef(false)
+    // the knob of the slider while the viewer holds it: see seekHead.ts
+    const [seekHead] = useState(createSeekHead)
 
     const totalSteps = steps.length
     const currentStep: ExecStep | null = steps[shown.steps === steps ? shown.index : 0] ?? null
@@ -64,6 +67,13 @@ export const usePlayback = (steps: ExecStep[], stepViews: StepViews) => {
         if (currentStep) changeStep(getStepOut(stepViews, currentStep.index))
     }
 
+    // On to the next statement that starts, like the next line in a debugger. `skipsCalls`: a
+    // call that the code makes plays as one step ("step over"). Without it the next statement
+    // can be the first one inside a call ("step in").
+    const nextStatement = (skipsCalls = false) => {
+        if (currentStep) changeStep(getNextStatement(stepViews, steps, currentStep.index, skipsCalls))
+    }
+
     // A run with no steps has nothing to play.
     if (isPlaying && totalSteps === 0) setIsPlaying(false)
 
@@ -95,7 +105,9 @@ export const usePlayback = (steps: ExecStep[], stepViews: StepViews) => {
         stepBackward,
         stepOver,
         stepOut,
+        nextStatement,
         changeStep,
+        seekHead,
         stepLimit,
         setStepLimit,
         limitHits,

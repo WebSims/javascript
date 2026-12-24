@@ -3,6 +3,7 @@ import { PlayIcon, TextCursorInputIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { STARTER_CHANGE } from '@/configs/starter'
 import StartNote from './StartNote'
+import CodeText from '@/components/code/CodeText'
 
 type TryChangeProps = {
     // true once the code is no longer the starter program as it came
@@ -41,8 +42,8 @@ const TryChange: React.FC<TryChangeProps> = ({ isChanged, onShow, onRun, onClose
             and watch what your change does.
         </> : <>
             <strong className='font-semibold text-slate-950'>Your turn. </strong>
-            Change the <code className={CODE}>{STARTER_CHANGE.from}</code> on line {STARTER_CHANGE.line} to <code className={CODE}>{STARTER_CHANGE.to}</code>.
-            What will <code className={CODE}>{STARTER_CHANGE.name}</code> hold then?
+            Change the <code className={CODE}><CodeText code={STARTER_CHANGE.from} /></code> on line {STARTER_CHANGE.line} to <code className={CODE}><CodeText code={STARTER_CHANGE.to} /></code>.
+            What will <code className={CODE}><CodeText code={STARTER_CHANGE.name} /></code> hold then?
         </>}
     </StartNote>
 )

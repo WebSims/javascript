@@ -57,40 +57,6 @@ export const toBodyRows = (code: string, range: Range, statements: RangedNode[])
     return rows
 }
 
-const KEYWORDS = new Set([
-    'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete',
-    'do', 'else', 'extends', 'finally', 'for', 'function', 'get', 'if', 'in', 'instanceof', 'let', 'new', 'of',
-    'return', 'set', 'static', 'switch', 'throw', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield',
-])
-
-export type GapPiece = {
-    text: string
-    kind: 'keyword' | 'comment' | 'plain'
-}
-
-// The text between the parts of a node holds only keywords, signs, spaces and comments.
-// Splits it so each can get its own color.
-export const tokenizeGap = (text: string): GapPiece[] => {
-    const pieces: GapPiece[] = []
-    const push = (piece: GapPiece) => {
-        const last = pieces[pieces.length - 1]
-        if (last && last.kind === piece.kind && piece.kind === 'plain') last.text += piece.text
-        else pieces.push(piece)
-    }
-    const pattern = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|[A-Za-z_$][\w$]*/g
-    let cursor = 0
-    for (const match of text.matchAll(pattern)) {
-        const index = match.index ?? 0
-        if (index > cursor) push({ text: text.slice(cursor, index), kind: 'plain' })
-        const word = match[0]
-        const kind = word.startsWith('/') ? 'comment' : KEYWORDS.has(word) ? 'keyword' : 'plain'
-        push({ text: word, kind })
-        cursor = index + word.length
-    }
-    if (cursor < text.length) push({ text: text.slice(cursor), kind: 'plain' })
-    return pieces
-}
-
 // Cuts a range where `mark` starts and ends, and says which pieces are inside `mark`.
 export const splitByMark = (range: Range, mark: Range | null): { range: Range, isMarked: boolean }[] => {
     if (!mark || mark[1] <= range[0] || mark[0] >= range[1]) return [{ range, isMarked: false }]

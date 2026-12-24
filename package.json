@@ -1,13 +1,12 @@
 {
   "name": "javascript",
   "private": true,
-  "version": "2.170.0",
+  "version": "2.172.0",
   "type": "module",
   "description": "A JavaScript simulator that plays code one step at a time, for people who have never coded",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc -b && vite build",
-    "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.lib.json && node scripts/lib-types.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
