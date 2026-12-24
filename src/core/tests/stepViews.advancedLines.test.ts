@@ -74,7 +74,7 @@ describe('the steps inside a card, for an advanced learner', () => {
         expect(sentences).toContain('An error object is created on the heap: Error: negative.')
         expect(sentences).toContain('The exception is thrown. The stack unwinds to the nearest catch.')
         expect(sentences).toContain('The exception propagates here, inside a try. Its catch runs next.')
-        expect(sentences).toContain('console.log writes negative to the console.')
+        expect(sentences).toContain('console.log writes a line to the console: negative.')
         expect(sentences).toContain('The try statement completes.')
     })
 
