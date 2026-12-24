@@ -95,6 +95,7 @@ const views = createStepViews(steps, code)
 | `src/components/learn` | The lesson screen: coach, questions, feedback, "Your turn" |
 | `src/lessons` | The lessons themselves, their questions and the learner's progress |
 | `src/voice` | The voice: recorded sentences, the model in a worker, and code turned into words |
+| `src/sim` | The simulator as a package for other sites: what they may use, in three entries |
 | `src/components/ui` | shadcn components |
 | `src/containers` | Pages |
 | `src/contexts` | `SimulatorContext`, made of three hooks in `simulator/`: the files, the run and the player. `CodeLinkContext` links the editor, the code parts and the cheat sheet. |
@@ -114,6 +115,33 @@ The words programmers use are in `src/lessons/words.ts`: a new lesson needs two 
 2. Add an entry with the same `id` to `src/configs/examples.ts`.
 
 Write the description for someone who has never coded.
+
+## Use the simulator in another site
+
+The lessons are moving to a site of their own, which installs the simulator as a package, `@websims/js-sim`. Every release on GitHub carries it as a file:
+
+```sh
+npm install https://github.com/WebSims/javascript/releases/download/v<version>/websims-js-sim-<version>.tgz
+```
+
+It has three entries:
+
+- `@websims/js-sim`: everything, with the run view (`SimulatorProvider`, `RunMode`, the player, the voice).
+- `@websims/js-sim/engine`: the engine on its own (`parseCode`, `runProgram`, `createStepViews`). It draws nothing and runs in Node too.
+- `@websims/js-sim/light`: small parts for pages that show no run. They open fast, without the engine.
+
+The site's CSS imports the theme after Tailwind, and its Vite config leaves the package as it is, so the voice finds its worker:
+
+```css
+@import 'tailwindcss';
+@import '@websims/js-sim/theme.css';
+```
+
+```ts
+optimizeDeps: { exclude: ['@websims/js-sim'] }
+```
+
+A site with recorded sentences names them with `setRecordings(names, folder)`. Only what `src/sim` exports is kept from release to release. `npm run build:lib` builds the package into `dist-lib`; `npm pack ./dist-lib` makes the file.
 
 ## Code style
 
