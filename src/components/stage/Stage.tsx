@@ -75,7 +75,8 @@ type Playhead = {
 }
 
 // The run view: the whole run on one endless canvas. A camera follows the call that is running.
-// The viewer can drag the canvas and zoom in and out; the player underneath moves through the steps.
+// The viewer can move the whole canvas and zoom in and out, but never move what is on it; the
+// player underneath moves through the steps.
 // The canvas follows the player like the picture of a video follows its playhead: every change of
 // step is a film that plays forward or backward, at the speed the player moves.
 type StageProps = {
@@ -179,6 +180,8 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     // The player jumped further than one step: the canvas shows that step at once, and only the
     // camera moves.
     const jumpRef = useRef(false)
+    // the knob was let go: the change it stood in plays on, and is heard from there
+    const releasedRef = useRef(false)
     // where the knob of the slider is held, between two steps; null when it is not held
     const seekRef = useRef<number | null>(null)
 
@@ -213,14 +216,27 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     }
 
     // What a change of step sounds like. Undone, it plays backward, like its film.
-    const playSound = (step: number, direction: 1 | -1, length: number, rate: number) => {
+    // `from`: the moment of the film it plays from, when that is not its start (or its end, backward).
+    const playSound = (step: number, direction: 1 | -1, length: number, rate: number, from?: number) => {
         const { stepViews: views, isSoundOn: isOn } = live.current
         const view = isOn ? views.at(step) : undefined
         if (!view) return
         soundRef.current ??= createSoundPlayer()
         const flight = length > 0 && view.flights.length > 0 ? TIMING.flight : 0
         const cues = getCues(view, views.at(step - 1), { flight, isLastStep: step === views.length - 1 })
-        soundRef.current.play(cues, { rate, isReversed: direction === -1, total: length })
+        soundRef.current.play(cues, { rate, isReversed: direction === -1, total: length, from })
+    }
+
+    // A soft click for a step the held knob passes slowly: higher forward, lower backward. Knob
+    // moves that pass steps faster than QUIET_GAP are silent, like any other fast scrub.
+    const tickedRef = useRef(-Infinity)
+    const tickSound = (direction: 1 | -1) => {
+        const now = performance.now()
+        const isFast = now - tickedRef.current < QUIET_GAP
+        tickedRef.current = now
+        if (isFast || !live.current.isSoundOn) return
+        soundRef.current ??= createSoundPlayer()
+        soundRef.current.tick(direction)
     }
 
     // The knob of the slider is held at `place`, like 12.4: the canvas shows the change from step
@@ -235,6 +251,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
         const step = clamp(Math.floor(at) + 1, 1, last)
         if (!head.isMoving || head.step !== step || !filmRef.current) {
             soundRef.current?.hush()
+            if (head.step !== step) tickSound(step > head.step ? 1 : -1)
             show(step, isMotionReduced() ? null : createFilm(), step)
             Object.assign(head, { step, isMoving: filmRef.current !== null, direction: 1, ahead: 0, rate: 1, at: null })
         }
@@ -320,6 +337,11 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
                 if (hasStarted && ahead === 0 && !paceRef.current.isQuiet) playSound(head.step, direction, length, rate)
                 else soundRef.current?.hush()
             }
+            // The knob was let go in the middle of this change: the rest of it is heard.
+            if (releasedRef.current) {
+                releasedRef.current = false
+                if (ahead === 0 && !hasStarted) playSound(head.step, direction, length, head.rate, head.time)
+            }
 
             const need = remaining / head.rate
             if (left < need) {
@@ -379,6 +401,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
         if (place === null) {
             if (held === null) return
             jumpRef.current = false
+            releasedRef.current = true
             targetRef.current = clamp(Math.round(held), 0, Math.max(0, live.current.stepViews.length - 1))
             // the film goes on from where the knob left it
             headRef.current.at = null
@@ -440,6 +463,8 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
+            // The viewer only looks: nothing on the canvas can be picked up and dragged away.
+            onDragStart={event => event.preventDefault()}
             className={cn(
                 'relative h-full touch-none select-none overflow-hidden bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]',
                 isHeld ? 'cursor-grabbing' : 'cursor-grab',

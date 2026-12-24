@@ -1,9 +1,9 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Flight } from '@/core/stepViews'
-import { Point, fitValue } from '@/components/stage/geometry'
+import { Point, clamp, fitValue } from '@/components/stage/geometry'
 import { TRAIL_COLORS, TYPE_LOOKS } from '@/components/stage/colors'
-import { EASING, LEAD, TIMING, useFilmParts, useStageMotion } from '@/components/stage/motion'
+import { EASING, Film, LEAD, TIMING, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import Token, { TokenText } from '@/components/stage/Token'
 import { TILE } from '@/components/stage/ValueTile'
 
@@ -19,123 +19,279 @@ export type Route = {
     path: string
 }
 
+// Every effect here is a part of the step's film: its keyframes go from how the canvas looks
+// before the step to how it looks after, and nothing moves by itself. So any moment of a step
+// can be shown, and a step played backward undoes every effect, in order.
+
+const MAX_TOKEN_LENGTH = 16
+
+// When the value leaves and how long it flies, in milliseconds of the film.
+const getFlightTimes = (land: number) => {
+    const lead = land * LEAD
+    return { lead, duration: land - lead }
+}
+
+const getRouteScale = (route: Route) => (route.from.scale + route.to.scale) / 2
+
+// The line a value takes, drawn for a moment: what it looks like says what kind of move it is.
+//   read      a laser beam goes from the memory to the code first, and the value rides it back
+//   write     a short sharp streak follows the value
+//   argument  the same streak: the value flies in an envelope (see Packet)
+//   answer    a glass tube opens along the call's line, the answer goes up inside it, and the
+//             tube drains away into the code that waited for it
+const Trail: React.FC<{ route: Route }> = ({ route }) => {
+    const rootRef = useRef<SVGSVGElement>(null)
+    const { land } = useStageMotion()
+    const { flight, path } = route
+    const color = TRAIL_COLORS[flight.kind]
+    const scale = getRouteScale(route)
+
+    useFilmParts(film => {
+        const root = rootRef.current
+        if (!root) return
+        const { lead, duration } = getFlightTimes(land)
+        const strokes = [...root.querySelectorAll<SVGPathElement>('path')]
+        if (flight.kind === 'read' || flight.kind === 'answer') {
+            // It opens from the source to the target before the value leaves.
+            const opens = flight.kind === 'read' ? lead * 1.1 : lead
+            strokes.forEach(stroke => {
+                film.add(stroke, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: opens, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' })
+                // Then it is taken back behind the value: a beam as the value rides it, a tube once the answer is in.
+                const closes = flight.kind === 'read'
+                    ? { at: lead, duration, easing: EASING.flight }
+                    : { at: land, duration: TIMING.ring, easing: 'cubic-bezier(0.5, 0, 0.75, 0)' }
+                film.add(stroke, [{ strokeDashoffset: 0 }, { strokeDashoffset: -1 }], closes)
+            })
+            film.add(root, [{ opacity: 0 }, { opacity: 1, offset: 0.02 }, { opacity: 1 }], { duration: opens })
+            return
+        }
+        // A streak as long as a fifth of the way: its head is where the value is.
+        strokes.forEach(stroke => {
+            film.add(stroke, [{ strokeDashoffset: STREAK }, { strokeDashoffset: STREAK - 1 }], { at: lead, duration, easing: EASING.flight })
+        })
+        film.add(root, [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { at: lead, duration })
+    })
+
+    const isTube = flight.kind === 'answer'
+    const isBeam = flight.kind === 'read'
+    const dash = isTube || isBeam ? '1 1' : `${STREAK} 3`
+    // the layers of the line, from below to on top
+    const strokes = isTube
+        ? [
+            { width: 9, color, opacity: 0.6 },
+            { width: 7.4, color: '#ffffff', opacity: 0.92 },
+            { width: 7.4, color, opacity: 0.13 },
+            { width: 1, color: '#ffffff', opacity: 1 },
+        ]
+        : isBeam
+            ? [
+                { width: 6, color, opacity: 0.18 },
+                { width: 1.6, color, opacity: 1 },
+                { width: 0.6, color: '#ffffff', opacity: 0.95 },
+            ]
+            : [
+                { width: 4, color, opacity: 0.2 },
+                { width: 1.4, color, opacity: 0.95 },
+            ]
+
+    return (
+        <svg ref={rootRef} aria-hidden='true' className='pointer-events-none absolute left-0 top-0 overflow-visible opacity-0' width='1' height='1'>
+            {strokes.map((stroke, position) => (
+                <path
+                    key={position}
+                    d={path}
+                    pathLength={1}
+                    fill='none'
+                    stroke={stroke.color}
+                    strokeOpacity={stroke.opacity}
+                    strokeWidth={stroke.width * scale}
+                    strokeLinecap={isTube ? 'round' : 'butt'}
+                    strokeDasharray={dash}
+                    strokeDashoffset={isTube || isBeam ? 1 : STREAK}
+                    // the line keeps its width as the canvas zooms, so it stays sharp
+                    shapeRendering='geometricPrecision'
+                />
+            ))}
+        </svg>
+    )
+}
+
+// how much of the way the streak behind a value covers
+const STREAK = 0.2
+
+// The paper an argument flies in. It is a window envelope: the value shows through it.
+const Envelope: React.FC = () => (
+    <svg aria-hidden='true' className='absolute -left-[0.45em] -top-[0.38em] h-[calc(100%+0.76em)] w-[calc(100%+0.9em)] overflow-visible' viewBox='0 0 100 60' preserveAspectRatio='none'>
+        <rect x='0.5' y='0.5' width='99' height='59' rx='4' fill='#fffdf7' stroke='#94a3b8' strokeWidth='1' vectorEffect='non-scaling-stroke' />
+        <path data-flap='' d='M 1 1 L 50 26 L 99 1' fill='#f8f4ea' stroke='#94a3b8' strokeWidth='1' strokeLinejoin='round' vectorEffect='non-scaling-stroke' style={{ transformOrigin: '50% 0%', transformBox: 'view-box' }} />
+    </svg>
+)
+
 type PacketProps = {
     route: Route
     fontSize: number
 }
 
-const MAX_TOKEN_LENGTH = 16
-// Echoes of the value follow it, each a little later and fainter, so the eye can tell which way it goes.
-const ECHOES = [{ delay: 0.07, opacity: 0.3 }, { delay: 0.14, opacity: 0.14 }]
-
 // A value on the move: a copy of it pops out of the place it was, flies over, and drops in where
-// it is needed. What it left behind stays where it was. Nothing is drawn between the two places:
-// the value itself shows the way. Between two cards it also grows or shrinks to the size of the
-// card it lands on.
+// it is needed. What it left behind stays where it was. It moves like a small object: it leans
+// into its flight, stretches as it leaves and squashes as it lands. Between two cards it also
+// grows or shrinks to the size of the card it lands on.
 export const Packet: React.FC<PacketProps> = ({ route, fontSize }) => {
     const rootRef = useRef<HTMLDivElement>(null)
+    const carrierRef = useRef<HTMLDivElement>(null)
+    const bodyRef = useRef<HTMLDivElement>(null)
+    const envelopeRef = useRef<HTMLDivElement>(null)
     const { land } = useStageMotion()
     const { flight, path, from, to } = route
+    const isSent = flight.kind === 'argument'
 
     useFilmParts(film => {
-        const root = rootRef.current
-        if (!root) return
-        const lead = land * LEAD
-        const duration = land - lead
-        const peak = Math.max(from.scale, to.scale) * 1.22
+        const { lead, duration } = getFlightTimes(land)
+        const peak = Math.max(from.scale, to.scale) * 1.2
+        // it leans the way it goes, a little
+        const lean = clamp((to.x - from.x) / (120 * Math.max(from.scale, to.scale)), -1, 1) * 9
+        const look = (scale: number, x: number, y: number, turn = 0) => `rotate(${turn}deg) scale(${scale * x}, ${scale * y})`
 
-        root.querySelectorAll<HTMLElement>('[data-carrier]').forEach(carrier => {
-            const echo = ECHOES[Number(carrier.dataset.carrier) - 1]
-            const at = lead + (echo ? echo.delay * duration : 0)
-            const opacity = echo ? echo.opacity : 1
-            film.add(carrier, [{ offsetDistance: '0%' }, { offsetDistance: '100%' }], { at, duration, easing: EASING.flight })
-            film.add(
-                carrier.firstElementChild,
-                [
-                    // it pops out of its source, is biggest when it is highest, and settles into its target
-                    { transform: `scale(${from.scale * 0.72})`, opacity: 0 },
-                    { transform: `scale(${from.scale * 1.1})`, opacity, offset: 0.14 },
-                    { transform: `scale(${peak})`, opacity, offset: 0.5 },
-                    { transform: `scale(${to.scale})`, opacity },
-                ],
-                { at, duration, easing: 'ease-in-out' },
-            )
-        })
-        // Once it has dropped in, the target shows the value and the copy is gone.
-        film.add(root, [{ opacity: 1 }, { opacity: 0 }], { at: land, duration: 80 })
+        film.add(carrierRef.current, [{ offsetDistance: '0%' }, { offsetDistance: '100%' }], { at: lead, duration, easing: EASING.flight })
+        film.add(
+            bodyRef.current,
+            [
+                { transform: look(from.scale * 0.7, 1, 1), opacity: 0 },
+                // it jumps out: stretched upward, already leaning
+                { transform: look(from.scale * 1.08, 0.9, 1.12, lean), opacity: 1, offset: 0.14 },
+                { transform: look(peak, 1, 1, lean * 0.6), opacity: 1, offset: 0.5 },
+                // it falls in: stretched again, upright
+                { transform: look(to.scale * 1.04, 0.92, 1.1), opacity: 1, offset: 0.9 },
+                { transform: look(to.scale, 1, 1), opacity: 1 },
+            ],
+            { at: lead, duration, easing: 'ease-in-out' },
+        )
+        // It hits its place: squashed flat for a moment, then itself again, and gone. The place shows the value.
+        film.add(
+            bodyRef.current?.firstElementChild,
+            [{ transform: 'scale(1, 1)' }, { transform: 'scale(1.16, 0.84)', offset: 0.35 }, { transform: 'scale(0.97, 1.03)', offset: 0.75 }, { transform: 'scale(1, 1)' }],
+            { at: land, duration: TIMING.impact, easing: 'ease-out' },
+        )
+        film.add(rootRef.current, [{ opacity: 1 }, { opacity: 0 }], { at: land + TIMING.impact * 0.5, duration: TIMING.impact * 0.5 })
+        if (isSent) addEnvelope(film, envelopeRef.current, land)
     })
 
     const text = fitValue(flight, MAX_TOKEN_LENGTH)
 
     return (
-        <div ref={rootRef} aria-hidden='true' className='pointer-events-none absolute left-0 top-0'>
-            {/* echoes first, so the value itself is drawn over them */}
-            {[...ECHOES.map((_, position) => position + 1).reverse(), 0].map(position => (
-                <div
-                    key={position}
-                    data-carrier={position}
-                    className='absolute left-0 top-0'
-                    style={{ offsetPath: `path('${path}')`, offsetRotate: '0deg', offsetDistance: '0%' }}
-                >
-                    <div className='opacity-0'>
-                        <Token
-                            value={flight}
-                            isNow={position === 0}
-                            className={cn(
-                                'absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2',
-                                TILE,
-                                position === 0 ? 'shadow-[0_10px_24px_-6px_rgb(15_23_42/0.45)]' : 'blur-[1.5px]',
-                            )}
-                            style={{ fontSize }}
-                        >
+        <>
+            <Trail route={route} />
+            <div ref={rootRef} aria-hidden='true' className='pointer-events-none absolute left-0 top-0'>
+            <div ref={carrierRef} className='absolute left-0 top-0' style={{ offsetPath: `path('${path}')`, offsetRotate: '0deg', offsetDistance: '0%' }}>
+                <div ref={bodyRef} className='opacity-0'>
+                    <div className='absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2' style={{ fontSize }}>
+                        {isSent && (
+                            <div ref={envelopeRef} className='absolute inset-0 drop-shadow-[0_4px_6px_rgb(15_23_42/0.25)]'>
+                                <Envelope />
+                            </div>
+                        )}
+                        <Token value={flight} isNow className={cn('relative', TILE, !isSent && 'shadow-[0_6px_12px_-4px_rgb(15_23_42/0.45)]')}>
                             <TokenText value={flight} text={text} />
                         </Token>
                     </div>
                 </div>
-            ))}
-        </div>
+            </div>
+            </div>
+        </>
     )
 }
 
-const PULSE_PAD = 5
+// The envelope opens just before it arrives: its flap folds up, and the paper falls away from
+// the value, which drops in on its own.
+const addEnvelope = (film: Film, envelope: HTMLDivElement | null, land: number) => {
+    if (!envelope) return
+    const opens = land - TIMING.open
+    film.add(envelope.querySelector('[data-flap]'), [{ transform: 'scaleY(1)' }, { transform: 'scaleY(-1)' }], { at: opens, duration: TIMING.open * 0.7, easing: 'ease-in-out' })
+    film.add(
+        envelope,
+        [{ transform: 'translateY(0) scale(1)', opacity: 1 }, { transform: 'translateY(0.25em) scale(0.92)', opacity: 1, offset: 0.4 }, { transform: 'translateY(0.9em) scale(0.8)', opacity: 0 }],
+        { at: opens + TIMING.open * 0.5, duration: TIMING.open, easing: 'ease-in' },
+    )
+}
+
+const PULSE_PAD = 4
 
 // A ring has the shape of the value it answers: round ends around a pill.
-const toPulseStyle = (spot: Spot, color: string, isRound: boolean): React.CSSProperties => ({
+const toRingStyle = (spot: Spot, color: string, isRound: boolean, width: number): React.CSSProperties => ({
     left: spot.x - spot.width / 2 - PULSE_PAD * spot.scale,
     top: spot.y - spot.height / 2 - PULSE_PAD * spot.scale,
     width: spot.width + 2 * PULSE_PAD * spot.scale,
     height: spot.height + 2 * PULSE_PAD * spot.scale,
-    borderRadius: isRound ? spot.height / 2 + PULSE_PAD * spot.scale : 10 * spot.scale,
-    borderWidth: 2.5 * spot.scale,
+    borderRadius: isRound ? spot.height / 2 + PULSE_PAD * spot.scale : 8 * spot.scale,
+    borderWidth: width * spot.scale,
     borderColor: color,
 })
 
-// The two ends of a flight answer it: a ring leaves the source when it lets the value go, and
-// a ring leaves the target when the value drops in. They last a moment and leave nothing behind.
+// Short lines that fly out of a landing, all around it.
+const SPARKS = 8
+
+// The two ends of a flight answer it. The source gives a small ring when it lets the value go.
+// The target takes the hit: a sharp shockwave goes out from it, a fainter one after it, and
+// sparks fly out all around. They last a moment and leave nothing behind.
 export const Pulses: React.FC<{ route: Route }> = ({ route }) => {
     const sendRef = useRef<HTMLDivElement>(null)
-    const catchRef = useRef<HTMLDivElement>(null)
+    const waveRef = useRef<HTMLDivElement>(null)
+    const echoRef = useRef<HTMLDivElement>(null)
+    const sparksRef = useRef<HTMLDivElement>(null)
     const { land } = useStageMotion()
+    const { to } = route
     const color = TRAIL_COLORS[route.flight.kind]
     const isRound = TYPE_LOOKS[route.flight.type].shape === 'pill'
+    // how far the sparks start from the middle, and how far they get
+    const reach = Math.max(to.width, to.height) / 2 + 3 * to.scale
+    const spread = 16 * to.scale
 
     useFilmParts(film => {
+        const { lead } = getFlightTimes(land)
         film.add(
             sendRef.current,
-            [{ transform: 'scale(1)', opacity: 0 }, { transform: 'scale(1)', opacity: 0.9, offset: 0.2 }, { transform: 'scale(1.5)', opacity: 0 }],
-            { duration: Math.max(260, land * 0.7), easing: 'ease-out' },
+            [{ transform: 'scale(1)', opacity: 0 }, { transform: 'scale(1)', opacity: 0.8, offset: 0.15 }, { transform: 'scale(1.35)', opacity: 0 }],
+            { at: Math.max(0, lead - 40), duration: TIMING.ring * 0.8, easing: 'ease-out' },
         )
-        film.add(
-            catchRef.current,
-            [{ transform: 'scale(1.06)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 0.95, offset: 0.08 }, { transform: 'scale(1.6)', opacity: 0 }],
-            { at: land, duration: TIMING.ring, easing: 'ease-out' },
+        const wave = (element: HTMLElement | null, delay: number, grow: number, opacity: number) => film.add(
+            element,
+            [{ transform: 'scale(1)', opacity: 0 }, { transform: 'scale(1.02)', opacity, offset: 0.06 }, { transform: `scale(${grow})`, opacity: 0 }],
+            { at: land + delay, duration: TIMING.shock, easing: 'cubic-bezier(0.1, 0.7, 0.3, 1)' },
         )
+        wave(waveRef.current, 0, 1.75, 1)
+        wave(echoRef.current, 50, 2.2, 0.45)
+        sparksRef.current?.querySelectorAll<HTMLElement>('[data-spark]').forEach(spark => {
+            const turn = Number(spark.dataset.spark)
+            film.add(
+                spark,
+                [
+                    { transform: `rotate(${turn}deg) translateX(${reach}px) scaleX(1)`, opacity: 0 },
+                    { transform: `rotate(${turn}deg) translateX(${reach + spread * 0.2}px) scaleX(1)`, opacity: 1, offset: 0.1 },
+                    { transform: `rotate(${turn}deg) translateX(${reach + spread}px) scaleX(0.1)`, opacity: 0 },
+                ],
+                { at: land, duration: TIMING.shock * 0.8, easing: 'cubic-bezier(0.15, 0.8, 0.3, 1)' },
+            )
+        })
     })
+
+    // the sparks go out at even turns, starting a little off the straight lines
+    const turns = Array.from({ length: SPARKS }, (_, position) => 360 / SPARKS * position + 22.5)
 
     return (
         <div aria-hidden='true' className='pointer-events-none absolute left-0 top-0'>
-            <div ref={sendRef} className='absolute border-solid opacity-0' style={toPulseStyle(route.from, color, isRound)} />
-            <div ref={catchRef} className='absolute border-solid opacity-0' style={toPulseStyle(route.to, color, isRound)} />
+            <div ref={sendRef} className='absolute border-solid opacity-0' style={toRingStyle(route.from, color, isRound, 1.5)} />
+            <div ref={waveRef} className='absolute border-solid opacity-0' style={toRingStyle(to, color, isRound, 1.5)} />
+            <div ref={echoRef} className='absolute border-solid opacity-0' style={toRingStyle(to, color, isRound, 1)} />
+            <div ref={sparksRef} className='absolute' style={{ left: to.x, top: to.y }}>
+                {turns.map(turn => (
+                    <div
+                        key={turn}
+                        data-spark={turn}
+                        className='absolute left-0 top-0 origin-left opacity-0'
+                        style={{ width: 7 * to.scale, height: 1.5 * to.scale, marginTop: -0.75 * to.scale, background: color, borderRadius: 1 }}
+                    />
+                ))}
+            </div>
         </div>
     )
 }
