@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.176.1 (2026-12-24)
+
+The seekbar names a step in beginner words too: "Line Done" in place of "Statement Executed". Advanced keeps the JavaScript names.
+
+### Fixes
+
+- **player:** name the steps in the words of the chosen level (3fe5512)
+
 ## 2.176.0 (2026-12-24)
 
 The step sentences no longer read the code out: they say what happens. Beginner keeps plain words (memory, card, gives back). Advanced uses the words of JavaScript (scope, call stack, heap, hoisting, closure, evaluates to), and the stage names the main card Global, memory Scope and objects Heap.
