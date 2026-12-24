@@ -53,7 +53,7 @@ try {
     })
 
     it('keeps the loop variable in the loop in every round', () => {
-        const rounds = views.filter(view => view.sentence.startsWith('i++ adds 1'))
+        const rounds = views.filter(view => view.sentence.startsWith('The ++ adds 1 to i'))
         expect(rounds).toHaveLength(2)
         for (const view of rounds) expect(memoryOf(view)).toEqual(['total', 'i (hidden: for loop)', 'i [for loop]'])
         // each round has a fresh copy of the loop's memory

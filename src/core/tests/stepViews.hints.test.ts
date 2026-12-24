@@ -89,7 +89,7 @@ describe('one = where a test is meant', () => {
     it('does not warn when a value is fetched in the test on purpose', () => {
         const sentences = sentencesOf('const list = [1]\nlet item\nwhile (item = list.pop()) {\n  console.log(item)\n}\nif (item === undefined) {}\n')
         expect(sentences.join(' ')).not.toContain('Careful')
-        expect(sentences).toContain('Next: check the if. Is item === undefined?')
+        expect(sentences).toContain('Next: check the if. Is its test true or false?')
     })
 })
 
@@ -132,7 +132,7 @@ describe('an operator between two types', () => {
     it('says nothing more where a text is joined on purpose', () => {
         expect(sentencesOf('const a = "Total: " + 5')).toContain('"Total: " + 5 is "Total: 5".')
         expect(first('const a = "a" + "b"')).toBe('"a" + "b" is "ab".')
-        expect(sentencesOf('let line = "n = "\nline += 4\n')).toContain('line += 4 means line = line + 4. "n = " + 4 is "n = 4", so line now holds "n = 4".')
+        expect(sentencesOf('let line = "n = "\nline += 4\n')).toContain('+= changes line using the right side. "n = " + 4 is "n = 4", so line now holds "n = 4".')
     })
 
     it('says why a sum is NaN', () => {
@@ -269,7 +269,7 @@ describe('a function that builds an object, called without new', () => {
 describe('a return alone on its line', () => {
     it('warns that the line under it never runs', () => {
         const sentences = sentencesOf('function total(a, b) {\n  return\n    a + b\n}\nconst t = total(1, 2)\n')
-        expect(sentences).toContain('Careful: return is alone on its line, so it gives back nothing. a + b never runs.')
+        expect(sentences).toContain('Careful: return is alone on its line, so it gives back nothing. The line under it never runs.')
     })
 
     it('says nothing new for a return that ends a function early', () => {
@@ -282,7 +282,7 @@ describe('a return alone on its line', () => {
 describe('a case without a break', () => {
     it('says that the code runs on into the next case', () => {
         const sentences = sentencesOf('const day = 2\nswitch (day) {\n  case 2:\n    console.log("two")\n  case 3:\n    console.log("three")\n    break\n  default:\n    console.log("other")\n}\n')
-        expect(sentences).toContain('No break ends case 2, so the code runs on into case 3. Next: run console.log("three").')
+        expect(sentences).toContain('No break ends case 2, so the code runs on into case 3. Next: print a line on the screen.')
         expect(sentences.join(' ')).not.toContain('into default')
     })
 
@@ -298,7 +298,7 @@ describe('a case without a break', () => {
 
     it('says nothing new when the case that has no break did not run', () => {
         const sentences = sentencesOf('switch (2) {\n  case 1:\n    console.log("one")\n  case 2:\n    console.log("two")\n}\n')
-        expect(sentences).toContain('Next: run console.log("two").')
+        expect(sentences).toContain('Next: print a line on the screen.')
     })
 })
 
@@ -533,7 +533,7 @@ describe('a value that is missing where the code reads it', () => {
         const sentences = sentencesOf('let total\ntotal += 5\nlet text\ntext += "a"\nlet count\ncount++\n')
         expect(sentences).toContain('undefined + 5 is NaN: total has no value yet. Give it one to start from, like total = 0. total now holds NaN.')
         expect(sentences).toContain('undefined + "a" is "undefineda": text has no value yet. Give it one to start from, like text = "". text now holds "undefineda".')
-        expect(sentences).toContain('count++ adds 1 to count. count now holds NaN. count had no value yet. Give it one to start from, like count = 0.')
+        expect(sentences).toContain('The ++ adds 1 to count. count now holds NaN. count had no value yet. Give it one to start from, like count = 0.')
     })
 
     it('says that a text is not found among numbers, and a number not among texts', () => {
@@ -725,7 +725,7 @@ describe('a loop with a mistake in it', () => {
 
     it('offers return for the last line of a function that has none', () => {
         const sentences = sentencesOf('function add(a, b) {\n  a + b\n}\nadd(2, 3)\n')
-        expect(sentences).toContain('2 + 3 is 5. Careful: nothing keeps this answer. To give it back, write return a + b.')
+        expect(sentences).toContain('2 + 3 is 5. Careful: nothing keeps this answer. To give it back, put return in front of it.')
     })
 
     it('takes a line that only tries a thing out for no mistake', () => {

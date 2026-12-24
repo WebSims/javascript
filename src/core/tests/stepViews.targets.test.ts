@@ -28,8 +28,8 @@ describe('the variable a line puts its value in', () => {
     })
 
     it('is marked for an assignment and for a ++ on a line of its own', () => {
-        expect(at(views, 'Next: run total = total + apples')).toEqual(['0:total'])
-        expect(at(views, 'total++ adds 1')).toEqual(['0:total'])
+        expect(at(views, 'Next: total gets a new value')).toEqual(['0:total'])
+        expect(at(views, 'The ++ adds 1')).toEqual(['0:total'])
     })
 
     it('is not marked for a line that writes no variable', () => {
@@ -38,7 +38,7 @@ describe('the variable a line puts its value in', () => {
 
     it('stays marked on the card that waits for a call', () => {
         const calls = targetsOf('function double(n) {\n  const twice = n * 2\n  return twice\n}\nconst jam = double(5)\n')
-        expect(at(calls, 'Next: put the value of n * 2 in twice')).toEqual(['0:jam', '1:twice'])
+        expect(at(calls, 'Next: work out the right side of the =, then put the answer in twice')).toEqual(['0:jam', '1:twice'])
     })
 
     it('is every name a line takes out of an object or an array', () => {

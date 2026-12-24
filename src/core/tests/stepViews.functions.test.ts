@@ -81,20 +81,20 @@ describe('a call written as an input of another call', () => {
 describe('a function that is made where it is used', () => {
     it('says that its code does not run yet', () => {
         const sentences = sentencesOf('const triple = (n) => n * 3\n')
-        expect(sentences).toContain('Next: put the function (n) => n * 3 in triple.')
+        expect(sentences).toContain('Next: put a new function in triple.')
         expect(sentences).toContain('A new function is made: (n) => n * 3. Its code does not run yet.')
         expect(sentences).toContain('triple now holds a function.')
     })
 
     it('does not say "the function function"', () => {
         const sentences = sentencesOf('const hi = function () { return 1 }\n')
-        expect(sentences).toContain('Next: put function () { return 1 } in hi.')
+        expect(sentences).toContain('Next: put a new function in hi.')
         expect(sentences).toContain('A new function is made: function () { return 1 }. Its code does not run yet.')
     })
 
     it('does not quote a long function', () => {
         const sentences = sentencesOf('const greet = function (who) {\n  console.log("Hello there, " + who + ", how are you today?")\n}\n')
-        expect(sentences).toContain('Next: put this function in greet.')
+        expect(sentences).toContain('Next: put a new function in greet.')
         expect(sentences).toContain('This function is made. Its code does not run yet.')
     })
 

@@ -161,18 +161,18 @@ describe('a value too long to write out', () => {
 
     it('says a text that grows long by its length, not three times over', () => {
         const sentences = sentencesOf('let out = ""\nfor (let row = 1; row <= 3; row++) {\n  out += "*".repeat(row * 14) + "!"\n}\n')
-        expect(sentences).toContain('"" + "**************!" is "**************!", so out now holds "**************!".')
-        expect(sentences).toContain('This line adds "*".repeat(row * 14) + "!" to the end of out. out now has 87 letters.')
+        expect(sentences).toContain('+= changes out using the right side. "" + "**************!" is "**************!", so out now holds "**************!".')
+        expect(sentences).toContain('This line adds the right side to the end of out. out now has 87 letters.')
         const joined = sentencesOf('const line = "The quick brown fox jumps over the lazy dog and keeps running"\nconst both = line + " " + line\nconst short = "a" + "b"\n')
         expect(joined).toContain('line + " " joins the two: a text of 62 letters.')
         expect(joined).toContain('line + " " + line joins the two: a text of 123 letters.')
         expect(joined).toContain('"a" + "b" is "ab".')
     })
 
-    it('does not read out a very long line', () => {
+    it('does not read out a line of code, long or short', () => {
         const sentences = sentencesOf('console.log((0.1).toFixed(20).length, (1.005).toFixed(2), (25).toString().padStart(5, "0"), Number("1,000"), Number(""), Number(" "))\nconsole.log("a line of code that is long but not too long to say", 1 + 1)\n')
-        expect(sentences).toContain('Next: run this line.')
-        expect(sentences).toContain('Next: run console.log("a line of code that is long but not too long to say", 1 + 1).')
+        expect(sentences.filter(sentence => sentence === 'Next: print a line on the screen. What it shows is worked out first.')).toHaveLength(2)
+        expect(sentences.some(sentence => sentence.includes('console.log('))).toBe(false)
     })
 
     it('prints a long text whole, and says how it starts', () => {
