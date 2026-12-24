@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { StepView, createStepViews } from '@/core/stepViews'
-import { getCallAt, getStepOut, getStepOver } from '@/core/runTree'
+import { getCallAt, getNextStatement, getStepOut, getStepOver } from '@/core/runTree'
 import { runEngine } from '@/core/tests/run'
 
 const FIBONACCI = `function fib(n) {
@@ -130,5 +130,44 @@ describe('skipping calls in the player', () => {
         const b = [...failed.tree.calls.values()].find(call => call.title === 'b()')
         expect(failed.at(getStepOut(failed, a?.firstStep ?? 0))?.sentence).toBe('The error ends a() and goes back to b().')
         expect(getStepOver(failed, (b?.firstStep ?? 0) - 1)).toBe((b?.lastStep ?? 0) + 1)
+    })
+})
+
+describe('going a statement at a time in the player', () => {
+    const last = steps.length - 1
+    const depthAt = (index: number) => views[index].layers.length
+    const startsStatement = (index: number) => steps[index].type === 'executing'
+
+    it('steps in to the next statement that starts, inside a call too', () => {
+        steps.forEach((_, index) => {
+            const next = getNextStatement(run, steps, index)
+            expect(next).toBeGreaterThanOrEqual(Math.min(index + 1, last))
+            if (next < last) expect(startsStatement(next)).toBe(true)
+            for (let between = index + 1; between < next; between++) expect(startsStatement(between)).toBe(false)
+        })
+    })
+
+    it('goes into the call that the code makes', () => {
+        const fib4 = callOf('fib(4)')
+        const call = steps.findIndex((_, index) => index > 0 && startsStatement(index) && depthAt(index) === 2)
+        const before = steps.map((_, index) => index).filter(index => index < call && startsStatement(index)).pop() ?? 0
+        expect(fib4).toBeDefined()
+        expect(getNextStatement(run, steps, before)).toBe(call)
+    })
+
+    it('steps over a call: the next statement is one of this call or of its caller', () => {
+        steps.forEach((_, index) => {
+            const next = getNextStatement(run, steps, index, true)
+            expect(next).toBeGreaterThan(Math.min(index, last - 1))
+            if (next < last) {
+                expect(startsStatement(next)).toBe(true)
+                expect(depthAt(next)).toBeLessThanOrEqual(depthAt(index))
+            }
+        })
+    })
+
+    it('stays on the last step at the end', () => {
+        expect(getNextStatement(run, steps, last)).toBe(last)
+        expect(getNextStatement(run, steps, last, true)).toBe(last)
     })
 })

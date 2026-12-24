@@ -17,6 +17,8 @@ export const TIMING = {
     camera: 620,
     // memory that stays alive when its call is over: it comes forward while the card steps back
     keep: 700,
+    // the camera alone, when the player jumps further than one step: nothing else plays
+    jump: 300,
 }
 
 export const EASING = {

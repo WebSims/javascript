@@ -4,6 +4,7 @@ import { XIcon, BookOpenIcon, GraduationCapIcon, SquarePenIcon } from 'lucide-re
 import { Button } from '@/components/ui/button'
 import { getExampleById, getExampleGroups } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
+import LevelSwitch from '@/layouts/components/LevelSwitch'
 
 const EXAMPLE_GROUPS = getExampleGroups()
 // the example a newcomer is pointed to, as in the menu of wide screens
@@ -176,6 +177,11 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                                 <span className={PLACE_NOTE}>Short lessons for beginners</span>
                             </span>
                         </button>
+                    </div>
+
+                    {/* The level of the words, beginner or advanced */}
+                    <div className="flex-none border-b border-border p-4 [@media(max-height:480px)]:py-2">
+                        <LevelSwitch look="wide" />
                     </div>
 
                     {/* The examples scroll on their own */}
