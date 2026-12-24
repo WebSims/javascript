@@ -243,7 +243,7 @@ describe('a sum of decimals', () => {
 describe('a write that does nothing', () => {
     it('says that a text cannot be changed', () => {
         const sentences = sentencesOf('let word = "cat"\nword[0] = "b"\n')
-        expect(sentences).toContain('Nothing changes: a text cannot be changed, so JavaScript skips word[0] = "b".')
+        expect(sentences).toContain('Nothing changes: a text cannot be changed, so JavaScript skips the change to word[0].')
     })
 })
 
@@ -687,12 +687,12 @@ describe('code that waits, written so that nothing waits', () => {
 describe('an arrow where greater or equal is meant', () => {
     it('says that => makes a function, which counts as true', () => {
         const sentences = sentencesOf('const age = 12\nif (age => 18) {\n  console.log("adult")\n}\n')
-        expect(sentences).toContain('A new function is made: age => 18. Its code does not run yet. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: age >= 18. Run the code inside the if.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: age >= 18. Run the code inside the if.')
     })
 
     it('says so for the test of a loop too', () => {
         const sentences = sentencesOf('for (let i = 5; i => 0; i--) {\n  break\n}\n')
-        expect(sentences).toContain('A new function is made: i => 0. Its code does not run yet. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: i >= 0. Round 1 starts.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it. Careful: => makes a function, and a function counts as true. Greater or equal is written >=: i >= 0. Round 1 starts.')
     })
 
     it('leaves a function that a test calls alone', () => {

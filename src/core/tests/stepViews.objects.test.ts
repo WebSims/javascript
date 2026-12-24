@@ -59,7 +59,7 @@ describe('step views of getters and setters', () => {
         expect(sentences).toContain('set size(5) gets its own memory: value = 5.')
         const closed = findView('The set size(5) card is finished. A setter gives no answer back.')
         expect(closed.layers[0].line).toBe('object.size = 5')
-        expect(sentences).toContain('Back in the main program: the setter size did the work for rect.size = 5.')
+        expect(sentences).toContain('Back in the main program: the setter size did the work of changing rect.size.')
     })
 
     it('flies the new value from the assignment into the setter', () => {
@@ -159,7 +159,7 @@ describe('step views of frozen objects, symbols, maps and sets', () => {
         const code = 'const point = Object.freeze({ x: 1 })\npoint.x = 2'
         const all = sentencesOf(code)
         expect(all).toContain('Object.freeze({ x: 1 }) freezes the object: from now on its properties cannot change.')
-        expect(all).toContain('Nothing changes: the object is frozen, so JavaScript skips point.x = 2.')
+        expect(all).toContain('Nothing changes: the object is frozen, so JavaScript skips the change to point.x.')
         const [object] = lastOf(code).objects
         expect(object.locked).toBe('frozen')
         expect(object.entries).toMatchObject([{ key: 'x', text: '1', isReadonly: true }])
@@ -168,7 +168,7 @@ describe('step views of frozen objects, symbols, maps and sets', () => {
     it('says that a write to a read-only property changes nothing', () => {
         const code = 'const user = {}\nObject.defineProperty(user, "id", { value: 7 })\nuser.id = 8'
         const all = sentencesOf(code)
-        expect(all).toContain('Nothing changes: this property cannot be changed, so JavaScript skips user.id = 8.')
+        expect(all).toContain('Nothing changes: this property cannot be changed, so JavaScript skips the change to user.id.')
     })
 
     it('still says that a property now holds a value when the write works', () => {

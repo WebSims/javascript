@@ -127,13 +127,13 @@ describe('long code around a promise', () => {
     it('is not quoted', () => {
         const sentences = sentencesOf(code)
         expect(sentences).toContain('Next: give back a new Promise.')
-        expect(sentences).toContain('This function is made. Its code does not run yet.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it.')
         expect(sentences).toContain('new Promise made a promise. It is fulfilled already, with "user 1".')
     })
 
-    it('is quoted when it is short', () => {
+    it('says the made function without its code, and quotes short code around a promise', () => {
         const sentences = sentencesOf('const double = n => n * 2\nconst p = new Promise(() => {})\nfunction two() {\n  return 1 + 1\n}\ntwo()')
-        expect(sentences).toContain('A new function is made: n => n * 2. Its code does not run yet.')
+        expect(sentences).toContain('A new function is made. Its code runs only when something calls it.')
         expect(sentences).toContain('new Promise(() => {}) is a new promise. It is pending: it has no value yet. Careful: the function takes no input to call, so nothing can ever give this promise a value.')
         expect(sentences).toContain('Next: give back 1 + 1.')
     })

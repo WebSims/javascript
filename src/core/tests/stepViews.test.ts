@@ -544,7 +544,7 @@ describe('step views of a tagged template', () => {
         expect(viewsOf('function tag(texts) {\n  return texts[0]\n}\nconsole.log(tag`Hi`)').map(view => view.sentence)).toContain('Get ready to call tag with the pieces of the text.')
         expect(sentences).toContain('Call tag(array, "Ana"). The main program pauses here and waits for the answer.')
         expect(sentences).toContain('tag(array, "Ana") gets its own memory: texts = ["Hi ", ""] and value = "Ana".')
-        expect(sentences).toContain('Back in the main program: tag`Hi ${"Ana"}` is replaced by its answer, "Hi Ana".')
+        expect(sentences).toContain('Back in the main program: the call to tag is replaced by its answer, "Hi Ana".')
     })
 
     it('keeps the pieces of a built-in tag off the stage', () => {

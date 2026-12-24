@@ -83,7 +83,7 @@ describe('the right side of && || and ??', () => {
         expect(steps[left].sentence).toBe('u is null. That counts as false, so the && skips the right side.')
         expect(steps[left].skipped).toEqual(['u.name'])
         // until the && has its answer
-        expect(steps[left + 1].sentence).toBe('null && u.name is null.')
+        expect(steps[left + 1].sentence).toBe('The && gives null, from its left side.')
         expect(steps[left + 1].skipped).toEqual([])
     })
 
