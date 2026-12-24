@@ -117,7 +117,6 @@ const getEnds = ({ place, size, callerPlace, callerSize, isBack, isCallerBack }:
         to: { x: place.x + (size.width / 2) * place.scale, y: place.y + stepBack(0, size.height, isBack) * place.scale },
         // the edge of the band behind the line of code the call is written on
         top: site && !site.isOffPage ? onCaller(site.x, site.y + row / 2 - 1).y : null,
-        span: site && !site.isOffPage ? site.width * callerPlace.scale * (isCallerBack ? CARD.stepBack : 1) : 0,
     }
 }
 
@@ -427,11 +426,6 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             )
             const stem = scene.querySelector(`[data-call-stem="${id}"]`)
             film.add(stem, [{ transform: `translateX(${before.from.x - line.from.x}px)` }, { transform: 'translateX(0px)' }], timing)
-            film.add(
-                stem?.querySelector('[data-call-foot]'),
-                [{ transform: `scaleX(${before.span / Math.max(line.span, 1)})` }, { transform: 'scaleX(1)' }],
-                timing,
-            )
         }
 
         const routes: Route[] = []
@@ -562,7 +556,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const { id, parentId, place, callerPlace } = pair
         const call = tree.calls.get(id)
         if (!call) return []
-        const { from, to, top, span } = getEnds(pair, sites.get(id), metrics.line)
+        const { from, to, top } = getEnds(pair, sites.get(id), metrics.line)
         const card = cards.get(id)
         const hasTab = !!card?.caller
         const isNew = !!start && start.index < call.firstStep
@@ -577,7 +571,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             color: isOverAt(id, view) ? OVER_COLOR.backgroundColor : colors(call.scopeIndex).backgroundColor,
             width: CALL_LINE_WIDTH * place.scale,
             isOver: isOverAt(id, view),
-            stem: top !== null && cards.has(parentId) ? { top, span, scale: callerPlace.scale } : null,
+            stem: top !== null && cards.has(parentId) ? { top, scale: callerPlace.scale } : null,
             was: start && active.has(id) && (isNew || hadTab !== hasTab) ? { isNew, hadTab } : null,
         }]
     })

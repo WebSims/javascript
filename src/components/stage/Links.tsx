@@ -25,8 +25,6 @@ export type CallLine = {
     stem: {
         // just under the call, on the canvas
         top: number
-        // how wide the call is written
-        span: number
         // how big the caller's card is drawn
         scale: number
     } | null
@@ -123,24 +121,20 @@ const Stem: React.FC<{ line: CallLine, stem: NonNullable<CallLine['stem']> }> = 
         // Seen from far away, the far look covers the card, and this with it.
         <g data-call-stem={line.id} style={{ opacity: `calc(1 - (${FAR_LOOK.from} - var(--zoom, 1) * ${stem.scale}) * ${FAR_LOOK.rise})` }}>
             <g ref={partsRef}>
-                <g opacity={getOpacity(line)} fill='none' stroke={color} strokeWidth={width} strokeLinecap='round'>
-                    {/* It runs over the code under the call, and lets that code show through. */}
-                    <path d={`M ${from.x} ${stem.top} L ${from.x} ${from.y}`} opacity={0.6} className='mix-blend-multiply' />
-                    <path
-                        data-call-foot=''
-                        d={`M ${from.x - stem.span / 2} ${stem.top} L ${from.x + stem.span / 2} ${stem.top}`}
-                        className='origin-center [transform-box:fill-box]'
-                    />
-                    <circle cx={from.x} cy={from.y} r={line.width * 1.4} fill='white' strokeWidth={line.width * 0.8} />
+                <g opacity={getOpacity(line)} fill='none' stroke={color} strokeWidth={width}>
+                    {/* It runs over the code under the call and lets that code show through. It
+                        starts right under the call and goes on into the line below the card with no
+                        seam: square ends, the color of the line. */}
+                    <path d={`M ${from.x} ${stem.top} L ${from.x} ${from.y}`} strokeLinecap='butt' className='mix-blend-multiply' />
                 </g>
             </g>
         </g>
     )
 }
 
-// Where each of those lines starts: a bar under the call as it is written in the caller's code,
-// and from there down to the edge of the caller's card, where the line leaves it. Drawn over the
-// cards.
+// Where each of those lines starts: right under the call as it is written in the caller's code,
+// and from there down to the edge of the caller's card, where the line goes on without a break.
+// Drawn over the cards.
 export const CallStems: React.FC<LinesProps> = ({ calls }) => (
     <svg aria-hidden='true' width={1} height={1} className={OVERLAY}>
         {calls.map(line => line.stem && <Stem key={line.id} line={line} stem={line.stem} />)}

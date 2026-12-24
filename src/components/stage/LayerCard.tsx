@@ -78,7 +78,7 @@ const Status: React.FC<{ layer: Layer, isOver: boolean }> = ({ layer, isOver }) 
                 className='flex items-center gap-2 rounded-full bg-emerald-500 py-0.5 pl-3 pr-1 text-sm font-semibold text-white shadow-xs'
             >
                 {layer.status === 'returning' ? 'gives back' : 'gave back'}
-                <Token value={layer.result} className='text-sm leading-5'>
+                <Token value={layer.result} data-result-value='' className='text-sm leading-5'>
                     <TokenText value={layer.result} text={fitValue(layer.result, MAX_RESULT_LENGTH)} />
                 </Token>
             </span>

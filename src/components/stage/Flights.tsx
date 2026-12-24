@@ -37,8 +37,8 @@ const getRouteScale = (route: Route) => (route.from.scale + route.to.scale) / 2
 //   read      a laser beam goes from the memory to the code first, and the value rides it back
 //   write     a short sharp streak follows the value
 //   argument  the same streak: the value flies in an envelope (see Packet)
-//   answer    a glass tube opens along the call's line, the answer goes up inside it, and the
-//             tube drains away into the code that waited for it
+//   answer    a glass tube opens from the answer to where it is given back (along the call's
+//             line, from another card), the answer goes through it, and the tube fades
 const Trail: React.FC<{ route: Route }> = ({ route }) => {
     const rootRef = useRef<SVGSVGElement>(null)
     const { land } = useStageMotion()
@@ -51,16 +51,23 @@ const Trail: React.FC<{ route: Route }> = ({ route }) => {
         if (!root) return
         const { lead, duration } = getFlightTimes(land)
         const strokes = [...root.querySelectorAll<SVGPathElement>('path')]
-        if (flight.kind === 'read' || flight.kind === 'answer') {
+        // The line runs from the edge of the value to the edge of its place, never over them.
+        const trimmed = trimPath(strokes[0], route.from, route.to, 3 * scale)
+        if (trimmed) strokes.forEach(stroke => stroke.setAttribute('d', trimmed))
+        if (flight.kind === 'answer') {
+            // The tube is there before the answer leaves, and goes once the answer is in.
+            strokes.forEach(stroke => film.add(stroke, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: lead, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' }))
+            film.add(root, [{ opacity: 0 }, { opacity: 1, offset: 0.02 }, { opacity: 1 }], { duration: lead })
+            film.add(root, [{ opacity: 1 }, { opacity: 0 }], { at: land, duration: TIMING.ring, easing: 'ease-in' })
+            return
+        }
+        if (flight.kind === 'read') {
             // It opens from the source to the target before the value leaves.
-            const opens = flight.kind === 'read' ? lead * 1.1 : lead
+            const opens = lead * 1.1
             strokes.forEach(stroke => {
                 film.add(stroke, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: opens, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' })
-                // Then it is taken back behind the value: a beam as the value rides it, a tube once the answer is in.
-                const closes = flight.kind === 'read'
-                    ? { at: lead, duration, easing: EASING.flight }
-                    : { at: land, duration: TIMING.ring, easing: 'cubic-bezier(0.5, 0, 0.75, 0)' }
-                film.add(stroke, [{ strokeDashoffset: 0 }, { strokeDashoffset: -1 }], closes)
+                // Then it is taken back behind the value as the value rides it.
+                film.add(stroke, [{ strokeDashoffset: 0 }, { strokeDashoffset: -1 }], { at: lead, duration, easing: EASING.flight })
             })
             film.add(root, [{ opacity: 0 }, { opacity: 1, offset: 0.02 }, { opacity: 1 }], { duration: opens })
             return
@@ -114,6 +121,39 @@ const Trail: React.FC<{ route: Route }> = ({ route }) => {
             ))}
         </svg>
     )
+}
+
+const isInside = (point: Point, spot: Spot, pad: number) =>
+    Math.abs(point.x - spot.x) < spot.width / 2 + pad && Math.abs(point.y - spot.y) < spot.height / 2 + pad
+
+// how many points a trimmed line is drawn through
+const TRIM_POINTS = 48
+
+// The part of a path between where it leaves `from` and where it reaches `to`, as a new path.
+// null when the two overlap and nothing would be left.
+const trimPath = (path: SVGPathElement | undefined, from: Spot, to: Spot, pad: number) => {
+    if (!path || typeof path.getTotalLength !== 'function') return null
+    const length = path.getTotalLength()
+    if (!(length > 0)) return null
+    const at = (distance: number) => path.getPointAtLength(distance)
+    // the first distance that is out of `from`, and the last that is out of `to`
+    let [low, high] = [0, length]
+    for (let round = 0; round < 18; round++) {
+        const middle = (low + high) / 2
+        if (isInside(at(middle), from, pad)) low = middle
+        else high = middle
+    }
+    const start = high
+    ;[low, high] = [start, length]
+    for (let round = 0; round < 18; round++) {
+        const middle = (low + high) / 2
+        if (isInside(at(middle), to, pad)) high = middle
+        else low = middle
+    }
+    const end = low
+    if (end - start < 2 * pad) return null
+    const points = Array.from({ length: TRIM_POINTS + 1 }, (_, index) => at(start + ((end - start) * index) / TRIM_POINTS))
+    return points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(' ')
 }
 
 // how much of the way the streak behind a value covers
