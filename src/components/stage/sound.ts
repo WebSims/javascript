@@ -1,12 +1,14 @@
 import { StepView } from '@/core/stepViews'
 import { LEAD } from '@/components/stage/motion'
+import { Layer, getSoundLength, renderSound, reverseSound } from '@/components/stage/synth'
 
 // What a step sounds like. Every kind of action has a sound of its own, so that a viewer can
-// follow the run with their ears: a value leaving, a value landing, a call opening, an answer
-// arriving, a call closing, an expression being worked out.
-// The sounds are made here with the browser's own synthesizer: there are no sound files.
+// follow the run with their ears: a beam reading a value, a value leaving and landing, an
+// envelope of values opening, an answer coming back up its tube, a call opening and closing.
+// The sounds are written out as samples here (synth.ts): there are no sound files. Undone, a
+// step plays the very same samples backward.
 
-export type SoundName = 'tick' | 'send' | 'land' | 'solve' | 'call' | 'answer' | 'close' | 'done'
+export type SoundName = 'tick' | 'laser' | 'send' | 'land' | 'paper' | 'tube' | 'solve' | 'call' | 'answer' | 'close' | 'done'
 
 // One sound of a step, and how long after the start of the step it plays, in milliseconds.
 export type Cue = { name: SoundName, at: number }
@@ -19,24 +21,34 @@ type CueOptions = {
     isLastStep: boolean
 }
 
-// Picks the sounds of one step from what happens in it.
+// An envelope opens just before the values in it drop out, in milliseconds.
+const PAPER_EARLY = 60
+
+// Picks the sounds of one step from what happens in it. They match what is seen (Flights.tsx):
+// a beam goes out first, the value leaves after it and lands at the end of its flight.
 export const getCues = (view: StepView, previous: StepView | undefined, { flight, isLastStep }: CueOptions): Cue[] => {
     const cues: Cue[] = []
     const known = new Set((previous?.layers ?? []).map(layer => layer.id))
     const hasNewCall = !!previous && view.layers.some(layer => layer.depth > 0 && !known.has(layer.id))
-    const hasAnswer = view.flights.some(item => item.kind === 'answer')
+    const kinds = new Set(view.flights.map(item => item.kind))
     const hasOther = view.flights.some(item => item.kind !== 'answer')
+    const leave = flight * LEAD
 
     if (hasNewCall) cues.push({ name: 'call', at: 0 })
     if (view.leaving) cues.push({ name: 'close', at: 0 })
     if (view.flights.length > 0) {
-        // Nothing is heard leaving when nothing is seen leaving.
-        if (flight > 0) cues.push({ name: 'send', at: flight * LEAD })
+        // Nothing is heard on its way when nothing is seen on its way.
+        if (flight > 0) {
+            if (kinds.has('read')) cues.push({ name: 'laser', at: 0 })
+            if (kinds.has('write')) cues.push({ name: 'send', at: leave })
+            if (kinds.has('argument')) cues.push({ name: 'send', at: leave }, { name: 'paper', at: Math.max(leave, flight - PAPER_EARLY) })
+            if (kinds.has('answer')) cues.push({ name: 'tube', at: leave })
+        }
         if (hasOther) cues.push({ name: 'land', at: flight })
-        if (hasAnswer) cues.push({ name: 'answer', at: flight })
+        if (kinds.has('answer')) cues.push({ name: 'answer', at: flight })
     }
     if (isLastStep) cues.push({ name: 'done', at: view.flights.length > 0 ? flight + 120 : 0 })
-    if (cues.length > 0) return cues
+    if (cues.length > 0) return dedupe(cues)
 
     // A part of the code that turns into its value without anything moving: it was worked out.
     const before = previous ? keysOf(previous) : new Set<string>()
@@ -44,46 +56,72 @@ export const getCues = (view: StepView, previous: StepView | undefined, { flight
     return [{ name: isSolved ? 'solve' : 'tick', at: 0 }]
 }
 
-type Tone = {
-    type: OscillatorType
-    // the pitch slides from one frequency to the other, in hertz
-    from: number
-    to: number
-    // seconds
-    length: number
-    volume: number
-    delay?: number
-}
+const dedupe = (cues: Cue[]) => cues.filter((cue, position) => cues.findIndex(other => other.name === cue.name && other.at === cue.at) === position)
 
-const SOUNDS: Record<SoundName, Tone[]> = {
-    // a step where nothing moves: barely there, it only keeps the beat
-    tick: [{ type: 'sine', from: 900, to: 720, length: 0.03, volume: 0.035 }],
-    // a value leaves: a short rise
-    send: [{ type: 'sine', from: 360, to: 740, length: 0.16, volume: 0.1 }],
-    // a value lands: a soft drop
-    land: [{ type: 'triangle', from: 540, to: 250, length: 0.12, volume: 0.2 }],
-    // a part of the code becomes its value: a small click upward
-    solve: [{ type: 'triangle', from: 620, to: 930, length: 0.07, volume: 0.12 }],
-    // a call opens its card: two notes up
+const note = (wave: 'sine' | 'triangle', frequency: number, at: number, length: number, volume: number): Layer =>
+    ({ kind: 'tone', wave, from: frequency, to: frequency, at, length, volume })
+
+// What each sound is made of. Short and soft: they keep the beat of the run, they do not shout.
+export const SOUNDS: Record<SoundName, Layer[]> = {
+    // a step where nothing moves: a dry click, barely there
+    tick: [
+        { kind: 'tone', wave: 'sine', from: 1900, to: 1300, length: 0.025, volume: 0.05 },
+        { kind: 'noise', filter: 'highpass', from: 5000, to: 5000, length: 0.012, volume: 0.05 },
+    ],
+    // a beam reads a value: a thin, quick zap that falls
+    laser: [
+        { kind: 'tone', wave: 'saw', from: 2600, to: 420, length: 0.13, volume: 0.045, attack: 0.002 },
+        { kind: 'tone', wave: 'sine', from: 3400, to: 900, length: 0.1, volume: 0.07, attack: 0.002 },
+    ],
+    // a value leaves: air rushing past it
+    send: [
+        { kind: 'noise', filter: 'bandpass', from: 500, to: 3200, q: 2.2, length: 0.26, volume: 0.32, shape: 'swell' },
+        { kind: 'tone', wave: 'sine', from: 360, to: 720, length: 0.18, volume: 0.05, shape: 'swell' },
+    ],
+    // a value lands: a small thud with a hard edge, and the ring of the shockwave
+    land: [
+        { kind: 'tone', wave: 'sine', from: 190, to: 62, length: 0.17, volume: 0.2, attack: 0.002 },
+        { kind: 'noise', filter: 'lowpass', from: 2600, to: 400, length: 0.05, volume: 0.22, attack: 0.001 },
+        { kind: 'tone', wave: 'triangle', from: 540, to: 260, length: 0.11, volume: 0.12 },
+    ],
+    // an envelope opens: two flicks of paper
+    paper: [
+        { kind: 'noise', filter: 'highpass', from: 2600, to: 4200, length: 0.045, volume: 0.22, attack: 0.002 },
+        { kind: 'noise', filter: 'bandpass', from: 3200, to: 1800, q: 1.4, at: 0.05, length: 0.06, volume: 0.25, attack: 0.002 },
+    ],
+    // an answer goes up its tube: a round bubble that rises
+    tube: [
+        { kind: 'tone', wave: 'sine', from: 260, to: 880, length: 0.2, volume: 0.1, shape: 'swell' },
+        { kind: 'noise', filter: 'bandpass', from: 700, to: 1800, q: 6, length: 0.22, volume: 0.14, shape: 'swell' },
+    ],
+    // a part of the code becomes its value: a small glassy click upward
+    solve: [
+        { kind: 'tone', wave: 'triangle', from: 640, to: 960, length: 0.07, volume: 0.12 },
+        { kind: 'tone', wave: 'sine', from: 1920, to: 2880, length: 0.05, volume: 0.03 },
+    ],
+    // a call opens its card: two notes up over a soft rush
     call: [
-        { type: 'triangle', from: 392, to: 392, length: 0.1, volume: 0.16 },
-        { type: 'triangle', from: 587, to: 587, length: 0.14, volume: 0.16, delay: 0.09 },
+        note('triangle', 392, 0, 0.11, 0.16),
+        note('triangle', 587, 0.09, 0.16, 0.16),
+        { kind: 'noise', filter: 'bandpass', from: 400, to: 1600, q: 1.5, length: 0.22, volume: 0.12, shape: 'swell' },
     ],
     // an answer arrives: a bright ring
     answer: [
-        { type: 'sine', from: 784, to: 784, length: 0.2, volume: 0.16 },
-        { type: 'sine', from: 1175, to: 1175, length: 0.26, volume: 0.07, delay: 0.03 },
+        note('sine', 784, 0, 0.22, 0.16),
+        note('sine', 1175, 0.03, 0.28, 0.07),
+        note('sine', 2350, 0.03, 0.12, 0.015),
     ],
     // a call is finished and its card closes: the two notes of a call, back down
     close: [
-        { type: 'triangle', from: 587, to: 587, length: 0.1, volume: 0.13 },
-        { type: 'triangle', from: 392, to: 392, length: 0.16, volume: 0.13, delay: 0.09 },
+        note('triangle', 587, 0, 0.1, 0.13),
+        note('triangle', 392, 0.09, 0.17, 0.13),
     ],
-    // the program is done: three notes up
+    // the program is done: three notes up and a shimmer
     done: [
-        { type: 'triangle', from: 523, to: 523, length: 0.12, volume: 0.15 },
-        { type: 'triangle', from: 659, to: 659, length: 0.12, volume: 0.15, delay: 0.11 },
-        { type: 'triangle', from: 784, to: 784, length: 0.3, volume: 0.17, delay: 0.22 },
+        note('triangle', 523, 0, 0.13, 0.15),
+        note('triangle', 659, 0.11, 0.13, 0.15),
+        note('triangle', 784, 0.22, 0.34, 0.17),
+        note('sine', 1568, 0.24, 0.4, 0.03),
     ],
 }
 
@@ -91,60 +129,66 @@ const MASTER_VOLUME = 0.7
 const SILENT = 0.0001
 
 export type PlayOptions = {
-    // how fast the step plays: its sounds come sooner when it plays faster
+    // how fast the step plays: its sounds come sooner when it plays faster. Their pitch stays.
     rate?: number
     // true for a step that is undone: its sounds then play backward, last one first
     isReversed?: boolean
     // how long the step takes, in milliseconds at normal speed
     total?: number
+    // The moment of the film the step starts to play from, in milliseconds at normal speed, like
+    // a cue's `at`. Played forward, what is before it is not heard again; played backward, what
+    // is after it. A sound it falls in the middle of is heard from there on.
+    from?: number
 }
 
-// One tone as the synthesizer plays it. Times are in seconds after the start of the step.
-export type Note = {
-    type: OscillatorType
-    start: number
-    length: number
-    from: number
-    to: number
-    volume: number
-    // 'strike' is loud at once and dies away. 'swell' is the same tone played backward.
-    shape: 'strike' | 'swell'
+// One sound as it is played: `delay` seconds from now, from `offset` seconds into its samples.
+export type Play = { name: SoundName, isReversed: boolean, delay: number, offset: number }
+
+// When each sound of a step plays. Backward, the step is a tape played in reverse: a sound is
+// heard while the film goes back over the time it took going forward, so the last sound comes
+// first and each one ends where it began. `lengths` says how long each sound is, in seconds.
+export const planSounds = (cues: Cue[], { rate = 1, isReversed = false, total = 0, from }: PlayOptions = {}, lengths: (name: SoundName) => number = getLength): Play[] => {
+    const plays = cues.flatMap((cue): Play[] => {
+        const length = lengths(cue.name)
+        // in milliseconds of the film: where the sound starts, and where it would end at this rate
+        const start = cue.at
+        const end = cue.at + length * 1000 * rate
+        if (!isReversed) {
+            const delay = (start - (from ?? 0)) / rate / 1000
+            return delay >= 0 ? [{ name: cue.name, isReversed, delay, offset: 0 }] : -delay < length ? [{ name: cue.name, isReversed, delay: 0, offset: -delay }] : []
+        }
+        // Played backward from the end, the step waits for none of its sounds.
+        const top = from ?? Math.max(total, ...cues.map(other => other.at + lengths(other.name) * 1000 * rate))
+        const delay = (top - end) / rate / 1000
+        return delay >= 0 ? [{ name: cue.name, isReversed, delay, offset: 0 }] : -delay < length ? [{ name: cue.name, isReversed, delay: 0, offset: -delay }] : []
+    })
+    return plays.sort((a, b) => a.delay - b.delay)
 }
 
-// Writes the sounds of a step out as notes. Backward, the step is a tape played in reverse: the
-// last sound comes first, every pitch slides the other way, and every tone swells where it died away.
-export const toNotes = (cues: Cue[], { rate = 1, isReversed = false, total = 0 }: PlayOptions = {}): Note[] => {
-    const notes = cues.flatMap(cue => SOUNDS[cue.name].map((tone): Note => ({
-        type: tone.type,
-        start: cue.at / 1000 / rate + (tone.delay ?? 0),
-        length: tone.length,
-        from: tone.from,
-        to: tone.to,
-        volume: tone.volume,
-        shape: 'strike',
-    })))
-    if (!isReversed) return notes
-    const end = Math.max(total / 1000 / rate, ...notes.map(note => note.start + note.length))
-    return notes
-        .map((note): Note => ({ ...note, start: end - note.start - note.length, from: note.to, to: note.from, shape: 'swell' }))
-        .sort((a, b) => a.start - b.start)
-}
+const getLength = (name: SoundName) => getSoundLength(SOUNDS[name])
 
 type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext }
 
 export type SoundPlayer = {
     // Plays the sounds of a step. What the step before still had to say goes quiet.
     play: (cues: Cue[], options?: PlayOptions) => void
+    // A soft click for a step that the seekbar's knob passes: higher forward, lower backward.
+    tick: (direction: 1 | -1) => void
     // Makes what is playing go quiet at once.
     hush: () => void
     stop: () => void
 }
+
+// How much higher or lower a tick of the knob sounds, as a speed of its samples.
+const TICK_PITCH = { forward: 1.12, backward: 0.86 }
 
 // The browser only lets a page make sound after the viewer has pressed a key or a button, so
 // the synthesizer is started by the first sound, which always follows such a press.
 export const createSoundPlayer = (): SoundPlayer => {
     let context: AudioContext | null = null
     let voice: GainNode | null = null
+    // the sounds written out at the context's rate, forward and backward
+    const buffers = new Map<string, AudioBuffer>()
 
     const getContext = () => {
         if (typeof window === 'undefined') return null
@@ -153,6 +197,26 @@ export const createSoundPlayer = (): SoundPlayer => {
         if (!context) context = new Synth()
         if (context.state === 'suspended') context.resume().catch(() => undefined)
         return context
+    }
+
+    const getBuffer = (synth: AudioContext, name: SoundName, isReversed: boolean) => {
+        const key = `${name}:${isReversed}`
+        let buffer = buffers.get(key)
+        if (!buffer) {
+            const samples = renderSound(SOUNDS[name], synth.sampleRate)
+            buffer = synth.createBuffer(1, samples.length, synth.sampleRate)
+            buffer.getChannelData(0).set(isReversed ? reverseSound(samples) : samples)
+            buffers.set(key, buffer)
+        }
+        return buffer
+    }
+
+    const start = (synth: AudioContext, out: AudioNode, name: SoundName, isReversed: boolean, delay: number, offset: number, speed = 1) => {
+        const source = synth.createBufferSource()
+        source.buffer = getBuffer(synth, name, isReversed)
+        source.playbackRate.value = speed
+        source.connect(out)
+        source.start(synth.currentTime + 0.01 + delay, offset)
     }
 
     const hush = () => {
@@ -173,30 +237,23 @@ export const createSoundPlayer = (): SoundPlayer => {
             out.gain.value = MASTER_VOLUME
             out.connect(synth.destination)
             voice = out
-
-            for (const note of toNotes(cues, options)) {
-                const start = synth.currentTime + note.start + 0.01
-                const end = start + note.length
-                const edge = Math.min(0.012, note.length / 4)
-                const oscillator = synth.createOscillator()
-                const gain = synth.createGain()
-                oscillator.type = note.type
-                oscillator.frequency.setValueAtTime(note.from, start)
-                if (note.to !== note.from) oscillator.frequency.exponentialRampToValueAtTime(note.to, end)
-                gain.gain.setValueAtTime(SILENT, start)
-                gain.gain.exponentialRampToValueAtTime(note.volume, note.shape === 'strike' ? start + edge : end - edge)
-                gain.gain.exponentialRampToValueAtTime(SILENT, end)
-                oscillator.connect(gain)
-                gain.connect(out)
-                oscillator.start(start)
-                oscillator.stop(end + 0.03)
-            }
+            for (const play of planSounds(cues, options)) start(synth, out, play.name, play.isReversed, play.delay, play.offset)
+        },
+        tick: direction => {
+            const synth = getContext()
+            if (!synth) return
+            const out = synth.createGain()
+            out.gain.value = MASTER_VOLUME
+            out.connect(synth.destination)
+            start(synth, out, 'tick', false, 0, 0, direction === 1 ? TICK_PITCH.forward : TICK_PITCH.backward)
+            setTimeout(() => out.disconnect(), 300)
         },
         hush,
         stop: () => {
             hush()
             context?.close().catch(() => undefined)
             context = null
+            buffers.clear()
         },
     }
 }
