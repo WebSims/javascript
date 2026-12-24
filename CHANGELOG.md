@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.172.0 (2026-12-24)
+
+Code now has quiet, dim syntax colors, and the editor and the run view draw code with the same component.
+
+### New
+
+- **code:** quiet syntax colors shared by every code view (eab85f5)
+
 ## 2.171.0 (2026-12-24)
 
 Drag the slider's glass knob to move through a step as slowly as you like; let go and it plays on to the nearest step. Jumps of more than one step move only the camera. The player has step buttons for each level, and the voice has play, pause, stop and again buttons beside the sentence.
