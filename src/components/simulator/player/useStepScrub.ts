@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
+import { SeekHead } from '@/contexts/simulator/seekHead'
 
 type Options = {
     // the strip of steps, and how wide it is
@@ -6,184 +7,100 @@ type Options = {
     width: number
     // how many steps the run has
     total: number
+    // the last step the viewer may go to, like the step a lesson holds the player at
+    limit: number | null
     isMobile: boolean
     changeStep: (index: number) => void
+    seekHead: SeekHead
 }
 
-// The viewer's hand on the slider. With a mouse: moving over it shows a step, pressing and
-// dragging goes to it. With a finger: touching and dragging goes to it.
-export const useStepScrub = ({ containerElement, width, total, isMobile, changeStep }: Options) => {
+// Left and right of the strip, the room the knob takes at its ends, in pixels.
+const EDGE = 10
+
+// The viewer's hand on the slider, with a mouse or a finger alike. Moving a mouse over it shows
+// a step. Pressing and dragging moves the knob through the run, as smoothly as the hand moves:
+// between two steps, the canvas shows that moment of the change between them. Letting go
+// brings the knob to the nearest step, and the canvas plays the rest of the change to it.
+export const useStepScrub = ({ containerElement, width, total, limit, isMobile, changeStep, seekHead }: Options) => {
     const [isDragging, setIsDragging] = useState(false)
-    const [isPointerDown, setIsPointerDown] = useState(false)
     const [hoveredStepIndex, setHoveredStepIndex] = useState<number | null>(null)
-    const [isTooltipOpen, setIsTooltipOpen] = useState(false)
+    const [isHovered, setIsHovered] = useState(false)
+    const pointerRef = useRef<number | null>(null)
 
-    // The step under a place on the screen
-    const getStepAt = useCallback((clientX: number) => {
-        if (!containerElement || !width) return null
+    const last = Math.max(0, Math.min(total - 1, limit ?? Infinity))
+
+    // The place in the run under a place on the screen: 12.4 is between steps 12 and 13.
+    const getPlaceAt = useCallback((clientX: number) => {
+        if (!containerElement || !width || total < 2) return null
         const rect = containerElement.getBoundingClientRect()
-        const x = clientX - rect.left - 10
+        const place = (clientX - rect.left - EDGE) / (width / (total - 1))
+        return Math.max(0, Math.min(place, last))
+    }, [containerElement, width, total, last])
 
-        const stepWidth = width / (total - 1)
-        return Math.max(0, Math.min(Math.round(x / stepWidth), total - 1))
-    }, [containerElement, width, total])
+    const seek = (clientX: number) => {
+        const place = getPlaceAt(clientX)
+        if (place === null) return
+        seekHead.set(place)
+        // The player is on the step the knob is nearest to: its sentence shows.
+        changeStep(Math.round(place))
+        setHoveredStepIndex(Math.round(place))
+    }
 
-    // Pointer event handlers for desktop hover and interaction
-    const handlePointerEnter = useCallback(() => {
-        if (!isMobile) {
-            setIsTooltipOpen(true)
+    const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return
+        if (total < 2) return
+        e.preventDefault()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        pointerRef.current = e.pointerId
+        setIsDragging(true)
+        seek(e.clientX)
+    }
+
+    const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+        if (pointerRef.current === e.pointerId) {
+            seek(e.clientX)
+            return
         }
-    }, [isMobile])
+        if (isMobile || e.pointerType !== 'mouse') return
+        const place = getPlaceAt(e.clientX)
+        if (place !== null) setHoveredStepIndex(Math.round(place))
+        setIsHovered(true)
+    }
 
-    const handlePointerLeave = useCallback(() => {
-        if (!isMobile && !isDragging) {
-            setIsTooltipOpen(false)
-            setHoveredStepIndex(null)
-        }
-    }, [isMobile, isDragging])
+    // Let go: on to the nearest step, the one before or the one after.
+    const handlePointerUp = (e: React.PointerEvent<HTMLElement>) => {
+        if (pointerRef.current !== e.pointerId) return
+        pointerRef.current = null
+        const place = seekHead.get()
+        setIsDragging(false)
+        if (e.pointerType !== 'mouse') setIsHovered(false)
+        if (place === null) return
+        changeStep(Math.round(place))
+        seekHead.set(null)
+    }
 
-    const handlePointerMove = useCallback((e: React.PointerEvent) => {
-        if (!isMobile) {
-            const stepIndex = getStepAt(e.clientX)
-            if (stepIndex !== null && stepIndex !== hoveredStepIndex) {
-                setHoveredStepIndex(stepIndex)
-            }
-            setIsTooltipOpen(true)
-        }
-    }, [isMobile, getStepAt, hoveredStepIndex])
+    const handlePointerEnter = (e: React.PointerEvent<HTMLElement>) => {
+        if (!isMobile && e.pointerType === 'mouse') setIsHovered(true)
+    }
 
-    const handlePointerDown = useCallback((e: React.PointerEvent) => {
-        if (!isMobile) {
-            e.preventDefault()
-            setIsPointerDown(true)
-            setIsTooltipOpen(true)
-            const stepIndex = getStepAt(e.clientX)
-            if (stepIndex !== null) {
-                changeStep(stepIndex)
-                setHoveredStepIndex(stepIndex)
-            }
-        }
-    }, [isMobile, getStepAt, changeStep])
-
-    const handlePointerUp = useCallback(() => {
-        if (!isMobile) {
-            setIsDragging(false)
-        }
-    }, [isMobile])
-
-    // Touch event handlers for mobile
-    const handleTouchStart = useCallback((e: React.TouchEvent) => {
-        if (isMobile) {
-            setIsDragging(true)
-            setIsTooltipOpen(true)
-            const touch = e.touches[0]
-            const stepIndex = getStepAt(touch.clientX)
-            if (stepIndex !== null) {
-                changeStep(stepIndex)
-                setHoveredStepIndex(stepIndex)
-            }
-        }
-    }, [isMobile, getStepAt, changeStep])
-
-    const handleTouchMove = useCallback((e: React.TouchEvent) => {
-        if (isMobile && isDragging) {
-            const touch = e.touches[0]
-            const stepIndex = getStepAt(touch.clientX)
-            if (stepIndex !== null) {
-                setHoveredStepIndex(stepIndex)
-                changeStep(stepIndex)
-            }
-            setIsTooltipOpen(true)
-        }
-    }, [isMobile, isDragging, getStepAt, changeStep])
-
-    const handleTouchEnd = useCallback(() => {
-        if (isMobile) {
-            setIsDragging(false)
-            setIsTooltipOpen(false)
-        }
-    }, [isMobile])
-
-    // Add global pointer event listeners when dragging on desktop
-    useEffect(() => {
-        if (isPointerDown && !isMobile) {
-            const handleGlobalPointerMove = (e: PointerEvent) => {
-                // Start actual dragging on first move
-                if (!isDragging) {
-                    setIsDragging(true)
-                }
-                setIsTooltipOpen(true)
-                const stepIndex = getStepAt(e.clientX)
-                if (stepIndex !== null) {
-                    setHoveredStepIndex(stepIndex)
-                    changeStep(stepIndex)
-                }
-            }
-
-            const handleGlobalPointerUp = (e: PointerEvent) => {
-                setIsDragging(false)
-                setIsPointerDown(false)
-
-                // Check if pointer is outside the slider area
-                if (containerElement) {
-                    const rect = containerElement.getBoundingClientRect()
-                    const isOutside = (
-                        e.clientX < rect.left ||
-                        e.clientX > rect.right ||
-                        e.clientY < rect.top ||
-                        e.clientY > rect.bottom
-                    )
-
-                    if (isOutside) {
-                        setIsTooltipOpen(false)
-                        setHoveredStepIndex(null)
-                    }
-                }
-            }
-
-            document.addEventListener('pointermove', handleGlobalPointerMove, { capture: true })
-            document.addEventListener('pointerup', handleGlobalPointerUp, { capture: true })
-
-            return () => {
-                document.removeEventListener('pointermove', handleGlobalPointerMove, { capture: true })
-                document.removeEventListener('pointerup', handleGlobalPointerUp, { capture: true })
-            }
-        }
-    }, [isPointerDown, isDragging, isMobile, containerElement, getStepAt, changeStep])
-
-    // Add global touch event listeners when dragging on mobile
-    useEffect(() => {
-        if (isDragging && isMobile) {
-            const handleGlobalTouchMove = (e: TouchEvent) => {
-                const touch = e.touches[0]
-                const stepIndex = getStepAt(touch.clientX)
-                if (stepIndex !== null) {
-                    setHoveredStepIndex(stepIndex)
-                    changeStep(stepIndex)
-                }
-                setIsTooltipOpen(true)
-            }
-
-            const handleGlobalTouchEnd = () => {
-                setIsDragging(false)
-                setIsTooltipOpen(false)
-            }
-
-            document.addEventListener('touchmove', handleGlobalTouchMove, { capture: true })
-            document.addEventListener('touchend', handleGlobalTouchEnd, { capture: true })
-
-            return () => {
-                document.removeEventListener('touchmove', handleGlobalTouchMove, { capture: true })
-                document.removeEventListener('touchend', handleGlobalTouchEnd, { capture: true })
-            }
-        }
-    }, [isDragging, isMobile, getStepAt, changeStep])
+    const handlePointerLeave = () => {
+        if (pointerRef.current !== null) return
+        setIsHovered(false)
+        setHoveredStepIndex(null)
+    }
 
     return {
         isDragging,
-        isTooltipOpen,
+        isTooltipOpen: isDragging || isHovered,
         hoveredStepIndex,
-        pointerHandlers: { onPointerEnter: handlePointerEnter, onPointerLeave: handlePointerLeave, onPointerMove: handlePointerMove, onPointerDown: handlePointerDown, onPointerUp: handlePointerUp },
-        touchHandlers: { onTouchStart: handleTouchStart, onTouchMove: handleTouchMove, onTouchEnd: handleTouchEnd },
+        pointerHandlers: {
+            onPointerEnter: handlePointerEnter,
+            onPointerLeave: handlePointerLeave,
+            onPointerMove: handlePointerMove,
+            onPointerDown: handlePointerDown,
+            onPointerUp: handlePointerUp,
+            onPointerCancel: handlePointerUp,
+            onLostPointerCapture: handlePointerUp,
+        },
     }
 }

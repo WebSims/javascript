@@ -10,7 +10,7 @@ import RichText from '@/components/learn/RichText'
 import SolvedNote from '@/components/learn/SolvedNote'
 import { ProjectRun } from '@/containers/learn/useProjectRun'
 import { XP } from '@/lessons/progress'
-import VoiceButton from '@/voice/VoiceButton'
+import { VoiceButton } from '@/sim'
 import { getPathPlace } from '@/lessons/path'
 
 type ProjectPanelProps = {

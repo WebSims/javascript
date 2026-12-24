@@ -1,7 +1,7 @@
 import React from 'react'
 import { cn } from '@/lib/utils'
-import { Shown, ValueType } from '@/core/stepViews'
-import Token from '@/components/stage/Token'
+import { Token } from '@/sim'
+import { Shown, ValueType } from '@/sim/engine'
 
 // The type of a value, read from how it is written in code.
 const getType = (text: string): ValueType => {

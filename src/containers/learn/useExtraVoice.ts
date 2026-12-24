@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { useSimulatorStore, voice } from '@/sim'
 import { BugRun } from '@/containers/learn/useBugRun'
 import { ProjectRun } from '@/containers/learn/useProjectRun'
 import { PuzzleRun } from '@/containers/learn/usePuzzleRun'
 import { ReadRun } from '@/containers/learn/useReadRun'
 import { HUNT_LINE, READ_QUESTION, SOLVED_LINE, getFixVerdict, getMissLine, getPuzzleVerdict, getReadLead, getReadVerdict } from '@/lessons/lines'
-import { voice } from '@/voice/voice'
 
 export type ExtraVoice = {
     // says what was said last once more

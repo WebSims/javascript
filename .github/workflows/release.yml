@@ -45,3 +45,30 @@ jobs:
             gh release create "$TAG" --target "$COMMIT" --title "$TAG" --notes-file notes.md
             echo "Released $TAG at $COMMIT"
           done
+
+      # The simulator as a package for other sites (the lessons site): a file on the release of
+      # the version main is at now. A site installs it from the release's address:
+      # https://github.com/WebSims/javascript/releases/download/v<version>/websims-js-sim-<version>.tgz
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Attach the simulator package to the release of this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          FILE="websims-js-sim-$VERSION.tgz"
+          if ! gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "No release v$VERSION yet, skipping the package"
+            exit 0
+          fi
+          if gh release view "v$VERSION" --json assets --jq '.assets[].name' | grep -qx "$FILE"; then
+            echo "v$VERSION already has $FILE"
+            exit 0
+          fi
+          npm ci
+          npm run build:lib
+          npm pack ./dist-lib
+          gh release upload "v$VERSION" "$FILE"

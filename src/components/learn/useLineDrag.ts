@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
-import { isMotionReduced } from '@/components/stage/motion'
+import { isMotionReduced } from '@/sim/light'
 
 type Options = {
     // the lines as they stand now: each number names a line

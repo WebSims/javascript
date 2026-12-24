@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import gsap from 'gsap'
 import { cn } from '@/lib/utils'
-import { isMotionReduced } from '@/components/stage/motion'
+import { isMotionReduced } from '@/sim/light'
 
 export type CoachMood = 'idle' | 'thinking' | 'happy' | 'oops'
 

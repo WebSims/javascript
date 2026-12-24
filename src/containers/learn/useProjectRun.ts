@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { useSimulatorStore } from '@/sim'
 import { getStopLine, getUncaughtError } from '@/lessons/beats'
 import { XP, useProgress } from '@/lessons/progress'
 import { JobState, buildProject, getAnswer, getProjectVerdict, judgeJobs, runOther } from '@/lessons/projectJobs'

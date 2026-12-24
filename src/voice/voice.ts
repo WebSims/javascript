@@ -22,6 +22,8 @@ export type VoiceState = {
     progress: number
     // who is heard now, or null
     speaker: Speaker | null
+    // who was being heard when the viewer paused the voice, or null: `resume` goes on from there
+    pausedSpeaker: Speaker | null
     // the sentence that is due is still being made
     isMaking: boolean
     // the model was downloaded to this device before
@@ -70,6 +72,7 @@ let state: VoiceState = {
     status: 'idle',
     progress: 0,
     speaker: null,
+    pausedSpeaker: null,
     isMaking: false,
     hasModel: hasWindow && readFlag(HAS_MODEL),
     needsModel: false,
@@ -290,6 +293,14 @@ type Utterance = {
     source?: AudioBufferSourceNode
     gain?: GainNode
     timer?: ReturnType<typeof setTimeout>
+    // the sentence that is heard, and where in it: when it started, and from how far in
+    index: number
+    startedAt: number
+    offset: number
+    // set while the viewer has paused it: the sentence, and how far in it goes on
+    paused?: { index: number, offset: number }
+    // goes on with sentence `index`, `offset` seconds in
+    play?: (index: number, offset?: number) => void
 }
 
 let current: Utterance | null = null
@@ -299,7 +310,7 @@ const end = (utterance: Utterance, result: SayResult) => {
     if (current === utterance) {
         current = null
         due = []
-        set({ speaker: null, isMaking: false })
+        set({ speaker: null, pausedSpeaker: null, isMaking: false })
     }
     utterance.finish(result)
 }
@@ -319,6 +330,37 @@ const hush = () => {
 
 const canSpeak = () => state.isOn
 
+// The viewer pauses what is being said. It goes on from that place with `resume`. Whoever waits
+// for the text to end goes on waiting.
+const pause = () => {
+    const utterance = current
+    if (!utterance || utterance.paused) return
+    clearTimeout(utterance.timer)
+    const { source, gain } = utterance
+    let place = { index: utterance.index, offset: 0 }
+    if (source && gain && context) {
+        source.onended = null
+        place = { index: utterance.index, offset: utterance.offset + context.currentTime - utterance.startedAt }
+        gain.gain.setTargetAtTime(0.0001, context.currentTime, 0.012)
+        source.stop(context.currentTime + 0.06)
+        utterance.source = undefined
+    } else if (utterance.startedAt > 0) {
+        // between two sentences: the next one comes when it goes on
+        place = { index: utterance.index + 1, offset: 0 }
+    }
+    utterance.paused = place
+    set({ speaker: null, pausedSpeaker: utterance.speaker, isMaking: false })
+}
+
+const resume = () => {
+    const utterance = current
+    const place = utterance?.paused
+    if (!utterance || !place) return
+    utterance.paused = undefined
+    set({ pausedSpeaker: null })
+    utterance.play?.(place.index, place.offset)
+}
+
 // Says a text. What was being said before is cut off. The answer comes when the text has been
 // said to its end, or when it was cut off.
 const say = (text: string, speaker: Speaker): Promise<SayResult> => {
@@ -328,18 +370,19 @@ const say = (text: string, speaker: Speaker): Promise<SayResult> => {
     if (sentences.length === 0) return Promise.resolve('ended')
 
     return new Promise(resolve => {
-        const utterance: Utterance = { speaker, finish: resolve }
+        const utterance: Utterance = { speaker, finish: resolve, index: 0, startedAt: 0, offset: 0 }
         current = utterance
         due = sentences
         // Every sentence is asked for now, so the later ones are made while the first is heard.
         const parts = sentences.map(getSound)
 
-        const play = async (index: number) => {
+        const play = async (index: number, offset = 0) => {
+            if (utterance.paused) return
             if (index >= parts.length) return end(utterance, 'ended')
             utterance.timer = setTimeout(() => current === utterance && set({ isMaking: true }), MAKING_AFTER)
             const sound = await parts[index]
             clearTimeout(utterance.timer)
-            if (current !== utterance) return
+            if (current !== utterance || utterance.paused) return
             set({ isMaking: false })
             const synth = sound && getContext()
             if (!synth) return play(index + 1)
@@ -356,9 +399,11 @@ const say = (text: string, speaker: Speaker): Promise<SayResult> => {
                 utterance.source = undefined
                 utterance.timer = setTimeout(() => play(index + 1), index + 1 < parts.length ? GAP : 0)
             }
-            source.start()
+            Object.assign(utterance, { index, startedAt: synth.currentTime, offset })
+            source.start(0, Math.min(offset, sound.duration))
             if (synth.state === 'running') set({ speaker })
         }
+        utterance.play = play
         play(0)
     })
 }
@@ -428,4 +473,6 @@ export const voice = {
     say,
     prepare,
     hush,
+    pause,
+    resume,
 }

@@ -1,5 +1,4 @@
-import { ExecStep, JS_VALUE_TDZ } from '@/core/types'
-import { formatValue } from '@/core/stepViews'
+import { ExecStep, JS_VALUE_TDZ, formatValue } from '@/sim/engine'
 import { shuffle } from '@/lessons/shuffle'
 import { Anchor, Challenge, Goal, Lesson, Picked, Question } from '@/lessons/types'
 

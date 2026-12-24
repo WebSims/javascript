@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { useSimulatorStore } from '@/sim'
 import { shuffle } from '@/lessons/shuffle'
 import { XP, useProgress } from '@/lessons/progress'
 import { moveOn } from '@/lessons/reads'

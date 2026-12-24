@@ -1,7 +1,6 @@
 import React from 'react'
 import { LocateFixedIcon, ScanIcon, Volume2, VolumeX } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import VoiceButton from '@/voice/VoiceButton'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
@@ -18,7 +17,8 @@ type StageControlsProps = {
     onOverviewClick: () => void
 }
 
-// The buttons on the canvas: sound, voice, and where the camera looks.
+// The buttons on the canvas: sound, and where the camera looks. The voice has its buttons
+// beside the sentence it reads (NarrationControls).
 const StageControls: React.FC<StageControlsProps> = ({ isTight = false, isSoundOn, onSoundClick, isFollowing, onFollowClick, onOverviewClick }) => {
     // A click on the button that is already on gives '': fly there again, e.g. after a drag.
     const handleCameraChange = (value: string) => {
@@ -45,7 +45,6 @@ const StageControls: React.FC<StageControlsProps> = ({ isTight = false, isSoundO
                 >
                     {isSoundOn ? <Volume2 aria-hidden='true' className='h-4 w-4' /> : <VolumeX aria-hidden='true' className='h-4 w-4' />}
                 </Toggle>
-                <VoiceButton />
             </div>
             <ToggleGroup
                 type='single'
