@@ -14,6 +14,16 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.170.0 (2026-12-24)
+
+Values on the canvas move like small objects: a laser beam reads them, envelopes carry them into a call, a glass tube takes an answer back, and a shockwave goes out where they land. New sounds play exactly backward, and the canvas glides after a drag.
+
+### New
+
+- **stage:** written-out sounds that play exactly backward, new cues and a scrub tick (8b5af41)
+- **stage:** the canvas glides after a drag and slides with two fingers on a trackpad (13aa9d5)
+- **stage:** laser beams, envelopes, glass tubes, shockwaves and physical flights (6f00366)
+
 ## 2.169.1 (2026-12-22)
 
 The card of a function that a built-in calls says that the built-in waits for its answer, a do-while names its first round, and a join of one item says why the text between is missing.
