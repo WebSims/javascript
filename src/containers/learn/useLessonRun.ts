@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { useSimulatorStore } from '@/sim'
 import { Asked, TryState, askQuestion, getBeatAt, getBeatSteps, getTryState, isPickComplete, isPickRight } from '@/lessons/beats'
 import { XP, getDay, getStreak, useProgress } from '@/lessons/progress'
 import { getQuestionKey, gradeAnswer, isReady as isQuestionReady, readReview } from '@/lessons/review'

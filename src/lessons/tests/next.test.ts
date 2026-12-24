@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EXAMPLES_CONFIG } from '@/configs/examples'
+import { EXAMPLES_CONFIG } from '@/sim/light'
 import { NEXT_TOPICS, READ_ON } from '@/lessons/next'
 
 describe('what comes after the path', () => {

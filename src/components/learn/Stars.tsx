@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react'
 import gsap from 'gsap'
 import { StarIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { isMotionReduced } from '@/components/stage/motion'
+import { isMotionReduced } from '@/sim/light'
 import { LessonProgress } from '@/lessons/types'
 
 type StarsProps = {

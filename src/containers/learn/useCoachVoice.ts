@@ -1,9 +1,7 @@
 import { useEffect, useInsertionEffect, useRef } from 'react'
-import { useSimulatorStore } from '@/hooks/useSimulatorStore'
+import { useSimulatorStore, useVoice, voice } from '@/sim'
 import { LessonRun } from '@/containers/learn/useLessonRun'
 import { REACHED_LINE, getAnswerLine } from '@/lessons/lines'
-import { useVoice } from '@/voice/useVoice'
-import { voice } from '@/voice/voice'
 
 export type CoachVoice = {
     // the coach is heard right now

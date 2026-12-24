@@ -1,4 +1,4 @@
-import { SoundName, SoundPlayer, createSoundPlayer, readSoundSetting } from '@/components/stage/sound'
+import { SoundName, SoundPlayer, createSoundPlayer, readSoundSetting } from '@/sim'
 
 // What an answer sounds like. The lessons use the stage's own sounds and its sound setting:
 // a bright ring for a right answer, two notes down for a wrong one.
