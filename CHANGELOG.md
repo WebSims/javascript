@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.178.0 (2026-12-24)
+
+The cheat sheet ribbon follows the word level: plain names for beginners, JavaScript terms such as Statements and Expressions for advanced. The examples in its tips have the quiet code colors.
+
+### New
+
+- **cheat-sheet:** ribbon words follow the beginner and advanced level (2fd6531c)
+
 ## 2.177.0 (2026-12-24)
 
 The step sentences no longer read the code out: they say what happens. Beginner keeps plain words (memory, card, gives back). Advanced uses the words of JavaScript (scope, call stack, heap, hoisting, closure, evaluates to), and the stage names the main card Global, memory Scope and objects Heap. The seekbar's step names follow the level too.
