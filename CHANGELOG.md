@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.170.0 (2026-12-24)
+
+The simulator is also a package that other sites install, like the lessons site to come: every release carries it as a file. Nothing changes on screen.
+
+### New
+
+- **sim:** one public entry for sites built on the simulator (0e2c750)
+- **sim:** build the simulator as a package (271bbfe)
+
 ## 2.169.1 (2026-12-22)
 
 The card of a function that a built-in calls says that the built-in waits for its answer, a do-while names its first round, and a join of one item says why the text between is missing.
