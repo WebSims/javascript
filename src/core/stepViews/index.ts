@@ -16,6 +16,7 @@ import { findCurrentItems, markCurrentItems } from '@/core/stepViews/readItems'
 import { refOfBuilt, withBuilt } from '@/core/stepViews/building'
 import { withDropped, withTaken } from '@/core/stepViews/taken'
 import { LastUses, describeLetGo, findCut, findLoose, keepLinked, noteShown, noteUses } from '@/core/stepViews/loose'
+import { Level, withLevel } from '@/core/stepViews/level'
 
 // Turns the engine's steps into what the stage shows at each step:
 // one layer per running part of the code (the main program, then one per function call),
@@ -81,7 +82,9 @@ const READERS: Record<ExecStepType, Reader> = {
     settle: readSettle,
 }
 
-export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
+// `level` picks the words of the sentences: plain ones for a beginner, JavaScript's own for an
+// advanced learner. `inLevel` gives the same run with the words of another level.
+export const createStepViews = (steps: ExecStep[], code: string, level: Level = 'beginner'): StepViews => withLevel(level, () => {
     const heads = steps.length ? findHeads(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ESTree.Node>()
     const tests = steps.length ? findTests(steps[0].node as ESTree.Node) : new Map<ESTree.Node, ChoiceNode>()
     const built = new Map<number, number>()
@@ -688,109 +691,118 @@ export const createStepViews = (steps: ExecStep[], code: string): StepViews => {
         call.result = frame.resultShown
     }
 
-    /* The view of one step */
+    /* The view of one step, with the words of one level */
 
-    const views = createKeeper<StepView>(KEPT_VIEWS)
-    const lasts = createKeeper<Layer>(KEPT_CALLS)
-    // Where the last view left off: the reading before the step `index`. The view of the next
-    // step is one step away from it.
-    let cursor: { index: number, reading: Reading } | null = null
+    const makeViewer = (wordLevel: Level) => {
+        const views = createKeeper<StepView>(KEPT_VIEWS)
+        const lasts = createKeeper<Layer>(KEPT_CALLS)
+        // Where the last view left off: the reading before the step `index`. The view of the next
+        // step is one step away from it.
+        let cursor: { index: number, reading: Reading } | null = null
 
-    const findKey = (index: number) => {
-        let low = 0
-        let high = keys.length - 1
-        while (low < high) {
-            const middle = Math.ceil((low + high) / 2)
-            if (keys[middle].index <= index) low = middle
-            else high = middle - 1
-        }
-        return keys[low]
-    }
-
-    // The reading before the step `index`: from the nearest key before it, read on to there.
-    const readUpTo = (index: number, from: { index: number, reading: Reading }) => {
-        for (let position = from.index; position < index; position++) read(from.reading, steps[position], steps[position - 1], false)
-        return from.reading
-    }
-
-    const at = (index: number): StepView | undefined => {
-        if (!Number.isInteger(index) || index < 0 || index >= steps.length) return undefined
-        const kept = views.get(index)
-        if (kept) return kept
-        const key = findKey(index)
-        const start = cursor && cursor.index <= index && cursor.index >= key.index ? cursor : { index: key.index, reading: copyReading(key.reading) }
-        const state = readUpTo(index, start)
-        const note = read(state, steps[index], steps[index - 1], true)
-        const view = toView(state, steps[index], note)
-        cursor = { index: index + 1, reading: state }
-        views.set(index, view)
-        return view
-    }
-
-    const lastOf = (id: number): Layer | undefined => {
-        const call = calls.get(id)
-        if (!call) return undefined
-        const kept = lasts.get(id)
-        if (kept) return kept
-        const step = steps[call.lastStep]
-        const key = findKey(call.lastStep)
-        const state = readUpTo(call.lastStep, { index: key.index, reading: copyReading(key.reading) })
-        const note = read(state, step, steps[call.lastStep - 1], false)
-        const depth = state.frames.findIndex(frame => frame.id === id)
-        if (depth < 0) {
-            // A call that was still paused when the run ended.
-            for (const [pauseId, frame] of state.paused) {
-                if (frame.id !== id) continue
-                const layer = toPausedLayer(pauseId, frame, step, getReadScope(step))
-                lasts.set(id, layer)
-                return layer
+        const findKey = (index: number) => {
+            let low = 0
+            let high = keys.length - 1
+            while (low < high) {
+                const middle = Math.ceil((low + high) / 2)
+                if (keys[middle].index <= index) low = middle
+                else high = middle - 1
             }
-            return undefined
+            return keys[low]
         }
-        const isTop = depth === state.frames.length - 1
-        const layer = toLayer(state.frames[depth], depth, isTop, step, groupScopesByLayer(step.memorySnapshot.scopes), getReadScope(step), isTop ? note.focusOverride : null)
-        lasts.set(id, layer)
-        return layer
+
+        // The reading before the step `index`: from the nearest key before it, read on to there.
+        const readUpTo = (index: number, from: { index: number, reading: Reading }) => {
+            for (let position = from.index; position < index; position++) read(from.reading, steps[position], steps[position - 1], false)
+            return from.reading
+        }
+
+        const at = (index: number): StepView | undefined => {
+            if (!Number.isInteger(index) || index < 0 || index >= steps.length) return undefined
+            const kept = views.get(index)
+            if (kept) return kept
+            const key = findKey(index)
+            const start = cursor && cursor.index <= index && cursor.index >= key.index ? cursor : { index: key.index, reading: copyReading(key.reading) }
+            const state = readUpTo(index, start)
+            const note = read(state, steps[index], steps[index - 1], true)
+            const view = toView(state, steps[index], note)
+            cursor = { index: index + 1, reading: state }
+            views.set(index, view)
+            return view
+        }
+
+        const lastOf = (id: number): Layer | undefined => {
+            const call = calls.get(id)
+            if (!call) return undefined
+            const kept = lasts.get(id)
+            if (kept) return kept
+            const step = steps[call.lastStep]
+            const key = findKey(call.lastStep)
+            const state = readUpTo(call.lastStep, { index: key.index, reading: copyReading(key.reading) })
+            const note = read(state, step, steps[call.lastStep - 1], false)
+            const depth = state.frames.findIndex(frame => frame.id === id)
+            if (depth < 0) {
+                // A call that was still paused when the run ended.
+                for (const [pauseId, frame] of state.paused) {
+                    if (frame.id !== id) continue
+                    const layer = toPausedLayer(pauseId, frame, step, getReadScope(step))
+                    lasts.set(id, layer)
+                    return layer
+                }
+                return undefined
+            }
+            const isTop = depth === state.frames.length - 1
+            const layer = toLayer(state.frames[depth], depth, isTop, step, groupScopesByLayer(step.memorySnapshot.scopes), getReadScope(step), isTop ? note.focusOverride : null)
+            lasts.set(id, layer)
+            return layer
+        }
+
+        // The steps that may have given a variable of this name a value are found in the engine's
+        // steps, newest first. Only those are looked at as views, to see whose variable it was.
+        const historyOf = (callId: number, name: string, upTo: number, limit = HISTORY_LIMIT) => {
+            const call = calls.get(callId)
+            if (!call) return { changes: [], earlier: 0 }
+            const found: number[] = []
+            for (let index = Math.min(upTo, steps.length - 1); index >= call.firstStep && found.length < HISTORY_SEARCH; index--) {
+                const change = steps[index].memoryChange
+                const isWrite = change.type === 'write_variable' && change.variableName === name
+                const isSetup = (change.type === 'declaration' || change.type === 'push_scope') && !!change.declarations?.some(declaration => declaration.variableName === name)
+                if (isWrite || isSetup) found.push(index)
+            }
+            const changes: ValueChange[] = []
+            for (const index of found.reverse()) {
+                const view = at(index)
+                const cells = view && (view.layers.find(layer => layer.id === callId) ?? view.paused.get(callId))?.memory
+                const cell = (cells ?? view?.kept.get(callId)?.cells)?.find(item => item.name === name && item.changed && item.type !== 'empty')
+                if (!cell || cell.type === 'empty') continue
+                const node = steps[index].node as RangedNode
+                const isSetup = steps[index].memoryChange.type === 'declaration' || steps[index].memoryChange.type === 'push_scope'
+                changes.push({
+                    index,
+                    value: { text: cell.value, type: cell.type, ...(cell.ref !== undefined ? { ref: cell.ref } : null), ...(cell.keeps !== undefined ? { keeps: cell.keeps } : null) },
+                    ...(isSetup && node.type === 'Program' ? null : { line: code.slice(0, node.range[0]).split('\n').length }),
+                })
+            }
+            return { changes: changes.slice(-limit), earlier: Math.max(0, changes.length - limit) }
+        }
+
+        return {
+            at: (index: number) => withLevel(wordLevel, () => at(index)),
+            lastOf: (id: number) => withLevel(wordLevel, () => lastOf(id)),
+            historyOf: (callId: number, name: string, upTo: number, limit?: number) => withLevel(wordLevel, () => historyOf(callId, name, upTo, limit)),
+        }
     }
 
-    // The steps that may have given a variable of this name a value are found in the engine's
-    // steps, newest first. Only those are looked at as views, to see whose variable it was.
-    const historyOf = (callId: number, name: string, upTo: number, limit = HISTORY_LIMIT) => {
-        const call = calls.get(callId)
-        if (!call) return { changes: [], earlier: 0 }
-        const found: number[] = []
-        for (let index = Math.min(upTo, steps.length - 1); index >= call.firstStep && found.length < HISTORY_SEARCH; index--) {
-            const change = steps[index].memoryChange
-            const isWrite = change.type === 'write_variable' && change.variableName === name
-            const isSetup = (change.type === 'declaration' || change.type === 'push_scope') && !!change.declarations?.some(declaration => declaration.variableName === name)
-            if (isWrite || isSetup) found.push(index)
-        }
-        const changes: ValueChange[] = []
-        for (const index of found.reverse()) {
-            const view = at(index)
-            const cells = view && (view.layers.find(layer => layer.id === callId) ?? view.paused.get(callId))?.memory
-            const cell = (cells ?? view?.kept.get(callId)?.cells)?.find(item => item.name === name && item.changed && item.type !== 'empty')
-            if (!cell || cell.type === 'empty') continue
-            const node = steps[index].node as RangedNode
-            const isSetup = steps[index].memoryChange.type === 'declaration' || steps[index].memoryChange.type === 'push_scope'
-            changes.push({
-                index,
-                value: { text: cell.value, type: cell.type, ...(cell.ref !== undefined ? { ref: cell.ref } : null), ...(cell.keeps !== undefined ? { keeps: cell.keeps } : null) },
-                ...(isSetup && node.type === 'Program' ? null : { line: code.slice(0, node.range[0]).split('\n').length }),
-            })
-        }
-        return { changes: changes.slice(-limit), earlier: Math.max(0, changes.length - limit) }
-    }
-
-    return { length: steps.length, at, tree, lastOf, historyOf, types, maxScopeIndex, usesQueues, shelfLoads, widestCell }
-}
+    const inLevel = (wordLevel: Level): StepViews => ({ length: steps.length, tree, types, maxScopeIndex, usesQueues, shelfLoads, widestCell, level: wordLevel, ...makeViewer(wordLevel), inLevel })
+    return inLevel(level)
+})
 
 // A run with no steps.
 export const NO_STEP_VIEWS = createStepViews([], '')
 
 // The view of every step, all at once. For short programs: a long one takes its views one at a
 // time from createStepViews.
-export const buildStepViews = (steps: ExecStep[], code: string): StepView[] => {
-    const views = createStepViews(steps, code)
+export const buildStepViews = (steps: ExecStep[], code: string, level: Level = 'beginner'): StepView[] => {
+    const views = createStepViews(steps, code, level)
     return steps.map((_, index) => views.at(index) as StepView)
 }
