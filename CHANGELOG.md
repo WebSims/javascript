@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.175.1 (2026-12-24)
+
+The release builds the simulator package again: a merge had dropped its script. Nothing changes on screen.
+
+### Fixes
+
+- **sim:** bring back the script that builds the package (9e6106d)
+
 ## 2.175.0 (2026-12-24)
 
 Values on the canvas move like small objects: a laser beam reads them, envelopes carry them into a call, a glass tube takes an answer back, and a shockwave goes out where they land. New sounds play exactly backward, a slow scrub ticks, a fast one stays silent, and the canvas glides after a drag.
