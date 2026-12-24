@@ -8,8 +8,10 @@ import { PROJECTS } from '@/lessons/projects'
 import { READINGS } from '@/lessons/reads'
 import { PUZZLES } from '@/lessons/puzzles'
 import names from '@/voice/recorded.json'
-import { getRecordedName, isRecorded } from '@/voice/recorded'
+import { getRecordedName, isRecorded, setRecordings } from '@/voice/recorded'
 import { toSpoken } from '@/voice/speakable'
+
+setRecordings(names)
 
 const folder = path.resolve(import.meta.dirname, '../../../public/voice')
 const files = new Set(fs.readdirSync(folder).filter(file => file.endsWith('.mp3')).map(file => file.slice(0, -4)))
