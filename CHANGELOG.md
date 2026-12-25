@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.194.1 (2026-12-25)
+
+When the program starts, its scroll turns into the running card. Code and memory stand right on that card, without boxes of their own.
+
+### Fixes
+
+- **stage:** turn the scroll into the running card, without frames inside (0a5a612d)
+- **stage:** drop the frame around the objects on a phone (53a42954)
+
 ## 2.194.0 (2026-12-25)
 
 Point at an operator in code mode and only its signs stay sharp: what it works on is blurred and highlighted, every other line is blurred, and its name stands below.
