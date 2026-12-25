@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.195.0 (2026-12-25)
+
+The cheat sheet is calmer: one part at a time, in gray, and only the kinds in your code stand out.
+
+### New
+
+- **cheat-sheet:** show one group at a time in quiet colors (c391307d)
+
 ## 2.194.1 (2026-12-25)
 
 When the program starts, its scroll turns into the running card. Code and memory stand right on that card, without boxes of their own.
