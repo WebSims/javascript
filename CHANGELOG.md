@@ -14,13 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.185.1 (2026-12-25)
+## 2.186.0 (2026-12-25)
 
-In code mode a part shows its name while you point at it, and nothing stays lit after. A click only brings the editor to its code.
+On a computer the cheat sheet may take half of the page: a large screen shows Data, Values and Steps together with every name, a smaller one shows all names of one tab. The line between the editor and the parts has no knob any more; it lights up when you point at it and you can drag it.
 
-### Fixes
+### New
 
-- **code-mode:** remove click-to-keep, pointing shows a part (df4cb65e)
+- **code-mode:** give the cheat sheet half the page and drop the resize knob (0e843467)
 
 ## 2.185.0 (2026-12-25)
 
