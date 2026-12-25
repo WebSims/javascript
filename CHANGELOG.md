@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.184.0 (2026-12-25)
+
+Less text and fewer panels: the notes in code mode, the cheat sheet's intro and counts, the key to the value types, the "What next?" bar, the history of a variable and the Share button are gone. Links shared before still open.
+
+### New
+
+- **ui:** remove extra notes, panels and the share button (cbc2bf37)
+
 ## 2.183.0 (2026-12-25)
 
 The main program and every function are paper scrolls on the canvas, each function has a wax seal of its own, and what nothing links to fades away.
