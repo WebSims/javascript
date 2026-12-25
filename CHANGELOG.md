@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.181.0 (2026-12-25)
+
+Less text and fewer panels: the notes in code mode, the cheat sheet's intro and counts, the key to the value types, the "What next?" bar, the history of a variable and the Share button are gone. Links shared before still open.
+
+### New
+
+- **ui:** remove extra notes, panels and the share button (cbc2bf37)
+
 ## 2.180.0 (2026-12-25)
 
 The cheat sheet sits at the bottom of code mode on a computer too, so the code starts right under the header.
