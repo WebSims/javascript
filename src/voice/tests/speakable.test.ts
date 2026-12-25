@@ -1,6 +1,8 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { EXAMPLES_CONFIG } from '@/configs/examples'
 import { createStepViews, parseCode, runProgram } from '@/core'
-import { LESSONS } from '@/lessons/lessons'
 import { toSpoken } from '@/voice/speakable'
 
 const say = (text: string) => toSpoken(text).join(' | ')
@@ -69,7 +71,7 @@ describe('what the voice says for a text', () => {
         expect(say('ReferenceError: my_thing is not defined')).toBe('Reference Error: my thing is not defined')
     })
 
-    it('takes the marks of a lesson text off', () => {
+    it('takes the marks of a text off', () => {
         expect(say('A box with a name is a **variable**. This line puts 12 in `age`.')).toBe('A box with a name is a variable. | This line puts 12 in age.')
         expect(say('Now `fib(3)` needs `fib(2)` and `fib(1)`.')).toBe('Now fib of 3 needs fib of 2 and fib of 1.')
         expect(say('Let\'s watch it run.')).toBe('Let\'s watch it run.')
@@ -98,24 +100,26 @@ describe('what the voice says for a text', () => {
     })
 })
 
-// Every sentence the lessons can show: the steps of their programs and the lines of the coach.
-const getLessonTexts = () => {
+// Every sentence the steps of a beginner's example programs can show. Later examples print prices
+// and JSON text, whose signs belong to the text.
+const getExampleTexts = () => {
+    const examples = EXAMPLES_CONFIG.filter(({ active, category }) => active && category === 'basics')
     const texts = new Set<string>()
-    for (const lesson of LESSONS) {
-        const views = createStepViews(runProgram(parseCode(lesson.code)), lesson.code)
+    const files = examples.flatMap(({ id }) => {
+        const folder = path.resolve(import.meta.dirname, '../../examples', id)
+        return readdirSync(folder).filter(name => name.endsWith('.js')).map(name => path.join(folder, name))
+    })
+    for (const file of files) {
+        const code = readFileSync(file, 'utf8')
+        const views = createStepViews(runProgram(parseCode(code)), code)
         for (let index = 0; index < views.length; index++) texts.add(views.at(index)!.sentence)
-        for (const beat of lesson.beats) {
-            texts.add(beat.say)
-            if (beat.question) texts.add(`${beat.question.ask} ${beat.question.why}`)
-        }
-        for (const item of [...lesson.learned, lesson.challenge.task, lesson.challenge.hint]) texts.add(item)
     }
     return [...texts]
 }
 
-describe('the texts of the lessons', () => {
+describe('the texts of the examples', () => {
     it('are said in words only: no sign is left for the voice to guess', () => {
-        for (const text of getLessonTexts()) {
+        for (const text of getExampleTexts()) {
             for (const sentence of toSpoken(text)) expect(sentence, text).toMatch(/^[A-Za-z0-9 ,.!?:'-]+$/)
         }
     })

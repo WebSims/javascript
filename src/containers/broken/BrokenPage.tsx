@@ -1,5 +1,5 @@
 import React from 'react'
-import { BookOpenIcon, GraduationCapIcon, RotateCwIcon } from 'lucide-react'
+import { BookOpenIcon, RotateCwIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { EXAMPLES_CONFIG } from '@/configs/examples'
@@ -54,12 +54,6 @@ const BrokenPage: React.FC<BrokenPageProps> = ({ error, isLoad, isReloading }) =
                                 </a>
                             </Button>
                         )}
-                        <Button asChild variant='outline'>
-                            <a href='/learn'>
-                                <GraduationCapIcon aria-hidden='true' />
-                                Take the lessons
-                            </a>
-                        </Button>
                     </div>
                     {!isLoad && (
                         <details className='text-xs text-slate-500'>

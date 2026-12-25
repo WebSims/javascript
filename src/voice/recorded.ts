@@ -1,8 +1,8 @@
 import { VOICE } from '@/voice/protocol'
 
-// The sentences of the lessons are recorded ahead with the same voice (scripts/voice.mjs), one
-// small sound file each in public/voice. Such a sentence is heard at once, and the model that
-// makes sentences on the device is not needed for it.
+// A site that uses the simulator, like the lessons site, can record its sentences ahead with the
+// same voice, one small sound file each. Such a sentence is heard at once, and the model that
+// makes sentences on the device is not needed for it. The playground has no recordings.
 
 let recorded = new Set<string>()
 let folder = `${import.meta.env.BASE_URL}voice/`

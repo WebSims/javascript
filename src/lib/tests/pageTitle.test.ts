@@ -6,7 +6,7 @@ import { HOME_TITLE, SITE_TITLE, getPageTitle } from '@/lib/pageTitle'
 describe('getPageTitle', () => {
     it('names the page first and the site last', () => {
         expect(getPageTitle(['For Loop', 'Example'])).toBe('For Loop · Example · WebSims JS')
-        expect(getPageTitle(['Lessons'])).toBe('Lessons · WebSims JS')
+        expect(getPageTitle(['Playground'])).toBe('Playground · WebSims JS')
     })
 
     it('leaves out parts that are empty', () => {

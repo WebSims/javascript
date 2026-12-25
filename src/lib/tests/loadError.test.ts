@@ -3,10 +3,10 @@ import { canReload, isLoadError } from '@/lib/loadError'
 
 describe('a page whose files did not arrive', () => {
     it('is known by what each browser says', () => {
-        expect(isLoadError(new TypeError('Failed to fetch dynamically imported module: https://example.org/assets/LearnPage-abc.js'))).toBe(true)
-        expect(isLoadError(new TypeError('error loading dynamically imported module: https://example.org/assets/LearnPage-abc.js'))).toBe(true)
+        expect(isLoadError(new TypeError('Failed to fetch dynamically imported module: https://example.org/assets/SimulatorPage-abc.js'))).toBe(true)
+        expect(isLoadError(new TypeError('error loading dynamically imported module: https://example.org/assets/SimulatorPage-abc.js'))).toBe(true)
         expect(isLoadError(new TypeError('Importing a module script failed.'))).toBe(true)
-        expect(isLoadError(new Error('Unable to preload CSS for /assets/LearnPage-abc.css'))).toBe(true)
+        expect(isLoadError(new Error('Unable to preload CSS for /assets/SimulatorPage-abc.css'))).toBe(true)
     })
 
     it('is not mixed up with a mistake inside the page', () => {

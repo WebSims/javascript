@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.185.0 (2026-12-25)
+
+The lessons have moved out to a repository of their own. The simulator keeps the playground and the examples.
+
+### New
+
+- **lessons:** move the lessons out to their own repository (60324a7e)
+
 ## 2.184.0 (2026-12-25)
 
 Less text and fewer panels: the notes in code mode, the cheat sheet's intro and counts, the key to the value types, the "What next?" bar, the history of a variable and the Share button are gone. Links shared before still open.
