@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.182.0 (2026-12-25)
+
+Every variable is now a low cardboard box with its name taped to the front. A plain value lies inside as a solid block, a link to an object or a function as a tag on a string. A `const` is a steel box whose glass lid slides shut over its value.
+
+### New
+
+- **stage:** show variables as boxes with a taped name (186a2f9f)
+
 ## 2.181.0 (2026-12-25)
 
 Memory now opens empty as soon as the main program gets its scope. One step later all its variables pop in, one right after another, with one mark over their names.
