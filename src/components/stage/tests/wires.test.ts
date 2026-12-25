@@ -1,55 +1,50 @@
 import { describe, expect, it } from 'vitest'
-import { buildStepViews } from '@/core/stepViews'
+import { StepView, buildStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
-import { getUsedObjects, getWireOpacity, isLinkUsed } from '@/components/stage/wires'
+import { findPath, getUsedObjects } from '@/components/stage/wires'
 
 const viewsOf = (code: string) => buildStepViews(runEngine(code), code)
 
-describe('how strong a wire is that the step does not use', () => {
-    it('stays as it was for one or two wires', () => {
-        expect(getWireOpacity(1)).toBe(0.75)
-        expect(getWireOpacity(2)).toBe(0.75)
-    })
-
-    it('steps back more the more wires there are, but never out of sight', () => {
-        expect(getWireOpacity(4)).toBeLessThan(getWireOpacity(3))
-        expect(getWireOpacity(8)).toBeLessThan(getWireOpacity(4))
-        expect(getWireOpacity(100)).toBe(0.22)
-    })
-})
-
-describe('the link a step uses', () => {
-    const code = 'const ana = { age: 31 }\nconst ben = { age: 25 }\nconst pair = { first: ana }\nlet who = ben\nwho.age\npair.first = ben\n'
-    const views = viewsOf(code)
-    const find = (start: string) => {
-        const view = views.find(item => item.sentence.startsWith(start))
-        if (!view) throw new Error(`no step says "${start}"`)
-        return view
+describe('the way to an object', () => {
+    const lastOf = (code: string) => {
+        const views = viewsOf(code)
+        return views[views.length - 1]
     }
-    const main = (name: string) => ({ layerId: 0, name, scope: views[views.length - 1].layers[0].memory.find(cell => cell.name === name)?.scope ?? -1 })
+    // the way as the code would write it, like `list 0 father`
+    const wayTo = (view: StepView, type: 'object' | 'array', first: string) => {
+        const target = view.objects.find(item => item.type === type && item.entries[0]?.text === first)
+        const path = target && findPath(view, target.ref)
+        return path && path.map(source => 'name' in source ? source.name : source.key).join(' ')
+    }
 
-    it('is the variable the step reads', () => {
-        const view = find('who is a link')
-        expect(isLinkUsed(view, main('who'))).toBe(true)
-        expect(isLinkUsed(view, main('ana'))).toBe(false)
-        expect(isLinkUsed(view, main('ben'))).toBe(false)
+    it('starts at the variable that links to it', () => {
+        expect(wayTo(lastOf('const ana = { age: 31 }\n'), 'object', '31')).toBe('ana')
     })
 
-    it('is the variable the step gives a link to', () => {
-        const view = find('who now holds')
-        expect(isLinkUsed(view, main('who'))).toBe(true)
-        expect(isLinkUsed(view, main('pair'))).toBe(false)
+    it('goes row by row through the objects between', () => {
+        const view = lastOf('const list = [{ name: "Cain", father: { name: "Adam" } }]\n')
+        expect(wayTo(view, 'object', '"Cain"')).toBe('list 0')
+        expect(wayTo(view, 'object', '"Adam"')).toBe('list 0 father')
     })
 
-    it('is the row of an object that the step changes', () => {
-        const view = find('pair.first now holds')
-        const pair = view.layers[0].memory.find(cell => cell.name === 'pair')?.ref as number
-        expect(isLinkUsed(view, { ref: pair, key: 'first' })).toBe(true)
-        expect(isLinkUsed(find('who now holds'), { ref: pair, key: 'first' })).toBe(false)
+    it('is the shortest one', () => {
+        expect(wayTo(lastOf('const adam = { name: "Adam" }\nconst list = [{ father: adam }]\n'), 'object', '"Adam"')).toBe('adam')
     })
 
-    it('is no link of a call that is not there', () => {
-        expect(isLinkUsed(find('who is a link'), { layerId: 7, name: 'who', scope: 0 })).toBe(false)
+    it('comes to an end where objects link to each other', () => {
+        const view = lastOf('const a = { n: 1 }\nconst b = { n: 2, a }\na.b = b\nconst c = { n: 3 }\nb.c = [c]\n')
+        expect(wayTo(view, 'array', 'object')).toBe('b c')
+    })
+
+    it('starts at the call that runs, not at the one that waits', () => {
+        const views = viewsOf('const rex = { name: "Rex" }\nfunction show(pet) {\n  return pet.name\n}\nshow(rex)\n')
+        const inside = views.filter(view => view.layers.length === 2 && view.layers[1].memory.some(cell => cell.ref !== undefined))
+        expect(inside.length).toBeGreaterThan(0)
+        expect(inside.map(view => wayTo(view, 'object', '"Rex"'))).toEqual(inside.map(() => 'pet'))
+    })
+
+    it('is none for an object no variable leads to', () => {
+        expect(findPath(lastOf('const a = {}\n'), 9999)).toBeNull()
     })
 })
 

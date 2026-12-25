@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import { CodeState } from '@/components/code-view/state'
 import { INK_CLASS } from '@/lib/codeInk'
+import type { Level } from '@/lib/level'
 
 export type CodeContextValue = {
     code: string
@@ -8,9 +9,11 @@ export type CodeContextValue = {
     state: CodeState | null
     // true inside a part that is already marked as the focus, so it is marked once
     isInFocus: boolean
+    // the words the parts are named in
+    level: Level
 }
 
-export const CodeContext = createContext<CodeContextValue>({ code: '', state: null, isInFocus: false })
+export const CodeContext = createContext<CodeContextValue>({ code: '', state: null, isInFocus: false, level: 'beginner' })
 
 export const useCode = () => useContext(CodeContext)
 

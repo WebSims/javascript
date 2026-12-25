@@ -1,11 +1,9 @@
-import type { Level } from '@/lib/level'
+import { say, type Level, type Words } from '@/lib/level'
 
 // The map of the cheat sheet, after the owner's printed one: Data, Expressions and Statements,
 // each cut into bands (Read, Write, New...), and in every band the kinds of code with their
 // shape. An id is the path to a kind, like 'exp-read-var'; the parts of the code carry the same
 // ids (code-view/kinds.ts), which links the two.
-
-type Words = Record<Level, string>
 
 export type SheetEntry = {
     id: string
@@ -62,8 +60,6 @@ const HUES = {
     teal: { ink: 'text-teal-800', wash: 'bg-teal-100', label: 'bg-teal-50', count: 'bg-teal-600' },
     violet: { ink: 'text-violet-800', wash: 'bg-violet-100', label: 'bg-violet-50', count: 'bg-violet-600' },
 } satisfies Record<string, Hue>
-
-const say = (beginner: string, advanced: string = beginner): Words => ({ beginner, advanced })
 
 type Row = [name: string, label: Words, pattern: string, about: Words, example?: string, partId?: string]
 

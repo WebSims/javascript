@@ -4,6 +4,7 @@ import '@fontsource/jetbrains-mono/latin-700.css'
 import { MAIN_ORIGIN, getOriginAt, isNearOrigin, seeCameraFrom, seePlaceFrom, toCameraTransform } from '@/components/stage/geometry'
 import { getCameraAt, getPeekAt, seeCanvasFrom, useCanvas } from '@/components/stage/canvas'
 import { getSight } from '@/components/stage/sight'
+import { CrowdContext } from '@/components/stage/faces'
 import Scene from '@/components/stage/Scene'
 
 type SnapshotProps = {
@@ -46,22 +47,24 @@ const Snapshot: React.FC<SnapshotProps> = ({ index, width, height }) => {
                     className='absolute left-0 top-0 origin-top-left [font-variant-ligatures:none]'
                     style={{ transform: toCameraTransform(camera, screen), '--zoom': camera.zoom } as React.CSSProperties}
                 >
-                    <Scene
-                        view={view}
-                        before={null}
-                        film={null}
-                        code={canvas.code}
-                        metrics={canvas.metrics}
-                        views={canvas.views}
-                        sight={sight}
-                        places={seen.places}
-                        sizes={canvas.sizes}
-                        shelf={seen.shelf}
-                        scrolls={seen.scrolls}
-                        scrollWidth={canvas.scrollWidth}
-                        peek={peek}
-                        maxScopeIndex={canvas.maxScopeIndex}
-                    />
+                    <CrowdContext value={canvas.views.getCrowd()}>
+                        <Scene
+                            view={view}
+                            before={null}
+                            film={null}
+                            code={canvas.code}
+                            metrics={canvas.metrics}
+                            views={canvas.views}
+                            sight={sight}
+                            places={seen.places}
+                            sizes={canvas.sizes}
+                            shelf={seen.shelf}
+                            scrolls={seen.scrolls}
+                            scrollWidth={canvas.scrollWidth}
+                            peek={peek}
+                            maxScopeIndex={canvas.maxScopeIndex}
+                        />
+                    </CrowdContext>
                 </div>
             </div>
         </div>

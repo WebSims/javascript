@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { useLevel } from '@/hooks/useLevel'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import * as ESTree from 'estree'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -70,6 +71,7 @@ const Section: React.FC<SectionProps> = ({ title, note, className, children }) =
 // across the steps it takes. It shows that the parts work alone and combined.
 const PartsPage: React.FC = () => {
     usePageTitle('Parts of the code')
+    const { level } = useLevel()
     const [exampleId, setExampleId] = useState(DEFAULT_EXAMPLE)
     const code = EXAMPLES.find(example => example.id === exampleId)?.code ?? ''
     const { ast, error } = useMemo(() => parse(code), [code])
@@ -137,7 +139,7 @@ const PartsPage: React.FC = () => {
 
                         <Section
                             title='Its steps'
-                            note={shownPart ? `${getKind(shownPart).label}, one line per change.` : 'Pick a part on the left.'}
+                            note={shownPart ? `${getKind(shownPart).label[level]}, one line per change.` : 'Pick a part on the left.'}
                         >
                             {!run && <p className='text-sm text-slate-500'>This example does not run yet, so it has no steps.</p>}
                             {run && shownPart && (
@@ -206,7 +208,7 @@ const PartsPage: React.FC = () => {
                                             shownPart === node ? 'border-amber-400 bg-amber-50/60' : 'border-slate-200 bg-white',
                                         )}
                                     >
-                                        <span className='text-sm font-medium text-slate-900'>{getKind(node).label}</span>
+                                        <span className='text-sm font-medium text-slate-900'>{getKind(node).label[level]}</span>
                                         <span className='font-code text-[11px] text-slate-500'>{node.type}</span>
                                         <span className='max-h-48 overflow-hidden pt-4'>
                                             <CodeView code={code} node={node} className='text-[13px] leading-6' />

@@ -1737,7 +1737,7 @@ const explainPlain = ({ src }: Tools, { node, frame, value }: Moment): string =>
         const side = sideOf(frame, expression.argument)
         const held = frame.subs.get(rangeKey((expression.argument as RangedNode).range))?.text ?? src(expression.argument)
         if (!side || side.type === 'boolean' || value?.type !== 'primitive' || held.length > MAX_QUOTE / 2) return ''
-        // an object is said as what it is, not by the word on its badge
+        // an object is said as what it is, not by the word for its type
         const named = side.type === 'object' ? 'an object' : side.type === 'array' ? 'an array' : side.type === 'function' ? 'a function' : held
         return say(`: ${named} counts as ${value.value ? 'false' : 'true'}, and ! turns that around.`, `: ${named} is ${value.value ? 'falsy' : 'truthy'}, and ! negates it.`)
     }

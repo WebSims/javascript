@@ -21,6 +21,11 @@ export default defineConfig([
     },
     rules: {
       'react-refresh/only-export-components': 'warn',
+      'no-restricted-syntax': ['error', {
+        // <Section title='…'> is a prop of ours; <button title='…'> is the browser's own tooltip
+        selector: 'JSXOpeningElement[name.name=/^[a-z]/] > JSXAttribute[name.name="title"]',
+        message: 'No native tooltips. Show the words, or give them to screen readers with aria-label or aria-description.',
+      }],
     },
   },
   {

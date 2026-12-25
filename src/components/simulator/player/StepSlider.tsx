@@ -74,10 +74,11 @@ const StepSlider: React.FC<StepSliderProps> = ({ inset }) => {
     const { isMobile } = useResponsive()
     const [stepsContainerRef, containerSize] = useElementSize<HTMLDivElement>()
     const [containerElement, setContainerElement] = useState<HTMLDivElement | null>(null)
-    const { isDragging, isTooltipOpen, hoveredStepIndex, pointerHandlers } = useStepScrub({
+    const { isDragging, isMouseHidden, isTooltipOpen, hoveredStepIndex, pointerHandlers } = useStepScrub({
         containerElement,
         width: containerSize.width,
         total: steps.length,
+        index: currentStep?.index ?? 0,
         limit: stepLimit,
         isMobile,
         changeStep,
@@ -132,7 +133,7 @@ const StepSlider: React.FC<StepSliderProps> = ({ inset }) => {
                 <div
                     className="absolute z-20 left-0 right-0 inset-0 h-full select-none [-webkit-touch-callout:none]"
                     {...pointerHandlers}
-                    style={{ cursor: isDragging ? 'grabbing' : 'pointer', touchAction: 'none' }}
+                    style={{ cursor: isMouseHidden ? 'none' : isDragging ? 'grabbing' : 'pointer', touchAction: 'none' }}
                 />
 
                 <div
@@ -168,6 +169,7 @@ const StepSlider: React.FC<StepSliderProps> = ({ inset }) => {
                             index={stepIndex}
                             total={steps.length}
                             hasSnapshot={!isDragging}
+                            share={isDragging ? place % 1 : undefined}
                         />
                     )
                 })()}

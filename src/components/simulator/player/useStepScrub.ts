@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react'
 import { SeekHead } from '@/contexts/simulator/seekHead'
+import { Hand, STEP_ROOM, moveHand, takeKnob } from '@/components/simulator/player/scrub'
 
 type Options = {
     // the strip of steps, and how wide it is
@@ -7,6 +8,8 @@ type Options = {
     width: number
     // how many steps the run has
     total: number
+    // the step the player is on
+    index: number
     // the last step the viewer may go to, like the step a lesson holds the player at
     limit: number | null
     isMobile: boolean
@@ -16,54 +19,63 @@ type Options = {
 
 // Left and right of the strip, the room the knob takes at its ends, in pixels.
 const EDGE = 10
+// A press this close to the knob takes it where it stands, in pixels. A finger is less exact.
+const REACH = { mouse: 14, touch: 24 }
 
 // The viewer's hand on the slider, with a mouse or a finger alike. Moving a mouse over it shows
 // a step. Pressing and dragging moves the knob through the run, as smoothly as the hand moves:
-// between two steps, the canvas shows that moment of the change between them. Letting go
-// brings the knob to the nearest step, and the canvas plays the rest of the change to it.
-export const useStepScrub = ({ containerElement, width, total, limit, isMobile, changeStep, seekHead }: Options) => {
+// between two steps, the canvas shows that moment of the change between them. A slow hand goes
+// through one step at a time, a quick one crosses the run (scrub.ts). Letting go brings the knob
+// to the nearest step, and the canvas plays the rest of the change to it.
+export const useStepScrub = ({ containerElement, width, total, index, limit, isMobile, changeStep, seekHead }: Options) => {
     const [isDragging, setIsDragging] = useState(false)
     const [hoveredStepIndex, setHoveredStepIndex] = useState<number | null>(null)
     const [isHovered, setIsHovered] = useState(false)
     const pointerRef = useRef<number | null>(null)
+    // The hand while it holds the knob, and how far beside the knob's middle it took it.
+    const handRef = useRef<Hand | null>(null)
+    const gripRef = useRef(0)
 
     const last = Math.max(0, Math.min(total - 1, limit ?? Infinity))
 
-    // The place in the run under a place on the screen: 12.4 is between steps 12 and 13.
-    const getPlaceAt = useCallback((clientX: number) => {
-        if (!containerElement || !width || total < 2) return null
-        const rect = containerElement.getBoundingClientRect()
-        const place = (clientX - rect.left - EDGE) / (width / (total - 1))
-        return Math.max(0, Math.min(place, last))
-    }, [containerElement, width, total, last])
+    const strip = { room: total < 2 ? 0 : width / (total - 1), last }
 
-    const seek = (clientX: number) => {
-        const place = getPlaceAt(clientX)
-        if (place === null) return
-        seekHead.set(place)
+    // Where a place on the screen is on the strip, in pixels from its first step.
+    const getX = useCallback((clientX: number) => {
+        if (!containerElement || !strip.room) return null
+        return clientX - containerElement.getBoundingClientRect().left - EDGE
+    }, [containerElement, strip.room])
+
+    const seek = (hand: Hand) => {
+        handRef.current = hand
+        seekHead.set(hand.place)
         // The player is on the step the knob is nearest to: its sentence shows.
-        changeStep(Math.round(place))
-        setHoveredStepIndex(Math.round(place))
+        changeStep(Math.round(hand.place))
+        setHoveredStepIndex(Math.round(hand.place))
     }
 
     const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return
-        if (total < 2) return
+        const x = getX(e.clientX)
+        if (x === null) return
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
         pointerRef.current = e.pointerId
         setIsDragging(true)
-        seek(e.clientX)
+        // Taken by its side, the knob stays where it is. A press elsewhere brings it there.
+        const beside = x - index * strip.room
+        gripRef.current = Math.abs(beside) <= (e.pointerType === 'mouse' ? REACH.mouse : REACH.touch) ? beside : 0
+        seek(takeKnob(x - gripRef.current, e.timeStamp, strip))
     }
 
     const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+        const x = getX(e.clientX)
         if (pointerRef.current === e.pointerId) {
-            seek(e.clientX)
+            if (x !== null && handRef.current) seek(moveHand(handRef.current, x - gripRef.current, e.timeStamp, strip))
             return
         }
         if (isMobile || e.pointerType !== 'mouse') return
-        const place = getPlaceAt(e.clientX)
-        if (place !== null) setHoveredStepIndex(Math.round(place))
+        if (x !== null) setHoveredStepIndex(Math.round(takeKnob(x, 0, strip).place))
         setIsHovered(true)
     }
 
@@ -71,6 +83,7 @@ export const useStepScrub = ({ containerElement, width, total, limit, isMobile, 
     const handlePointerUp = (e: React.PointerEvent<HTMLElement>) => {
         if (pointerRef.current !== e.pointerId) return
         pointerRef.current = null
+        handRef.current = null
         const place = seekHead.get()
         setIsDragging(false)
         if (e.pointerType !== 'mouse') setIsHovered(false)
@@ -91,6 +104,8 @@ export const useStepScrub = ({ containerElement, width, total, limit, isMobile, 
 
     return {
         isDragging,
+        // A slow hand leaves the knob behind: only the knob shows then, and not the mouse too.
+        isMouseHidden: isDragging && strip.room < STEP_ROOM,
         isTooltipOpen: isDragging || isHovered,
         hoveredStepIndex,
         pointerHandlers: {

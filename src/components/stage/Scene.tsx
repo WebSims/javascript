@@ -1,19 +1,20 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 import { findLayer, getCallAt } from '@/core/runTree'
-import { CARD, Detour, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, countLines, findDetours, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeCallLine, routeThrow, routeWire } from '@/components/stage/geometry'
+import { CARD, Detour, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, countLines, findDetours, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeCallLine, routeThrow } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getFocusBox, getLastLineBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
-import { OVER_COLOR, getKeptColor, getLayerColor, getObjectBadge, getSealColor } from '@/components/stage/colors'
+import { OVER_COLOR, getKeptColor, getLayerColor } from '@/components/stage/colors'
 import { Sight } from '@/components/stage/sight'
 import LayerCard, { FarCard } from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
 import ScrollShelf from '@/components/stage/ScrollShelf'
 import { Packet, Pulses, Route, Spot } from '@/components/stage/Flights'
-import { CallLine, CallLines, CallStems, ObjectWire, ObjectWires } from '@/components/stage/Links'
+import { CallLine, CallLines, CallStems, PointedLinks } from '@/components/stage/Links'
 import { PAPERS, layoutScrolls } from '@/components/stage/paper'
-import { getReadFunctions, isLinkUsed } from '@/components/stage/wires'
+import { usePointedLinks } from '@/components/stage/usePointedLinks'
+import { getReadFunctions } from '@/components/stage/wires'
 
 type SceneProps = {
     // The step on the canvas.
@@ -47,7 +48,6 @@ type SceneProps = {
 type Measured = {
     film: Film | null
     routes: Route[]
-    wires: ObjectWire[]
     // For every call that is drawn, where it is written in its caller's code. It is read from
     // the caller's card, and kept for as long as the call is drawn, because that card is not
     // always drawn.
@@ -65,9 +65,6 @@ type Site = Point & {
     // leaves the card under where the call was, but no bar marks a line of code.
     isOffPage?: boolean
 }
-
-// how far beside a variable's box its wire goes down, on a narrow screen: half the gap between two
-const WIRE_OUT = 4
 
 const NO_SITES = new Map<number, Site>()
 // how thick the line of a call is, on a card drawn at its full size
@@ -144,26 +141,12 @@ const getWaiter = (id: number, at: StepView): Layer | null => {
     return under && under.status === 'waiting' ? under : null
 }
 
-// What a wire that starts on this link token says about the step: whether the step uses the
-// link, and the object the token stands on, when it stands on a row of one.
-const getWireUse = (view: StepView, token: HTMLElement) => {
-    const row = token.closest<HTMLElement>('[data-entry]')
-    const object = row?.closest<HTMLElement>('[data-object]')
-    if (row && object) {
-        const fromRef = Number(object.dataset.object)
-        return { fromRef, isLit: isLinkUsed(view, { ref: fromRef, key: row.dataset.entry ?? '' }) }
-    }
-    const slot = token.closest<HTMLElement>('[data-memory]')
-    const card = token.closest<HTMLElement>('[data-layer]')
-    if (!slot || !card) return { isLit: false }
-    return { isLit: isLinkUsed(view, { layerId: Number(card.dataset.layer), name: slot.dataset.memory ?? '', scope: Number(slot.dataset.scope) }) }
-}
-
 // A call is over once it is neither on the stack nor paused.
 const isOverAt = (id: number, at: StepView) => !findLayer(at, id) && !at.paused.has(id)
 
 // Everything that stands on the canvas: the calls made so far that the camera can see, the lines
-// between them, the objects with their wires, and the values that fly.
+// between them, the objects, and the values that fly. The lines from links to objects show only
+// where the pointer is.
 const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, scrolls, scrollWidth, peek, maxScopeIndex }) => {
     const { tree } = views
     const sceneRef = useRef<HTMLDivElement>(null)
@@ -175,15 +158,10 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
     // The kept memory under the pointer, by its number: its variables and the functions that
     // can use them light up together, wherever they stand.
     const [pointed, setPointed] = useState<number | null>(null)
-    const [pointedObject, setPointedObject] = useState<number | null>(null)
     const pointAt = (event: React.PointerEvent) => {
         const item = (event.target as HTMLElement).closest<HTMLElement>('[data-kept], [data-keeps], [data-kept-panel]')
         const number = item?.dataset.kept ?? item?.dataset.keeps ?? item?.dataset.keptPanel
         setPointed(number === undefined ? null : Number(number))
-        // A link or an object under the pointer: its wires light up.
-        const linked = (event.target as HTMLElement).closest<HTMLElement>('[data-link], [data-object], [data-scroll]')
-        const ref = linked?.dataset.link ?? linked?.dataset.object ?? linked?.dataset.scroll
-        setPointedObject(ref === undefined ? null : Number(ref))
     }
 
     const sites = measured && measured.views === views && measured.metrics === metrics ? measured.sites : NO_SITES
@@ -460,58 +438,6 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             routes.push({ flight, from: first, to: last, path: routeThrow(first, last, Math.max(first.scale, last.scale)) })
         }
 
-        const wires: ObjectWire[] = []
-        const zone = scene.querySelector<HTMLElement>('[data-zone]')
-        if (zone && shelf) {
-            const targets = [...zone.querySelectorAll<HTMLElement>('[data-object]')]
-            const peekZone = peek ? scene.querySelector<HTMLElement>('[data-peek-zone]') : null
-            scene.querySelectorAll<HTMLElement>('[data-memory] [data-link], [data-object] [data-link]').forEach((token, position) => {
-                // A value that only stands in for what a slot held before has no wire, and neither
-                // has one in a peek: its object stands among the others.
-                if (token.closest('[aria-hidden="true"], [data-peek-zone]')) return
-                const ref = Number(token.dataset.link)
-                const use = { ref, ...getWireUse(view, token) }
-                const lane = targets.findIndex(item => Number(item.dataset.object) === ref)
-                const card = token.closest<HTMLElement>('[data-layer]')
-                const place = card ? placeOf(card) : shelf
-                if (lane < 0 || !place) return
-                // A variable of the call that has a peek is wired to the object in the peek: the
-                // one beside it, not the one far away.
-                const near = peek && peekZone && card && Number(card.dataset.layer) === peek.callId ? peekZone.querySelector<HTMLElement>(`[data-object="${ref}"]`) : null
-                if (peek && peekZone && near) {
-                    wires.push({
-                        key: `${position}-${ref}`,
-                        ...routeWire(
-                            toRect(getBoxWithin(token, card as HTMLElement), place),
-                            toRect(getBoxWithin(near, peekZone), peek.place),
-                            { isFromObject: false, lane: peek.refs.indexOf(ref), zoneTop: peek.place.y },
-                        ),
-                        color: getObjectBadge(ref).color,
-                        width: 2 * place.scale,
-                        ...use,
-                    })
-                    return
-                }
-                // On a narrow screen memory has rows: the wire goes around the variables of the rows below.
-                const own = token.closest<HTMLElement>('[data-cell]')
-                const box = card && own && metrics.isNarrow ? toRect(getBoxWithin(own, card), place) : null
-                const under = card && metrics.isNarrow
-                    ? [...card.querySelectorAll<HTMLElement>('[data-cell]')].filter(cell => cell !== own).map(cell => toRect(getBoxWithin(cell, card), place))
-                    : []
-                wires.push({
-                    key: `${position}-${ref}`,
-                    ...routeWire(
-                        toRect(getBoxWithin(token, card ?? zone), place),
-                        toRect(getBoxWithin(targets[lane], zone), shelf),
-                        { isFromObject: !card, lane, zoneTop: shelf.y, under, exit: box ? box.x + box.width + WIRE_OUT * place.scale : undefined },
-                    ),
-                    color: getObjectBadge(ref).color,
-                    width: 2 * place.scale,
-                    ...use,
-                })
-            })
-        }
-
         // A function call opens: its card grows out of the call in the caller's code, down to its own place.
         if (film && start && fresh) {
             openedRef.current = film
@@ -557,9 +483,11 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 const site = read.get(call.id) ?? known.get(call.id)
                 if (site !== undefined) sites.set(call.id, offPage.has(call.id) ? { ...site, isOffPage: true } : site)
             }
-            return { film, routes, wires, sites, views, metrics }
+            return { film, routes, sites, views, metrics }
         })
     }, [view, start, film, shown, active, drawn, pairs, tree, places, sizes, shelf, scrolls, scrollWidth, code, peek, views, metrics])
+
+    const { trace, pointers } = usePointedLinks({ sceneRef, view, film, code, crowd: views.getCrowd(), metrics, places, shelf, scrolls, scrollWidth, peek })
 
     const motion = useMemo(() => ({
         film: start ? film : null,
@@ -593,15 +521,16 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
     })
 
     const routes = film && measured?.film === film ? measured.routes : []
-    const pointedScroll = view.scrolls.find(scroll => scroll.ref === pointedObject)
-    const pointedColor = pointedScroll ? getSealColor(pointedScroll.mark) : getObjectBadge(pointedObject ?? 0).color
 
     return (
         <StageMotionContext.Provider value={motion}>
-            <div ref={sceneRef} className='absolute left-0 top-0' onPointerOver={pointAt} onPointerLeave={() => { setPointed(null); setPointedObject(null) }}>
-                {pointedObject !== null && (
-                    <style>{`[data-object="${pointedObject}"], [data-scroll="${pointedObject}"], [data-link="${pointedObject}"] { outline: 3px solid ${pointedColor}; outline-offset: 2px; }`}</style>
-                )}
+            <div
+                ref={sceneRef}
+                className='absolute left-0 top-0'
+                onPointerDown={pointers.onPointerDown}
+                onPointerOver={event => { pointAt(event); pointers.onPointerOver(event) }}
+                onPointerLeave={event => { setPointed(null); pointers.onPointerLeave(event) }}
+            >
                 {pointed !== null && (
                     <style>{`[data-kept="${pointed}"], [data-keeps="${pointed}"] { outline: 3px solid ${getKeptColor(pointed)}; outline-offset: 2px; }`}</style>
                 )}
@@ -639,7 +568,6 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     />
                 )}
                 <CallStems calls={lines} />
-                <ObjectWires wires={measured?.wires ?? []} pointed={pointedObject} />
                 {peek && (
                     <ObjectsShelf
                         objects={view.objects.filter(object => peek.refs.includes(object.ref))}
@@ -648,6 +576,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                         peek={peek}
                     />
                 )}
+
+                {trace && <PointedLinks trace={trace} />}
 
                 {routes.map((route, position) => <Pulses key={`pulses-${position}`} route={route} />)}
                 {routes.map((route, position) => <Packet key={`packet-${position}`} route={route} fontSize={metrics.font} />)}

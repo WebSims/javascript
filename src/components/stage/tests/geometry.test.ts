@@ -318,7 +318,7 @@ describe('the objects on the canvas', () => {
         const objects = [toObject(1, 2), toObject(2, 3)]
         const size = getShelfSize(2, 5)
         expect(size.width).toBe(SHELF.width + SHELF.arcs)
-        expect(size.height).toBe(SHELF.head + getObjectHeight(objects[0]) + SHELF.between + getObjectHeight(objects[1]))
+        expect(size.height).toBe(getObjectHeight(objects[0]) + SHELF.between + getObjectHeight(objects[1]))
     })
 
     it('gives every entry of an object its own row', () => {

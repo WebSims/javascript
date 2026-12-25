@@ -279,6 +279,14 @@ export type ShelfLoad = {
     isCut?: true
 }
 
+// The objects of a run, told apart: the stage draws each as a character of its own.
+export type Crowd = {
+    // the most objects there are at once, at any step of the run
+    peak: number
+    // A number for every object, by its ref. No two objects that are there together share one.
+    slots: Map<number, number>
+}
+
 // The views of a run. The steps are read once when it is made. That gives what belongs to the
 // whole run, like the tree of calls. The view of a single step is built when it is asked for.
 export type StepViews = {
@@ -299,6 +307,8 @@ export type StepViews = {
     // the objects at their fullest. Objects never go away, so there is one entry for each number
     // of objects the run ever had, with the most rows they had then.
     shelfLoads: ShelfLoad[]
+    // The objects of the whole run, told apart. Worked out when it is first asked for.
+    getCrowd: () => Crowd
     // The scrolls at the steps that make a function: the stage makes room for the most of them.
     scrollLoads: ScrollItem[][]
     // Every value a variable of a call was given up to the step `upTo`, oldest first: at most

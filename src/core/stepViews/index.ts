@@ -3,7 +3,7 @@ import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope, isHole } from
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import { listHeapChanges } from '@/core/heapChanges'
-import type { KeptMemory, Layer, MemoryCell, ScrollItem, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
+import type { Crowd, KeptMemory, Layer, MemoryCell, ScrollItem, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
 import { MAX_ITEMS, Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, HEADED, LoopPlace, Member, RangedNode, findBlockWords, findDeciders, findJumps, findTargets, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { CUT_GAPS, MAX_SHELF_ROWS, OBJECT_HEAD, collectObjects, getCutRows, countRows, findNeededObjects, findNeededRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
@@ -15,6 +15,7 @@ import { readPause, readResume } from '@/core/stepViews/readPauses'
 import { findCurrentItems, markCurrentItems } from '@/core/stepViews/readItems'
 import { refOfBuilt, withBuilt } from '@/core/stepViews/building'
 import { withDropped, withTaken } from '@/core/stepViews/taken'
+import { countCrowd } from '@/core/stepViews/crowd'
 import { LastUses, describeLetGo, findCut, findLoose, keepLinked, noteShown, noteUses } from '@/core/stepViews/loose'
 import { MAX_SCROLLS, collectScrolls, createMarks, findMarked } from '@/core/stepViews/scrolls'
 import { Level, say, withLevel } from '@/core/stepViews/level'
@@ -41,6 +42,8 @@ const KEYFRAME_GAP_PER_LAYER = 16
 const KEPT_VIEWS = 128
 // how many steps keep their list of objects that nothing links to
 const KEPT_LOOSE = 8
+// A run that makes no more objects than this gives each of them a character for good.
+const FEW_OBJECTS = 8
 // how many of the steps that make a function are looked at for the room the scrolls take
 const MAX_LOOKS = 60
 const KEPT_CALLS = 4096
@@ -482,6 +485,8 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
     const shelfLoads: ShelfLoad[] = []
     // The objects that stand beside the main program at the step that is read, and the rows of each.
     let shelf = { objects: 0, rows: 0, rowsOf: new Map<number, number>(), sizes: [] as number[] }
+    // the objects the stage draws, and the first step each is there
+    const births = new Map<number, number>()
     // how many variables each call keeps in scopes that have ended
     const keptCells = new Map<number, number>()
     const keys: { index: number, reading: Reading }[] = []
@@ -505,7 +510,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
                 if (!isTdz(value)) {
                     const type = getValueType(value, heap)
                     types.add(type)
-                    // A text is shown with its quotes, and a link as the word on it with its badge.
+                    // A text is shown with its quotes, and a link counts as the word for what it leads to.
                     held = value.type !== 'primitive' ? type.length + 2 : typeof value.value === 'string' ? value.value.length + 2 : formatValue(value, heap).length
                 }
                 widestCell = Math.max(widestCell, named, held)
@@ -692,6 +697,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
                 const objectRows = countObjectRows(heap[ref], heap)
                 const counted = shelf.rowsOf.get(ref) ?? 0
                 if (objectRows === counted) continue
+                if (objectRows > 0 && !births.has(ref)) births.set(ref, step.index)
                 shelf.rowsOf.set(ref, objectRows)
                 shelf.objects += Number(objectRows > 0) - Number(counted > 0)
                 shelf.rows += objectRows - counted
@@ -739,6 +745,15 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
         const linesOf = ({ range }: ScrollItem) => code.slice(...range).split('\n').length
         const all = functions.flatMap(({ ref, madeAt }) => collectScrolls(steps[madeAt], { marks, refs: [ref], members, gone: new Set(), linked: new Set(), active: new Set() }))
         scrollLoads.push(all.sort((a, b) => linesOf(b) - linesOf(a)).slice(0, MAX_SCROLLS))
+    }
+
+    let crowd: Crowd | null = null
+    const getCrowd = () => {
+        if (crowd) return crowd
+        // the new array of a map or a filter shows from its first call on
+        for (const [start, ref] of built) if (births.has(ref)) births.set(ref, start)
+        crowd = countCrowd([...births].map(([ref, step]) => ({ ref, step })), steps.length, looseAt, FEW_OBJECTS)
+        return crowd
     }
 
     /* The view of one step, with the words of one level */
@@ -843,7 +858,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
         }
     }
 
-    const inLevel = (wordLevel: Level): StepViews => ({ length: steps.length, tree, types, maxScopeIndex, usesQueues, shelfLoads, scrollLoads, widestCell, level: wordLevel, ...makeViewer(wordLevel), inLevel })
+    const inLevel = (wordLevel: Level): StepViews => ({ length: steps.length, tree, types, maxScopeIndex, usesQueues, shelfLoads, getCrowd, scrollLoads, widestCell, level: wordLevel, ...makeViewer(wordLevel), inLevel })
     return inLevel(level)
 })
 
