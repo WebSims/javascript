@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.186.0 (2026-12-25)
+
+On a computer the cheat sheet may take half of the page: a large screen shows Data, Values and Steps together with every name, a smaller one shows all names of one tab. The line between the editor and the parts has no knob any more; it lights up when you point at it and you can drag it.
+
+### New
+
+- **code-mode:** give the cheat sheet half the page and drop the resize knob (0e843467)
+
 ## 2.185.0 (2026-12-25)
 
 The lessons have moved out to a repository of their own. The simulator keeps the playground and the examples.

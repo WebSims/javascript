@@ -75,13 +75,16 @@ const CodeMode: React.FC = () => {
             <ResizablePanel minSize="20%" maxSize="80%">
               <CodeEditor />
             </ResizablePanel>
-            <ResizableHandle withHandle aria-label="Width of the editor and the parts" className="bg-slate-100 hover:bg-slate-200 transition-colors" />
+            <ResizableHandle
+              aria-label="Width of the editor and the parts"
+              className="bg-slate-200 after:z-10 after:rounded-full after:transition-colors after:duration-150 data-[separator=hover]:after:bg-sky-300 data-[separator=active]:after:bg-sky-500"
+            />
             <ResizablePanel>
               <CodeArea onShowPlace={handleShowPlace} />
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>
-        <CheatSheet isOpen={isCheatSheetOpen} onOpenChange={setIsCheatSheetOpen} />
+        <CheatSheet isRoomy isOpen={isCheatSheetOpen} onOpenChange={setIsCheatSheetOpen} />
       </div>
     )
   }
