@@ -393,6 +393,13 @@ describe('the wire from a link to its object', () => {
         expect(routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120, under: aside }))
             .toEqual(routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120 }))
     })
+
+    it('leaves over the side of the box its link lies in, so it never crosses the name on the front', () => {
+        const link = { x: 600, y: 20, width: 60, height: 20 }
+        const { path } = routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 120, exit: 680 })
+        expect(path.startsWith('M 660 30')).toBe(true)
+        expect(Math.max(...xs(path))).toBe(680)
+    })
 })
 
 describe('the ways values travel', () => {

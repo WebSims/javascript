@@ -66,6 +66,9 @@ type Site = Point & {
     isOffPage?: boolean
 }
 
+// how far beside a variable's box its wire goes down, on a narrow screen: half the gap between two
+const WIRE_OUT = 4
+
 const NO_SITES = new Map<number, Site>()
 // how thick the line of a call is, on a card drawn at its full size
 const CALL_LINE_WIDTH = 5
@@ -490,7 +493,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     return
                 }
                 // On a narrow screen memory has rows: the wire goes around the variables of the rows below.
-                const own = token.closest('[data-cell]')
+                const own = token.closest<HTMLElement>('[data-cell]')
+                const box = card && own && metrics.isNarrow ? toRect(getBoxWithin(own, card), place) : null
                 const under = card && metrics.isNarrow
                     ? [...card.querySelectorAll<HTMLElement>('[data-cell]')].filter(cell => cell !== own).map(cell => toRect(getBoxWithin(cell, card), place))
                     : []
@@ -499,7 +503,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     ...routeWire(
                         toRect(getBoxWithin(token, card ?? zone), place),
                         toRect(getBoxWithin(targets[lane], zone), shelf),
-                        { isFromObject: !card, lane, zoneTop: shelf.y, under },
+                        { isFromObject: !card, lane, zoneTop: shelf.y, under, exit: box ? box.x + box.width + WIRE_OUT * place.scale : undefined },
                     ),
                     color: getObjectBadge(ref).color,
                     width: 2 * place.scale,

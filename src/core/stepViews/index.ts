@@ -500,14 +500,15 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             for (const name of names) {
                 const { value, declarationType } = scope.variables[name]
                 // the lock of a const stands beside its name
-                let held = declarationType === 'const' ? 2 : 0
+                const named = name.length + (declarationType === 'const' ? 2 : 0)
+                let held = 0
                 if (!isTdz(value)) {
                     const type = getValueType(value, heap)
                     types.add(type)
                     // A text is shown with its quotes, and a link as the word on it with its badge.
-                    held += value.type !== 'primitive' ? type.length + 2 : typeof value.value === 'string' ? value.value.length + 2 : formatValue(value, heap).length
+                    held = value.type !== 'primitive' ? type.length + 2 : typeof value.value === 'string' ? value.value.length + 2 : formatValue(value, heap).length
                 }
-                if (name.length + held > widestCell) widestCell = name.length + held
+                widestCell = Math.max(widestCell, named, held)
             }
         }
         return count

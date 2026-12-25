@@ -1,13 +1,13 @@
 import React, { useRef } from 'react'
-import { Backpack, Brain, Lock } from 'lucide-react'
+import { Backpack, Brain } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
-import { EMPTY, Held, MAX_NAME_LENGTH, fitCell, fitWas, getCaption, getWasRoom, isBig, layNarrowCells, layWideCells, markNames, toShown } from '@/components/stage/memoryFit'
-import { EASING, TIMING, getBurstTimes, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
+import { MAX_NAME_LENGTH, getWasRoom, layNarrowCells, layWideCells, markNames, toShown } from '@/components/stage/memoryFit'
+import { TIMING, getBurstTimes, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import { getKeptColor } from '@/components/stage/colors'
-import Token, { KeptBadge, TokenText } from '@/components/stage/Token'
-import WasValue from '@/components/stage/WasValue'
+import Token, { TokenText } from '@/components/stage/Token'
+import VariableBox from '@/components/stage/VariableBox'
 import { useStageWords } from '@/components/stage/words'
 
 type MemoryPanelProps = {
@@ -23,197 +23,10 @@ type MemoryPanelProps = {
     ref?: React.Ref<HTMLDivElement>
 }
 
-type CellProps = {
-    layerId: number
-    cell: MemoryCell
-    before: MemoryCell | undefined
-    isNew: boolean
-    // When it shows up in the burst of variables that its scope makes, in milliseconds.
-    // undefined when it is not part of one.
-    burstAt: number | undefined
-    isNarrow: boolean
-    // how wide memory is beside the code: undefined on a narrow screen, where a row is as wide as what it holds
-    width: number | undefined
-    // the room beside its value for the value it held before, in pixels
-    wasRoom: number
-}
-
 const MAX_CHIPS = 3
 
-type SlotValueProps = {
-    cell: Held
-    // the text of the value, cut to fit
-    text: string
-    isNow: boolean
-}
-
-// What a variable holds: the token of its value, or an empty outline before it gets one.
-const SlotValue: React.FC<SlotValueProps> = ({ cell, text, isNow }) => {
-    const value = toShown(cell)
-    if (!value) {
-        return <span className='block rounded-md border-2 border-dashed border-slate-300 px-2 text-sm leading-7 text-slate-600'>empty</span>
-    }
-    return (
-        <Token
-            value={value}
-            isNow={isNow}
-            className={cn('block min-w-9 leading-7', isBig(value, text) ? 'text-lg' : 'text-sm')}
-        >
-            <TokenText value={value} text={text} />
-        </Token>
-    )
-}
-
-const PLAIN_ROW = { backgroundColor: 'rgb(241, 245, 249)', boxShadow: '0 0 0 0px rgba(251, 191, 36, 0)' }
-const READ_ROW = { backgroundColor: 'rgb(241, 245, 249)', boxShadow: '0 0 0 2px rgb(251, 191, 36)' }
-const CHANGED_ROW = { backgroundColor: 'rgb(254, 243, 199)', boxShadow: '0 0 0 2px rgb(251, 191, 36)' }
-
-const PLAIN_NAME = { backgroundColor: 'rgba(253, 230, 138, 0)', boxShadow: '0 0 0 3px rgba(253, 230, 138, 0)' }
-const MARKED_NAME = { backgroundColor: 'rgb(253, 230, 138)', boxShadow: '0 0 0 3px rgb(253, 230, 138)' }
-
-// the room between two rows of memory beside the code
-const ROW_GAP = 6
-
-// A step put another value in the variable. Making room for it does not count.
-const isValueNew = (cell: MemoryCell) => cell.changed && !cell.isMade
-
-// how pale a variable is while another of the same name stands in front of it
-const HIDDEN_OPACITY = 0.5
-
-const isSameValue = (a: Held, b: Held) => a.value === b.value && a.type === b.type && a.ref === b.ref
-
-// One variable: a slot with its name on it, and the value it holds. A variable that lives on
-// after its call or block has ended carries the backpack of that kept memory.
-const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, burstAt, isNarrow, width, wasRoom }) => {
-    const rowRef = useRef<HTMLLIElement>(null)
-    const nameRef = useRef<HTMLSpanElement>(null)
-    const valueRef = useRef<HTMLSpanElement>(null)
-    const oldRef = useRef<HTMLSpanElement>(null)
-    const keptRef = useRef<HTMLSpanElement>(null)
-    const { film } = useStageMotion()
-    // A value that flies here takes its place when it lands. Until then the slot holds what it held.
-    const landing = useMemoryLanding(layerId, cell.name, cell.scope)
-    const old = film && landing > 0 ? before ?? EMPTY : null
-    const isKept = cell.kept !== undefined
-    // The value it held until this step stays beside the new one. One step later it fades away.
-    const shown = toShown(cell)
-    // On a narrow screen it goes at once: there it takes room the other variables need.
-    const was = cell.was ?? (film && !isNarrow ? before?.was : undefined)
-    const wasText = was && shown ? fitWas(was, wasRoom) : null
-    const caption = getCaption(cell, isNarrow)
-    const fit = fitCell(cell, cell, width)
-    const isHidden = cell.hiddenBy !== undefined
-    // A variable that its scope just made is marked at its name only (NameMarks).
-    const isWritten = isValueNew(cell)
-
-    useFilmParts(parts => {
-        if (isNew && burstAt !== undefined) {
-            parts.add(
-                rowRef.current,
-                [{ opacity: 0, transform: 'translateY(-10px) scale(0.7)' }, { opacity: 1, offset: 0.4 }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
-                { at: burstAt, duration: TIMING.burst, easing: EASING.pop },
-            )
-        } else if (isNew) {
-            parts.add(
-                rowRef.current,
-                [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'translateY(0)' }],
-                { duration: TIMING.pop, easing: 'ease-out' },
-            )
-        }
-        // The backpack drops onto a variable when the memory around it ends and it stays.
-        if (isKept && (isNew || (before && before.kept === undefined))) {
-            parts.add(
-                keptRef.current,
-                [{ opacity: 0, transform: 'translateY(-10px) scale(0.4)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
-                { at: TIMING.keep * 0.35, duration: TIMING.pop, easing: EASING.pop },
-            )
-        }
-        // A variable steps back while one of the same name stands in front of it, and comes back after.
-        if (before && isHidden !== (before.hiddenBy !== undefined)) {
-            parts.add(rowRef.current, [{ opacity: isHidden ? 1 : HIDDEN_OPACITY }, { opacity: isHidden ? HIDDEN_OPACITY : 1 }], { duration: TIMING.pop })
-        }
-        if (!isNew && !before) return
-        // On a narrow screen every name has a mark of its own, which fades one step later.
-        if (isNarrow && before?.changed && before.isMade && !isWritten) parts.add(nameRef.current, [MARKED_NAME, PLAIN_NAME], { duration: 200 })
-        // A value that a variable is made with shows up together with it.
-        const hasNewValue = (burstAt === undefined || landing > 0) && cell.type !== 'empty' && (!before || !isSameValue(before, cell))
-        if (hasNewValue || old) {
-            // A value that flew here is as big as a tile in the code when it lands: it grows from that size.
-            parts.add(
-                valueRef.current,
-                [{ opacity: 0, transform: `scale(${landing > 0 ? 0.75 : 0.5})` }, { opacity: 1, transform: 'scale(1)' }],
-                { at: landing, duration: TIMING.pop, easing: 'ease-out' },
-            )
-        }
-        parts.add(oldRef.current, [{ opacity: 1 }, { opacity: 0 }], { at: landing, duration: 60 })
-        // Amber marks what this step touches: an outline for a read, filled for a change.
-        const look = isWritten ? CHANGED_ROW : cell.read ? READ_ROW : PLAIN_ROW
-        const lookBefore = isNew || landing > 0 ? PLAIN_ROW : before && isValueNew(before) ? CHANGED_ROW : before?.read ? READ_ROW : PLAIN_ROW
-        if (look !== lookBefore) parts.add(rowRef.current, [lookBefore, look], { at: landing, duration: 200 })
-    })
-
-    return (
-        <li
-            ref={rowRef}
-            {...(isKept ? { 'data-kept': cell.kept } : {})}
-            data-cell={cell.name}
-            {...(cell.isTarget ? { 'data-target': '' } : {})}
-            title={`Every value ${cell.name} has held`}
-            className={cn(
-                'relative flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg bg-slate-100 pr-1',
-                cell.block ? 'pl-3' : 'pl-2',
-                isNarrow && 'shrink-0',
-                (cell.read || isWritten) && 'ring-2 ring-amber-400',
-                // the box the line is about, before its value arrives
-                cell.isTarget && !cell.read && !cell.changed && 'outline-2 -outline-offset-2 outline-dashed outline-amber-400',
-                isWritten && 'bg-amber-100',
-            )}
-            style={{ height: MEMORY.row - ROW_GAP, ...(isHidden ? { opacity: HIDDEN_OPACITY } : null) }}
-            {...(cell.block ? { 'data-block': cell.block } : {})}
-            {...(isHidden ? { 'data-hidden': '' } : {})}
-            aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}${cell.was ? `, it was ${cell.was.text}` : ''}${cell.block ? `, only inside the ${cell.block}` : ''}${isHidden ? `, hidden for now by the ${cell.name} of the ${cell.hiddenBy}` : ''}${isKept ? ', kept alive for a function' : ''}${cell.locked ? ', locked: made with const' : ''}`}
-        >
-            {/* a bar marks the variables of a loop or a block: they are gone when it is done */}
-            {cell.block && <span aria-hidden='true' className='absolute inset-y-1.5 left-1 w-[3px] rounded-full bg-slate-400' />}
-            <span className='flex min-w-0 flex-col justify-center'>
-                {caption && (
-                    <span className={cn('truncate text-[10px] font-semibold leading-3 tracking-wide', isHidden ? 'italic text-slate-500' : 'uppercase text-slate-500')}>
-                        {caption}
-                    </span>
-                )}
-                <span
-                    ref={nameRef}
-                    className={cn(
-                        'flex shrink-0 items-center gap-1.5 rounded-xs font-code text-sm font-semibold leading-4 text-slate-700',
-                        isNarrow && cell.changed && cell.isMade && 'bg-amber-200 ring-3 ring-amber-200',
-                    )}
-                >
-                    {isKept && (
-                        <span ref={keptRef} className='flex shrink-0'>
-                            <KeptBadge kept={cell.kept as number} className='h-4 w-4' />
-                        </span>
-                    )}
-                    {fit.name}
-                    {/* made with const: no line can put another value in */}
-                    {cell.locked && <Lock aria-hidden='true' data-locked='' strokeWidth={2.5} className='-ml-0.5 h-3 w-3 shrink-0 text-slate-400' />}
-                </span>
-            </span>
-            <span className='flex shrink-0 items-center gap-1.5'>
-                {was && wasText && <WasValue value={was} text={wasText} at={landing} isLeaving={!cell.was} />}
-                <span data-memory={cell.name} data-scope={cell.scope} className='relative z-2 shrink-0'>
-                    <span ref={valueRef} className='block'>
-                        <SlotValue cell={cell} text={fit.text} isNow={isWritten} />
-                    </span>
-                    {old && (
-                        <span ref={oldRef} aria-hidden='true' className='pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 opacity-0'>
-                            <SlotValue cell={old} text={fitCell(cell, old, width).text} isNow={false} />
-                        </span>
-                    )}
-                </span>
-            </span>
-        </li>
-    )
-}
+// the room between two boxes beside the code
+const ROW_GAP = MEMORY.row - MEMORY.boxOpen - MEMORY.boxFront
 
 type NameMarksProps = {
     // the variables that are shown, one in each row
@@ -223,8 +36,8 @@ type NameMarksProps = {
     isLeaving?: boolean
 }
 
-// One mark behind the names of all the variables a scope just made. It comes down over them as
-// fast as they show up.
+// One mark over the labels of all the variables a scope just made, from the first to the last,
+// so they read as one thing. It comes down over them as fast as they show up.
 const NameMarks: React.FC<NameMarksProps> = ({ cells, width, isLeaving = false }) => {
     const listRef = useRef<HTMLLIElement>(null)
     const marks = markNames(cells, width)
@@ -235,13 +48,13 @@ const NameMarks: React.FC<NameMarksProps> = ({ cells, width, isLeaving = false }
     })
     if (marks.length === 0) return null
     return (
-        <li ref={listRef} role='presentation' aria-hidden='true' className={cn('pointer-events-none absolute inset-0 z-1 mix-blend-multiply', isLeaving && 'opacity-0')}>
+        <li ref={listRef} role='presentation' aria-hidden='true' className={cn('pointer-events-none absolute inset-0 z-1', isLeaving && 'opacity-0')}>
             {marks.map(mark => (
                 <span
                     key={mark.from}
                     data-name-mark={mark.count}
-                    className='absolute left-0 rounded-lg bg-amber-100 ring-2 ring-amber-400'
-                    style={{ top: mark.from * MEMORY.row, height: mark.count * MEMORY.row - ROW_GAP, width: mark.width }}
+                    className='absolute left-0.5 rounded-sm ring-2 ring-amber-400'
+                    style={{ top: mark.from * MEMORY.row + MEMORY.boxOpen, height: mark.count * MEMORY.row - ROW_GAP - MEMORY.boxOpen, width: mark.width }}
                 />
             ))}
         </li>
@@ -337,7 +150,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                         <React.Fragment key={key}>
                             {/* the row ends here: the next variable starts a new one */}
                             {rowStarts.includes(first + position) && <li role='presentation' aria-hidden='true' className='-mt-1.5 h-0 basis-full' />}
-                            <Cell
+                            <VariableBox
                                 layerId={layer.id}
                                 cell={cell}
                                 before={old}
