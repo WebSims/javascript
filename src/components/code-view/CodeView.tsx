@@ -5,17 +5,19 @@ import { cn } from '@/lib/utils'
 import GlideBox, { Box } from '@/components/motion/GlideBox'
 import { isMotionReduced } from '@/components/stage/motion'
 import { PartInfo, PartRef, readPart } from '@/components/code-view/marks'
+import { readPointing } from '@/components/code-view/pointing'
 import { getTone } from '@/components/code-view/tones'
 import Node from '@/components/code-view/Node'
 import { CodeContext, Look, RING_ROOMS } from '@/components/code-view/context'
 import { CodeState } from '@/components/code-view/state'
-import { Range, RangedNode, keyOf } from '@/components/code-view/source'
+import { Range, RangedNode, isSameRange, keyOf } from '@/components/code-view/source'
 
 type PartBox = Box & {
     key: string
     label: string
     // the cheat sheet entry that explains the part, which gives the box its color
     id: string | null
+    element: HTMLElement
 }
 
 type CodeViewProps = {
@@ -24,7 +26,7 @@ type CodeViewProps = {
     node: RangedNode | ESTree.Program
     // the state of one step, or nothing to show the code as written
     state?: CodeState | null
-    // hovering a part draws a ring around it and names it
+    // hovering a part draws a ring around it, names it and blurs the code around its own signs
     isInteractive?: boolean
     // a part to keep ringed, like the one picked with a click
     picked?: PartRef | null
@@ -54,12 +56,29 @@ const toFramed = (element: HTMLElement | null, frame: HTMLElement): HTMLElement 
     return null
 }
 
+// The place of a part on screen. A part that is drawn inline, like `b = [1, 2]` inside `let`, has
+// a box as tall as its letters only, so the parts inside it count too.
+const measurePart = (element: HTMLElement) => {
+    const rects = [element, ...(element.dataset.look === 'none' ? element.querySelectorAll('[data-range]') : [])]
+        .map(part => part.getBoundingClientRect())
+        .filter(rect => rect.width > 0 && rect.height > 0)
+    if (rects.length === 0) return element.getBoundingClientRect()
+    const left = Math.min(...rects.map(rect => rect.left))
+    const top = Math.min(...rects.map(rect => rect.top))
+    return {
+        left,
+        top,
+        width: Math.max(...rects.map(rect => rect.right)) - left,
+        height: Math.max(...rects.map(rect => rect.bottom)) - top,
+    }
+}
+
 // Where the box of a part goes, inside the view. Its look says how much room the box keeps
 // around the part, so the box never sits on the code beside it.
 const measureBox = (element: HTMLElement | null, frame: HTMLElement): PartBox | null => {
     const part = element && readPart(element)
     if (!element || !part) return null
-    const rect = element.getBoundingClientRect()
+    const rect = measurePart(element)
     const origin = frame.getBoundingClientRect()
     const [roomX, roomY] = RING_ROOMS[(element.dataset.look as Look | undefined) ?? 'none']
     return {
@@ -70,7 +89,26 @@ const measureBox = (element: HTMLElement | null, frame: HTMLElement): PartBox | 
         height: rect.height + roomY * 2,
         label: part.label,
         id: part.id,
+        element,
     }
+}
+
+// Where the highlight of an operand goes: right on its edge, inside the ring of the part around it.
+const measureOperand = (element: HTMLElement, frame: HTMLElement): Box => {
+    const rect = measurePart(element)
+    const origin = frame.getBoundingClientRect()
+    return { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height }
+}
+
+// How far the badge below a part must move up to stay in view, when the part goes on below the
+// edge of the area that scrolls. It never moves above the part.
+const TAG_ROOM = 16
+const measureLift = (element: HTMLElement) => {
+    let area = element.parentElement
+    while (area && !/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement
+    if (!area) return 0
+    const rect = measurePart(element)
+    return Math.min(rect.height, Math.max(0, rect.top + rect.height + TAG_ROOM - area.getBoundingClientRect().bottom))
 }
 
 const findElement = (frame: HTMLElement, part: PartRef) =>
@@ -82,7 +120,8 @@ const findPart = (target: EventTarget | null, frame: HTMLElement | null) => {
 }
 
 const findNode = (root: RangedNode, type: string | undefined, range: number[]): RangedNode | null => {
-    if (root.type === type && root.range?.[0] === range[0] && root.range?.[1] === range[1]) return root
+    // a written text in a template is shown without the quote and the `${` in its range
+    if (root.type === type && (type === 'TemplateElement' || (root.range?.[0] === range[0] && root.range?.[1] === range[1]))) return root
     for (const [key, value] of Object.entries(root)) {
         if (key === 'parent' || key === 'loc' || key === 'range' || key === 'tokens' || key === 'comments') continue
         const items = Array.isArray(value) ? value : [value]
@@ -96,10 +135,13 @@ const findNode = (root: RangedNode, type: string | undefined, range: number[]): 
     return null
 }
 
-// The name of a part: a badge just above the top left of its ring. It is low enough to fit in
-// the gap between two rows, so it covers neither its ring nor the row above.
-const Tag: React.FC<{ box: PartBox }> = ({ box }) => (
-    <span className={cn('absolute bottom-full left-0 mb-px h-[13px] whitespace-nowrap rounded-[5px] px-1.5 font-sans text-[11px] font-medium leading-[13px] text-white shadow-xs transition-colors duration-200', getTone(box.id).tag)}>
+// The name of a part: a badge just below the bottom left of its ring. It is low enough to fit in
+// the gap between two rows. `lift` moves it up, for a long part whose end is out of view.
+const Tag: React.FC<{ box: PartBox, lift?: number }> = ({ box, lift = 0 }) => (
+    <span
+        className={cn('absolute left-0 top-full h-[13px] whitespace-nowrap rounded-[5px] px-1.5 font-sans text-[11px] font-medium leading-[13px] text-white shadow-xs transition-colors duration-200', getTone(box.id).tag)}
+        style={{ marginTop: 1 - lift }}
+    >
         {box.label}
     </span>
 )
@@ -113,13 +155,24 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
     const [hover, setHover] = useState<PartBox | null>(null)
     // the last part hovered, so its ring keeps its color and name while it fades
     const [lastHover, setLastHover] = useState<PartBox | null>(null)
+    const [lift, setLift] = useState(0)
     const [pickedBox, setPickedBox] = useState<PartBox | null>(null)
     const [lastPicked, setLastPicked] = useState<PartBox | null>(null)
     const [washes, setWashes] = useState<PartBox[]>([])
+    // the parts the hovered part works on
+    const [operands, setOperands] = useState<Box[]>([])
+    const blurredRef = useRef<HTMLElement[]>([])
     // counts up when the view changes size, so the boxes are measured again
     const [resizes, setResizes] = useState(0)
-    const range: Range = node.type === 'Program' ? [0, code.length] : (node as RangedNode).range
-    const context = useMemo(() => ({ code, state, isInFocus: false }), [code, state])
+    // kept between moves of the mouse, which change only the boxes around the code
+    const drawn = useMemo(() => {
+        const range: Range = node.type === 'Program' ? [0, code.length] : (node as RangedNode).range
+        return (
+            <CodeContext.Provider value={{ code, state, isInFocus: false }}>
+                <Node node={{ ...(node as RangedNode), range }} />
+            </CodeContext.Provider>
+        )
+    }, [code, node, state])
     const pickedKey = picked ? `${picked.type ?? ''}-${keyOf(picked.range)}` : ''
     const markedKey = marked.map(part => `${part.type ?? ''}-${keyOf(part.range)}`).join(' ')
 
@@ -147,6 +200,19 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
         setWashes(marked.map(part => measureBox(findElement(frame, part), frame)).filter(box => box !== null))
     }, [markedKey, code, state, resizes])
 
+    // While a part is under the mouse, only its own signs stay sharp. The blur is set on the few
+    // elements around it by hand, so pointing at code does not draw the whole program again.
+    useBrowserLayoutEffect(() => {
+        const frame = frameRef.current
+        const root = frame?.querySelector<HTMLElement>('[data-range]')
+        const pointing = frame && root && hover?.element.isConnected ? readPointing(hover.element, root) : null
+        const blurred = pointing?.blurred ?? []
+        for (const element of blurredRef.current) if (!blurred.includes(element)) element.dataset.blur = 'off'
+        for (const element of blurred) element.dataset.blur = 'on'
+        blurredRef.current = blurred
+        setOperands(current => (frame && pointing ? pointing.operands.map(element => measureOperand(element, frame)) : current.length === 0 ? current : []))
+    }, [hover, code, state, resizes])
+
     // The washes pop in one after the other, in the order the code is written.
     useBrowserLayoutEffect(() => {
         const frame = frameRef.current
@@ -168,6 +234,7 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
         const box = measureBox(element, frame)
         setHover(box)
         if (box) setLastHover(box)
+        if (element) setLift(measureLift(element))
         onHover?.(element ? readPart(element) : null)
     }
 
@@ -182,7 +249,7 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
         const part = element && readPart(element)
         if (!part) return
         const found = findNode(node as RangedNode, part.type, part.range)
-        if (found) onPick(found, part)
+        if (found) onPick(isSameRange(found.range, part.range) ? found : { ...found, range: part.range }, part)
     }
 
     const ringed = hover ?? lastHover
@@ -196,9 +263,7 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
             onMouseLeave={handleMouseLeave}
             onClick={handleClick}
         >
-            <CodeContext.Provider value={context}>
-                <Node node={{ ...(node as RangedNode), range }} />
-            </CodeContext.Provider>
+            {drawn}
             {washes.map(box => (
                 <span
                     key={box.key}
@@ -208,11 +273,20 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
                     style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
                 />
             ))}
-            <GlideBox box={pickedBox} className={cn('rounded-lg ring-2 ring-inset transition-colors duration-200', kept && getTone(kept.id).picked)}>
+            {hover && operands.map(box => (
+                <span
+                    key={`${box.left}-${box.top}`}
+                    data-operand=''
+                    aria-hidden='true'
+                    className={cn('pointer-events-none absolute -z-10 rounded-lg animate-in fade-in duration-150 motion-reduce:animate-none', getTone(hover.id).wash)}
+                    style={box}
+                />
+            ))}
+            <GlideBox box={hover ? null : pickedBox} className={cn('rounded-lg ring-2 ring-inset transition-colors duration-200', kept && getTone(kept.id).picked)}>
                 {isPickedNamed && kept && !hover && <Tag box={kept} />}
             </GlideBox>
             <GlideBox box={hover} className={cn('z-10 rounded-lg ring-2 ring-inset transition-shadow duration-200', ringed && getTone(ringed.id).ring)}>
-                {ringed && <Tag box={ringed} />}
+                {ringed && <Tag box={ringed} lift={lift} />}
             </GlideBox>
         </div>
     )
