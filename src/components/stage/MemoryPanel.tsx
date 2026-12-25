@@ -6,6 +6,7 @@ import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
 import { MAX_NAME_LENGTH, getWasRoom, layNarrowCells, layWideCells, markNames, toShown } from '@/components/stage/memoryFit'
 import { TIMING, getBurstTimes, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import { getKeptColor } from '@/components/stage/colors'
+import { PAPERS, getCardPaper } from '@/components/stage/paper'
 import Token, { TokenText } from '@/components/stage/Token'
 import VariableBox from '@/components/stage/VariableBox'
 import { useStageWords } from '@/components/stage/words'
@@ -72,6 +73,7 @@ const toSlots = (memory: MemoryCell[]) => {
 // function can still use them, a frame goes around them: it is memory that was kept.
 const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, width, rows = 1, style, ref }) => {
     const words = useStageWords()
+    const paper = PAPERS[getCardPaper(layer.depth)]
     const headRef = useRef<HTMLHeadingElement>(null)
     const narrow = isNarrow ? layNarrowCells(layer.memory, width, rows) : null
     const bounds = narrow ? narrow.bounds : layWideCells(layer.memory, MEMORY.maxRows)
@@ -116,11 +118,11 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
             {...(kept !== undefined ? { 'data-kept-panel': kept } : {})}
             className={cn(
                 'pointer-events-auto absolute overflow-hidden rounded-xl px-2.5 pb-2.5 transition-shadow duration-500',
-                isKept ? 'border-2 bg-white shadow-xl' : 'border border-transparent',
+                isKept ? 'border-2 shadow-xl' : 'border border-transparent',
             )}
-            style={isKept ? { ...style, borderColor: color, boxShadow: `0 0 0 4px ${color}33, 0 20px 25px -5px rgb(0 0 0 / 0.1)` } : style}
+            style={isKept ? { ...style, backgroundColor: paper.sheet, borderColor: color, boxShadow: `0 0 0 4px ${color}33, 0 20px 25px -5px rgb(0 0 0 / 0.1)` } : style}
         >
-            <h3 ref={headRef} className='flex min-w-0 items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: MEMORY.head }}>
+            <h3 ref={headRef} className='flex min-w-0 items-center gap-1.5 text-xs font-bold uppercase tracking-wide' style={{ height: MEMORY.head, color: paper.ink }}>
                 {isKept ? (
                     <>
                         <Backpack aria-hidden='true' className='h-4 w-4 shrink-0' color={color} strokeWidth={2.5} />
@@ -134,9 +136,9 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                         {words.memory}
                     </>
                 )}
-                {hidden > 0 && <span className='ml-auto shrink-0 font-semibold normal-case tracking-normal text-slate-400'>+{hidden} more</span>}
+                {hidden > 0 && <span className='ml-auto shrink-0 font-semibold normal-case tracking-normal' style={{ color: paper.faint }}>+{hidden} more</span>}
             </h3>
-            {slots.length === 0 && <p className='flex items-center text-sm text-slate-400' style={{ height: MEMORY.row - ROW_GAP }}>Nothing yet</p>}
+            {slots.length === 0 && <p className='flex items-center text-sm' style={{ height: MEMORY.row - ROW_GAP, color: paper.faint }}>Nothing yet</p>}
             <ul className={cn('relative flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}>
                 {slots.map(({ cell, slot }, position) => {
                     // A kept variable is the one that lived in the same scope. Any other is the

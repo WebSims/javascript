@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createStepViews, parseCode, runProgram } from '@/core'
 import { getCameraAt, layoutCanvas } from '@/components/stage/canvas'
-import { SCROLL, cutScrollLines, getScrollLines, layoutScrolls } from '@/components/stage/paper'
+import { ROLL, SCROLL, getPaperReach, cutScrollLines, getScrollLines, layoutScrolls } from '@/components/stage/paper'
 
 const PROGRAM = `const kit = {
     twice(n) {
@@ -42,8 +42,10 @@ describe('where the scrolls stand', () => {
         const room = canvas.scrollsRect
         const main = canvas.places.get(0)?.card
         if (!room || !main) throw new Error('nothing laid out')
-        expect(room.x + room.width).toBeLessThan(main.x)
-        expect(room.y).toBe(main.y)
+        // the main program is a paper too, a little bigger than its card
+        const paper = getPaperReach('main', false)
+        expect(room.x + room.width).toBeLessThan(main.x - paper.side - ROLL.side)
+        expect(room.y).toBe(main.y - paper.end)
         for (const [id, place] of canvas.places) if (id !== 0) expect(place.box.y).toBeGreaterThan(room.y + room.height)
         // no step needs more room than was made
         for (let index = 0; index < views.length; index++) {

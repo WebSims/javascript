@@ -6,7 +6,7 @@ import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, getRestLine, pa
 import { EASING, TIMING, getCodeLanding, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import CodeRow from '@/components/stage/CodeRow'
 import ValueTile from '@/components/stage/ValueTile'
-import { PAPERS } from '@/components/stage/paper'
+import { PAPERS, getCardPaper } from '@/components/stage/paper'
 import CodeText from '@/components/code/CodeText'
 
 type CodeSheetProps = {
@@ -135,7 +135,7 @@ const ErrorMark: React.FC<{ isNew: boolean, isPast: boolean, isShort: boolean }>
 const getMark = (layer: Layer) => {
     if (layer.status === 'returning') return null
     if (layer.status === 'paused') return 'bg-indigo-200 text-indigo-950'
-    return layer.status === 'waiting' ? 'bg-amber-200 text-amber-950' : 'bg-yellow-300'
+    return layer.status === 'waiting' ? 'bg-amber-300 text-amber-950' : 'bg-yellow-400'
 }
 
 // The code of one layer. Parts that have a value are replaced by that value, in place,
@@ -144,6 +144,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
     const bandRef = useRef<HTMLDivElement>(null)
     const linesRef = useRef<HTMLDivElement>(null)
     const motion = useStageMotion()
+    const { faint } = PAPERS[getCardPaper(layer.depth)]
     // The code that is passed over is made of pieces of its own, so it can fade.
     const pieces = toPieces(code, layer.codeRange, layer.subs, layer.focus, [...marks, ...getSkipped(layer)])
     const { lines, hasLinesAbove, hasLinesBelow } = pageLines(toLines(code, pieces), getRestLine(code, layer))
@@ -214,17 +215,17 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
             <div
                 ref={bandRef}
                 aria-hidden='true'
-                className={cn('absolute left-1.5 right-1.5 rounded-lg transition-colors', isReturning ? 'bg-emerald-100' : isPaused ? 'bg-indigo-50' : isWaiting ? 'bg-amber-50' : 'bg-yellow-100')}
+                className={cn('absolute left-1.5 right-1.5 rounded-lg transition-colors', isReturning ? 'bg-emerald-200/80' : isPaused ? 'bg-indigo-100' : isWaiting ? 'bg-amber-200/60' : 'bg-yellow-200')}
                 style={band}
             />
             {/* More lines above or below: three dots in the column of the line numbers. */}
-            {hasLinesAbove && <span aria-hidden='true' className='absolute left-0 top-0 pr-3 text-right text-xs leading-3 text-slate-300' style={{ width: CODE.gutter }}>…</span>}
-            {hasLinesBelow && <span aria-hidden='true' className='absolute bottom-0.5 left-0 pr-3 text-right text-xs leading-3 text-slate-300' style={{ width: CODE.gutter }}>…</span>}
+            {hasLinesAbove && <span aria-hidden='true' className='absolute left-0 top-0 pr-3 text-right text-xs leading-3' style={{ color: faint, width: CODE.gutter }}>…</span>}
+            {hasLinesBelow && <span aria-hidden='true' className='absolute bottom-0.5 left-0 pr-3 text-right text-xs leading-3' style={{ color: faint, width: CODE.gutter }}>…</span>}
 
             <div ref={linesRef} className='relative' style={{ paddingTop: CODE.padY }}>
                 {lines.map(line => (
                     <div key={line.number} className='relative flex' style={{ height: metrics.line }}>
-                        <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal' style={{ color: layer.isScroll ? PAPERS.main.trim ?? undefined : 'var(--color-slate-300)', width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
+                        <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal' style={{ color: faint, width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
                             {line.number}
                         </span>
                         <span className='flex items-center whitespace-pre'>

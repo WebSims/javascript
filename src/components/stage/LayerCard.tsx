@@ -11,7 +11,7 @@ import CodeRow from '@/components/stage/CodeRow'
 import CodeSheet from '@/components/stage/CodeSheet'
 import MemoryPanel, { MemoryChips } from '@/components/stage/MemoryPanel'
 import Paper from '@/components/stage/Paper'
-import { MAIN_PAPER, PAPERS } from '@/components/stage/paper'
+import { PAPERS, getCardPaper, getPaperReach, getSheetFill } from '@/components/stage/paper'
 import Token, { FunctionSeal, TokenText } from '@/components/stage/Token'
 import ValueTile from '@/components/stage/ValueTile'
 
@@ -142,10 +142,10 @@ type FarLookProps = {
 const FarLook: React.FC<FarLookProps> = ({ title, isMain, result, color, isBare, style }) => (
     <div
         aria-hidden='true'
-        className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-6 rounded-2xl transition-colors duration-500'
-        style={{ backgroundColor: color.backgroundColor, color: color.textColor, ...style }}
+        className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-6 border-t-[24px]'
+        style={{ background: getSheetFill(isMain ? 'main' : 'function'), borderColor: color.backgroundColor, color: PAPERS[isMain ? 'main' : 'function'].ink, ...style }}
     >
-        {!isBare && <span className={cn('max-w-full truncate px-6 text-6xl font-bold', !isMain && 'font-code')}>{shorten(title, 16)}</span>}
+        {!isBare && <span className='max-w-full truncate px-6 font-serif text-6xl font-bold'>{shorten(title, 16)}</span>}
         {!isBare && result && (
             <Token value={result} className='text-6xl leading-[1.4]'>
                 <TokenText value={result} text={fitValue(result, 10)} />
@@ -186,8 +186,6 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
     const bodyRef = useRef<HTMLDivElement>(null)
     const shellRef = useRef<HTMLDivElement>(null)
     const glowRef = useRef<HTMLDivElement>(null)
-    const headerRef = useRef<HTMLElement>(null)
-    const paperRef = useRef<HTMLDivElement>(null)
     const memoryRef = useRef<HTMLDivElement>(null)
 
     // Memory that a function can still use does not step back with its card: it stays alive.
@@ -200,6 +198,11 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
     const lookBefore = previous ? getLook(previous, was ? was.isOver : isOver) : look
 
     const { isNarrow } = metrics
+    const paper = getCardPaper(layer.depth)
+    const callerPaper = getCardPaper(caller?.layer.depth ?? 0)
+    const reach = getPaperReach(paper, isNarrow)
+    // the computer works on this card now
+    const isLit = !layer.isScroll && !isOver && (layer.status === 'running' || layer.status === 'returning')
     const memoryRoom = getMemoryRoom(metrics)
     const hasMemory = isMemoryOpen(layer)
     const hadMemory = previous ? isMemoryOpen(previous) : hasMemory
@@ -260,16 +263,6 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
         if (stepsBack && !isKept) film.add(shellRef.current, OVER_FRAMES, { duration: TIMING.move, easing: 'ease-out' })
     })
 
-    // The main program starts to run: its scroll turns into the running card, in the same place.
-    const startsToRun = !!previous?.isScroll && !layer.isScroll
-    useFilmParts(film => {
-        if (!startsToRun) return
-        const timing = { duration: TIMING.move, easing: 'ease-out' }
-        film.add(sectionRef.current, [{ backgroundColor: 'rgba(255, 255, 255, 0)', borderColor: 'transparent', boxShadow: 'none' }, {}], timing)
-        film.add(headerRef.current, [{ backgroundColor: 'transparent', color: PAPERS.main.ink }, {}], timing)
-        film.add(paperRef.current, [{ opacity: 1 }, { opacity: 0 }], timing)
-    })
-
     // The body steps back when the call is over, rests when it pauses and comes forward again
     // when it wakes up.
     useFilmParts(film => {
@@ -312,43 +305,38 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                 <div
                     ref={tabRef}
                     data-tab-of={caller.layer.id}
-                    className='absolute left-5 right-5 flex items-center gap-3 rounded-t-xl px-4 shadow-md'
-                    style={{ top: -TREE.rise, height: TREE.rise, backgroundColor: caller.color.backgroundColor, color: caller.color.textColor }}
+                    className='absolute left-5 right-5 flex items-center gap-3 border-t-4 px-4 shadow-md'
+                    // the roll of this card lies over the lower end
+                    style={{ top: -TREE.rise, height: TREE.rise, paddingBottom: reach.end, background: getSheetFill(callerPaper), borderColor: caller.color.backgroundColor, color: PAPERS[callerPaper].ink }}
                 >
-                    <span className={cn('shrink-0 text-sm font-bold opacity-90', caller.layer.depth > 0 && 'font-code')}>
+                    <span className='shrink-0 font-serif text-base font-bold'>
                         {shorten(callerTitle, MAX_TITLE_LENGTH)}
                     </span>
                     <WaitingLine layer={caller.layer} code={code} marks={caller.marks} />
-                    <MemoryChips layer={caller.layer} textColor={caller.color.textColor} />
+                    <MemoryChips layer={caller.layer} textColor={PAPERS[callerPaper].ink} />
                 </div>
             )}
 
-            <div className='relative'>
-                {/* Until it runs, the main program is a scroll in the middle of the canvas. */}
-                {(layer.isScroll || startsToRun) && (
-                    <div ref={paperRef} className={cn('absolute', startsToRun && 'opacity-0')} style={{ left: -MAIN_PAPER.side, right: -MAIN_PAPER.side, top: -MAIN_PAPER.end, bottom: -MAIN_PAPER.end }}>
-                        <Paper kind='main' />
+            {/* isolate: the values in the boxes stay under the far look */}
+            <div className='relative isolate'>
+                <div ref={bodyRef} className={cn('relative origin-center', LOOKS[look].className)}>
+                    {/* The card is a copy of the scroll, on the same paper. It opens wider to make room for memory. */}
+                    <div className='absolute' style={{ left: -reach.side, right: -reach.side, top: -reach.end, bottom: -reach.end }}>
+                        <Paper kind={paper} ribbon={layer.depth > 0 ? color.backgroundColor : undefined} isLit={isLit} />
                     </div>
-                )}
-                <div ref={bodyRef} className={cn('origin-center', LOOKS[look].className)}>
                     <section
                         ref={sectionRef}
                         aria-label={`${title}, ${isOver ? 'finished' : layer.isScroll ? 'not running yet' : layer.status}`}
-                        className={cn(
-                            'relative overflow-hidden rounded-2xl border transition-shadow duration-500',
-                            layer.isScroll ? 'border-transparent' : 'bg-white',
-                            !layer.isScroll && (layer.status === 'running' || layer.status === 'returning' ? 'border-slate-300 shadow-2xl' : 'border-slate-200 shadow-lg'),
-                        )}
-                        style={{ height: getHeight(hasMemory) }}
+                        className='relative overflow-hidden border border-transparent'
+                        style={{ height: getHeight(hasMemory), color: PAPERS[paper].ink }}
                     >
                         <header
-                            ref={headerRef}
-                            className='flex items-center gap-3 px-4 transition-colors duration-500'
-                            style={{ height: CARD.header, ...(layer.isScroll ? { color: PAPERS.main.ink } : { backgroundColor: color.backgroundColor, color: color.textColor }) }}
+                            className='flex items-center gap-3 px-4'
+                            style={{ height: CARD.header }}
                         >
                             {/* the seal of the scroll that this card runs a copy of */}
                             {layer.fn && <FunctionSeal mark={layer.fn.mark} className='-mr-1 text-xl' />}
-                            <h2 data-title='' className={cn('min-w-0 truncate text-lg font-bold', layer.depth > 0 && 'font-code', layer.isScroll && 'font-serif text-xl')}>
+                            <h2 data-title='' className='min-w-0 truncate font-serif text-xl font-bold'>
                                 {shorten(title, MAX_TITLE_LENGTH)}
                             </h2>
                             <span className='ml-auto shrink-0'>
@@ -397,7 +385,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             />
 
             {/* Covers the card while it grows out of the call that made it. */}
-            <div data-morph='' aria-hidden='true' className='pointer-events-none absolute inset-0 rounded-2xl bg-amber-300 opacity-0' />
+            <div data-morph='' aria-hidden='true' className='pointer-events-none absolute inset-0 rounded-sm bg-amber-300 opacity-0' />
         </div>
     )
 })

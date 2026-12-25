@@ -1,8 +1,8 @@
 import { ScrollItem } from '@/core/stepViews'
 import { Rect, Size, Wire, clamp, countLines, roundTo } from '@/components/stage/geometry'
 
-// The papers of the stage: a script as it was written, before anything runs it. How they look,
-// and how big a scroll is and where it stands. No rendering here (see Paper.tsx and ScrollShelf.tsx).
+// The papers of the stage: a script as it was written, and the card that runs a copy of it. How
+// they look, and how big a scroll is and where it stands. No rendering here (see Paper.tsx and ScrollShelf.tsx).
 
 // Each kind of script has a paper of its own: the main program the grandest, a module of the
 // program a cooler one, and every function a plain one.
@@ -18,6 +18,8 @@ type PaperLook = {
     roll: string
     knob: string
     ink: string
+    // quiet words: the line numbers, and what is not there yet
+    faint: string
 }
 
 const cylinder = (dark: string, light: string, middle: string) =>
@@ -26,27 +28,41 @@ const cylinder = (dark: string, light: string, middle: string) =>
 export const PAPERS: Record<PaperKind, PaperLook> = {
     main: {
         edge: '#e3bf7a', sheet: '#fbedc8', trim: '#b8862b',
-        roll: cylinder('#a8742a', '#fbe6ae', '#d9a94f'), knob: cylinder('#5c1a1b', '#c2504a', '#8c2a2a'), ink: '#4a2c0a',
+        roll: cylinder('#a8742a', '#fbe6ae', '#d9a94f'), knob: cylinder('#5c1a1b', '#c2504a', '#8c2a2a'), ink: '#4a2c0a', faint: '#8a6016',
     },
     module: {
         edge: '#b4c6cd', sheet: '#e8f0f1', trim: '#7f9aa5',
-        roll: cylinder('#7d959f', '#f1f6f7', '#b9cad0'), knob: cylinder('#33454e', '#8ea5af', '#566c77'), ink: '#22343d',
+        roll: cylinder('#7d959f', '#f1f6f7', '#b9cad0'), knob: cylinder('#33454e', '#8ea5af', '#566c77'), ink: '#22343d', faint: '#5f7a85',
     },
     function: {
         edge: '#e2d5b8', sheet: '#f8f2e2', trim: null,
-        roll: cylinder('#b9a57c', '#fdf8ea', '#dccba4'), knob: cylinder('#5b4128', '#a98660', '#7a5a3a'), ink: '#43301c',
+        roll: cylinder('#b9a57c', '#fdf8ea', '#dccba4'), knob: cylinder('#5b4128', '#a98660', '#7a5a3a'), ink: '#43301c', faint: '#7d6943',
     },
 }
 
 // How far the rolls stand out over the sheet: at its sides, with their knobs, and above and under it.
 export const ROLL = { height: 16, side: 9, knob: 7 }
 
-// The scroll of the main program is this much bigger on every side than the card it turns into.
-export const MAIN_PAPER = { side: 12, end: 14 }
+// The paper of a script that runs: the main program, or a call of a function.
+export const getCardPaper = (depth: number): PaperKind => depth === 0 ? 'main' : 'function'
+
+// The fibers of the paper, over a sheet that is darker at its edges.
+export const getSheetFill = (kind: PaperKind) => {
+    const { edge, sheet } = PAPERS[kind]
+    return `repeating-linear-gradient(2deg, rgba(120, 80, 20, 0.035) 0 1px, transparent 1px 5px), linear-gradient(90deg, ${edge}, ${sheet} 9%, ${sheet} 91%, ${edge})`
+}
+
+// The paper of a card is this much bigger than the card, on every side. On a call its rolls lie
+// on the card's own edges, so the line of the caller still shows over it.
+const MAIN_PAPER = { side: 12, end: 14 }
+const NARROW_MAIN_PAPER = { side: 2, end: 14 }
+const CALL_PAPER = { side: 0, end: ROLL.height / 2 }
+export const getPaperReach = (kind: PaperKind, isNarrow: boolean) =>
+    kind !== 'main' ? CALL_PAPER : isNarrow ? NARROW_MAIN_PAPER : MAIN_PAPER
 
 export const SCROLL = {
-    // between the scrolls and the main program
-    gap: 52,
+    // between the scrolls and the main program, whose paper reaches into it
+    gap: 66,
     between: 20,
     title: 34,
     padX: 16,
