@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { ScrollText, Unlink } from 'lucide-react'
+import { Unlink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ScrollItem } from '@/core/stepViews'
 import CodeText from '@/components/code/CodeText'
@@ -59,8 +59,8 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRea
     const isGone = change === 'gone'
     const lines = getScrollLines(code, scroll.range)
     const { lines: drawn, more } = cutScrollLines(lines)
-    const font = scroll.more ? SCROLL.maxFont : getScrollFont(code, scroll, rect.width)
     const label = scroll.type === 'class' ? words.classScroll : words.functionScroll
+    const font = scroll.more ? SCROLL.maxFont : getScrollFont(code, scroll, rect.width)
 
     return (
         <div
@@ -81,7 +81,8 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRea
                         <div className='absolute inset-x-0 overflow-hidden' style={{ top: ROLL.height / 2, bottom: ROLL.height / 2, paddingLeft: SCROLL.padX, paddingRight: SCROLL.padX }}>
                             <h4 className='flex items-center gap-2 font-serif text-base font-bold' style={{ height: SCROLL.title }}>
                                 <FunctionSeal mark={scroll.mark} className='text-[1.25rem]' />
-                                <span className={cn('min-w-0 truncate', !scroll.name && 'font-normal italic opacity-70')} title={`${label} ${scroll.name}`}>
+                                <span className={cn('min-w-0 truncate', !scroll.name && 'font-normal italic opacity-70')}>
+                                    <span className='sr-only'>{label} </span>
                                     {scroll.name ? shorten(scroll.name, 22) : words.noName}
                                 </span>
                                 {scroll.keeps !== undefined && <KeptBadge kept={scroll.keeps} />}
@@ -127,12 +128,6 @@ const ScrollShelf: React.FC<ScrollShelfProps> = ({ scrolls, previous, code, widt
     const gone = (previous ?? []).flatMap((scroll, index) => scroll.isLoose && !scrolls.some(item => item.ref === scroll.ref) ? [{ scroll, rect: rectsBefore[index] }] : [])
     return (
         <section aria-label={words.scrolls} data-scrolls='' className='absolute left-0 top-0 origin-top-left' style={{ ...style, width }}>
-            {!isNarrow && scrolls.length > 0 && (
-                <h3 className='flex items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wide text-slate-500'>
-                    <ScrollText aria-hidden='true' className='h-4 w-4 text-amber-700' />
-                    {words.scrolls}
-                </h3>
-            )}
             {gone.map(({ scroll, rect }) => <Scroll key={`gone-${scroll.ref}`} scroll={scroll} code={code} rect={rect} change='gone' isRead={false} />)}
             {scrolls.map((scroll, index) => {
                 const place = previous?.findIndex(item => item.ref === scroll.ref) ?? -1

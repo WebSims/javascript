@@ -14,13 +14,42 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.187.0 (2026-12-25)
+## 2.192.0 (2026-12-25)
 
-Point at an operator in code mode and only its signs stay sharp: what it works on is blurred and highlighted, every other line is blurred, and its name stands below.
+Every object is now a character with its own shape, vivid color and eyes, and whatever links to it holds its pale ghost. Lines show only while you point: at a link for the line to its object, at a deep property for the whole way there. Runs with more objects get richer shapes and accessories. Object properties and array items are the same low, open cardboard boxes as variables. The OBJECTS heading and the browser's own tooltips are gone.
 
 ### New
 
-- **code-mode:** blur the code around a pointed operator (51b95718)
+- **stage:** draw object properties and array items as cardboard boxes (13e5ea24)
+- **stage:** draw objects as characters, links as their ghosts and lines on hover (64b0aa28)
+
+### Fixes
+
+- **ui:** remove native tooltips (a55795f0)
+
+## 2.191.0 (2026-12-25)
+
+Less text around the code: the help line on the canvas, the heading over the function scrolls and the note that code is kept are gone.
+
+### New
+
+- **stage:** drop the canvas help text, the functions heading and the saved note (a4634010)
+
+## 2.190.0 (2026-12-25)
+
+What a program prints comes out of a small printer on a strip of paper, line by line. The paper no longer covers the code; point at it to see all of it.
+
+### New
+
+- **stage:** print on a strip of paper that never covers the code (7aa21a6c)
+
+## 2.189.0 (2026-12-25)
+
+The knob follows how fast your hand goes: slowly, you move back and forth inside one step, also in a long program; quickly, you cross the whole run.
+
+### New
+
+- **player:** let a slow hand move the knob through one step at a time (23c89b34)
 
 ## 2.186.0 (2026-12-25)
 

@@ -8,7 +8,7 @@ import { Layer, getSoundLength, renderSound, reverseSound } from '@/components/s
 // The sounds are written out as samples here (synth.ts): there are no sound files. Undone, a
 // step plays the very same samples backward.
 
-export type SoundName = 'tick' | 'laser' | 'send' | 'land' | 'paper' | 'tube' | 'solve' | 'call' | 'answer' | 'close' | 'done'
+export type SoundName = 'tick' | 'laser' | 'send' | 'land' | 'paper' | 'tube' | 'solve' | 'call' | 'answer' | 'close' | 'print' | 'done'
 
 // One sound of a step, and how long after the start of the step it plays, in milliseconds.
 export type Cue = { name: SoundName, at: number }
@@ -36,6 +36,7 @@ export const getCues = (view: StepView, previous: StepView | undefined, { flight
 
     if (hasNewCall) cues.push({ name: 'call', at: 0 })
     if (view.leaving) cues.push({ name: 'close', at: 0 })
+    if (previous && view.output.length > previous.output.length) cues.push({ name: 'print', at: 0 })
     if (view.flights.length > 0) {
         // Nothing is heard on its way when nothing is seen on its way.
         if (flight > 0) {
@@ -119,6 +120,11 @@ export const SOUNDS: Record<SoundName, Layer[]> = {
     close: [
         note('triangle', 587, 0, 0.1, 0.13),
         note('triangle', 392, 0.09, 0.17, 0.13),
+    ],
+    // the program prints: the head of a small printer rattles over the paper, and the paper moves up
+    print: [
+        ...[0, 0.04, 0.08, 0.12, 0.16].map((at): Layer => ({ kind: 'noise', filter: 'bandpass', from: 2400, to: 2000, q: 3, at, length: 0.022, volume: 0.2, attack: 0.002 })),
+        { kind: 'noise', filter: 'bandpass', from: 700, to: 1500, q: 2, at: 0.19, length: 0.1, volume: 0.16, shape: 'swell' },
     ],
     // the program is done: three notes up and a shimmer
     done: [

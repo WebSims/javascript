@@ -67,11 +67,16 @@ export const SHELF = {
     width: 232,
     // between the main program and the objects: wires from memory cross this gap
     gap: 64,
+    // the line over the objects that are shown again beside a call
     head: 28,
     between: 18,
     // sizes of one object: its title, one entry, and the room under the entries
     title: 30,
-    row: 34,
+    // An entry is a box like a variable, a little smaller: the part you look into, its front,
+    // and the gap under them.
+    boxOpen: 24,
+    boxFront: 18,
+    row: 46,
     pad: 6,
     // room at the right of the objects for the wires that run between them
     arcs: 64,
@@ -485,9 +490,10 @@ export const zoomCamera = (camera: Camera, point: Point, zoom: number): Camera =
 export const getObjectHeight = (object: HeapItem) =>
     SHELF.title + (object.more !== undefined ? 0 : Math.max(1, object.entries.length) * SHELF.row) + SHELF.pad
 
-// The objects stand in one column, under their heading. Where each one is, from the column's corner.
-export const layoutShelf = (objects: HeapItem[]): Rect[] => {
-    let y = SHELF.head
+// The objects stand in one column. Where each one is, from the column's corner. `head` is the
+// room over the first one.
+export const layoutShelf = (objects: HeapItem[], head = 0): Rect[] => {
+    let y = head
     return objects.map(object => {
         const rect = { x: 0, y, width: SHELF.width, height: getObjectHeight(object) }
         y += rect.height + SHELF.between
@@ -501,7 +507,7 @@ export const getShelfSize = (objects: number, rows: number): Size => objects <= 
     ? { width: 0, height: 0 }
     : {
         width: SHELF.width + SHELF.arcs,
-        height: SHELF.head + objects * (SHELF.title + SHELF.pad) + rows * SHELF.row + (objects - 1) * SHELF.between,
+        height: objects * (SHELF.title + SHELF.pad) + rows * SHELF.row + (objects - 1) * SHELF.between,
     }
 
 export type Wire = { path: string, end: Point }
@@ -524,7 +530,7 @@ type WireOptions = {
 // How far a wire stays from a variable it passes: half the gap between two variables.
 const WIRE_CLEARANCE = 4
 
-const roundTo = (value: number) => Math.round(value * 10) / 10
+export const roundTo = (value: number) => Math.round(value * 10) / 10
 
 // A wire from a link to the object it points at. `link` and `object` are their boxes on the canvas.
 // - An object links to an object: the wire leaves at the right, bends around and comes in from the right.
