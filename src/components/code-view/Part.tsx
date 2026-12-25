@@ -18,13 +18,13 @@ type PartProps = {
 // its code, and the part the computer works on is marked.
 const Part: React.FC<PartProps> = ({ node, role, look, className, children }) => {
     const context = useCode()
-    const { state, isInFocus } = context
+    const { state, isInFocus, level } = context
     const kind = getKind(node, role)
     const key = keyOf(node.range)
     const marks = {
         'data-node': node.type,
         'data-range': key,
-        'data-label': kind.label,
+        'data-label': kind.label[level],
         ...(kind.cheatSheetId ? { 'data-cheat-sheet-id': kind.cheatSheetId } : {}),
     }
 

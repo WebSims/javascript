@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as ESTree from 'estree'
 import gsap from 'gsap'
+import { useLevel } from '@/hooks/useLevel'
 import { cn } from '@/lib/utils'
 import GlideBox, { Box } from '@/components/motion/GlideBox'
 import { isMotionReduced } from '@/components/stage/motion'
@@ -151,6 +152,7 @@ const Tag: React.FC<{ box: PartBox, lift?: number }> = ({ box, lift = 0 }) => (
 // the parts can be told apart. With the state of a step, parts that have a value by now show
 // that value, like an equation being solved.
 const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInteractive = !state, picked = null, isPickedNamed = false, onPick, onHover, marked = NO_PARTS, className }) => {
+    const { level } = useLevel()
     const frameRef = useRef<HTMLDivElement>(null)
     const [hover, setHover] = useState<PartBox | null>(null)
     // the last part hovered, so its ring keeps its color and name while it fades
@@ -168,11 +170,11 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
     const drawn = useMemo(() => {
         const range: Range = node.type === 'Program' ? [0, code.length] : (node as RangedNode).range
         return (
-            <CodeContext.Provider value={{ code, state, isInFocus: false }}>
+            <CodeContext.Provider value={{ code, state, isInFocus: false, level }}>
                 <Node node={{ ...(node as RangedNode), range }} />
             </CodeContext.Provider>
         )
-    }, [code, node, state])
+    }, [code, node, state, level])
     const pickedKey = picked ? `${picked.type ?? ''}-${keyOf(picked.range)}` : ''
     const markedKey = marked.map(part => `${part.type ?? ''}-${keyOf(part.range)}`).join(' ')
 
@@ -189,7 +191,7 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
         const box = frame && picked ? measureBox(findElement(frame, picked), frame) : null
         setPickedBox(box)
         if (box) setLastPicked(box)
-    }, [pickedKey, code, state, resizes])
+    }, [pickedKey, code, state, level, resizes])
 
     useBrowserLayoutEffect(() => {
         const frame = frameRef.current

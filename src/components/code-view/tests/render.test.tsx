@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -9,11 +7,7 @@ import { collectNodes, RangedNode } from '@/components/code-view/source'
 import { buildStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
 import { getStepCut, toCodeState } from '@/components/code-view/state'
-
-const EXAMPLES = path.resolve(__dirname, '../../../examples')
-
-const readExamples = () => fs.readdirSync(EXAMPLES).flatMap(folder =>
-    fs.readdirSync(path.join(EXAMPLES, folder)).map(file => ({ name: `${folder}/${file}`, code: fs.readFileSync(path.join(EXAMPLES, folder, file), 'utf8') })))
+import { readExamples } from '@/components/code-view/tests/examples'
 
 const decode = (html: string) => html
     .replace(/<[^>]+>/g, '')
