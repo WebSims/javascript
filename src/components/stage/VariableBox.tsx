@@ -136,6 +136,9 @@ type VariableBoxProps = {
     cell: MemoryCell
     before: MemoryCell | undefined
     isNew: boolean
+    // When it shows up in the burst of variables that its scope makes, in milliseconds.
+    // undefined when it is not part of one.
+    burstAt: number | undefined
     isNarrow: boolean
     // how wide memory is beside the code: undefined on a narrow screen, where a box is as wide as what it holds
     width: number | undefined
@@ -143,7 +146,7 @@ type VariableBoxProps = {
     wasRoom: number
 }
 
-const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew, isNarrow, width, wasRoom }) => {
+const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew, burstAt, isNarrow, width, wasRoom }) => {
     const boxRef = useRef<HTMLLIElement>(null)
     const labelRef = useRef<HTMLSpanElement>(null)
     const valueRef = useRef<HTMLSpanElement>(null)
@@ -171,7 +174,13 @@ const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew,
     const shuts = !!film && isShut && (isNew || before?.type === 'empty')
 
     useFilmParts(parts => {
-        if (isNew) {
+        if (isNew && burstAt !== undefined) {
+            parts.add(
+                boxRef.current,
+                [{ opacity: 0, transform: 'translateY(-10px) scale(0.7)' }, { opacity: 1, offset: 0.4 }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
+                { at: burstAt, duration: TIMING.burst, easing: EASING.pop },
+            )
+        } else if (isNew) {
             parts.add(
                 boxRef.current,
                 [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'translateY(0)' }],
@@ -192,7 +201,7 @@ const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew,
         }
         // The first value of a const is in: the glass slides over it and the lock snaps shut.
         if (shuts) {
-            const at = landing + LID_WAITS
+            const at = (burstAt ?? 0) + landing + LID_WAITS
             parts.add(lidRef.current, [{ transform: LID_ASIDE }, { transform: 'translateX(0)' }], { at, duration: LID_TIME, easing: EASING.move })
             parts.add(openLockRef.current, [{ opacity: 1 }, { opacity: 0 }], { at: at + LID_TIME * 0.6, duration: 40 })
             parts.add(
@@ -202,7 +211,8 @@ const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew,
             )
         }
         if (!isNew && !before) return
-        const hasNewValue = cell.type !== 'empty' && (!before || !isSameValue(before, cell))
+        // A value that a variable is made with shows up together with it.
+        const hasNewValue = (burstAt === undefined || landing > 0) && cell.type !== 'empty' && (!before || !isSameValue(before, cell))
         if (hasNewValue || old) {
             // A value that flew here is as big as a tile in the code when it lands: it grows from
             // that size. One that is just there drops in from above.
@@ -215,7 +225,8 @@ const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew,
         parts.add(oldRef.current, [{ opacity: 1 }, { opacity: 0 }], { at: landing, duration: 60 })
         const label = getLabelLook(cell)
         const labelBefore = isNew || landing > 0 ? PLAIN_LABEL : getLabelLook(before)
-        if (label !== labelBefore) parts.add(labelRef.current, [labelBefore, label], { at: landing, duration: 200 })
+        // A label that comes in a burst is lit from the start.
+        if (label !== labelBefore && burstAt === undefined) parts.add(labelRef.current, [labelBefore, label], { at: landing, duration: 200 })
     })
 
     return (
@@ -247,10 +258,10 @@ const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew,
                         data-memory={cell.name}
                         data-scope={cell.scope}
                         // the box the line is about, before its value arrives
-                        className={cn('relative shrink-0 rounded-md', cell.isTarget && !cell.read && !cell.changed && 'outline-2 outline-offset-1 outline-dashed outline-amber-300')}
+                        className={cn('relative z-2 shrink-0 rounded-md', cell.isTarget && !cell.read && !cell.changed && 'outline-2 outline-offset-1 outline-dashed outline-amber-300')}
                     >
                         <span ref={valueRef} className='block'>
-                            <Content cell={cell} text={fit.text} isNow={cell.changed} />
+                            <Content cell={cell} text={fit.text} isNow={cell.changed && !cell.isMade} />
                         </span>
                         {old && (
                             <span ref={oldRef} aria-hidden='true' className='pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0'>

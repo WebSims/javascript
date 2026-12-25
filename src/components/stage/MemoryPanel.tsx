@@ -3,8 +3,8 @@ import { Backpack, Brain } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
-import { MAX_NAME_LENGTH, getWasRoom, layNarrowCells, layWideCells, toShown } from '@/components/stage/memoryFit'
-import { TIMING, useFilmParts } from '@/components/stage/motion'
+import { MAX_NAME_LENGTH, getWasRoom, layNarrowCells, layWideCells, markNames, toShown } from '@/components/stage/memoryFit'
+import { TIMING, getBurstTimes, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import { getKeptColor } from '@/components/stage/colors'
 import Token, { TokenText } from '@/components/stage/Token'
 import VariableBox from '@/components/stage/VariableBox'
@@ -24,6 +24,42 @@ type MemoryPanelProps = {
 }
 
 const MAX_CHIPS = 3
+
+// the room between two boxes beside the code
+const ROW_GAP = MEMORY.row - MEMORY.boxOpen - MEMORY.boxFront
+
+type NameMarksProps = {
+    // the variables that are shown, one in each row
+    cells: MemoryCell[]
+    width: number
+    // true one step after the variables were made: the mark fades away
+    isLeaving?: boolean
+}
+
+// One mark over the labels of all the variables a scope just made, from the first to the last,
+// so they read as one thing. It comes down over them as fast as they show up.
+const NameMarks: React.FC<NameMarksProps> = ({ cells, width, isLeaving = false }) => {
+    const listRef = useRef<HTMLLIElement>(null)
+    const marks = markNames(cells, width)
+    const times = getBurstTimes(marks.reduce((sum, mark) => sum + mark.count, 0))
+    useFilmParts(film => {
+        if (isLeaving) film.add(listRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 })
+        else film.add(listRef.current, [{ clipPath: 'inset(-4px -4px 100% -4px)' }, { clipPath: 'inset(-4px -4px -4px -4px)' }], { duration: times[times.length - 1] + TIMING.burst })
+    })
+    if (marks.length === 0) return null
+    return (
+        <li ref={listRef} role='presentation' aria-hidden='true' className={cn('pointer-events-none absolute inset-0 z-1', isLeaving && 'opacity-0')}>
+            {marks.map(mark => (
+                <span
+                    key={mark.from}
+                    data-name-mark={mark.count}
+                    className='absolute left-0.5 rounded-sm ring-2 ring-amber-400'
+                    style={{ top: mark.from * MEMORY.row + MEMORY.boxOpen, height: mark.count * MEMORY.row - ROW_GAP - MEMORY.boxOpen, width: mark.width }}
+                />
+            ))}
+        </li>
+    )
+}
 
 // Where each variable stands among the ones the call holds now. Kept ones are not counted:
 // they come and go above the others without moving them.
@@ -50,6 +86,24 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
     // The first kept variable gives the panel its color.
     const kept = isKept ? layer.memory.find(cell => cell.kept !== undefined)?.kept : undefined
     const color = kept !== undefined ? getKeptColor(kept) : undefined
+
+    // The variables the scope makes at this step show up one right after another.
+    const made = slots.filter(({ cell }) => cell.changed && cell.isMade)
+    const burst = getBurstTimes(made.length)
+    // The mark on the names made one step earlier fades, as long as the rows stand where they did.
+    const { film: isPlaying } = useStageMotion()
+    const wide = !isNarrow && previous ? layWideCells(previous.memory, MEMORY.maxRows) : null
+    const leaving = isPlaying && previous && wide && wide[0] === first && made.length === 0 ? previous.memory.slice(...wide) : null
+
+    useFilmParts(film => {
+        // The panel gets longer as the variables come in. On a narrow screen it keeps its size.
+        const panel = headRef.current?.parentElement
+        if (!panel || !wide || made.length === 0) return
+        const grown = Math.max(1, end - first) - Math.max(1, wide[1] - wide[0])
+        if (grown <= 0) return
+        const height = panel.offsetHeight
+        film.add(panel, [{ height: `${Math.max(MEMORY.head, height - grown * MEMORY.row)}px` }, { height: `${height}px` }], { duration: burst[burst.length - 1] + TIMING.burst })
+    })
 
     useFilmParts(film => {
         if (!previous || isKept === (previous.keptFor !== undefined)) return
@@ -82,8 +136,8 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                 )}
                 {hidden > 0 && <span className='ml-auto shrink-0 font-semibold normal-case tracking-normal text-slate-400'>+{hidden} more</span>}
             </h3>
-            {slots.length === 0 && <p className='text-sm text-slate-400'>Nothing yet</p>}
-            <ul className={cn('flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}>
+            {slots.length === 0 && <p className='flex items-center text-sm text-slate-400' style={{ height: MEMORY.row - ROW_GAP }}>Nothing yet</p>}
+            <ul className={cn('relative flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}>
                 {slots.map(({ cell, slot }, position) => {
                     // A kept variable is the one that lived in the same scope. Any other is the
                     // one of the same name in the same place.
@@ -91,6 +145,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                         ? before?.find(item => item.cell.scope === cell.scope && item.cell.name === cell.name)?.cell
                         : before?.find(item => item.slot === slot && item.cell.name === cell.name)?.cell
                     const key = cell.kept !== undefined ? `kept-${cell.scope}-${cell.name}` : `${cell.name}-${slot}`
+                    const burstPosition = made.findIndex(item => item.cell === cell)
                     return (
                         <React.Fragment key={key}>
                             {/* the row ends here: the next variable starts a new one */}
@@ -100,6 +155,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                                 cell={cell}
                                 before={old}
                                 isNew={!!previous && !old}
+                                burstAt={burst[burstPosition]}
                                 isNarrow={isNarrow}
                                 width={narrow ? undefined : width}
                                 wasRoom={narrow ? narrow.wasRooms[first + position] : getWasRoom(cell, width)}
@@ -107,6 +163,8 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                         </React.Fragment>
                     )
                 })}
+                {!isNarrow && <NameMarks key='marks' cells={slots.map(({ cell }) => cell)} width={width} />}
+                {leaving && <NameMarks key='leaving' cells={leaving} width={width} isLeaving />}
             </ul>
         </div>
     )

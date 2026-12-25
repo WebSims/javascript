@@ -124,6 +124,34 @@ export const getWasRoom = (cell: MemoryCell, width: number) =>
 const getNarrowWidth = (cell: MemoryCell) =>
     Math.max(FRONT_PAD + fitCell(cell, cell).name.length * CHAR + getPrintWidth(cell), OPEN_PAD + getHeldWidth(cell))
 
+// The names that a scope makes at once are marked together, beside the code: one mark over their
+// labels, from the first box to the last.
+export type NameMark = {
+    // the first row it covers, and how many
+    from: number
+    count: number
+    // how wide it is, from the left of the boxes
+    width: number
+}
+
+// what a mark covers beside the letters of the longest name: the label with its tapes
+const MARK_PAD = 32
+
+// The marks on these rows of memory, which is `width` wide. Rows that were there already part them.
+export const markNames = (cells: MemoryCell[], width: number): NameMark[] => {
+    const marks: NameMark[] = []
+    cells.forEach((cell, row) => {
+        if (!cell.changed || !cell.isMade) return
+        const own = MARK_PAD + fitCell(cell, cell, width).name.length * CHAR
+        const last = marks[marks.length - 1]
+        if (last && last.from + last.count === row) {
+            last.count++
+            last.width = Math.max(last.width, own)
+        } else marks.push({ from: row, count: 1, width: own })
+    })
+    return marks
+}
+
 const NARROW_GAP = 8
 // The most room an old value gets on a narrow screen.
 export const NARROW_WAS_ROOM = 110
