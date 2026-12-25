@@ -21,8 +21,8 @@ export const EMPTY: Held = { value: '', type: 'empty', ref: undefined }
 export const toShown = (cell: Held): Shown | null =>
     cell.type === 'empty' ? null : { text: cell.value, type: cell.type, ref: cell.ref, ...(cell.mark ? { mark: cell.mark } : null), keeps: cell.keeps }
 
-// A short value is drawn in bigger letters.
-export const isBig = (value: Shown, text: string) => text === value.text && text.length <= 5 && value.ref === undefined
+// A short value is drawn in bigger letters, and so is the seal of a function.
+export const isBig = (value: Shown, text: string) => value.mark !== undefined || (text === value.text && text.length <= 5 && value.ref === undefined)
 
 // How wide the parts of a variable's row are drawn, in pixels.
 const PANEL_PAD = 11
@@ -33,9 +33,10 @@ const CHAR = 8.4
 const KEPT_BADGE = 22
 const LOCK_BADGE = 17
 const BLOCK_BAR = 4
+const SEAL = 40
 
 // how wide a value is drawn with this text: its token, and the badge of a link
-const getTokenWidth = (value: Shown, text: string) =>
+const getTokenWidth = (value: Shown, text: string) => value.mark !== undefined ? SEAL + (value.keeps !== undefined ? KEPT_BADGE : 0) :
     Math.max(36, text.length * (isBig(value, text) ? 10.8 : CHAR) + 22 + (value.ref !== undefined ? 18 : 0))
 
 type Named = Pick<MemoryCell, 'name' | 'kept' | 'block' | 'locked'>

@@ -213,7 +213,12 @@ export const useCanvas = (isNarrow: boolean): Canvas => {
 const getScrollsRectAt = ({ code, metrics, scrollsPlace, scrollWidth }: Canvas, view: StepView): Rect | null => {
     if (view.scrolls.length === 0) return null
     const { width, height } = getScrollsSize(code, view.scrolls, scrollWidth, metrics.isNarrow)
-    return { x: scrollsPlace.x, y: scrollsPlace.y - (metrics.isNarrow ? height : 0), width, height }
+    return {
+        x: scrollsPlace.x - SCROLL.pad,
+        y: scrollsPlace.y - (metrics.isNarrow ? height : 0) - SCROLL.pad,
+        width: width + 2 * SCROLL.pad,
+        height: height + 2 * SCROLL.pad,
+    }
 }
 
 // The camera that shows the whole run.

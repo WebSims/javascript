@@ -13,7 +13,7 @@ import ScrollShelf from '@/components/stage/ScrollShelf'
 import { Packet, Pulses, Route, Spot } from '@/components/stage/Flights'
 import { CallLine, CallLines, CallStems, ObjectWire, ObjectWires } from '@/components/stage/Links'
 import { PAPERS, layoutScrolls } from '@/components/stage/paper'
-import { getUsedObjects, isLinkUsed } from '@/components/stage/wires'
+import { getReadFunctions, isLinkUsed } from '@/components/stage/wires'
 
 type SceneProps = {
     // The step on the canvas.
@@ -615,7 +615,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     )
                 })}
 
-                {view.objects.length > 0 && shelf && (
+                {shelf && (view.objects.length > 0 || !!start?.objects.some(object => object.isLoose)) && (
                     <ObjectsShelf
                         objects={view.objects}
                         previous={start?.objects ?? null}
@@ -623,14 +623,14 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                         hasPlate={metrics.isNarrow}
                     />
                 )}
-                {scrolls && (view.scrolls.length > 0 || !!start?.scrolls.length) && (
+                {scrolls && (view.scrolls.length > 0 || !!start?.scrolls.some(scroll => scroll.isLoose)) && (
                     <ScrollShelf
                         scrolls={view.scrolls}
                         previous={start?.scrolls ?? null}
                         code={code}
                         width={scrollWidth}
                         isNarrow={metrics.isNarrow}
-                        used={getUsedObjects(view)}
+                        read={getReadFunctions(view)}
                         style={{ transform: `translate(${scrolls.x}px, ${scrolls.y}px) scale(${scrolls.scale})` }}
                     />
                 )}

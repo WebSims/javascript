@@ -21,12 +21,12 @@ type ScrollProps = {
     from?: Rect
     // 'new': it opens in this step. 'gone': it is not there any more, and fades out.
     change?: 'new' | 'gone'
-    // the step uses the function
-    isUsed: boolean
+    // the step reads a variable that is this function
+    isRead: boolean
 }
 
 // One function as it was written: a paper with its symbol, its name and its code. No memory.
-const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isUsed }) => {
+const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRead }) => {
     const rootRef = useRef<HTMLDivElement>(null)
     const paperRef = useRef<HTMLDivElement>(null)
     const sheetRef = useRef<HTMLDivElement>(null)
@@ -71,7 +71,7 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isUse
             style={{ width: rect.width, height, transform: `translate(${rect.x}px, ${rect.y}px)` }}
         >
             <div ref={paperRef} className={cn('absolute inset-0', scroll.isLoose && 'grayscale')} style={{ opacity: isGone ? 0 : scroll.isLoose ? LOOSE_OPACITY : undefined }}>
-                {isUsed && <div aria-hidden='true' className='absolute -inset-x-3 -inset-y-1.5 rounded-lg ring-4 ring-amber-400/70' />}
+                {isRead && <div aria-hidden='true' className='absolute -inset-x-3 -inset-y-1.5 rounded-lg ring-4 ring-amber-400/70' />}
                 <Paper kind='function' sheetRef={sheetRef} rollRef={rollRef}>
                     {scroll.more ? (
                         <p className='absolute inset-0 flex items-center justify-center font-code text-xs' data-more-scrolls={scroll.more}>
@@ -85,12 +85,6 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isUse
                                     {scroll.name ? shorten(scroll.name, 22) : words.noName}
                                 </span>
                                 {scroll.keeps !== undefined && <KeptBadge kept={scroll.keeps} />}
-                                {scroll.isLoose && (
-                                    <span className='ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-slate-200 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-700'>
-                                        <Unlink aria-hidden='true' className='h-3 w-3' />
-                                        no link left
-                                    </span>
-                                )}
                             </h4>
                             <div className='whitespace-pre font-code font-medium' style={{ fontSize: font, lineHeight: `${font * SCROLL.lineRatio}px` }}>
                                 {drawn.map(line => (
@@ -98,6 +92,12 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isUse
                                 ))}
                                 {more > 0 && <div className='italic opacity-60'>… {more} more lines</div>}
                             </div>
+                            {scroll.isLoose && (
+                                <span className='absolute bottom-1.5 right-2.5 flex items-center gap-1 whitespace-nowrap rounded-full bg-slate-200 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-700'>
+                                    <Unlink aria-hidden='true' className='h-3 w-3' />
+                                    no link left
+                                </span>
+                            )}
                         </div>
                     )}
                 </Paper>
@@ -113,14 +113,14 @@ type ScrollShelfProps = {
     code: string
     width: number
     isNarrow: Metrics['isNarrow']
-    // the functions the step uses, by their refs
-    used: Set<number>
+    // the functions the step reads from memory, by their refs
+    read: Set<number>
     style: React.CSSProperties
 }
 
 // The functions of the program stand on the canvas in one column of scrolls beside the main
 // program. A variable does not hold a scroll: it holds the symbol on its seal.
-const ScrollShelf: React.FC<ScrollShelfProps> = ({ scrolls, previous, code, width, isNarrow, used, style }) => {
+const ScrollShelf: React.FC<ScrollShelfProps> = ({ scrolls, previous, code, width, isNarrow, read, style }) => {
     const words = useStageWords()
     const rects = layoutScrolls(code, scrolls, width, isNarrow)
     const rectsBefore = previous ? layoutScrolls(code, previous, width, isNarrow) : []
@@ -133,12 +133,12 @@ const ScrollShelf: React.FC<ScrollShelfProps> = ({ scrolls, previous, code, widt
                     {words.scrolls}
                 </h3>
             )}
-            {gone.map(({ scroll, rect }) => <Scroll key={`gone-${scroll.ref}`} scroll={scroll} code={code} rect={rect} change='gone' isUsed={false} />)}
+            {gone.map(({ scroll, rect }) => <Scroll key={`gone-${scroll.ref}`} scroll={scroll} code={code} rect={rect} change='gone' isRead={false} />)}
             {scrolls.map((scroll, index) => {
                 const place = previous?.findIndex(item => item.ref === scroll.ref) ?? -1
                 // A scroll that was only counted before is not new: ones made later were drawn already.
                 const isNew = !!previous && place < 0 && !scroll.more && !previous.some(item => item.ref > scroll.ref)
-                return <Scroll key={scroll.ref} scroll={scroll} code={code} rect={rects[index]} from={rectsBefore[place]} change={isNew ? 'new' : undefined} isUsed={used.has(scroll.ref)} />
+                return <Scroll key={scroll.ref} scroll={scroll} code={code} rect={rects[index]} from={rectsBefore[place]} change={isNew ? 'new' : undefined} isRead={read.has(scroll.ref)} />
             })}
         </section>
     )

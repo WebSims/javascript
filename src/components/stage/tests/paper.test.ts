@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { createStepViews, parseCode, runProgram } from '@/core'
+import { getCameraAt, layoutCanvas } from '@/components/stage/canvas'
+import { SCROLL, cutScrollLines, getScrollLines, layoutScrolls } from '@/components/stage/paper'
+
+const PROGRAM = `const kit = {
+    twice(n) {
+        return n * 2
+    },
+}
+function add(a, b) {
+    return a + b
+}
+let other = n => n
+other = null
+const sum = add(1, 2)
+console.log(sum)`
+
+const lay = (code: string, isNarrow = false) => {
+    const views = createStepViews(runProgram(parseCode(code)), code)
+    return { views, canvas: layoutCanvas(views, code, isNarrow) }
+}
+
+describe('the code on a scroll', () => {
+    it('moves to the left as far as all of it can go', () => {
+        const start = PROGRAM.indexOf('twice')
+        const lines = getScrollLines(PROGRAM, [start, PROGRAM.indexOf('},') + 1])
+        expect(lines.map(line => PROGRAM.slice(...line))).toEqual(['twice(n) {', '    return n * 2', '}'])
+    })
+
+    it('cuts long code and counts the lines it leaves out', () => {
+        const code = Array.from({ length: 30 }, (_, index) => `line${index}`).join('\n')
+        const cut = cutScrollLines(getScrollLines(code, [0, code.length]))
+        expect(cut.lines).toHaveLength(SCROLL.maxLines - 1)
+        expect(cut.lines.length + cut.more).toBe(30)
+    })
+})
+
+describe('where the scrolls stand', () => {
+    it('is beside the main program, clear of it and of the calls', () => {
+        const { views, canvas } = lay(PROGRAM)
+        const room = canvas.scrollsRect
+        const main = canvas.places.get(0)?.card
+        if (!room || !main) throw new Error('nothing laid out')
+        expect(room.x + room.width).toBeLessThan(main.x)
+        for (const [id, place] of canvas.places) if (id !== 0) expect(place.box.y).toBeGreaterThan(room.y + room.height)
+        // no step needs more room than was made
+        for (let index = 0; index < views.length; index++) {
+            const rects = layoutScrolls(PROGRAM, views.at(index)?.scrolls ?? [], canvas.scrollWidth, false)
+            for (const rect of rects) expect(rect.y + rect.height).toBeLessThanOrEqual(room.height + 0.01)
+        }
+    })
+
+    it('is over the main program on a phone, and a new one never moves the others', () => {
+        const { views, canvas } = lay(PROGRAM, true)
+        const room = canvas.scrollsRect
+        expect((room?.y ?? 0) + (room?.height ?? 0)).toBeLessThan(canvas.places.get(0)?.card.y ?? 0)
+        const scrolls = views.scrollLoads[views.scrollLoads.length - 1]
+        const all = layoutScrolls(PROGRAM, scrolls, 200, true)
+        expect(all.slice(0, 1)).toEqual(layoutScrolls(PROGRAM, scrolls.slice(0, 1), 200, true))
+    })
+
+    it('comes into view with the main program', () => {
+        const { views, canvas } = lay(PROGRAM)
+        const stage = { width: 1440, height: 740 }
+        const camera = getCameraAt(canvas, views.length - 1, stage, { x: 28, top: 56, bottom: 24 })
+        expect(camera.x - stage.width / 2 / camera.zoom).toBeLessThan(canvas.scrollsRect?.x ?? 0)
+    })
+})

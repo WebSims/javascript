@@ -6,6 +6,7 @@ import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, getRestLine, pa
 import { EASING, TIMING, getCodeLanding, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import CodeRow from '@/components/stage/CodeRow'
 import ValueTile from '@/components/stage/ValueTile'
+import { PAPERS } from '@/components/stage/paper'
 import CodeText from '@/components/code/CodeText'
 
 type CodeSheetProps = {
@@ -230,7 +231,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
             <div ref={linesRef} className='relative' style={{ paddingTop: CODE.padY }}>
                 {lines.map(line => (
                     <div key={line.number} className='relative flex' style={{ height: metrics.line }}>
-                        <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal text-slate-300' style={{ width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
+                        <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal' style={{ color: layer.isScroll ? PAPERS.main.trim ?? undefined : 'var(--color-slate-300)', width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
                             {line.number}
                         </span>
                         <span className='flex items-center whitespace-pre'>

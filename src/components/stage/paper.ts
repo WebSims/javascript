@@ -48,7 +48,7 @@ export const SCROLL = {
     // between the scrolls and the main program: the paper of the main program reaches into it
     gap: 76,
     head: 30,
-    between: 26,
+    between: 20,
     title: 34,
     padX: 16,
     padY: 12,
@@ -59,6 +59,8 @@ export const SCROLL = {
     lineRatio: 1.6,
     // Longer code shows its first lines, and says how many more there are.
     maxLines: 10,
+    // The camera keeps this much free around the scrolls, for their rolls and for the ring of the one in use.
+    pad: 14,
     // the paper that counts the functions that are not drawn
     more: 44,
 }

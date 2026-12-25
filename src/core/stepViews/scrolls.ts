@@ -65,7 +65,7 @@ export type Marks = ReturnType<typeof createMarks>
 
 // More scrolls than this are not drawn at once: a run can make a function in every round of a
 // loop. Then the ones the step works with come first, then the newest.
-export const MAX_SCROLLS = 6
+export const MAX_SCROLLS = 5
 
 type ScrollOptions = {
     marks: Marks
