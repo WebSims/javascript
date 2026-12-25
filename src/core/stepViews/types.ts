@@ -6,11 +6,14 @@ import type { RunTree } from '@/core/runTree'
 // What a value is, in JavaScript's own words. The stage draws every value by its type.
 export type ValueType = 'number' | 'string' | 'boolean' | 'undefined' | 'null' | 'symbol' | 'function' | 'object' | 'array' | 'promise'
 
-// A value as the stage shows it: its text, its type and, for an object, an array or a promise, which one it is.
+// A value as the stage shows it: its text, its type and, for an object, an array, a promise or
+// a function of the program, which one it is.
 export type Shown = {
     text: string
     type: ValueType
     ref?: number
+    // For a function of the program: its own symbol, like Ω, which is also on its scroll (ScrollItem).
+    mark?: string
     // For a function that was written in a scope that has ended: the number of the memory it
     // keeps alive there (see MemoryCell.kept). The function can still use those variables.
     keeps?: number
@@ -22,6 +25,7 @@ export type MemoryCell = {
     value: string
     type: ValueType | 'empty'
     ref?: number
+    mark?: string
     keeps?: number
     changed: boolean
     read: boolean
@@ -73,6 +77,10 @@ export type Layer = {
     depth: number
     scopeIndex: number
     title: string
+    // The function a call runs: this card is a running copy of its scroll.
+    fn?: { ref: number, mark: string }
+    // Set on the main program before it starts to run: until then it is only its scroll.
+    isScroll?: true
     codeRange: [number, number]
     subs: Sub[]
     // Values inside a part that has a value of its own by now. They show again while that
@@ -188,6 +196,28 @@ export type HeapItem = {
     isCut?: boolean
 }
 
+// A function, or a class, as it was written: a paper with instructions beside the main program.
+// It has no memory. A call is a copy of it that runs (Layer.fn).
+export type ScrollItem = {
+    ref: number
+    // its own symbol: every value that is this function shows it (Shown.mark)
+    mark: string
+    type: 'function' | 'class'
+    // '' for a function without a name
+    name: string
+    // its code
+    range: [number, number]
+    // the number of the kept memory it can still use (Shown.keeps)
+    keeps?: number
+    // Nothing links to the function any more: JavaScript throws it away. This is its last step
+    // on the stage.
+    isLoose?: boolean
+    // The step itself took its last link away, and the sentence says so.
+    isCut?: boolean
+    // This paper stands for functions that are not drawn, because there are very many: how many.
+    more?: number
+}
+
 // Something that waits to run later, as the stage lists it.
 export type QueueItem = {
     id: number
@@ -220,6 +250,8 @@ export type StepView = {
     leaving: Layer | null
     flights: Flight[]
     objects: HeapItem[]
+    // the functions the program has made and can still use
+    scrolls: ScrollItem[]
     output: string[]
     // the memory that lives on of calls that are over, by the id of the call
     kept: Map<number, KeptMemory>
@@ -267,6 +299,8 @@ export type StepViews = {
     // the objects at their fullest. Objects never go away, so there is one entry for each number
     // of objects the run ever had, with the most rows they had then.
     shelfLoads: ShelfLoad[]
+    // The scrolls at the steps that make a function: the stage makes room for the most of them.
+    scrollLoads: ScrollItem[][]
     // Every value a variable of a call was given up to the step `upTo`, oldest first: at most
     // the newest `limit` of them. `earlier` counts the ones before those.
     historyOf: (callId: number, name: string, upTo: number, limit?: number) => { changes: ValueChange[], earlier: number }

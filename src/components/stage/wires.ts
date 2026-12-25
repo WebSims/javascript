@@ -36,3 +36,8 @@ export const getUsedObjects = (view: StepView): Set<number> => {
     }
     return used
 }
+
+// The functions a step reads from memory, by their refs: their scrolls light up.
+export const getReadFunctions = (view: StepView): Set<number> => new Set(
+    view.layers.flatMap(layer => layer.memory).flatMap(cell => cell.read && cell.mark !== undefined && cell.ref !== undefined ? [cell.ref] : []),
+)

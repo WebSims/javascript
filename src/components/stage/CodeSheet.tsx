@@ -6,6 +6,7 @@ import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, getRestLine, pa
 import { EASING, TIMING, getCodeLanding, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import CodeRow from '@/components/stage/CodeRow'
 import ValueTile from '@/components/stage/ValueTile'
+import { PAPERS } from '@/components/stage/paper'
 import CodeText from '@/components/code/CodeText'
 
 type CodeSheetProps = {
@@ -140,6 +141,7 @@ const getMark = (layer: Layer) => {
 // The code of one layer. Parts that have a value are replaced by that value, in place,
 // so the line reads like an equation being solved.
 const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, marks }) => {
+    const sheetRef = useRef<HTMLDivElement>(null)
     const bandRef = useRef<HTMLDivElement>(null)
     const linesRef = useRef<HTMLDivElement>(null)
     const motion = useStageMotion()
@@ -182,6 +184,11 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
         )
     })
 
+    // On its scroll the code stands on the paper itself: the card that runs a copy brings its own sheet.
+    useFilmParts(film => {
+        if (previous?.isScroll && !layer.isScroll) film.add(sheetRef.current, [{ backgroundColor: 'transparent' }, {}], { duration: TIMING.move, easing: 'ease-out' })
+    })
+
     // Code that the computer starts to pass over in this step fades. Code it passed over before stays faded.
     useFilmParts(film => {
         if (!previous || !linesRef.current) return
@@ -207,7 +214,8 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
 
     return (
         <div
-            className='relative min-w-0 flex-1 overflow-hidden rounded-xl bg-slate-50 font-code font-medium text-slate-800'
+            ref={sheetRef}
+            className={cn('relative min-w-0 flex-1 overflow-hidden rounded-xl font-code font-medium text-slate-800', !layer.isScroll && 'bg-slate-50')}
             style={{ height: getCodeHeight(countLines(code, layer.codeRange), metrics), fontSize: metrics.font, lineHeight: `${metrics.line}px` }}
         >
             <div
@@ -223,7 +231,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
             <div ref={linesRef} className='relative' style={{ paddingTop: CODE.padY }}>
                 {lines.map(line => (
                     <div key={line.number} className='relative flex' style={{ height: metrics.line }}>
-                        <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal text-slate-300' style={{ width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
+                        <span aria-hidden='true' className='shrink-0 select-none pr-3 text-right font-normal' style={{ color: layer.isScroll ? PAPERS.main.trim ?? undefined : 'var(--color-slate-300)', width: CODE.gutter, fontSize: metrics.font * 0.8 }}>
                             {line.number}
                         </span>
                         <span className='flex items-center whitespace-pre'>

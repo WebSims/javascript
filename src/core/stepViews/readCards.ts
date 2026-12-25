@@ -115,6 +115,7 @@ export const readScopeOpening: Reader = (tools, moment) => {
         frames.push({
             id: reading.nextFrameId++,
             title: call.title,
+            fn: call.fn,
             codeRange: call.codeRange,
             headerRange: call.headerRange,
             root: null,
@@ -316,6 +317,7 @@ export const readCall: Reader = (tools, moment) => {
         const assigned = site.type === 'AssignmentExpression' && site.operator === '=' ? [(site.right as RangedNode).range] : []
         reading.pendingCall = {
             title,
+            fn: fnRef?.type === 'reference' ? fnRef.ref : undefined,
             params: fnNode ? fnNode.params.map(param => param.type === 'Identifier' ? param.name : src(param)) : [],
             args: kind === 'set' ? [written] : [],
             argRanges: calledBy ? [] : assigned,
@@ -423,6 +425,7 @@ export const readCall: Reader = (tools, moment) => {
 
     reading.pendingCall = {
         title,
+        fn: fnRef?.type === 'reference' ? fnRef.ref : undefined,
         params,
         args,
         argRanges,

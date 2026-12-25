@@ -9,8 +9,8 @@ import Token, { KeptBadge, TokenText } from '@/components/stage/Token'
 import WasValue from '@/components/stage/WasValue'
 
 // One variable: a low box that is open at the top. Its name is a paper label taped to the front.
-// What it holds lies inside: a plain value is a solid block, a link to an object or a function is
-// a tag on a string. The box is the same whatever it holds. Only a const has another one: steel,
+// What it holds lies inside: a plain value is a solid block, a link to an object is a tag
+// on a string, and a function is the seal of its scroll. The box is the same whatever it holds. Only a const has another one: steel,
 // with a glass lid that slides shut over its value for good.
 
 type BoxLook = {
@@ -99,14 +99,16 @@ const TagEnd: React.FC = () => (
 const Content: React.FC<ContentProps> = ({ cell, text, isNow }) => {
     const value: Shown | null = toShown(cell)
     if (!value) return <span className='block h-6 w-11' />
-    const isTag = isReference(value.type)
+    const isLink = isReference(value.type)
+    // the seal of a function points at its scroll by itself, without a string
+    const isTag = isLink && value.mark === undefined
     return (
         <Token
             value={value}
             isNow={isNow}
-            data-holds={isTag ? 'reference' : 'value'}
+            data-holds={isLink ? 'reference' : 'value'}
             className={cn('block min-w-9', isBig(value, text) ? 'text-lg' : 'text-sm', 'leading-5', isTag && 'rounded-r-full pr-[1.35em]')}
-            style={isTag
+            style={isLink
                 ? { filter: 'drop-shadow(0 1px 1px rgba(40, 20, 0, 0.45))' }
                 : { filter: `drop-shadow(0 3px 0 ${isNow ? NOW_SIDE : BLOCK_SIDES[value.type] ?? PLAIN_SIDE}) drop-shadow(0 2px 2px rgba(40, 20, 0, 0.4))` }}
         >

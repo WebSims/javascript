@@ -2,7 +2,7 @@ import React, { useRef } from 'react'
 import { ArrowUpRight, Check, ChevronsRight, EyeOff, Hourglass, Lock, LucideIcon, Shapes, Snowflake, Telescope, Unlink, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
-import { SHELF, fitValue, shorten } from '@/components/stage/geometry'
+import { SHELF, fitValue, layoutShelf, shorten } from '@/components/stage/geometry'
 import { getObjectBadge } from '@/components/stage/colors'
 import { TIMING, useFilmParts, useRowLanding, useStageMotion } from '@/components/stage/motion'
 import Token, { ObjectBadge, TokenText } from '@/components/stage/Token'
@@ -222,12 +222,14 @@ type ObjectCardProps = {
     object: HeapItem
     // The same object one step earlier. undefined when it was not there yet, null when nothing moves.
     before: HeapItem | null | undefined
+    // The object is not there any more: what is left of its card fades out.
+    isGone?: boolean
 }
 
 // One object, array or promise. Its badge is its identity: every value that points to this
 // object carries the same badge. Its entries are slots with a name, like the variables in
 // memory. A promise has one slot, for the value or the error it ends with, empty while it waits.
-const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
+const ObjectCard: React.FC<ObjectCardProps> = ({ object, before, isGone = false }) => {
     const cardRef = useRef<HTMLDivElement>(null)
     const { color } = getObjectBadge(object.ref)
 
@@ -240,6 +242,10 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
         )
     })
 
+    useFilmParts(film => {
+        if (isGone) film.add(cardRef.current, [{ opacity: LOOSE_OPACITY, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.9)' }], { duration: TIMING.move, easing: 'ease-in' })
+    })
+
     // Nothing links to the object any more: once the step's values have landed, its card
     // fades. At the next step it is gone.
     useFilmParts(film => {
@@ -250,10 +256,10 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before }) => {
     return (
         <div
             ref={cardRef}
-            data-object={object.ref}
+            {...(isGone ? { 'aria-hidden': true } : { 'data-object': object.ref })}
             data-loose={object.isLoose || undefined}
             className={cn('rounded-xl border-2 bg-white px-2 pb-2 shadow-lg', object.isLoose && 'border-dashed grayscale')}
-            style={{ borderColor: color, opacity: object.isLoose ? LOOSE_OPACITY : undefined }}
+            style={{ borderColor: color, opacity: isGone ? 0 : object.isLoose ? LOOSE_OPACITY : undefined }}
         >
             <div data-object-title='' className='flex items-center gap-1.5 text-sm font-bold text-slate-800' style={{ height: SHELF.title }}>
                 <ObjectBadge objectRef={object.ref} className='h-4 w-4' />
@@ -303,6 +309,13 @@ const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, p
     const words = useStageWords()
     const peekRef = useRef<HTMLDivElement>(null)
 
+    // The objects that nothing linked to one step earlier: they have left, and fade out where they stood.
+    const places = previous && !peek ? layoutShelf(previous) : []
+    const gone = places.flatMap((place, index) => {
+        const object = previous?.[index]
+        return object?.isLoose && !objects.some(item => item.ref === object.ref) ? [{ object, place }] : []
+    })
+
     // A peek comes in with the card of its call, once the camera is there.
     useFilmParts(film => {
         if (peek?.isNew) film.add(peekRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: TIMING.camera * 0.6, duration: TIMING.pop })
@@ -323,6 +336,11 @@ const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, p
                     {peek ? <Telescope aria-hidden='true' className='h-4 w-4 text-indigo-500' /> : <Shapes aria-hidden='true' className='h-4 w-4 text-indigo-500' />}
                     {peek ? words.peek : words.objects}
                 </h3>
+                {gone.map(({ object, place }) => (
+                    <div key={object.ref} className='pointer-events-none absolute left-0' style={{ top: place.y, width: place.width }}>
+                        <ObjectCard object={object} before={null} isGone />
+                    </div>
+                ))}
                 <div className='relative flex flex-col' style={{ gap: SHELF.between }}>
                     {objects.map(object => {
                         if (object.more !== undefined) return <MoreObjects key={object.ref} count={object.more} />

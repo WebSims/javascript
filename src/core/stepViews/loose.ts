@@ -65,6 +65,7 @@ export const noteShown = (shown: LastUses, frame: FrameState | undefined, flight
     // The last line is over when the program ends: what only it worked with is let go.
     if (!frame || step.type === 'script_executed') return
     for (const sub of frame.subs.values()) if (sub.ref !== undefined) shown.set(sub.ref, index)
+    if (frame.fn !== undefined) shown.set(frame.fn, index)
     if (frame.itemCall) shown.set(frame.itemCall.ref, index)
     for (const loop of frame.loops ?? []) {
         if (loop.item) shown.set(loop.item.ref, index)
@@ -126,7 +127,8 @@ export const describeLetGo = (step: ExecStep, cut: number | undefined): string =
     if (cut === undefined) return ''
     const { heap } = step.memorySnapshot
     const text = formatSaid({ type: 'reference', ref: cut }, heap)
-    const kind = heap[cut]?.type === 'array' ? 'array' : 'object'
-    const what = text.length <= MAX_LET_GO ? text : `this ${kind}`
+    const type = heap[cut]?.type
+    const kind = type === 'array' || type === 'function' ? type : 'object'
+    const what = text.length <= MAX_LET_GO && type !== 'function' ? text : `this ${kind}`
     return say(` Nothing links to ${what} any more: JavaScript throws it away.`, ` Nothing references ${what} any more, so it can be garbage-collected.`)
 }

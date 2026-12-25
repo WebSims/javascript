@@ -373,9 +373,11 @@ export type Memory = ExecStep['memorySnapshot']
 export const isEmptyScope = (scope: Scope) => Object.keys(scope.variables).length === 0
 
 // The numbers of the kept scopes that hold a variable, by scope id, in the order they ended.
-export type KeptNumbers = { get: (id: number) => number | undefined }
+// `marks`: the symbols of the functions of the program, by their refs.
+export type KeptNumbers = { get: (id: number) => number | undefined, marks?: { get: (ref: number) => string | undefined } }
 
-// The value as the stage shows it. Only objects, arrays and promises keep their `ref`: it says which one it is.
+// The value as the stage shows it. Objects, arrays, promises and the program's own
+// functions keep their `ref`: it says which one it is.
 // A function written in a scope that has ended carries the number of that kept memory.
 export const showValue = (value: JSValue | undefined, { heap, ended }: Memory, numbers: KeptNumbers): Shown => {
     const type = getValueType(value, heap)
@@ -385,6 +387,8 @@ export const showValue = (value: JSValue | undefined, { heap, ended }: Memory, n
     // An iterator or a generator is shown by its word alone: it has no keys to look at.
     if (type !== 'function' && !isBuiltin(value, heap) && !isWritten(value, heap) && !object?.made) shown.ref = value.ref
     if (object?.type === 'function') {
+        const mark = numbers.marks?.get(value.ref)
+        if (mark) Object.assign(shown, { ref: value.ref, mark })
         // The nearest scope around the function's code that has ended and holds a variable.
         let scope: Scope | undefined = ended[object.scopeId]
         while (scope && isEmptyScope(scope)) scope = scope.parentId === null ? undefined : ended[scope.parentId]

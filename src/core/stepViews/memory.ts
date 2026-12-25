@@ -76,9 +76,9 @@ export const showWas = (old: JSValue | undefined, now: Shown, before: ExecStep |
 
 export const toCell = (name: string, value: JSValue, scope: number, memory: Memory, numbers: KeptNumbers, changed: boolean, read: boolean): MemoryCell => {
     if (isTdz(value)) return { name, value: '', type: 'empty', changed, read, scope }
-    const { text, type, keeps } = showValue(value, memory, numbers)
+    const { text, type, mark, keeps } = showValue(value, memory, numbers)
     const ref = value.type === 'reference' && !isBuiltin(value, memory.heap) && !isWritten(value, memory.heap) && !memory.heap[value.ref]?.made ? value.ref : undefined
-    return { name, value: text, type, ref, keeps, changed, read, scope }
+    return { name, value: text, type, ref, ...(mark ? { mark } : null), keeps, changed, read, scope }
 }
 
 // An object with more rows than `MAX_ROWS` does not draw them all: a card of thousands of rows

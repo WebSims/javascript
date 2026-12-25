@@ -1,5 +1,6 @@
 import { getStepColorByDepth } from '@/components/simulator/player/steps'
 import { FlightKind, ValueType } from '@/core/stepViews'
+import { placeOfMark } from '@/core/stepViews/scrolls'
 
 // Same depth colors as the step slider, so a layer and its part of the timeline match.
 export const getLayerColor = (scopeIndex: number, maxScopeIndex: number) =>
@@ -12,7 +13,8 @@ export const OVER_COLOR: ReturnType<typeof getLayerColor> = { ...getLayerColor(1
 // The outline of a value's token.
 //   pill: round ends             box: square corners        hexagon: pointed ends
 //   tab: a cap with ƒ in front   dashed: an empty outline   link: a badge that points to an object
-export type TokenShape = 'pill' | 'box' | 'hexagon' | 'tab' | 'dashed' | 'link'
+//   seal: the wax seal of a function of the program, which points to its scroll
+export type TokenShape = 'pill' | 'box' | 'hexagon' | 'tab' | 'dashed' | 'link' | 'seal'
 
 export type TypeLook = {
     shape: TokenShape
@@ -53,6 +55,12 @@ export const getObjectBadge = (ref: number): { color: string, shape: BadgeShape 
     color: BADGE_COLORS[ref % BADGE_COLORS.length],
     shape: BADGE_SHAPES[ref % BADGE_SHAPES.length],
 })
+
+const WAX_COLORS = ['#9f1239', '#1e40af', '#0f766e', '#7e22ce', '#9a3412']
+
+// The color of the wax a function's symbol is pressed in. The symbol says which function it is;
+// the color helps to find the same one again.
+export const getSealColor = (mark: string) => WAX_COLORS[placeOfMark(mark) % WAX_COLORS.length]
 
 const KEPT_COLORS = ['#0891b2', '#c026d3', '#ea580c', '#2563eb', '#65a30d']
 

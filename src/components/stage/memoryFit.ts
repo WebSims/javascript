@@ -14,19 +14,19 @@ const MAX_VALUE_LENGTH = 12
 const NARROW_VALUE_LENGTH = 11
 
 // what a variable holds, however it is named
-export type Held = Pick<MemoryCell, 'value' | 'type' | 'ref' | 'keeps'>
+export type Held = Pick<MemoryCell, 'value' | 'type' | 'ref' | 'mark' | 'keeps'>
 
 export const EMPTY: Held = { value: '', type: 'empty', ref: undefined }
 
 export const toShown = (cell: Held): Shown | null =>
-    cell.type === 'empty' ? null : { text: cell.value, type: cell.type, ref: cell.ref, keeps: cell.keeps }
+    cell.type === 'empty' ? null : { text: cell.value, type: cell.type, ref: cell.ref, ...(cell.mark ? { mark: cell.mark } : null), keeps: cell.keeps }
 
 // Whether a value is only a link to a thing that lives elsewhere: an object, an array, a promise
 // or a function. Every other value is in the box itself.
 export const isReference = (type: ValueType) => type === 'object' || type === 'array' || type === 'promise' || type === 'function'
 
-// A short value is drawn in bigger letters.
-export const isBig = (value: Shown, text: string) => text === value.text && text.length <= 5 && value.ref === undefined
+// A short value is drawn in bigger letters, and so is the seal of a function.
+export const isBig = (value: Shown, text: string) => value.mark !== undefined || (text === value.text && text.length <= 5 && value.ref === undefined)
 
 // How wide the parts of a variable's box are drawn, in pixels.
 const PANEL_PAD = 11
@@ -46,9 +46,11 @@ const TAG_END = 13
 const TAG_BADGE = 18
 // the backpack on the tag of a function that keeps memory alive
 const TAG_KEPT = 19
+// the seal of a function, which needs no tag
+const SEAL = 40
 
-// how wide a value is drawn with this text: its block, or its tag
-const getTokenWidth = (value: Shown, text: string) =>
+// how wide a value is drawn with this text: its block, its seal or its tag
+const getTokenWidth = (value: Shown, text: string) => value.mark !== undefined ? SEAL + (value.keeps !== undefined ? TAG_KEPT : 0) :
     Math.max(36, text.length * (isBig(value, text) ? 10.8 : CHAR) + 22 + (isReference(value.type) ? TAG_BADGE + TAG_END : 0) + (value.keeps !== undefined ? TAG_KEPT : 0))
 
 type Named = Pick<MemoryCell, 'name' | 'kept' | 'block' | 'locked' | 'hiddenBy'>
