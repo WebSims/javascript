@@ -1,13 +1,13 @@
 import React, { useRef } from 'react'
-import { ArrowUpRight, Check, ChevronsRight, EyeOff, Hourglass, LucideIcon, Shapes, Snowflake, Telescope, Unlink, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronsRight, EyeOff, Hourglass, LucideIcon, Snowflake, Telescope, Unlink, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
 import { SHELF, fitValue, layoutShelf, shorten } from '@/components/stage/geometry'
 import { BoxContent, BoxFront, BoxLabel, BoxLock, BoxOpening } from '@/components/stage/Box'
 import { CARDBOARD, PLAIN_LABEL, STEEL, getLabelLook } from '@/components/stage/boxLooks'
-import { getObjectBadge } from '@/components/stage/colors'
+import Character from '@/components/stage/Character'
+import { isGhost, useFace } from '@/components/stage/faces'
 import { TIMING, useFilmParts, useRowLanding, useStageMotion } from '@/components/stage/motion'
-import { ObjectBadge } from '@/components/stage/Token'
 import { fitWas, isBig } from '@/components/stage/memoryFit'
 import WasValue from '@/components/stage/WasValue'
 import { useStageWords } from '@/components/stage/words'
@@ -45,11 +45,14 @@ type EntryProps = {
     isFresh: boolean
 }
 
+// how wide the ghost of an object is in the box of an entry, in pixels
+const GHOST_WIDTH = 34
+
 // The room at the left of an entry's value, in the middle of its box, for the value it held
 // before, in pixels.
 const getWasRoom = (entry: ObjectEntry, text: string) => {
     const box = SHELF.width - 2 * 10 - 28
-    const held = text.length * (isBig(entry, text) ? 8.4 : 7.2) + 18 + (entry.ref !== undefined ? 28 : 0)
+    const held = isGhost(entry) ? GHOST_WIDTH : text.length * (isBig(entry, text) ? 8.4 : 7.2) + 18 + (entry.ref !== undefined ? 28 : 0)
     return (box - held) / 2
 }
 
@@ -222,11 +225,12 @@ const PromiseSlot: React.FC<PromiseSlotProps> = ({ object, status, isFresh }) =>
 }
 
 // The objects of a run with very many that are not drawn, as one card that counts them.
-const MoreObjects: React.FC<{ count: number }> = ({ count }) => (
+const MoreObjects: React.FC<{ id: number, count: number }> = ({ id, count }) => (
     <div
         className='flex items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white/70 font-code text-xs text-slate-500'
         style={{ height: SHELF.title + SHELF.pad }}
         data-more-objects={count}
+        data-counts={id}
     >
         … {count.toLocaleString('en-US')} more {count === 1 ? 'object' : 'objects'}
     </div>
@@ -240,12 +244,12 @@ type ObjectCardProps = {
     isGone?: boolean
 }
 
-// One object, array or promise. Its badge is its identity: every value that points to this
-// object carries the same badge. Its entries are boxes with a name, like the variables in
+// One object, array or promise. Its character is its identity: every value that links to this
+// object is the ghost of it. Its entries are boxes with a name, like the variables in
 // memory. A promise has one box, for the value or the error it ends with, empty while it waits.
 const ObjectCard: React.FC<ObjectCardProps> = ({ object, before, isGone = false }) => {
     const cardRef = useRef<HTMLDivElement>(null)
-    const { color } = getObjectBadge(object.ref)
+    const face = useFace(object.ref)
 
     useFilmParts(film => {
         if (before !== undefined) return
@@ -273,12 +277,12 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before, isGone = false 
             {...(isGone ? { 'aria-hidden': true } : { 'data-object': object.ref })}
             data-loose={object.isLoose || undefined}
             className={cn('rounded-xl border-2 bg-white px-2 pb-2 shadow-lg', object.isLoose && 'border-dashed grayscale')}
-            style={{ borderColor: color, opacity: isGone ? 0 : object.isLoose ? LOOSE_OPACITY : undefined }}
+            style={{ borderColor: face.color, opacity: isGone ? 0 : object.isLoose ? LOOSE_OPACITY : undefined }}
         >
             <div data-object-title='' className='flex items-center gap-1.5 text-sm font-bold text-slate-800' style={{ height: SHELF.title }}>
-                <ObjectBadge objectRef={object.ref} className='h-4 w-4' />
+                <Character face={face} className='-ml-0.5 h-7 w-7' />
                 {object.type}
-                {object.from && <span className='min-w-0 truncate font-code text-[11px] font-medium text-slate-500' title={object.from}>{object.from}</span>}
+                {object.from && <span className='min-w-0 truncate font-code text-[11px] font-medium text-slate-500'>{object.from}</span>}
                 {object.isLoose && (
                     <span className='ml-auto flex items-center gap-1 whitespace-nowrap rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700'>
                         <Unlink aria-hidden='true' className='h-3 w-3' />
@@ -318,7 +322,7 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before, isGone = false 
 }
 
 // Objects, arrays and promises stand on the canvas in one column, apart from the calls, because every call
-// can reach them. A variable does not hold one: it holds a link, drawn with the object's badge.
+// can reach them. A variable does not hold one: it holds a link, drawn as the object's ghost.
 const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, peek, hasPlate }) => {
     const words = useStageWords()
     const peekRef = useRef<HTMLDivElement>(null)
@@ -346,10 +350,12 @@ const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, p
                 {/* a peek has a frame of its own: these are not new objects, they are the ones that stand further away */}
                 {peek && <div aria-hidden='true' className='absolute -inset-2 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/70' />}
                 {hasPlate && !peek && <div aria-hidden='true' data-plate='' className='absolute -inset-2 rounded-2xl border border-slate-200 bg-slate-100' />}
-                <h3 className='relative flex items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
-                    {peek ? <Telescope aria-hidden='true' className='h-4 w-4 text-indigo-500' /> : <Shapes aria-hidden='true' className='h-4 w-4 text-indigo-500' />}
-                    {peek ? words.peek : words.objects}
-                </h3>
+                {peek && (
+                    <h3 className='relative flex items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
+                        <Telescope aria-hidden='true' className='h-4 w-4 text-indigo-500' />
+                        {words.peek}
+                    </h3>
+                )}
                 {gone.map(({ object, place }) => (
                     <div key={object.ref} className='pointer-events-none absolute left-0' style={{ top: place.y, width: place.width }}>
                         <ObjectCard object={object} before={null} isGone />
@@ -357,7 +363,7 @@ const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, p
                 ))}
                 <div className='relative flex flex-col' style={{ gap: SHELF.between }}>
                     {objects.map(object => {
-                        if (object.more !== undefined) return <MoreObjects key={object.ref} count={object.more} />
+                        if (object.more !== undefined) return <MoreObjects key={object.ref} id={object.ref} count={object.more} />
                         const before = previous ? previous.find(item => item.ref === object.ref) : null
                         // An object that was behind a counting card is not new: objects made later were drawn already.
                         const wasHidden = before === undefined && !!previous?.some(item => item.ref > object.ref)

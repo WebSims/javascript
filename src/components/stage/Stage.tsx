@@ -14,6 +14,7 @@ import { Film, TIMING, createFilm, getNow, isMotionReduced } from '@/components/
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
 import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
 import Printed from '@/components/stage/Printed'
+import { CrowdContext } from '@/components/stage/faces'
 import QueuePanel, { QUEUE_PANEL_WIDTH } from '@/components/stage/QueuePanel'
 import Scene from '@/components/stage/Scene'
 import StageControls from '@/components/stage/StageControls'
@@ -445,56 +446,58 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     const description = `Canvas with every call so far. ${words.open}, newest last: ${view.layers.map(layer => `${layer.depth === 0 ? words.main : layer.title} is ${layer.status}`).join(', ')}.`
 
     return (
-        <div
-            ref={handleStageRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            // The viewer only looks: nothing on the canvas can be picked up and dragged away.
-            onDragStart={event => event.preventDefault()}
-            className={cn(
-                'relative h-full touch-none select-none overflow-hidden bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]',
-                isHeld ? 'cursor-grabbing' : 'cursor-grab',
-            )}
-        >
-            {stageSize.width > 0 && (
-                <div ref={worldRef} role='group' aria-label={description} className='absolute left-0 top-0 origin-top-left [font-variant-ligatures:none]'>
-                    <Scene
-                        view={view}
-                        before={before}
-                        film={shown.film}
-                        code={canvas.code}
-                        metrics={canvas.metrics}
-                        views={canvas.views}
-                        sight={shown.sight}
-                        places={seen.places}
-                        sizes={canvas.sizes}
-                        shelf={seen.shelf}
-                        scrolls={seen.scrolls}
-                        scrollWidth={canvas.scrollWidth}
-                        peek={peek}
-                        maxScopeIndex={canvas.maxScopeIndex}
-                    />
-                </div>
-            )}
+        <CrowdContext value={canvas.views.getCrowd()}>
+            <div
+                ref={handleStageRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                // The viewer only looks: nothing on the canvas can be picked up and dragged away.
+                onDragStart={event => event.preventDefault()}
+                className={cn(
+                    'relative h-full touch-none select-none overflow-hidden bg-slate-100 bg-[radial-gradient(circle,#cbd5e1_1px,transparent_1.5px)] bg-size-[28px_28px]',
+                    isHeld ? 'cursor-grabbing' : 'cursor-grab',
+                )}
+            >
+                {stageSize.width > 0 && (
+                    <div ref={worldRef} role='group' aria-label={description} className='absolute left-0 top-0 origin-top-left [font-variant-ligatures:none]'>
+                        <Scene
+                            view={view}
+                            before={before}
+                            film={shown.film}
+                            code={canvas.code}
+                            metrics={canvas.metrics}
+                            views={canvas.views}
+                            sight={shown.sight}
+                            places={seen.places}
+                            sizes={canvas.sizes}
+                            shelf={seen.shelf}
+                            scrolls={seen.scrolls}
+                            scrollWidth={canvas.scrollWidth}
+                            peek={peek}
+                            maxScopeIndex={canvas.maxScopeIndex}
+                        />
+                    </div>
+                )}
 
-            {/* A card that is cut off at the top goes under a strip, not under the buttons. */}
-            {hasTightLook && <div aria-hidden='true' className='pointer-events-none absolute inset-x-0 top-0 h-12.5 border-b border-slate-200 bg-slate-100/95' />}
+                {/* A card that is cut off at the top goes under a strip, not under the buttons. */}
+                {hasTightLook && <div aria-hidden='true' className='pointer-events-none absolute inset-x-0 top-0 h-12.5 border-b border-slate-200 bg-slate-100/95' />}
 
-            <StageControls
-                isTight={hasTightLook}
-                isSoundOn={isSoundOn}
-                onSoundClick={handleSoundClick}
-                isFollowing={isFollowing}
-                onFollowClick={handleFollowClick}
-                onOverviewClick={handleOverviewClick}
-            />
+                <StageControls
+                    isTight={hasTightLook}
+                    isSoundOn={isSoundOn}
+                    onSoundClick={handleSoundClick}
+                    isFollowing={isFollowing}
+                    onFollowClick={handleFollowClick}
+                    onOverviewClick={handleOverviewClick}
+                />
 
-            {view.queues && <QueuePanel queues={view.queues} isNarrow={isNarrow} />}
+                {view.queues && <QueuePanel queues={view.queues} isNarrow={isNarrow} />}
 
-            <Printed lines={view.output} isNarrow={isNarrow} isAlone={hasTightLook} />
-        </div>
+                <Printed lines={view.output} isNarrow={isNarrow} isAlone={hasTightLook} />
+            </div>
+        </CrowdContext>
     )
 }
 

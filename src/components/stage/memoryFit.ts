@@ -1,4 +1,5 @@
 import { MemoryCell, Shown, ValueType } from '@/core/stepViews'
+import { isGhost } from '@/components/stage/faces'
 import { MEMORY, clamp, fitValue, shorten } from '@/components/stage/geometry'
 
 // What fits on the box of a variable: its name on the front, and its value inside. The stage
@@ -25,8 +26,8 @@ export const toShown = (cell: Held): Shown | null =>
 // or a function. Every other value is in the box itself.
 export const isReference = (type: ValueType) => type === 'object' || type === 'array' || type === 'promise' || type === 'function'
 
-// A short value is drawn in bigger letters, and so is the seal of a function.
-export const isBig = (value: Shown, text: string) => value.mark !== undefined || (text === value.text && text.length <= 5 && value.ref === undefined)
+// A short value is drawn in bigger letters, and so are the seal of a function and the ghost of an object.
+export const isBig = (value: Shown, text: string) => value.mark !== undefined || isGhost(value) || (text === value.text && text.length <= 5 && value.ref === undefined)
 
 // How wide the parts of a variable's box are drawn, in pixels.
 const PANEL_PAD = 11
@@ -46,11 +47,12 @@ const TAG_END = 13
 const TAG_BADGE = 18
 // the backpack on the tag of a function that keeps memory alive
 const TAG_KEPT = 19
-// the seal of a function, which needs no tag
+// the seal of a function, which needs no tag, and the ghost of an object
 const SEAL = 40
+const GHOST = 38
 
-// how wide a value is drawn with this text: its block, its seal or its tag
-const getTokenWidth = (value: Shown, text: string) => value.mark !== undefined ? SEAL + (value.keeps !== undefined ? TAG_KEPT : 0) :
+// how wide a value is drawn with this text: its block, its seal, its ghost or its tag
+const getTokenWidth = (value: Shown, text: string) => isGhost(value) ? GHOST : value.mark !== undefined ? SEAL + (value.keeps !== undefined ? TAG_KEPT : 0) :
     Math.max(36, text.length * (isBig(value, text) ? 10.8 : CHAR) + 22 + (isReference(value.type) ? TAG_BADGE + TAG_END : 0) + (value.keeps !== undefined ? TAG_KEPT : 0))
 
 type Named = Pick<MemoryCell, 'name' | 'kept' | 'block' | 'locked' | 'hiddenBy'>
@@ -96,12 +98,13 @@ export const getMemoryWidth = (widestCell: number) =>
 
 // How wide an old value is drawn, in pixels: one character, the token around the text, the
 // badge of a link, and the arrow with the room around it.
-const WAS = { char: 7.3, token: 15, badge: 14, arrow: 20 }
+const WAS = { char: 7.3, token: 15, badge: 14, arrow: 20, ghost: 24 }
 // A long number or text is cut, but not to less than this.
 const MIN_WAS_LENGTH = 3
 
 // The text of an old value that fits in `room` pixels, or null when it does not fit.
 export const fitWas = (value: Shown, room: number) => {
+    if (isGhost(value)) return getWasWidth(value, value.text) <= room ? value.text : null
     const fixed = WAS.token + WAS.arrow + (value.ref !== undefined ? WAS.badge : 0)
     const max = Math.floor((room - fixed) / WAS.char)
     const text = fitValue(value, Math.max(max, MIN_WAS_LENGTH))
@@ -109,8 +112,7 @@ export const fitWas = (value: Shown, room: number) => {
 }
 
 // how wide an old value with this text is drawn, with its arrow
-const getWasWidth = (value: Shown, text: string) =>
-    WAS.token + WAS.arrow + (value.ref !== undefined ? WAS.badge : 0) + text.length * WAS.char
+const getWasWidth = (value: Shown, text: string) => isGhost(value) ? WAS.ghost + WAS.arrow : WAS.token + WAS.arrow + (value.ref !== undefined ? WAS.badge : 0) + text.length * WAS.char
 
 const getHeldWidth = (cell: MemoryCell, width?: number) => {
     const value = toShown(cell)

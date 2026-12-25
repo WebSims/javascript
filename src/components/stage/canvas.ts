@@ -346,7 +346,7 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
         // there, which stand under it too.
         if (metrics.isNarrow && hasCalls) return close
         const near = touched.map(position => view.objects[position])
-        const last = layoutShelf(near)[near.length - 1]
+        const last = layoutShelf(near, SHELF.head)[near.length - 1]
         const corner = metrics.isNarrow
             ? { x: place.x + SHELF.indent * place.scale, y: place.y + (size.height + PEEK_GAP) * place.scale }
             : { x: place.x + (size.width + PEEK_GAP) * place.scale, y: place.y }

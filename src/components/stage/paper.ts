@@ -1,5 +1,5 @@
 import { ScrollItem } from '@/core/stepViews'
-import { Rect, Size, clamp, countLines } from '@/components/stage/geometry'
+import { Rect, Size, Wire, clamp, countLines, roundTo } from '@/components/stage/geometry'
 
 // The papers of the stage: a script as it was written, before anything runs it. How they look,
 // and how big a scroll is and where it stands. No rendering here (see Paper.tsx and ScrollShelf.tsx).
@@ -128,4 +128,20 @@ export const getScrollsSize = (code: string, scrolls: ScrollItem[], width: numbe
     if (rects.length === 0) return { width: 0, height: 0 }
     const last = rects[rects.length - 1]
     return { width, height: isNarrow ? -last.y : last.y + last.height }
+}
+
+// A line from the seal of a function to the scroll of that function. The scrolls stand at the
+// left of the main program: the line leaves at the left and comes in at the scroll's right side,
+// by its title. On a narrow screen they stand over it, and the line goes up.
+export const routeSeal = (link: Rect, scroll: Rect): Wire => {
+    if (scroll.x + scroll.width <= link.x) {
+        const from = { x: link.x, y: link.y + link.height / 2 }
+        const end = { x: scroll.x + scroll.width, y: scroll.y + Math.min((ROLL.height + SCROLL.title) / 2, scroll.height / 2) }
+        const bend = Math.max(30, (from.x - end.x) / 2)
+        return { end, path: `M ${roundTo(from.x)} ${roundTo(from.y)} C ${roundTo(from.x - bend)} ${roundTo(from.y)} ${roundTo(end.x + bend)} ${roundTo(end.y)} ${roundTo(end.x)} ${roundTo(end.y)}` }
+    }
+    const from = { x: link.x + link.width / 2, y: link.y }
+    const end = { x: clamp(from.x, scroll.x + 12, scroll.x + scroll.width - 12), y: scroll.y + scroll.height }
+    const middle = (from.y + end.y) / 2
+    return { end, path: `M ${roundTo(from.x)} ${roundTo(from.y)} C ${roundTo(from.x)} ${roundTo(middle)} ${roundTo(end.x)} ${roundTo(middle)} ${roundTo(end.x)} ${roundTo(end.y)}` }
 }
