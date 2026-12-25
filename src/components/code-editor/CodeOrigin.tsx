@@ -23,7 +23,7 @@ const CodeOrigin: React.FC = () => {
             <button
                 type='button'
                 onClick={handleRestore}
-                title='A change to an example or a shared program took the place of your code. This brings it back.'
+                aria-description='A change to an example or a shared program took the place of your code. This brings it back.'
                 className='ml-auto mr-1.5 flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600'
             >
                 <Undo2Icon aria-hidden='true' className='h-3.5 w-3.5 flex-none' />

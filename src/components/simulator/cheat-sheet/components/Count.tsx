@@ -23,7 +23,7 @@ const Count: React.FC<CountProps> = ({ value, className }) => {
     }, [value])
 
     return (
-        <span ref={ref} title={`${value} in your code`} className={cn('min-w-4 flex-none rounded-full px-1 text-center text-[10px] font-semibold leading-4', className)}>
+        <span ref={ref} role='img' aria-label={`${value} in your code`} className={cn('min-w-4 flex-none rounded-full px-1 text-center text-[10px] font-semibold leading-4', className)}>
             {value}
         </span>
     )

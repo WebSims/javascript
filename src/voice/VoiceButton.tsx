@@ -33,7 +33,7 @@ const VoiceButton: React.FC<VoiceButtonProps> = ({ className, look = 'tile', onR
     const isAsking = look === 'tile' && isOn && needsModel
     const percent = Math.round(progress * 100)
 
-    const title = !isOn ? 'Voice is off'
+    const state = !isOn ? 'Voice is off'
         : isLoading ? (percent < 100 ? `Getting the voice: ${percent}%` : 'Starting the voice…')
         : hasFailed ? 'The voice could not be loaded'
         : onReplay ? 'Say it again'
@@ -56,7 +56,7 @@ const VoiceButton: React.FC<VoiceButtonProps> = ({ className, look = 'tile', onR
                     aria-label='Voice'
                     pressed={isOn}
                     onPressedChange={handlePress}
-                    title={title}
+                    aria-description={state}
                     data-voice={!isOn ? 'off' : isLoading ? 'loading' : hasFailed ? 'failed' : status === 'ready' ? 'ready' : 'on'}
                     className={cn(
                         'relative overflow-hidden',
@@ -69,7 +69,7 @@ const VoiceButton: React.FC<VoiceButtonProps> = ({ className, look = 'tile', onR
                 >
                     {isLoading && <span aria-hidden='true' className='absolute inset-x-0 bottom-0 bg-blue-100 transition-[height] duration-300' style={{ height: `${percent}%` }} />}
                     <SpeechIcon aria-hidden='true' className={cn('relative h-4 w-4', (isLoading || isMaking) && 'animate-pulse')} />
-                    {isLoading && <span role='status' className='sr-only'>{title}</span>}
+                    {isLoading && <span role='status' className='sr-only'>{state}</span>}
                 </Toggle>
             </PopoverAnchor>
             <PopoverContent align='end' data-no-drag='' className='w-72 cursor-default rounded-xl p-4'>

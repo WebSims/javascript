@@ -28,7 +28,7 @@ const Row: React.FC<RowProps> = ({ item, lead }) => (
         className={cn('flex h-7 items-center gap-2 rounded-lg pl-2 pr-1 transition-colors', item.isNew ? 'bg-amber-100 ring-2 ring-amber-400' : 'bg-slate-100')}
     >
         <span className='shrink-0 text-[11px] font-bold tabular-nums text-slate-400'>{lead}</span>
-        <span className='min-w-0 flex-1 truncate font-code text-xs font-semibold text-slate-700' title={item.label}>{item.label}</span>
+        <span className='min-w-0 flex-1 truncate font-code text-xs font-semibold text-slate-700'>{item.label}</span>
         {item.value && (
             <Token value={item.value} className='shrink-0 text-[11px] leading-4'>
                 <TokenText value={item.value} text={fitValue(item.value, MAX_VALUE_LENGTH)} />
@@ -67,7 +67,7 @@ const QueuePanel: React.FC<QueuePanelProps> = ({ queues, isNarrow }) => {
             <p className={cn('flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs', typeof running === 'string' || running === null ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-950')}>
                 <Play aria-hidden='true' className='h-3 w-3 shrink-0' fill='currentColor' strokeWidth={0} />
                 <span className='shrink-0 font-semibold'>Runs now:</span>
-                <span className='min-w-0 truncate font-code font-semibold' title={describeRunning(running)}>{describeRunning(running)}</span>
+                <span className='min-w-0 truncate font-code font-semibold'>{describeRunning(running)}</span>
             </p>
             <Heading note='promise jobs, first in line'>Microtask queue</Heading>
             {jobs.length === 0 ? <Empty /> : (

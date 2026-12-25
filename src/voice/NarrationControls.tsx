@@ -40,13 +40,13 @@ const NarrationControls: React.FC<NarrationControlsProps> = ({ className, isComp
         <div role='group' aria-label='Voice' className={cn('flex shrink-0 items-center gap-0.5', className)}>
             {isOn && (
                 <>
-                    <button type='button' aria-label={playLabel} title={playLabel} disabled={!sentence} onClick={handlePlay} className={BUTTON}>
+                    <button type='button' aria-label={playLabel} disabled={!sentence} onClick={handlePlay} className={BUTTON}>
                         {isSpeaking ? <PauseIcon aria-hidden='true' className='size-4' fill='currentColor' /> : <PlayIcon aria-hidden='true' className='size-4' fill='currentColor' />}
                     </button>
-                    <button type='button' aria-label='Stop the voice' title='Stop the voice' disabled={!isSpeaking && !isPaused} onClick={voice.hush} className={BUTTON}>
+                    <button type='button' aria-label='Stop the voice' disabled={!isSpeaking && !isPaused} onClick={voice.hush} className={BUTTON}>
                         <SquareIcon aria-hidden='true' className='size-3.5' fill='currentColor' />
                     </button>
-                    {!isCompact && <button type='button' aria-label='Say it again' title='Say it again' disabled={!sentence} onClick={sayAgain} className={BUTTON}>
+                    {!isCompact && <button type='button' aria-label='Say it again' disabled={!sentence} onClick={sayAgain} className={BUTTON}>
                         <RotateCcwIcon aria-hidden='true' className='size-4' />
                     </button>}
                 </>

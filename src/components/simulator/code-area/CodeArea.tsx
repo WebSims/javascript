@@ -103,7 +103,6 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
                     <button
                         type='button'
                         onClick={() => setPick(null)}
-                        title='Let go (Esc)'
                         className='flex min-w-0 items-center gap-1 rounded-md py-0.5 pl-2 pr-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700 animate-in fade-in duration-200'
                     >
                         <span className='truncate'>Let go of the kept part</span>

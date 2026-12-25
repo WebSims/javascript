@@ -37,7 +37,6 @@ const StageControls: React.FC<StageControlsProps> = ({ isTight = false, isSoundO
                     aria-label='Sound'
                     pressed={isSoundOn}
                     onPressedChange={onSoundClick}
-                    title={isSoundOn ? 'Sound is on' : 'Sound is off'}
                     className={cn(
                         'size-8 min-w-8 rounded-lg border border-slate-200 bg-white/90 px-0 shadow-xs pointer-coarse:size-10 hover:bg-slate-100 data-[state=on]:bg-white/90 data-[state=on]:hover:bg-slate-100',
                         isSoundOn ? 'text-slate-800 hover:text-slate-800 data-[state=on]:text-slate-800' : 'text-slate-400 hover:text-slate-400',
@@ -56,11 +55,11 @@ const StageControls: React.FC<StageControlsProps> = ({ isTight = false, isSoundO
                 className='cursor-default rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-xs'
             >
                 {/* Words need room: a small screen gets signs, like the tight row. */}
-                <ToggleGroupItem value='follow' aria-label='Follow' title='Follow the step that runs' className={CAMERA_BUTTON}>
+                <ToggleGroupItem value='follow' aria-label='Follow' aria-description='Follow the step that runs' className={CAMERA_BUTTON}>
                     <LocateFixedIcon aria-hidden='true' className={cn('size-4.5', !isTight && 'sm:hidden')} />
                     {!isTight && <span className='hidden sm:inline'>Follow</span>}
                 </ToggleGroupItem>
-                <ToggleGroupItem value='overview' aria-label='Overview' title='Show the whole run' className={CAMERA_BUTTON}>
+                <ToggleGroupItem value='overview' aria-label='Overview' aria-description='Show the whole run' className={CAMERA_BUTTON}>
                     <ScanIcon aria-hidden='true' className={cn('size-4.5', !isTight && 'sm:hidden')} />
                     {!isTight && <span className='hidden sm:inline'>Overview</span>}
                 </ToggleGroupItem>

@@ -6,9 +6,6 @@ export const isOnControl = () => {
 
 const isApple = (platform: string) => /Mac|iPhone|iPad/.test(platform)
 
-// The keys that run the code, as a person reads them on the keyboard: "⌘ Enter" on a Mac,
-// "Ctrl + Enter" elsewhere.
-export const getRunKeys = (platform = navigator.platform) => (isApple(platform) ? '⌘ Enter' : 'Ctrl + Enter')
-
-// The same keys the way `aria-keyshortcuts` wants them.
+// The keys that run the code, the way `aria-keyshortcuts` wants them: Command Enter on a Mac,
+// Ctrl + Enter elsewhere.
 export const getRunKeysForAria = (platform = navigator.platform) => (isApple(platform) ? 'Meta+Enter' : 'Control+Enter')

@@ -59,8 +59,8 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRea
     const isGone = change === 'gone'
     const lines = getScrollLines(code, scroll.range)
     const { lines: drawn, more } = cutScrollLines(lines)
-    const font = scroll.more ? SCROLL.maxFont : getScrollFont(code, scroll, rect.width)
     const label = scroll.type === 'class' ? words.classScroll : words.functionScroll
+    const font = scroll.more ? SCROLL.maxFont : getScrollFont(code, scroll, rect.width)
 
     return (
         <div
@@ -81,7 +81,8 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRea
                         <div className='absolute inset-x-0 overflow-hidden' style={{ top: ROLL.height / 2, bottom: ROLL.height / 2, paddingLeft: SCROLL.padX, paddingRight: SCROLL.padX }}>
                             <h4 className='flex items-center gap-2 font-serif text-base font-bold' style={{ height: SCROLL.title }}>
                                 <FunctionSeal mark={scroll.mark} className='text-[1.25rem]' />
-                                <span className={cn('min-w-0 truncate', !scroll.name && 'font-normal italic opacity-70')} title={`${label} ${scroll.name}`}>
+                                <span className={cn('min-w-0 truncate', !scroll.name && 'font-normal italic opacity-70')}>
+                                    <span className='sr-only'>{label} </span>
                                     {scroll.name ? shorten(scroll.name, 22) : words.noName}
                                 </span>
                                 {scroll.keeps !== undefined && <KeptBadge kept={scroll.keeps} />}
