@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.196.0 (2026-12-25)
+
+The paper stays when a program runs: the main scroll opens wider to make room for its memory, and every function call runs on a paper of its own.
+
+### New
+
+- **stage:** keep the paper style while the program runs (cc6ba792)
+
 ## 2.195.0 (2026-12-25)
 
 The cheat sheet is calmer: one part at a time, in gray, and only the kinds in your code stand out.
