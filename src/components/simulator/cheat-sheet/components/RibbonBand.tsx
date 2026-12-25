@@ -7,16 +7,16 @@ import { getTone } from '@/components/code-view/tones'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import Count from './Count'
 import Shape from './Shape'
-import type { Air, Band, Fold, SheetEntry } from '../sheet'
+import type { Band, SheetEntry, Way } from '../sheet'
 
 const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500'
 
-// How far apart things stand, and the most kinds in one column of a band.
-const AIR: Record<Air, { rows: number, row: string, band: string, columns: string }> = {
-    roomy: { rows: 5, row: 'h-7', band: 'gap-1 px-4', columns: 'gap-6' },
-    snug: { rows: 5, row: 'h-[22px]', band: 'gap-0.5 px-2', columns: 'gap-3' },
-    line: { rows: 4, row: 'h-6', band: 'gap-0.5 px-1', columns: 'gap-1' },
-}
+// The height of a row and the size of its letters.
+type Size = { row: string, text: string }
+
+const getSize = (way: Way): Size => ({ row: way.isSnug ? 'h-[19px]' : 'h-6', text: way.isSmall ? 'text-[11px]' : 'text-xs' })
+// a row for a finger
+const LOOSE: Size = { row: 'h-9', text: 'text-xs' }
 
 // What pointing at a kind, or at a whole band, does: the code washes every part of it. On a
 // touch screen a tap does. A note stands for no part, so it only shows its tip.
@@ -42,13 +42,12 @@ type CellProps = {
     entry: SheetEntry
     band: Band
     hasName: boolean
-    // the height of the row
-    className: string
+    size: Size
 }
 
 // One kind of code: its name, and its shape. Only a kind that is in the code stands out: it is
 // dark, with a number that says how often.
-const Cell: React.FC<CellProps> = ({ entry, band, hasName, className }) => {
+const Cell: React.FC<CellProps> = ({ entry, band, hasName, size }) => {
     const { level } = useLevel()
     const { count, isLit, props } = usePointing(entry.partId, band.isNote)
     const isUsed = count > 0
@@ -58,15 +57,15 @@ const Cell: React.FC<CellProps> = ({ entry, band, hasName, className }) => {
             data-part={entry.partId}
             data-entry={entry.id}
             aria-label={`${entry.label[level]}: ${entry.about[level]}`}
-            className={cn('grid grid-cols-subgrid items-center rounded-md px-2 text-left', hasName ? 'col-span-2' : 'col-span-1', className, FOCUS)}
+            className={cn('col-span-full grid grid-cols-subgrid items-center rounded px-1.5 text-left', size.row, FOCUS)}
         >
             {hasName && (
-                <span className={cn('whitespace-nowrap pr-3 text-xs', isUsed ? 'font-medium text-slate-900' : 'text-slate-500')}>
+                <span className={cn('whitespace-nowrap pr-2', size.text, isUsed ? 'font-medium text-slate-900' : 'text-slate-500')}>
                     {entry.label[level]}
                 </span>
             )}
             <span className="flex items-center gap-2">
-                <Shape pattern={entry.pattern} voice={isLit ? 'lit' : isUsed ? 'used' : 'quiet'} />
+                <Shape pattern={entry.pattern} voice={isLit ? 'lit' : isUsed ? 'used' : 'quiet'} className={size.text} />
                 {isUsed && <Count value={count} className={cn(getTone(entry.id).marker, getTone(entry.id).ink)} />}
             </span>
         </button>
@@ -74,10 +73,10 @@ const Cell: React.FC<CellProps> = ({ entry, band, hasName, className }) => {
 }
 
 // The name over the kinds of a band. Pointing at it washes everything the band holds.
-const BandName: React.FC<{ band: Band }> = ({ band }) => {
+const BandName: React.FC<{ band: Band, size: Size }> = ({ band, size }) => {
     const { level } = useLevel()
     const { props } = usePointing(band.id)
-    const className = 'block self-start rounded px-2 text-left text-xs font-semibold leading-5 text-slate-700'
+    const className = cn('col-span-full flex items-center whitespace-nowrap rounded px-1.5 text-left font-semibold text-slate-700', size.row, size.text)
     const isWhole = !band.isNote && band.entries.every(entry => entry.partId === entry.id)
     if (!isWhole) return <span className={className}>{band.title[level]}</span>
     return <button {...props} data-part={band.id} className={cn(className, 'hover:text-slate-950', FOCUS)}>{band.title[level]}</button>
@@ -85,41 +84,24 @@ const BandName: React.FC<{ band: Band }> = ({ band }) => {
 
 type RibbonBandProps = {
     band: Band
-    fold: Fold
-    air: Air
-    // every band is folded: they stand as tiles in two rows
-    isTile: boolean
+    way: Way
 }
 
-// One band of the ribbon: its name, its kinds in even columns, and a hairline before it.
-// The line of the first band falls off the edge of the ribbon.
-const RibbonBand: React.FC<RibbonBandProps> = ({ band, fold, air, isTile }) => {
+// One band of the map: its name, and its kinds below each other. The names and the shapes line
+// up with those of the other bands in the column.
+const RibbonBand: React.FC<RibbonBandProps> = ({ band, way }) => {
     const { level } = useLevel()
-    if (fold === 'folded') return <FoldedBand band={band} isTile={isTile} />
-    const hasName = fold === 'full'
-    const columnCount = Math.ceil(band.entries.length / AIR[air].rows)
-    const rows = Math.ceil(band.entries.length / columnCount)
-    const columns = Array.from({ length: columnCount }, (_, index) => band.entries.slice(index * rows, (index + 1) * rows))
+    const size = getSize(way)
     return (
-        <section
-            data-band={band.id}
-            aria-label={band.title[level]}
-            className={cn('-ml-px flex flex-none flex-col border-l border-slate-200', AIR[air].band)}
-        >
-            <BandName band={band} />
-            <div className={cn('flex items-start', AIR[air].columns)}>
-                {columns.map((entries, index) => (
-                    <div key={index} className={cn('grid', hasName ? 'grid-cols-[auto_auto]' : 'grid-cols-[auto]')}>
-                        {entries.map(entry => <Cell key={entry.id} entry={entry} band={band} hasName={hasName} className={AIR[air].row} />)}
-                    </div>
-                ))}
-            </div>
+        <section data-band={band.id} aria-label={band.title[level]} className={cn('col-span-full grid grid-cols-subgrid', way.isSnug ? 'p-0.5' : 'px-0.5 py-1')}>
+            <BandName band={band} size={size} />
+            {band.entries.map(entry => <Cell key={entry.id} entry={entry} band={band} hasName={way.look === 'names'} size={size} />)}
         </section>
     )
 }
 
-// A band where there is no room: a scrap of its code and its name. It opens the band as a list.
-const FoldedBand: React.FC<Pick<RibbonBandProps, 'band' | 'isTile'>> = ({ band, isTile }) => {
+// A band on a page too small for the map: a scrap of its code and its name. It opens the band as a list.
+export const BandTile: React.FC<{ band: Band }> = ({ band }) => {
     const { counts } = useCodeLink()
     const { level } = useLevel()
     const count = band.entries.reduce((sum, entry) => sum + (counts[entry.partId] ?? 0), 0)
@@ -131,13 +113,12 @@ const FoldedBand: React.FC<Pick<RibbonBandProps, 'band' | 'isTile'>> = ({ band, 
                     type="button"
                     data-band={band.id}
                     className={cn(
-                        'relative flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-md bg-slate-50 px-1',
-                        !isTile && 'w-[76px] flex-none',
+                        'relative flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 bg-white px-0.5',
                         count > 0 ? 'text-slate-900' : 'text-slate-500', FOCUS,
                     )}
                 >
                     <code aria-hidden="true" className="whitespace-pre font-code text-[13px] font-semibold leading-4">{band.mark}</code>
-                    <span className="text-center text-[10.5px] font-medium leading-3">{band.title[level]}</span>
+                    <span className="text-center text-[10px] font-medium leading-[11px]">{band.title[level]}</span>
                     {count > 0 && <Count value={count} className={cn('absolute right-0.5 top-0.5', tone.marker, tone.ink)} />}
                 </button>
             </PopoverTrigger>
@@ -150,7 +131,7 @@ const FoldedBand: React.FC<Pick<RibbonBandProps, 'band' | 'isTile'>> = ({ band, 
             >
                 <p className="px-2 pb-1 text-xs font-semibold text-slate-700">{band.title[level]}</p>
                 <div className="grid grid-cols-[auto_auto]">
-                    {band.entries.map(entry => <Cell key={entry.id} entry={entry} band={band} hasName className="h-9" />)}
+                    {band.entries.map(entry => <Cell key={entry.id} entry={entry} band={band} hasName size={LOOSE} />)}
                 </div>
             </PopoverContent>
         </Popover>
