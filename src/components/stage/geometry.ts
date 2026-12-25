@@ -522,8 +522,11 @@ type WireOptions = {
     // What stands between a variable and the objects under it: the variables of the rows below
     // it, as memory has on a narrow screen. The wire goes around them.
     under?: Rect[]
-    // Where a wire leaves the box its link lies in: at the box's right side. It goes over that
-    // side and then down, so it never runs over the name on the front.
+    // The variables beside the code, for a link in the code: they stand between it and the objects.
+    // The wire goes through the nearest gap between them, or under them all.
+    beside?: Rect[]
+    // Where a wire leaves the box its link lies in: at the box's right side. It goes straight
+    // over that side before it bends, so it never runs over a name, or over the next box.
     exit?: number
 }
 
@@ -532,29 +535,56 @@ const WIRE_CLEARANCE = 4
 
 export const roundTo = (value: number) => Math.round(value * 10) / 10
 
+// The start of a wire: from the link, and straight on to where it may bend.
+const toStart = (from: Point, out: Point) => `M ${roundTo(from.x)} ${roundTo(from.y)}${out.x > from.x ? ` L ${roundTo(out.x)} ${roundTo(out.y)}` : ''}`
+
+// A soft bend to the right, level at both ends.
+const toBend = (from: Point, to: Point) => {
+    const middle = (from.x + to.x) / 2
+    return `C ${roundTo(middle)} ${roundTo(from.y)} ${roundTo(middle)} ${roundTo(to.y)} ${roundTo(to.x)} ${roundTo(to.y)}`
+}
+
+// The height at which a wire gets past a column of blocks without running over one: its own
+// height where that is free, or else the nearest gap, or just over or under them all.
+const findPass = (y: number, blocks: Rect[]) => {
+    const column = [...blocks].sort((a, b) => a.y - b.y)
+    const isFree = (at: number) => column.every(block => at < block.y || at > block.y + block.height)
+    if (isFree(y)) return y
+    const last = column[column.length - 1]
+    const gaps = column.slice(1).map((block, index) => (column[index].y + column[index].height + block.y) / 2)
+    return [column[0].y - WIRE_CLEARANCE, ...gaps, last.y + last.height + WIRE_CLEARANCE]
+        .filter(isFree)
+        .reduce((best, at) => Math.abs(at - y) < Math.abs(best - y) ? at : best, Infinity)
+}
+
 // A wire from a link to the object it points at. `link` and `object` are their boxes on the canvas.
 // - An object links to an object: the wire leaves at the right, bends around and comes in from the right.
 // - A variable beside the objects: the wire crosses the gap and comes in from the left.
 // - A variable above or under the objects: the wire runs along a lane at their left and comes in from the left.
 // So wires never run over an object, and the two sides tell the two kinds of link apart.
-export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTop, under = [], exit }: WireOptions): Wire => {
+export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTop, under = [], beside = [], exit }: WireOptions): Wire => {
     const y = object.y + Math.min(SHELF.title / 2, object.height / 2)
     const middle = link.y + link.height / 2
 
     if (isFromObject) {
         const from = { x: link.x + link.width, y: middle }
         const end = { x: object.x + object.width, y }
+        const out = exit === undefined ? from : { x: exit, y: middle }
         // The further apart the two ends are, the further out the wire bends, so wires fan out.
-        const side = Math.max(from.x, end.x) + 16 + (SHELF.arcs - 16) * (1 - Math.exp(-Math.abs(end.y - from.y) / 280))
-        return { end, path: `M ${roundTo(from.x)} ${roundTo(from.y)} C ${roundTo(side)} ${roundTo(from.y)} ${roundTo(side)} ${roundTo(end.y)} ${roundTo(end.x)} ${roundTo(end.y)}` }
+        const side = Math.max(out.x, end.x) + 16 + (SHELF.arcs - 16) * (1 - Math.exp(-Math.abs(end.y - from.y) / 280))
+        return { end, path: `${toStart(from, out)} C ${roundTo(side)} ${roundTo(out.y)} ${roundTo(side)} ${roundTo(end.y)} ${roundTo(end.x)} ${roundTo(end.y)}` }
     }
 
     const end = { x: object.x, y }
     const reach = end.x - (link.x + link.width)
     if (reach >= 24) {
         const from = { x: link.x + link.width, y: middle }
-        const bend = Math.max(30, reach / 2)
-        return { end, path: `M ${roundTo(from.x)} ${roundTo(from.y)} C ${roundTo(from.x + bend)} ${roundTo(from.y)} ${roundTo(end.x - bend)} ${roundTo(end.y)} ${roundTo(end.x)} ${roundTo(end.y)}` }
+        if (exit !== undefined) return { end, path: `${toStart(from, { x: exit, y: middle })} ${toBend({ x: exit, y: middle }, end)}` }
+        if (beside.length === 0) return { end, path: `${toStart(from, from)} ${toBend(from, end)}` }
+        const passY = findPass(middle, beside)
+        const before = { x: Math.max(from.x, Math.min(...beside.map(block => block.x)) - WIRE_CLEARANCE), y: passY }
+        const after = { x: Math.max(...beside.map(block => block.x + block.width)) + WIRE_CLEARANCE, y: passY }
+        return { end, path: `${toStart(from, from)} ${toBend(from, before)} L ${roundTo(after.x)} ${roundTo(after.y)} ${toBend(after, end)}` }
     }
 
     const step = (lane % SHELF.lanes) * SHELF.lane

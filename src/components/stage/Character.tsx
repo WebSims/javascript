@@ -111,9 +111,10 @@ const toHem = (y: number) => `M -12 -30 H 76 V ${y} ${Array.from({ length: 8 }, 
 const GHOST_PAPER = '#f3f5f9'
 const getPaint = (color: string, isGhost: boolean): Paint => isGhost
     ? {
-        fill: `color-mix(in oklab, ${color} 44%, ${GHOST_PAPER})`,
+        // a ghost that is pointed at comes to life: as vivid as the object, with the same white eyes
+        fill: `color-mix(in oklab, ${color} var(--life, 44%), ${GHOST_PAPER})`,
         line: `color-mix(in oklab, ${color} 55%, #64748b)`,
-        eye: `color-mix(in oklab, ${color} 45%, #334155)`,
+        eye: `color-mix(in oklab, #ffffff var(--awake, 0%), color-mix(in oklab, ${color} 45%, #334155))`,
         extra: `color-mix(in oklab, ${color} 40%, #64748b)`,
         extraLight: GHOST_PAPER,
     }
@@ -149,9 +150,9 @@ const Character: React.FC<CharacterProps> = ({ face, isGhost = false, className 
                         <path d={d} fill={paint.line} stroke={paint.line} strokeWidth={round + 7} strokeLinejoin='round' clipPath={`url(#${id}line)`} />
                     </>
                 )}
-                <path d={d} fill={paint.fill} stroke={paint.fill} strokeWidth={round} strokeLinejoin='round' clipPath={isGhost ? `url(#${id}body)` : undefined} />
+                <path d={d} style={{ fill: paint.fill, stroke: paint.fill }} strokeWidth={round} strokeLinejoin='round' clipPath={isGhost ? `url(#${id}body)` : undefined} />
                 {face.extra !== 'glasses' && [-gap, gap].map(side => (
-                    <rect key={side} x={x + side - 3} y={y - 7} width={6} height={14} rx={3} fill={paint.eye} transform={`rotate(-14 ${x + side} ${y})`} />
+                    <rect key={side} x={x + side - 3} y={y - 7} width={6} height={14} rx={3} style={{ fill: paint.eye }} transform={`rotate(-14 ${x + side} ${y})`} />
                 ))}
                 <Extra extra={face.extra} drawing={drawing} gap={gap} paint={paint} />
             </g>

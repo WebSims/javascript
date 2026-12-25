@@ -4,7 +4,7 @@ import { MemoryCell } from '@/core/stepViews'
 import { MEMORY } from '@/components/stage/geometry'
 import { BoxContent, BoxFront, BoxLabel, BoxLock, BoxOpening } from '@/components/stage/Box'
 import { CARDBOARD, PLAIN_LABEL, STEEL, getLabelLook } from '@/components/stage/boxLooks'
-import { EMPTY, Held, fitCell, fitWas, getCaption, toShown } from '@/components/stage/memoryFit'
+import { EMPTY, Held, fitCell, fitWas, getCaption, isReference, toShown } from '@/components/stage/memoryFit'
 import { EASING, TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
 import { KeptBadge } from '@/components/stage/Token'
 import WasValue from '@/components/stage/WasValue'
@@ -121,8 +121,8 @@ const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew,
                 <span
                     data-memory={cell.name}
                     data-scope={cell.scope}
-                    // the box the line is about, before its value arrives
-                    className={cn('relative z-2 shrink-0 rounded-md', cell.isTarget && !cell.read && !cell.changed && 'outline-2 outline-offset-1 outline-dashed outline-amber-300')}
+                    // The box the line is about, before its value arrives. A ghost or a seal gets no frame.
+                    className={cn('relative z-2 shrink-0 rounded-md', cell.isTarget && !cell.read && !cell.changed && !(shown && isReference(shown.type)) && 'outline-2 outline-offset-1 outline-dashed outline-amber-300')}
                 >
                     <span ref={valueRef} className='block'>
                         <BoxContent value={shown} text={fit.text} isNow={cell.changed && !cell.isMade} />

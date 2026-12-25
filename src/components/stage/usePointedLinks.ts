@@ -11,12 +11,14 @@ import { LinkSource, findPath } from '@/components/stage/wires'
 
 // What the pointer is on. A link shows its line to the object it leads to, and to nothing else:
 // the other links to that object stay as they are. A row of an object also shows the way to it,
-// from the variable it starts at.
+// from the variable it starts at. Both ends of a line light up in the color of the object: the
+// ghost comes to life and looks like the object itself (see `data-lit` in index.css).
 
 // A line from a link to what it leads to, in its color, at the scale of the cards around it.
 export type PointedWire = Wire & { ref: number, color: string, scale: number }
-export type Ring = { rect: Rect, color: string, scale: number }
-export type Trace = { wires: PointedWire[], rings: Ring[] }
+// What lights up, in which color: the box or the card itself, not a frame around it.
+type Light = { element: HTMLElement, color: string }
+export type Trace = { wires: PointedWire[], lights: Light[] }
 
 // What can be pointed at: a link anywhere, a row of an object, or the box of a variable.
 const POINTED = '[data-link], [data-entry-row], [data-cell]'
@@ -92,13 +94,13 @@ export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, pl
             : findAll(element, '[data-link]').find(token => !token.closest('[aria-hidden="true"]')) ?? null
 
         const wires: PointedWire[] = []
-        const rings: Ring[] = []
-        const ringOf = (element: HTMLElement, color: string) => {
-            const spot = locate(element)
-            if (spot) rings.push({ ...spot, color })
+        const lights: Light[] = []
+        const light = (element: HTMLElement | null | undefined, color: string) => {
+            if (element) lights.push({ element, color })
         }
-        // Draws the line of a link. Gives the ring around what it leads to, in the color of the line.
-        const connect = (token: HTMLElement): Ring | null => {
+        const findFace = (element: HTMLElement) => element.querySelector<HTMLElement>('[data-character], [data-seal]')
+        // Draws the line of a link and wakes the faces at its two ends. Gives what it leads to.
+        const connect = (token: HTMLElement): Light | null => {
             const ref = Number(token.dataset.link)
             const from = locate(token)
             const position = view.scrolls.findIndex(item => item.ref === ref && !item.more)
@@ -108,8 +110,11 @@ export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, pl
                 const { scale } = scrolls
                 const rect = { x: scrolls.x + x * scale, y: scrolls.y + y * scale, width: width * scale, height: height * scale }
                 const color = getSealColor(view.scrolls[position].mark)
+                const element = scene.querySelector<HTMLElement>(`[data-scroll="${ref}"]`)
+                light(findFace(token), color)
+                light(element && findFace(element), color)
                 wires.push({ ref, ...routeSeal(from.rect, rect), color, scale: from.scale })
-                return { rect, color, scale }
+                return element && { element, color }
             }
             const target = findObject(ref)
             const to = target && locate(target)
@@ -118,23 +123,26 @@ export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, pl
             const { color } = getFace(crowd, ref)
             const card = token.closest<HTMLElement>('[data-layer]')
             const cardPlace = card && places.get(Number(card.dataset.layer))?.card
-            // On a narrow screen memory has rows: the line goes around the variables of the rows below.
-            const own = card && metrics.isNarrow ? token.closest<HTMLElement>('[data-cell]') : null
+            // The line stays off the other variables: beside the code, or in rows under it on a narrow screen.
+            const own = token.closest<HTMLElement>('[data-cell], [data-entry-row]')
             const box = own && locate(own)?.rect
-            const under = card && own ? findAll(card, '[data-cell]').filter(cell => cell !== own).flatMap(cell => locate(cell)?.rect ?? []) : []
+            const others = card ? findAll(card, '[data-cell]').filter(cell => cell !== own).flatMap(cell => locate(cell)?.rect ?? []) : []
+            light(findFace(token), color)
+            // the first character on the card is its own
+            light(findFace(target), color)
             wires.push({
                 ref,
                 ...routeWire(from.rect, to.rect, {
                     isFromObject: !card,
                     lane: 0,
                     zoneTop: targetZone.place.y,
-                    under,
-                    exit: box && cardPlace ? box.x + box.width + WIRE_OUT * cardPlace.scale : undefined,
+                    ...(metrics.isNarrow ? { under: others } : { beside: others }),
+                    exit: box ? box.x + box.width + WIRE_OUT * (cardPlace?.scale ?? 0) : undefined,
                 }),
                 color,
                 scale: from.scale,
             })
-            return { ...to, color }
+            return { element: target, color }
         }
 
         // Places are read at the end of the film, where everything comes to rest.
@@ -149,26 +157,37 @@ export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, pl
                 const box = findBox(source)
                 const token = box && findToken(box)
                 const link = token && connect(token)
-                if (box && link) ringOf(box, link.color)
+                if (box && link) light(box, link.color)
             }
             const token = findToken(row)
             // a row that links back to an object on the way has its line already
             const isKnown = token && wires.some(wire => wire.ref === Number(token.dataset.link))
             const link = token && !isKnown ? connect(token) : null
-            ringOf(row, link?.color ?? getFace(crowd, ref).color)
-            if (link) rings.push(link)
+            light(row, link?.color ?? getFace(crowd, ref).color)
+            if (link) lights.push(link)
         } else {
             const token = findToken(pointed)
             const link = token && connect(token)
             if (link) {
-                ringOf(pointed.closest<HTMLElement>('[data-cell]') ?? token, link.color)
-                rings.push(link)
+                light(pointed.closest<HTMLElement>('[data-cell]'), link.color)
+                lights.push(link)
             }
         }
 
         film?.seek(moment)
-        setTrace(wires.length > 0 || rings.length > 0 ? { wires, rings } : null)
+        setTrace(wires.length > 0 || lights.length > 0 ? { wires, lights } : null)
     }, [sceneRef, pointed, view, film, code, crowd, metrics, places, shelf, scrolls, scrollWidth, peek])
+
+    useLayoutEffect(() => {
+        trace?.lights.forEach(({ element, color }) => {
+            element.dataset.lit = ''
+            element.style.setProperty('--lit', color)
+        })
+        return () => trace?.lights.forEach(({ element }) => {
+            delete element.dataset.lit
+            element.style.removeProperty('--lit')
+        })
+    }, [trace])
 
     // A finger does not point, it taps: what it tapped stays shown until it taps something else.
     useEffect(() => {

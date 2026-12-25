@@ -4,6 +4,7 @@ import { Flight } from '@/core/stepViews'
 import { Point, clamp, fitValue } from '@/components/stage/geometry'
 import { TRAIL_COLORS, TYPE_LOOKS } from '@/components/stage/colors'
 import { EASING, Film, LEAD, TIMING, useFilmParts, useStageMotion } from '@/components/stage/motion'
+import { isGhost } from '@/components/stage/faces'
 import Token, { TokenText } from '@/components/stage/Token'
 import { TILE } from '@/components/stage/ValueTile'
 
@@ -230,7 +231,7 @@ export const Packet: React.FC<PacketProps> = ({ route, fontSize }) => {
                                 <Envelope />
                             </div>
                         )}
-                        <Token value={flight} isNow className={cn('relative', TILE, !isSent && 'shadow-[0_6px_12px_-4px_rgb(15_23_42/0.45)]')}>
+                        <Token value={flight} isNow className={cn('relative', TILE, !isSent && !isGhost(flight) && flight.mark === undefined && 'shadow-[0_6px_12px_-4px_rgb(15_23_42/0.45)]')}>
                             <TokenText value={flight} text={text} />
                         </Token>
                     </div>

@@ -299,7 +299,7 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before, isGone = false 
             {object.status && <PromiseSlot object={object} status={object.status} isFresh={!!before && before.status !== object.status} />}
             {!object.status && object.entries.length === 0 && <span className='text-sm text-slate-400'>empty</span>}
             {!object.status && (
-                <ul className='flex flex-col' style={{ gap: SHELF.row - SHELF.boxOpen - SHELF.boxFront }}>
+                <ul className='isolate flex flex-col' style={{ gap: SHELF.row - SHELF.boxOpen - SHELF.boxFront }}>
                     {object.entries.map(entry => {
                         if (entry.more !== undefined) return <MoreRows key={entry.id} count={entry.more} word={ROW_WORDS[object.type]} />
                         const old = before?.entries.find(item => (item.id ?? item.key) === (entry.id ?? entry.key))

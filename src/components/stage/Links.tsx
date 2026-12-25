@@ -136,23 +136,9 @@ type PointedLinksProps = {
 
 // What the pointer is on, shown until it leaves: a line from a link to the one object it leads
 // to, and for a row of an object the whole way there. Nothing of this is drawn while nothing is
-// pointed at. White under each line keeps it sharp over the cards.
+// pointed at. What the lines connect lights up by itself: there is no frame around it. White under each line keeps it sharp over the cards.
 export const PointedLinks: React.FC<PointedLinksProps> = ({ trace }) => (
     <svg aria-hidden='true' width={1} height={1} className={cn(OVERLAY, 'duration-150 animate-in fade-in')}>
-        {trace.rings.map(({ rect, color, scale }, position) => (
-            <rect
-                key={position}
-                data-ring=''
-                x={rect.x - 3 * scale}
-                y={rect.y - 3 * scale}
-                width={rect.width + 6 * scale}
-                height={rect.height + 6 * scale}
-                rx={9 * scale}
-                fill='none'
-                stroke={color}
-                strokeWidth={3 * scale}
-            />
-        ))}
         {trace.wires.map(({ ref, path, end, color, scale }) => (
             <g key={ref} data-wire={ref} fill='none' strokeLinecap='round' strokeLinejoin='round'>
                 <path d={path} stroke='#ffffff' strokeWidth={6 * scale} />

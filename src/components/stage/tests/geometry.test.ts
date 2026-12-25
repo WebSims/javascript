@@ -350,6 +350,41 @@ describe('the wire from a link to its object', () => {
         expect(Math.max(...xs(wire.path))).toBeLessThanOrEqual(500)
     })
 
+    describe('beside the variables', () => {
+        const boxes = [100, 160, 220].map(y => ({ x: 380, y, width: 80, height: 54 }))
+        // the height at which the straight part of the wire goes past the boxes
+        const passOf = (y: number) => {
+            const { path } = routeWire({ x: 200, y: y - 10, width: 40, height: 20 }, object, { isFromObject: false, lane: 0, zoneTop: 60, beside: boxes })
+            const [, x, height] = path.match(/L ([\d.]+) ([\d.]+)/) as RegExpMatchArray
+            expect(Number(x)).toBeGreaterThan(460)
+            return Number(height)
+        }
+
+        it('goes straight on when no box is at its height', () => {
+            expect(passOf(300)).toBe(300)
+            expect(passOf(157)).toBe(157)
+        })
+
+        it('takes the nearest gap between two boxes, or goes over or under them all', () => {
+            expect(passOf(180)).toBe(157)
+            expect(passOf(200)).toBe(217)
+            expect(passOf(265)).toBe(278)
+            expect(passOf(110)).toBe(96)
+        })
+
+        it('finds no gap where two boxes touch', () => {
+            const touching = [{ x: 380, y: 100, width: 80, height: 60 }, { x: 380, y: 160, width: 80, height: 60 }]
+            const { path } = routeWire({ x: 200, y: 160, width: 40, height: 20 }, object, { isFromObject: false, lane: 0, zoneTop: 60, beside: touching })
+            expect(path).toContain(' 224 ')
+        })
+    })
+
+    it('leaves its own box straight, before it bends', () => {
+        const link = { x: 380, y: 100, width: 40, height: 20 }
+        expect(routeWire(link, object, { isFromObject: false, lane: 0, zoneTop: 60, exit: 460 }).path.startsWith('M 420 110 L 460 110 C')).toBe(true)
+        expect(routeWire({ ...link, x: 600 }, object, { isFromObject: true, lane: 0, zoneTop: 60, exit: 710 }).path.startsWith('M 640 110 L 710 110 C')).toBe(true)
+    })
+
     it('bends around the right side between two objects, and never runs over them', () => {
         const link = { x: 640, y: 320, width: 70, height: 22 }
         const wire = routeWire(link, object, { isFromObject: true, lane: 0, zoneTop: 60 })

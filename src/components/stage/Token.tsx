@@ -100,6 +100,8 @@ const Token = forwardRef<HTMLSpanElement, TokenProps>(({ value, isNow = false, c
         <span
             ref={ref}
             {...(isBare ? { 'data-link': value.ref } : {})}
+            // a ghost and a seal have no edge to color: amber light around their shape marks them
+            {...(isBare && isNow ? { 'data-now': '' } : {})}
             {...(value.keeps !== undefined ? { 'data-keeps': value.keeps } : {})}
             {...rest}
             className={cn(
@@ -109,7 +111,7 @@ const Token = forwardRef<HTMLSpanElement, TokenProps>(({ value, isNow = false, c
                 SHAPE_CLASSES[shape],
                 look.ink,
                 !isHexagon && !isBare && look.fill,
-                isNow && !isHexagon ? 'border-amber-500 shadow-[0_0_0_3px_rgba(251,191,36,0.55)]' : isBare ? 'border-transparent' : look.border,
+                isNow && !isHexagon && !isBare ? 'border-amber-500 shadow-[0_0_0_3px_rgba(251,191,36,0.55)]' : isBare ? 'border-transparent' : look.border,
                 className,
             )}
             style={style}

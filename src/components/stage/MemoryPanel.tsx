@@ -139,7 +139,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                 {hidden > 0 && <span className='ml-auto shrink-0 font-semibold normal-case tracking-normal' style={{ color: paper.faint }}>+{hidden} more</span>}
             </h3>
             {slots.length === 0 && <p className='flex items-center text-sm' style={{ height: MEMORY.row - ROW_GAP, color: paper.faint }}>Nothing yet</p>}
-            <ul className={cn('relative flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}>
+            <ul className={cn('relative isolate flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}>
                 {slots.map(({ cell, slot }, position) => {
                     // A kept variable is the one that lived in the same scope. Any other is the
                     // one of the same name in the same place.

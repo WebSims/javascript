@@ -324,6 +324,40 @@
   }
 }
 
+/* Run mode: what is pointed at, and what it leads to, lights up in the color of the object
+   (components/stage/usePointedLinks.ts). The light follows the shape: it is no frame. A ghost
+   comes to life with it, so the two ends look the same. */
+[data-character], [data-seal], [data-cell], [data-entry-row], [data-object], [data-scroll] {
+  transition: filter 0.18s ease-out, scale 0.18s ease-out;
+}
+
+[data-now] :is([data-character], [data-seal]) {
+  filter: drop-shadow(0 0 1px var(--color-amber-500)) drop-shadow(0 0 3px var(--color-amber-500));
+}
+
+[data-lit]:is([data-object], [data-counts], [data-scroll]) {
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--lit) 75%, transparent));
+}
+
+/* The light of a box stays behind the boxes around it. */
+[data-lit]:is([data-cell], [data-entry-row]) {
+  z-index: -1;
+  filter: drop-shadow(0 0 4px var(--lit));
+}
+
+[data-lit]:is([data-character], [data-seal]) {
+  --life: 100%;
+  --awake: 100%;
+  scale: 1.25;
+  filter: drop-shadow(0 0 3px var(--lit));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-character], [data-seal], [data-cell], [data-entry-row], [data-object], [data-scroll] {
+    transition: none;
+  }
+}
+
 /* Code mode: the editor marks the code of the part, or of the cheat sheet entry, in focus.
    One color per group of the cheat sheet, as in components/code-view/tones.ts */
 .code-link {
