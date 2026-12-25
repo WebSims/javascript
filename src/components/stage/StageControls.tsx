@@ -29,9 +29,6 @@ const StageControls: React.FC<StageControlsProps> = ({ isTight = false, isSoundO
 
     return (
         <div className={cn('absolute flex items-center sm:bottom-auto sm:right-3 sm:top-3 sm:gap-3', isTight ? 'right-2 top-2 gap-1.5' : 'bottom-3 right-3 gap-3')}>
-            <span className='hidden rounded-md bg-slate-100/85 px-2 py-1 text-xs text-slate-500 md:inline'>
-                Drag to move · <span className='pointer-coarse:hidden'>Scroll</span><span className='hidden pointer-coarse:inline'>Pinch</span> to zoom
-            </span>
             <div className='flex items-center gap-1.5'>
                 <Toggle
                     aria-label='Sound'

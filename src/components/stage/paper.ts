@@ -47,7 +47,6 @@ export const MAIN_PAPER = { side: 12, end: 14 }
 export const SCROLL = {
     // between the scrolls and the main program: the paper of the main program reaches into it
     gap: 76,
-    head: 30,
     between: 20,
     title: 34,
     padX: 16,
@@ -108,11 +107,10 @@ const getScrollHeight = (code: string, scroll: ScrollItem, width: number) => scr
     ? SCROLL.more
     : ROLL.height + SCROLL.title + Math.min(countLines(code, scroll.range), SCROLL.maxLines) * getScrollFont(code, scroll, width) * SCROLL.lineRatio + SCROLL.padY + ROLL.height
 
-// The scrolls stand in one column, under their heading. Where each one is, from the column's
-// corner. On a narrow screen the column stands over the main program and grows upward, so that
-// a new scroll never moves the others: its corner is the lower one there, and it has no heading.
+// The scrolls stand in one column. Where each one is, from the column's corner. On a narrow screen the column stands over the main program and grows upward, so that
+// a new scroll never moves the others: its corner is the lower one there.
 export const layoutScrolls = (code: string, scrolls: ScrollItem[], width: number, isNarrow: boolean): Rect[] => {
-    let y = isNarrow ? 0 : SCROLL.head
+    let y = 0
     return scrolls.map(scroll => {
         const height = getScrollHeight(code, scroll, width)
         if (isNarrow) y -= height

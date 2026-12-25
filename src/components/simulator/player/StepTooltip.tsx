@@ -18,10 +18,12 @@ type StepTooltipProps = {
     total: number
     // Like the preview on a video's timeline: the canvas as it is at this step.
     hasSnapshot: boolean
+    // while the knob is held: how far it is between the step before it and the one after, 0 to 1
+    share?: number
 }
 
 // What the slider says about one step, above the place of that step.
-const StepTooltip: React.FC<StepTooltipProps> = ({ box, x, step, index, total, hasSnapshot }) => {
+const StepTooltip: React.FC<StepTooltipProps> = ({ box, x, step, index, total, hasSnapshot, share }) => {
     const { level } = useLevel()
     const stepTag = getStepTag(step.type, step)
     const stepType = getStepTooltip(step.type, level)
@@ -86,6 +88,7 @@ const StepTooltip: React.FC<StepTooltipProps> = ({ box, x, step, index, total, h
                     <span className="flex-1 truncate text-white">{stepType}</span>
                     <span className="text-xs opacity-75">{stepNumber}</span>
                 </div>
+                {share !== undefined && <div data-share='' className="h-0.75 origin-left bg-sky-400" style={{ transform: `scaleX(${share})` }} />}
             </div>
             {/* Arrow pointing down */}
             <div

@@ -6,15 +6,16 @@ import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
 import { StepViews } from '@/core/stepViews'
-import { Camera, MAIN_ORIGIN, ORIGIN, Origin, clamp, getOriginAt, isNearOrigin, seePlaceFrom } from '@/components/stage/geometry'
+import { Camera, MAIN_ORIGIN, Margins, ORIGIN, Origin, clamp, getOriginAt, isNearOrigin, seePlaceFrom } from '@/components/stage/geometry'
 import { useStageWords } from '@/components/stage/words'
 import { getCameraAt, getOverview, getPeekAt, seeCanvasFrom, useCanvas } from '@/components/stage/canvas'
 import { Sight, getFlightPath, getSight, uniteSights } from '@/components/stage/sight'
-import { Film, TIMING, createFilm, getNow, isMotionReduced } from '@/components/stage/motion'
+import { Film, StageMotionContext, TIMING, createFilm, getNow, isMotionReduced } from '@/components/stage/motion'
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
 import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
 import Printed from '@/components/stage/Printed'
 import { CrowdContext } from '@/components/stage/faces'
+import { getPrinterRoom } from '@/components/stage/printer'
 import QueuePanel, { QUEUE_PANEL_WIDTH } from '@/components/stage/QueuePanel'
 import Scene from '@/components/stage/Scene'
 import StageControls from '@/components/stage/StageControls'
@@ -31,7 +32,7 @@ const READABLE_FONT = 11.5
 const PHONE_FONT = 10
 
 // Room kept free around what the camera shows: the buttons sit on top, or at the bottom on a
-// narrow screen.
+// narrow screen. On a wide one the bottom grows with the paper of the printer (getPrinterRoom).
 const MARGINS = {
     wide: { x: 28, top: 56, bottom: 24 },
     narrow: { x: 10, top: 12, bottom: 60, minFont: PHONE_FONT },
@@ -109,18 +110,30 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     const before = shown.film ? stepViews.at(shown.step - 1) ?? null : null
 
     const hasTightLook = isTight && isNarrow && !hasQueues
-    const tightMargins = view && view.output.length > 0 ? MARGINS.tightPrinted : MARGINS.tight
-    const narrowMargins = hasQueues ? MARGINS.narrowRoomy : hasTightLook ? tightMargins : MARGINS.narrow
-    const margins = isNarrow ? narrowMargins : keepsSideFree ? MARGINS.roomy : MARGINS.wide
+    // What the program has printed by a step takes room of its own: the camera goes round it.
+    const getMargins = useCallback((step: number): Margins => {
+        const output = stepViews.at(step)?.output ?? []
+        if (!isNarrow) {
+            const base = keepsSideFree ? MARGINS.roomy : MARGINS.wide
+            return { ...base, bottom: getPrinterRoom(output, base.bottom) }
+        }
+        if (hasQueues) return MARGINS.narrowRoomy
+        if (!hasTightLook) return MARGINS.narrow
+        return output.length > 0 ? MARGINS.tightPrinted : MARGINS.tight
+    }, [stepViews, isNarrow, keepsSideFree, hasQueues, hasTightLook])
+    const margins = useMemo(() => getMargins(shown.step), [getMargins, shown.step])
 
     // The objects the running call uses, shown again beside its card when they stand far from it.
     const hasFilm = shown.film !== null
     const peek = useMemo(() => {
         const now = view && stageSize.width > 0 ? getPeekAt(canvas, shown.step, stageSize, margins) : null
         if (!now) return null
-        const isNew = hasFilm && !getPeekAt(canvas, shown.step - 1, stageSize, margins)
+        const isNew = hasFilm && !getPeekAt(canvas, shown.step - 1, stageSize, getMargins(shown.step - 1))
         return { callId: now.callId, refs: now.refs, isNew, place: seePlaceFrom(now.place, shown.origin) }
-    }, [canvas, view, shown.step, shown.origin, hasFilm, stageSize, margins])
+    }, [canvas, view, shown.step, shown.origin, hasFilm, stageSize, margins, getMargins])
+
+    // The printer stands on the screen, not on the canvas, and moves with the same film.
+    const printerMotion = useMemo(() => ({ film: shown.film, land: 0, targets: [] }), [shown.film])
 
     const overview = useMemo(() => getOverview(canvas, stageSize, margins), [canvas, stageSize, margins])
     const limits = useMemo(() => ({ min: overview.zoom * 0.4, max: 3 / canvas.smallest }), [overview, canvas])
@@ -138,10 +151,10 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
 
     // The newest of everything the frames of a film need, which run outside React's own order.
     // `origin` is where the camera is shown from. The camera sets it too, when it gets too far from it.
-    const live = useRef({ stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn, origin: shown.origin })
+    const live = useRef({ stepViews, canvas, stageSize, getMargins, isPlaying, speed, isFollowing, isSoundOn, origin: shown.origin })
     // Set once a render is kept and before any layout effect runs, so effects and frames read the newest.
     useInsertionEffect(() => {
-        live.current = { stepViews, canvas, stageSize, margins, isPlaying, speed, isFollowing, isSoundOn, origin: shown.origin }
+        live.current = { stepViews, canvas, stageSize, getMargins, isPlaying, speed, isFollowing, isSoundOn, origin: shown.origin }
     })
 
     // Draws what the camera sees from these places. What was drawn before stays, so nothing goes
@@ -178,8 +191,8 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     // In between, the viewer is free to look around.
     const aim = useCallback((step: number, duration: number, delay = 0) => {
         aimRef.current = step
-        const { canvas: laidOut, stageSize: size, margins: room, isFollowing: follows } = live.current
-        if (follows && size.width > 0) flyTo(getCameraAt(laidOut, step, size, room), duration, delay)
+        const { canvas: laidOut, stageSize: size, getMargins: roomAt, isFollowing: follows } = live.current
+        if (follows && size.width > 0) flyTo(getCameraAt(laidOut, step, size, roomAt(step)), duration, delay)
     }, [flyTo])
 
     // `aimStep` is the step the camera goes to with this change, if it goes anywhere: what it
@@ -187,12 +200,12 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     const show = (step: number, film: Film | null, aimStep: number | null = null) => {
         filmRef.current?.clear()
         filmRef.current = film
-        const { stepViews: views, canvas: laidOut, stageSize: size, margins: room, isFollowing: follows } = live.current
+        const { stepViews: views, canvas: laidOut, stageSize: size, getMargins: roomAt, isFollowing: follows } = live.current
         const originBefore = live.current.origin
         let sight: Sight | null = null
         if (aimStep !== null && size.width > 0) {
             const from = cameraRef.current
-            const to = follows ? getCameraAt(laidOut, aimStep, size, room) : from
+            const to = follows ? getCameraAt(laidOut, aimStep, size, roomAt(aimStep)) : from
             sight = getSight(laidOut, getFlightPath(from, to), size, step)
             // The origin moves now if the camera's way would take it far: not in the middle of the film.
             const isEasy = [from, to].every(camera => isNearOrigin(camera, originBefore, ORIGIN.easyZoom, ORIGIN.easyReach))
@@ -408,7 +421,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     // The camera's place on the screen depends on the size of the screen and on what is laid out.
     useLayoutEffect(() => {
         if (stageSize.width === 0) return
-        const target = getCameraAt(canvas, aimRef.current, stageSize, margins)
+        const target = getCameraAt(canvas, aimRef.current, stageSize, getMargins(aimRef.current))
         if (!hasCameraRef.current) {
             hasCameraRef.current = true
             showCamera(isFollowing ? target : overview, true)
@@ -435,7 +448,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
 
     const handleFollowClick = () => {
         setIsFollowing(true)
-        flyTo(getCameraAt(canvas, aimRef.current, stageSize, margins), TIMING.camera)
+        flyTo(getCameraAt(canvas, aimRef.current, stageSize, getMargins(aimRef.current)), TIMING.camera)
     }
 
     const handleOverviewClick = () => {
@@ -495,7 +508,9 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
 
                 {view.queues && <QueuePanel queues={view.queues} isNarrow={isNarrow} />}
 
-                <Printed lines={view.output} isNarrow={isNarrow} isAlone={hasTightLook} />
+                <StageMotionContext.Provider value={printerMotion}>
+                    <Printed lines={view.output} before={before?.output ?? null} isNarrow={isNarrow} isAlone={hasTightLook} />
+                </StageMotionContext.Provider>
             </div>
         </CrowdContext>
     )
