@@ -12,15 +12,20 @@ const BLANK_INK: Record<BlankSort, string> = {
     step: 'text-indigo-600',
 }
 
-// The shape of a kind of code in one line: the fixed code in bold, and its blanks as colored
-// words in italics, the way the printed sheet writes them.
-const Shape: React.FC<{ pattern: string, className?: string }> = ({ pattern, className }) => {
+// How much a shape says: a kind the code doesn't use stays gray, a used one has the colors of
+// code, and the one that is pointed at also shows what its blanks take.
+export type Voice = 'quiet' | 'used' | 'lit'
+
+// The shape of a kind of code in one line, with its blanks as words in italics, the way the
+// printed sheet writes them.
+const Shape: React.FC<{ pattern: string, voice: Voice }> = ({ pattern, voice }) => {
     const { level } = useLevel()
     return (
-        <code className={cn('whitespace-pre font-code text-[11px] font-semibold text-slate-800', className)}>
-            {readPattern(pattern, level).map((piece, index) => piece.blank
-                ? <i key={index} className={cn('font-normal', BLANK_INK[piece.blank])}>{piece.text}</i>
-                : <CodeText key={index} code={piece.text} />)}
+        <code className={cn('whitespace-pre font-code text-xs', voice === 'quiet' ? 'text-slate-500' : 'text-slate-800')}>
+            {readPattern(pattern, level).map((piece, index) => {
+                if (piece.blank) return <i key={index} className={cn('transition-colors duration-150', voice === 'lit' && BLANK_INK[piece.blank])}>{piece.text}</i>
+                return voice === 'quiet' ? piece.text : <CodeText key={index} code={piece.text} />
+            })}
         </code>
     )
 }

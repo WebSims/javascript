@@ -11,7 +11,7 @@ import GlideBox, { Box } from '@/components/motion/GlideBox'
 import { isUnder } from '@/components/code-view/marks'
 import { getTone } from '@/components/code-view/tones'
 import RibbonBand from './components/RibbonBand'
-import { SHEET, Fold, SheetEntry, SheetGroup, getFolds, getKinds, getMostSqueeze } from './sheet'
+import { ROOMY_WAYS, SHEET, Air, Fold, SheetEntry, SheetGroup, getFolds, getKinds, getMostSqueeze } from './sheet'
 
 // Layout effects only run in a browser; tests draw on the server.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -22,11 +22,8 @@ const TIP_WIDTH = 288
 const MOST_OF_PAGE = 0.5
 const TABS_HEIGHT = 36
 
-// How the ribbon is laid out. Where there is room, the whole map stands at once, a row for each
-// group, or else one group behind each tab, on as many lines as its bands need. Without room,
-// one line of bands that is squeezed until it fits.
-type Layout = 'map' | 'tabs' | 'line'
-const ROOMY: Layout[] = ['map', 'tabs']
+// One line of bands, for where there is no room: it is squeezed until it fits.
+const ONE_LINE = { lines: 1, air: 'line' } as const
 
 // The first way to draw the ribbon that fits without scrolling. Each time one is too wide or too
 // tall, the next step is tried, before the page is painted. A new size, group or set of used
@@ -40,7 +37,7 @@ const useFit = (ref: RefObject<HTMLDivElement | null>, roomySteps: number, mostS
         if (!body || fit.key !== key || fit.step >= mostStep) return
         const isTooWide = [...body.querySelectorAll('[data-bands]')].some(row => row.scrollWidth > row.clientWidth + 1)
         const isTooTall = fit.step < roomySteps
-            && body.offsetHeight + (ROOMY[fit.step] === 'map' ? 0 : TABS_HEIGHT) > window.innerHeight * MOST_OF_PAGE
+            && body.offsetHeight + TABS_HEIGHT > window.innerHeight * MOST_OF_PAGE
         if (isTooWide || isTooTall) setFit(current => ({ ...current, step: current.step + 1 }))
     })
 
@@ -133,42 +130,40 @@ const measure = (element: HTMLElement, frame: HTMLElement): Box => {
 
 type GroupRowProps = {
     group: SheetGroup
-    layout: Layout
+    // how many lines its bands stand on, and how far apart
+    way: { lines: number, air: Air }
     folds: Fold[]
     // behind another tab: it only keeps the ribbon as tall as its tallest group
     isHidden: boolean
 }
 
 // The bands of one group, side by side.
-const GroupRow: React.FC<GroupRowProps> = ({ group, layout, folds, isHidden }) => {
-    const isTiled = layout === 'line' && folds.every(fold => fold === 'folded')
+const GroupRow: React.FC<GroupRowProps> = ({ group, way, folds, isHidden }) => {
+    const isRoomy = way.air !== 'line'
+    const isTiled = !isRoomy && folds.every(fold => fold === 'folded')
+    const columns = isRoomy ? `repeat(${Math.ceil(group.bands.length / way.lines)}, minmax(max-content, 1fr))`
+        : isTiled ? `repeat(${Math.ceil(group.bands.length / 2)}, minmax(0, 1fr))` : undefined
     return (
         <div
             data-sheet-group={group.id}
+            data-bands
             inert={isHidden}
-            className={cn('flex min-w-0 gap-1', layout === 'tabs' && '[grid-area:1/1]', layout === 'line' && (isTiled ? 'h-[102px]' : 'h-[120px]'), isHidden && 'invisible')}
+            style={{ gridTemplateColumns: columns }}
+            className={cn(
+                'min-w-0 overflow-hidden [grid-area:1/1]',
+                isRoomy ? cn('grid content-start', way.air === 'roomy' ? 'gap-y-4' : 'gap-y-2') : isTiled ? 'grid h-[102px] grid-rows-2 gap-1' : 'flex h-[120px] gap-1',
+                isHidden && 'invisible',
+            )}
         >
-            {layout === 'map' && <GroupName group={group} />}
-            <div
-                data-bands
-                style={isTiled ? { gridTemplateColumns: `repeat(${Math.ceil(group.bands.length / 2)}, minmax(0, 1fr))` } : undefined}
-                className={cn(
-                    'min-w-0 flex-1 gap-1',
-                    isTiled ? 'grid grid-rows-2' : 'flex',
-                    layout === 'line' ? 'overflow-hidden' : 'flex-wrap content-start',
-                    // the button that shuts the map stands in its corner
-                    layout === 'map' && group === SHEET[0] && 'pr-8',
-                )}
-            >
-                {group.bands.map((band, index) => <RibbonBand key={band.id} band={band} fold={folds[index]} isTile={isTiled} />)}
-            </div>
+            {group.bands.map((band, index) => <RibbonBand key={band.id} band={band} fold={folds[index]} air={way.air} isTile={isTiled} />)}
         </div>
     )
 }
 
 type BodyProps = {
     group: SheetGroup
-    layout: Layout
+    // how many lines its bands stand on, and how far apart
+    way: { lines: number, air: Air }
     // how squeezed a line of bands is
     squeeze: number
     // changes when the ribbon is laid out anew
@@ -178,8 +173,8 @@ type BodyProps = {
     host: HTMLElement | null
 }
 
-// The groups in sight, with a marker that glides to the entry of the spot.
-const RibbonBody: React.FC<BodyProps> = ({ group, layout, squeeze, fitKey, bodyRef, host }) => {
+// The group in sight, with a marker that glides to the entry of the spot.
+const RibbonBody: React.FC<BodyProps> = ({ group, way, squeeze, fitKey, bodyRef, host }) => {
     const { spot, hover } = useCodeLink()
     const spotId = spot?.id ?? null
     const tipId = useTipId(hover?.from === 'sheet' ? hover.id : null)
@@ -208,20 +203,20 @@ const RibbonBody: React.FC<BodyProps> = ({ group, layout, squeeze, fitKey, bodyR
         setTip({ entry, isNote: sheetBand.isNote, middle: box.left + box.width / 2, bottom: host.offsetHeight - measure(band, host).top + 4 })
     }, [tipId, hover, group, fitKey, bodyRef, host])
 
-    const groups = layout === 'line' ? [group] : SHEET
+    const groups = way.air === 'line' ? [group] : SHEET
     return (
         <>
-            <div ref={bodyRef} className={cn('relative px-2 py-1.5', layout === 'map' && 'flex flex-col gap-1.5', layout === 'tabs' && 'grid')}>
+            <div ref={bodyRef} className={cn('relative grid px-2', way.air === 'roomy' ? 'py-3' : 'py-1.5')}>
                 {groups.map(item => (
                     <GroupRow
                         key={item.id}
                         group={item}
-                        layout={layout}
+                        way={way}
                         folds={getFolds(item.bands.length, squeeze)}
-                        isHidden={layout === 'tabs' && item.id !== group.id}
+                        isHidden={item.id !== group.id}
                     />
                 ))}
-                <GlideBox box={marker} className={cn('z-10 rounded-[4px] ring-2 ring-inset', getTone(spotId).ring)} />
+                <GlideBox box={marker} className={cn('z-10 rounded-md ring-2 ring-inset', getTone(spotId).ring)} />
             </div>
             {host && tip && createPortal(<Tip {...tip} hostWidth={host.clientWidth} />, host)}
         </>
@@ -234,7 +229,8 @@ type TabProps = {
     onShow: () => void
 }
 
-// The tab of one group, in its color. Pointing at it washes every part of the group in the code.
+// The tab of one group; the open one is in its color. Pointing at one washes every part of its
+// group in the code.
 const Tab: React.FC<TabProps> = ({ group, isActive, onShow }) => {
     const { setHover } = useCodeLink()
     const { level } = useLevel()
@@ -252,25 +248,10 @@ const Tab: React.FC<TabProps> = ({ group, isActive, onShow }) => {
                 isActive ? cn('font-semibold', tone.ink) : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
             )}
         >
-            <span aria-hidden="true" className={cn('h-2 w-2 flex-none rounded-full', tone.dot)} />
+            <span aria-hidden="true" className={cn('h-2 w-2 flex-none rounded-full transition-colors duration-200', isActive ? tone.dot : 'bg-slate-300')} />
             {group.title[level]}
             <span aria-hidden="true" className={cn('absolute inset-x-2 bottom-0 h-0.5 rounded-full transition-opacity duration-200', tone.dot, isActive ? 'opacity-100' : 'opacity-0')} />
         </button>
-    )
-}
-
-// The name of a group on the map, along the side of its bands.
-const GroupName: React.FC<{ group: SheetGroup }> = ({ group }) => {
-    const { setHover } = useCodeLink()
-    const { level } = useLevel()
-    return (
-        <div
-            onMouseEnter={() => setHover({ from: 'sheet', id: group.id })}
-            onMouseLeave={() => setHover(null)}
-            className={cn('flex w-6 flex-none items-center justify-center rounded-md text-white', getTone(group.id).tag)}
-        >
-            <span className="rotate-180 text-xs font-bold [writing-mode:vertical-rl]">{group.title[level]}</span>
-        </div>
     )
 }
 
@@ -281,8 +262,8 @@ type CheatSheetProps = {
     isRoomy?: boolean
 }
 
-// The cheat sheet as a ribbon at the bottom of code mode: its groups, each a row of bands with
-// the kinds of code in them, all in sight without scrolling. Shut, only the tabs stay; a tab
+// The cheat sheet as a ribbon at the bottom of code mode: one group at a time, a row of bands
+// with the kinds of code in them, in sight without scrolling. Shut, only the tabs stay; a tab
 // opens it again.
 const CheatSheet: React.FC<CheatSheetProps> = ({ isOpen, onOpenChange, isRoomy = false }) => {
     const { group: groupId, setGroup, counts } = useCodeLink()
@@ -291,48 +272,41 @@ const CheatSheet: React.FC<CheatSheetProps> = ({ isOpen, onOpenChange, isRoomy =
     const [host, setHost] = useState<HTMLDivElement | null>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
 
-    const roomySteps = isRoomy ? ROOMY.length : 0
+    const roomySteps = isRoomy ? ROOMY_WAYS.length : 0
     const countKey = SHEET.flatMap(getKinds).map(entry => counts[entry.partId] ?? 0).join(' ')
     const fit = useFit(bodyRef, roomySteps, roomySteps + getMostSqueeze(group.bands.length), `${group.id}|${level}|${countKey}`)
-    const layout = fit.step < roomySteps ? ROOMY[fit.step] : 'line'
-    const isMapOpen = layout === 'map' && isOpen
-
-    const toggle = (
-        <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onOpenChange(!isOpen)}
-            aria-label={isOpen ? 'Shut the cheat sheet' : 'Open the cheat sheet'}
-            aria-expanded={isOpen}
-            className={cn('h-7 w-7 flex-none', isMapOpen ? 'absolute right-2 top-1 z-10' : 'ml-auto')}
-        >
-            {isOpen ? <ChevronDownIcon /> : <ChevronUpIcon />}
-        </Button>
-    )
+    const way = fit.step < roomySteps ? ROOMY_WAYS[fit.step] : ONE_LINE
 
     return (
         <div ref={setHost} className="relative z-20 flex-none border-t border-slate-200 bg-white">
-            {isMapOpen ? toggle : (
-                <div role="tablist" aria-label="Cheat sheet" style={{ height: TABS_HEIGHT }} className="flex items-center gap-0.5 border-b border-slate-100 px-2 sm:gap-1">
-                    {SHEET.map(entry => (
-                        <Tab
-                            key={entry.id}
-                            group={entry}
-                            isActive={isOpen && entry.id === group.id}
-                            onShow={() => {
-                                setGroup(entry.id)
-                                onOpenChange(true)
-                            }}
-                        />
-                    ))}
-                    {toggle}
-                </div>
-            )}
+            <div role="tablist" aria-label="Cheat sheet" style={{ height: TABS_HEIGHT }} className="flex items-center gap-0.5 border-b border-slate-100 px-2 sm:gap-1">
+                {SHEET.map(entry => (
+                    <Tab
+                        key={entry.id}
+                        group={entry}
+                        isActive={isOpen && entry.id === group.id}
+                        onShow={() => {
+                            setGroup(entry.id)
+                            onOpenChange(true)
+                        }}
+                    />
+                ))}
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => onOpenChange(!isOpen)}
+                    aria-label={isOpen ? 'Shut the cheat sheet' : 'Open the cheat sheet'}
+                    aria-expanded={isOpen}
+                    className="ml-auto h-7 w-7 flex-none"
+                >
+                    {isOpen ? <ChevronDownIcon /> : <ChevronUpIcon />}
+                </Button>
+            </div>
             <div inert={!isOpen} className={cn('grid transition-[grid-template-rows] duration-300 ease-out', isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
                 <div className="min-h-0 overflow-hidden">
                     <RibbonBody
                         group={group}
-                        layout={layout}
+                        way={way}
                         squeeze={Math.max(0, fit.step - roomySteps)}
                         fitKey={`${level}|${countKey}|${fit.step}|${fit.width}|${fit.height}`}
                         bodyRef={bodyRef}
