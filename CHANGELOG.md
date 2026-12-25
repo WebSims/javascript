@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.196.1 (2026-12-25)
+
+Point at a reference and its ghost comes to life: it takes the full color of its object, and both glow softly, with no extra borders. The line between them goes past the variables, not over them.
+
+### Fixes
+
+- **stage:** light up a pointed reference and its object without frames (7c3e9539)
+
 ## 2.196.0 (2026-12-25)
 
 The paper stays when a program runs: the main scroll opens wider to make room for its memory, and every function call runs on a paper of its own.
