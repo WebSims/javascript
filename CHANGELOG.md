@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.193.2 (2026-12-25)
+
+When the program starts, its scroll turns into the running card. Code and memory stand right on that card, without boxes of their own.
+
+### Fixes
+
+- **stage:** turn the scroll into the running card, without frames inside (0a5a612d)
+
 ## 2.193.1 (2026-12-25)
 
 In code mode a part shows its name while you point at it, and nothing stays lit after. A click only brings the editor to its code.
