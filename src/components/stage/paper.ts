@@ -41,12 +41,12 @@ export const PAPERS: Record<PaperKind, PaperLook> = {
 // How far the rolls stand out over the sheet: at its sides, with their knobs, and above and under it.
 export const ROLL = { height: 16, side: 9, knob: 7 }
 
-// The paper of the main program lies behind the card that runs it, this much bigger on every side.
+// The scroll of the main program is this much bigger on every side than the card it turns into.
 export const MAIN_PAPER = { side: 12, end: 14 }
 
 export const SCROLL = {
-    // between the scrolls and the main program: the paper of the main program reaches into it
-    gap: 76,
+    // between the scrolls and the main program
+    gap: 52,
     between: 20,
     title: 34,
     padX: 16,

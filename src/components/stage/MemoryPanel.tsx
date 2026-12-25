@@ -68,8 +68,8 @@ const toSlots = (memory: MemoryCell[]) => {
     return memory.map(cell => ({ cell, slot: cell.kept === undefined ? slot++ : -1 }))
 }
 
-// The memory of one call: a panel on the call's card. When the call is over and a function can
-// still use its variables, the panel says so: it is memory that was kept.
+// The memory of one call: its variables, right on the call's card. When the call is over and a
+// function can still use them, a frame goes around them: it is memory that was kept.
 const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, width, rows = 1, style, ref }) => {
     const words = useStageWords()
     const headRef = useRef<HTMLHeadingElement>(null)
@@ -115,8 +115,8 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
             ref={ref}
             {...(kept !== undefined ? { 'data-kept-panel': kept } : {})}
             className={cn(
-                'pointer-events-auto absolute overflow-hidden rounded-xl border bg-white px-2.5 pb-2.5 transition-shadow duration-500',
-                isKept ? 'border-2 shadow-xl' : layer.status === 'waiting' ? 'border-slate-200 shadow-sm' : 'border-slate-300 shadow-xl',
+                'pointer-events-auto absolute overflow-hidden rounded-xl px-2.5 pb-2.5 transition-shadow duration-500',
+                isKept ? 'border-2 bg-white shadow-xl' : 'border border-transparent',
             )}
             style={isKept ? { ...style, borderColor: color, boxShadow: `0 0 0 4px ${color}33, 0 20px 25px -5px rgb(0 0 0 / 0.1)` } : style}
         >

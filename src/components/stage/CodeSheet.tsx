@@ -141,7 +141,6 @@ const getMark = (layer: Layer) => {
 // The code of one layer. Parts that have a value are replaced by that value, in place,
 // so the line reads like an equation being solved.
 const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, marks }) => {
-    const sheetRef = useRef<HTMLDivElement>(null)
     const bandRef = useRef<HTMLDivElement>(null)
     const linesRef = useRef<HTMLDivElement>(null)
     const motion = useStageMotion()
@@ -184,11 +183,6 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
         )
     })
 
-    // On its scroll the code stands on the paper itself: the card that runs a copy brings its own sheet.
-    useFilmParts(film => {
-        if (previous?.isScroll && !layer.isScroll) film.add(sheetRef.current, [{ backgroundColor: 'transparent' }, {}], { duration: TIMING.move, easing: 'ease-out' })
-    })
-
     // Code that the computer starts to pass over in this step fades. Code it passed over before stays faded.
     useFilmParts(film => {
         if (!previous || !linesRef.current) return
@@ -214,8 +208,7 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
 
     return (
         <div
-            ref={sheetRef}
-            className={cn('relative min-w-0 flex-1 overflow-hidden rounded-xl font-code font-medium text-slate-800', !layer.isScroll && 'bg-slate-50')}
+            className='relative min-w-0 flex-1 overflow-hidden font-code font-medium text-slate-800'
             style={{ height: getCodeHeight(countLines(code, layer.codeRange), metrics), fontSize: metrics.font, lineHeight: `${metrics.line}px` }}
         >
             <div

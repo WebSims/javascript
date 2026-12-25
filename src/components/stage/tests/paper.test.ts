@@ -43,6 +43,7 @@ describe('where the scrolls stand', () => {
         const main = canvas.places.get(0)?.card
         if (!room || !main) throw new Error('nothing laid out')
         expect(room.x + room.width).toBeLessThan(main.x)
+        expect(room.y).toBe(main.y)
         for (const [id, place] of canvas.places) if (id !== 0) expect(place.box.y).toBeGreaterThan(room.y + room.height)
         // no step needs more room than was made
         for (let index = 0; index < views.length; index++) {

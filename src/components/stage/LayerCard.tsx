@@ -187,6 +187,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
     const shellRef = useRef<HTMLDivElement>(null)
     const glowRef = useRef<HTMLDivElement>(null)
     const headerRef = useRef<HTMLElement>(null)
+    const paperRef = useRef<HTMLDivElement>(null)
     const memoryRef = useRef<HTMLDivElement>(null)
 
     // Memory that a function can still use does not step back with its card: it stays alive.
@@ -259,12 +260,14 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
         if (stepsBack && !isKept) film.add(shellRef.current, OVER_FRAMES, { duration: TIMING.move, easing: 'ease-out' })
     })
 
-    // The main program starts to run: over its scroll, the card that runs a copy of it comes up.
+    // The main program starts to run: its scroll turns into the running card, in the same place.
+    const startsToRun = !!previous?.isScroll && !layer.isScroll
     useFilmParts(film => {
-        if (!previous?.isScroll || layer.isScroll) return
+        if (!startsToRun) return
         const timing = { duration: TIMING.move, easing: 'ease-out' }
         film.add(sectionRef.current, [{ backgroundColor: 'rgba(255, 255, 255, 0)', borderColor: 'transparent', boxShadow: 'none' }, {}], timing)
         film.add(headerRef.current, [{ backgroundColor: 'transparent', color: PAPERS.main.ink }, {}], timing)
+        film.add(paperRef.current, [{ opacity: 1 }, { opacity: 0 }], timing)
     })
 
     // The body steps back when the call is over, rests when it pauses and comes forward again
@@ -321,9 +324,9 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             )}
 
             <div className='relative'>
-                {/* The main program is the script in the middle of the canvas: its scroll stays under the card that runs it. */}
-                {layer.depth === 0 && (
-                    <div className='absolute' style={{ left: -MAIN_PAPER.side, right: -MAIN_PAPER.side, top: -MAIN_PAPER.end, bottom: -MAIN_PAPER.end }}>
+                {/* Until it runs, the main program is a scroll in the middle of the canvas. */}
+                {(layer.isScroll || startsToRun) && (
+                    <div ref={paperRef} className={cn('absolute', startsToRun && 'opacity-0')} style={{ left: -MAIN_PAPER.side, right: -MAIN_PAPER.side, top: -MAIN_PAPER.end, bottom: -MAIN_PAPER.end }}>
                         <Paper kind='main' />
                     </div>
                 )}
