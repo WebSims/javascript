@@ -8,6 +8,11 @@ export type Level = 'beginner' | 'advanced'
 
 export const LEVELS: readonly Level[] = ['beginner', 'advanced']
 
+// The same thing in the words of each level.
+export type Words = Record<Level, string>
+
+export const say = (beginner: string, advanced: string = beginner): Words => ({ beginner, advanced })
+
 const SETTING = 'websims:level'
 const FIRST: Level = 'beginner'
 

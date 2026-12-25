@@ -1,7 +1,9 @@
 import * as ESTree from 'estree'
+import { say, type Words } from '@/lib/level'
 
-// What each part of the code is, in plain words for someone who has never coded,
-// and which cheat sheet entry explains it.
+// What each part of the code is, in the words of each level, and which cheat sheet entry
+// explains it. A part never has the name of the part right around it, unless both are the same
+// kind of code, like a call inside a call.
 
 // What a name does where it stands. The node that holds the name decides it.
 export type Role =
@@ -16,21 +18,21 @@ export type Role =
     | 'method-name'
 
 export type Kind = {
-    label: string
+    label: Words
     cheatSheetId?: string
 }
 
 const NAME_KINDS: Record<Role, Kind> = {
-    read: { label: 'Read a variable', cheatSheetId: 'exp-read-var' },
-    callee: { label: 'The function to call', cheatSheetId: 'exp-read-var' },
+    read: { label: say('Read a variable', 'Variable reference'), cheatSheetId: 'exp-read-var' },
+    callee: { label: say('The function to call', 'Callee'), cheatSheetId: 'exp-read-var' },
     // the change around it says which kind of change it is
-    write: { label: 'Change a variable', cheatSheetId: 'exp-write' },
-    declaration: { label: 'Name of a new variable', cheatSheetId: 'st-dec-var' },
-    parameter: { label: 'Input of the function', cheatSheetId: 'st-dec-func' },
-    'function-name': { label: 'Name of the function', cheatSheetId: 'st-dec-func' },
-    'class-name': { label: 'Name of the class', cheatSheetId: 'st-dec-class' },
-    'property-key': { label: 'Name of a property', cheatSheetId: 'exp-read-static' },
-    'method-name': { label: 'Name of a method' },
+    write: { label: say('The variable to change', 'Assignment target'), cheatSheetId: 'exp-write' },
+    declaration: { label: say('Name of a new variable', 'Variable name'), cheatSheetId: 'st-dec-var' },
+    parameter: { label: say('Input of the function', 'Parameter'), cheatSheetId: 'st-dec-func' },
+    'function-name': { label: say('Name of the function', 'Function name'), cheatSheetId: 'st-dec-func' },
+    'class-name': { label: say('Name of the class', 'Class name'), cheatSheetId: 'st-dec-class' },
+    'property-key': { label: say('Name of a property', 'Property key'), cheatSheetId: 'exp-read-static' },
+    'method-name': { label: say('Name of a method', 'Method name') },
 }
 
 const COMPARISONS = ['<', '<=', '>', '>=', '==', '===', '!=', '!==']
@@ -41,11 +43,11 @@ const CALLS = ['CallExpression', 'NewExpression', 'AwaitExpression', 'YieldExpre
 // What an expression that stands alone is there for: a call, a change, or nothing.
 const getLoneKind = (expression: ESTree.Expression): Kind => {
     if (expression.type === 'ChainExpression') return getLoneKind(expression.expression as ESTree.Expression)
-    if (CALLS.includes(expression.type)) return { label: 'Do this', cheatSheetId: 'st-exp-call' }
+    if (CALLS.includes(expression.type)) return { label: say('Do this', 'Expression statement'), cheatSheetId: 'st-exp-call' }
     const isWrite = expression.type === 'AssignmentExpression' || expression.type === 'UpdateExpression'
         || (expression.type === 'UnaryExpression' && expression.operator === 'delete')
-    if (isWrite) return { label: 'Do this', cheatSheetId: 'st-exp-write' }
-    return { label: 'Work this out (the answer is not kept)', cheatSheetId: 'st-exp-useless' }
+    if (isWrite) return { label: say('Do this', 'Expression statement'), cheatSheetId: 'st-exp-write' }
+    return { label: say('Work this out (the answer is not kept)', 'Expression statement (value dropped)'), cheatSheetId: 'st-exp-useless' }
 }
 
 // Whether the code itself shows that a value is text. A name could hold anything.
@@ -55,153 +57,158 @@ const isText = (node: ESTree.Node): boolean =>
     || (node.type === 'BinaryExpression' && node.operator === '+' && (isText(node.left) || isText(node.right)))
 
 const getLiteralKind = (node: ESTree.Literal): Kind => {
-    if (node.value === null) return { label: 'Nothing, on purpose (null)', cheatSheetId: 'data-value-null' }
-    if (typeof node.value === 'boolean') return { label: 'True or false', cheatSheetId: 'data-value-boolean' }
-    if (typeof node.value === 'number' || typeof node.value === 'bigint') return { label: 'Number', cheatSheetId: 'data-value-number' }
-    if (typeof node.value === 'string') return { label: 'Text', cheatSheetId: 'data-value-string' }
-    return { label: 'Pattern' }
+    if (node.value === null) return { label: say('Nothing, on purpose (null)', 'null'), cheatSheetId: 'data-value-null' }
+    if (typeof node.value === 'boolean') return { label: say('True or false', 'Boolean'), cheatSheetId: 'data-value-boolean' }
+    if (typeof node.value === 'number' || typeof node.value === 'bigint') return { label: say('Number'), cheatSheetId: 'data-value-number' }
+    if (typeof node.value === 'string') return { label: say('Text', 'String'), cheatSheetId: 'data-value-string' }
+    return { label: say('Pattern', 'Regular expression') }
 }
 
 const getBinaryKind = (node: ESTree.BinaryExpression): Kind => {
-    if (COMPARISONS.includes(node.operator)) return { label: 'Comparison', cheatSheetId: 'exp-logic-compare' }
-    if (node.operator === 'in') return { label: 'Operation', cheatSheetId: 'exp-oop-in' }
-    if (node.operator === 'instanceof') return { label: 'Operation', cheatSheetId: 'exp-oop-instanceof' }
-    if (isText(node)) return { label: 'Join text', cheatSheetId: 'exp-num-join' }
-    return { label: MATH.includes(node.operator) ? 'Math' : 'Operation', cheatSheetId: 'exp-num-math' }
+    if (COMPARISONS.includes(node.operator)) return { label: say('Comparison'), cheatSheetId: 'exp-logic-compare' }
+    if (node.operator === 'in') return { label: say('Operation', 'in operator'), cheatSheetId: 'exp-oop-in' }
+    if (node.operator === 'instanceof') return { label: say('Operation', 'instanceof operator'), cheatSheetId: 'exp-oop-instanceof' }
+    if (isText(node)) return { label: say('Join text', 'Concatenation'), cheatSheetId: 'exp-num-join' }
+    return { label: MATH.includes(node.operator) ? say('Math', 'Arithmetic') : say('Operation', 'Bitwise operation'), cheatSheetId: 'exp-num-math' }
 }
 
 const UNARY_KINDS: Record<string, Kind> = {
-    '!': { label: 'Not', cheatSheetId: 'exp-logic-not' },
-    '-': { label: 'Negative', cheatSheetId: 'exp-num-negate' },
-    '+': { label: 'Turn into a number', cheatSheetId: 'exp-num-plus' },
-    '~': { label: 'Operation', cheatSheetId: 'exp-num-math' },
-    typeof: { label: 'Type of', cheatSheetId: 'exp-oop-typeof' },
-    delete: { label: 'Delete a property', cheatSheetId: 'exp-oop-delete' },
+    '!': { label: say('Not', 'Logical NOT'), cheatSheetId: 'exp-logic-not' },
+    '-': { label: say('Negative', 'Negation'), cheatSheetId: 'exp-num-negate' },
+    '+': { label: say('Turn into a number', 'Conversion to number'), cheatSheetId: 'exp-num-plus' },
+    '~': { label: say('Operation', 'Bitwise NOT'), cheatSheetId: 'exp-num-math' },
+    typeof: { label: say('Type of', 'typeof operator'), cheatSheetId: 'exp-oop-typeof' },
+    delete: { label: say('Delete a property', 'delete operator'), cheatSheetId: 'exp-oop-delete' },
 }
 
 export const getKind = (node: ESTree.Node, role?: Role): Kind => {
     switch (node.type) {
         case 'Identifier':
-            if (node.name === 'undefined') return { label: 'No value yet (undefined)', cheatSheetId: 'data-value-undefined' }
+            if (node.name === 'undefined') return { label: say('No value yet (undefined)', 'undefined'), cheatSheetId: 'data-value-undefined' }
             return NAME_KINDS[role ?? 'read']
         case 'PrivateIdentifier':
             return NAME_KINDS[role ?? 'property-key']
         case 'Literal':
             return getLiteralKind(node)
         case 'TemplateLiteral':
-            return { label: 'Text with values in it', cheatSheetId: 'data-value-string' }
+            return { label: say('Text with values in it', 'Template literal'), cheatSheetId: 'data-value-string' }
         case 'TemplateElement':
-            return { label: 'Text', cheatSheetId: 'data-value-string' }
+            return { label: say('Text', 'String'), cheatSheetId: 'data-value-string' }
         case 'ArrayExpression':
-            return { label: 'New array (a list)', cheatSheetId: 'exp-new-array' }
+            return { label: say('New array (a list)', 'Array literal'), cheatSheetId: 'exp-new-array' }
         case 'ObjectExpression':
-            return { label: 'New object', cheatSheetId: 'exp-new-object' }
+            return { label: say('New object', 'Object literal'), cheatSheetId: 'exp-new-object' }
         case 'Property':
-            return { label: 'Property', cheatSheetId: 'exp-new-object' }
+            return { label: say('Property'), cheatSheetId: 'exp-new-object' }
         case 'FunctionExpression':
-            return { label: 'New function', cheatSheetId: 'exp-new-func-classic' }
+            return { label: say('New function', 'Function expression'), cheatSheetId: 'exp-new-func-classic' }
         case 'ArrowFunctionExpression':
-            return { label: 'New arrow function', cheatSheetId: 'exp-new-func-arrow' }
+            return { label: say('New arrow function', 'Arrow function'), cheatSheetId: 'exp-new-func-arrow' }
         case 'BinaryExpression':
             return getBinaryKind(node)
         case 'LogicalExpression':
-            return { label: node.operator === '&&' ? 'And' : node.operator === '||' ? 'Or' : 'Fallback value', cheatSheetId: 'exp-logic-andor' }
+            return { label: node.operator === '&&' ? say('And', 'Logical AND') : node.operator === '||' ? say('Or', 'Logical OR') : say('Fallback value', 'Nullish coalescing'), cheatSheetId: 'exp-logic-andor' }
         case 'UnaryExpression':
-            return UNARY_KINDS[node.operator] ?? { label: 'Operation' }
+            return UNARY_KINDS[node.operator] ?? { label: say('Operation', `${node.operator} operator`) }
         case 'UpdateExpression':
-            return { label: node.operator === '++' ? 'Add one' : 'Take away one', cheatSheetId: 'exp-write-update' }
+            return { label: node.operator === '++' ? say('Add one', 'Increment') : say('Take away one', 'Decrement'), cheatSheetId: 'exp-write-update' }
         case 'AssignmentExpression':
             return {
-                label: node.left.type === 'MemberExpression' ? 'Change a property' : 'Change a variable',
+                label: node.left.type === 'MemberExpression' ? say('Change a property', 'Property assignment') : say('Change a variable', 'Assignment'),
                 cheatSheetId: node.operator === '=' ? 'exp-write-assign' : 'exp-write-short',
             }
         case 'ConditionalExpression':
-            return { label: 'Pick one of two values', cheatSheetId: 'exp-logic-pick' }
+            return { label: say('Pick one of two values', 'Conditional (ternary)'), cheatSheetId: 'exp-logic-pick' }
         case 'CallExpression':
             return {
-                label: 'Function call',
+                label: say('Function call', 'Call expression'),
                 cheatSheetId: ['FunctionExpression', 'ArrowFunctionExpression'].includes(node.callee.type) ? 'exp-call-iife' : 'exp-call-func',
             }
         case 'NewExpression':
-            return { label: 'Make a new object (new)', cheatSheetId: 'exp-new-constructed' }
+            return { label: say('Make a new object (new)', 'Constructor call (new)'), cheatSheetId: 'exp-new-constructed' }
         case 'MemberExpression':
             return node.computed
-                ? { label: 'Read an item by position or name', cheatSheetId: 'exp-read-dynamic' }
-                : { label: 'Read a property', cheatSheetId: 'exp-read-static' }
+                ? { label: say('Read an item by position or name', 'Property access, computed key'), cheatSheetId: 'exp-read-dynamic' }
+                : { label: say('Read a property', 'Property access'), cheatSheetId: 'exp-read-static' }
         case 'ChainExpression':
-            return { ...getKind(node.expression), label: 'Read if it exists (?.)' }
+            return { ...getKind(node.expression), label: say('Read if it exists (?.)', 'Optional chaining (?.)') }
         case 'SequenceExpression':
-            return { label: 'Several values in a row' }
+            return { label: say('Several values in a row', 'Comma expression') }
         case 'SpreadElement':
-            return { label: 'Spread the items (...)', cheatSheetId: 'exp-oop-spread' }
+            return { label: say('Spread the items (...)', 'Spread (...)'), cheatSheetId: 'exp-oop-spread' }
         case 'AwaitExpression':
-            return { label: 'Wait for a promise (await)' }
+            return { label: say('Wait for a promise (await)', 'await expression') }
         case 'YieldExpression':
-            return { label: node.delegate ? 'Hand over every item of another one (yield*)' : 'Pause and hand over a value (yield)' }
+            return { label: node.delegate ? say('Hand over every item of another one (yield*)', 'yield* expression') : say('Pause and hand over a value (yield)', 'yield expression') }
         case 'ThisExpression':
-            return { label: 'The object this runs for (this)', cheatSheetId: 'exp-read-var' }
+            return { label: say('The object this runs for (this)', 'this'), cheatSheetId: 'exp-read-var' }
         case 'AssignmentPattern':
-            return { label: 'Input with a default value', cheatSheetId: 'st-dec-func' }
+            return { label: say('Input with a default value', 'Default value'), cheatSheetId: 'st-dec-func' }
 
         case 'Program':
-            return { label: 'The program' }
+            return { label: say('The program', 'Program') }
         case 'ExpressionStatement':
             return getLoneKind(node.expression)
         case 'VariableDeclaration':
-        case 'VariableDeclarator': {
-            const hasValue = node.type === 'VariableDeclaration' ? node.declarations.some(declaration => declaration.init) : Boolean(node.init)
-            return hasValue
-                ? { label: 'Make a variable and put a value in it', cheatSheetId: 'st-dec-assign' }
-                : { label: 'Make a variable', cheatSheetId: 'st-dec-var' }
-        }
+            return node.declarations.some(declaration => declaration.init)
+                ? { label: say('Make a variable and put a value in it', `${node.kind} declaration`), cheatSheetId: 'st-dec-assign' }
+                : { label: say('Make a variable', `${node.kind} declaration`), cheatSheetId: 'st-dec-var' }
+        case 'VariableDeclarator':
+            if (!node.init) return { label: say('The new variable', 'Binding'), cheatSheetId: 'st-dec-var' }
+            return {
+                label: node.id.type === 'Identifier'
+                    ? say('The name and its first value', 'Name and initializer')
+                    : say('The names and their first values', 'Names and initializer'),
+                cheatSheetId: 'st-dec-assign',
+            }
         case 'FunctionDeclaration':
-            return { label: node.generator ? 'Make a generator function (function*)' : node.async ? 'Make an async function' : 'Make a function', cheatSheetId: 'st-dec-func' }
+            return { label: node.generator ? say('Make a generator function (function*)', 'Generator declaration') : node.async ? say('Make an async function', 'Async function declaration') : say('Make a function', 'Function declaration'), cheatSheetId: 'st-dec-func' }
         case 'ReturnStatement':
-            return { label: 'Give back an answer (return)', cheatSheetId: node.argument ? 'st-end-value' : 'st-end-empty' }
+            return { label: say('Give back an answer (return)', 'return statement'), cheatSheetId: node.argument ? 'st-end-value' : 'st-end-empty' }
         case 'IfStatement':
             return node.alternate
-                ? { label: 'If … else', cheatSheetId: 'st-cond-else' }
-                : { label: 'If', cheatSheetId: 'st-cond-if' }
+                ? { label: say('If … else', 'if … else statement'), cheatSheetId: 'st-cond-else' }
+                : { label: say('If', 'if statement'), cheatSheetId: 'st-cond-if' }
         case 'BlockStatement':
-            return { label: 'Block of code { }' }
+            return { label: say('Block of code { }', 'Block statement { }') }
         case 'ForStatement':
-            return { label: 'Loop (for)', cheatSheetId: 'st-loop-for' }
+            return { label: say('Loop (for)', 'for statement'), cheatSheetId: 'st-loop-for' }
         case 'ForInStatement':
-            return { label: 'Loop over names (for … in)', cheatSheetId: 'st-loop-in' }
+            return { label: say('Loop over names (for … in)', 'for … in statement'), cheatSheetId: 'st-loop-in' }
         case 'ForOfStatement':
-            return { label: 'Loop over items (for … of)', cheatSheetId: 'st-loop-of' }
+            return { label: say('Loop over items (for … of)', 'for … of statement'), cheatSheetId: 'st-loop-of' }
         case 'WhileStatement':
-            return { label: 'Loop (while)', cheatSheetId: 'st-loop-while' }
+            return { label: say('Loop (while)', 'while statement'), cheatSheetId: 'st-loop-while' }
         case 'DoWhileStatement':
-            return { label: 'Loop (do … while)', cheatSheetId: 'st-loop-do' }
+            return { label: say('Loop (do … while)', 'do … while statement'), cheatSheetId: 'st-loop-do' }
         case 'BreakStatement':
-            return { label: 'Leave the loop (break)', cheatSheetId: 'st-loop-break' }
+            return { label: say('Leave the loop (break)', 'break statement'), cheatSheetId: 'st-loop-break' }
         case 'ContinueStatement':
-            return { label: 'Go to the next round (continue)', cheatSheetId: 'st-loop-continue' }
+            return { label: say('Go to the next round (continue)', 'continue statement'), cheatSheetId: 'st-loop-continue' }
         case 'ThrowStatement':
-            return { label: 'Throw an error', cheatSheetId: 'st-end-throw' }
+            return { label: say('Throw an error', 'throw statement'), cheatSheetId: 'st-end-throw' }
         case 'TryStatement':
             return node.finalizer
-                ? { label: 'Try … catch … finally', cheatSheetId: 'st-error-finally' }
-                : { label: 'Try … catch', cheatSheetId: 'st-error-catch' }
+                ? { label: say('Try … catch … finally', 'try … catch … finally statement'), cheatSheetId: 'st-error-finally' }
+                : { label: say('Try … catch', 'try … catch statement'), cheatSheetId: 'st-error-catch' }
         case 'CatchClause':
-            return { label: 'If an error happens (catch)', cheatSheetId: 'st-error-catch' }
+            return { label: say('If an error happens (catch)', 'catch clause'), cheatSheetId: 'st-error-catch' }
         case 'SwitchStatement':
-            return { label: 'Switch', cheatSheetId: 'st-cond-switch' }
+            return { label: say('Switch', 'switch statement'), cheatSheetId: 'st-cond-switch' }
         case 'SwitchCase':
-            return { label: 'Case', cheatSheetId: 'st-cond-switch' }
+            return { label: say('Case', 'case clause'), cheatSheetId: 'st-cond-switch' }
         case 'ClassDeclaration':
         case 'ClassExpression':
-            return { label: 'Make a class', cheatSheetId: 'st-dec-class' }
+            return { label: say('Make a class', node.type === 'ClassExpression' ? 'Class expression' : 'Class declaration'), cheatSheetId: 'st-dec-class' }
         case 'ClassBody':
-            return { label: 'Inside the class' }
+            return { label: say('Inside the class', 'Class body') }
         case 'MethodDefinition':
-            return { label: node.kind === 'constructor' ? 'Constructor' : 'Method' }
+            return { label: node.kind === 'constructor' ? say('Constructor') : say('Method') }
         case 'PropertyDefinition':
-            return { label: 'Class property' }
+            return { label: say('Class property', 'Class field') }
         case 'EmptyStatement':
-            return { label: 'Empty statement', cheatSheetId: 'st-exp-useless' }
+            return { label: say('Empty statement'), cheatSheetId: 'st-exp-useless' }
         default:
-            return { label: node.type }
+            return { label: say(node.type) }
     }
 }
