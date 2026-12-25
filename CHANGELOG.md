@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.183.0 (2026-12-25)
+
+The main program and every function are paper scrolls on the canvas, each function has a wax seal of its own, and what nothing links to fades away.
+
+### New
+
+- **stage:** show functions and the main program as scrolls (8ce9aaeb)
+- **stage:** fade out scrolls and objects that nothing links to (fc0b3e62)
+
 ## 2.182.0 (2026-12-25)
 
 Every variable is now a low cardboard box with its name taped to the front. A plain value lies inside as a solid block, a link to an object or a function as a tag on a string. A `const` is a steel box whose glass lid slides shut over its value.
