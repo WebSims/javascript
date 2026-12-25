@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.190.0 (2026-12-25)
+
+What a program prints comes out of a small printer on a strip of paper, line by line. The paper no longer covers the code; point at it to see all of it.
+
+### New
+
+- **stage:** print on a strip of paper that never covers the code (7aa21a6c)
+
 ## 2.189.0 (2026-12-25)
 
 The knob follows how fast your hand goes: slowly, you move back and forth inside one step, also in a long program; quickly, you cross the whole run.
