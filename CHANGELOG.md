@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.197.1 (2026-12-25)
+
+The line of a call runs in one piece from the call to its card, over the rod of the scroll it leaves.
+
+### Fixes
+
+- **stage:** draw the line of a call in one piece over the rod of a scroll (dca81d22)
+
 ## 2.197.0 (2026-12-25)
 
 The cheat sheet shows Data, Values and Steps at once, with thin lines between its areas, like the printed sheet.
