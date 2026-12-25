@@ -14,6 +14,19 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.192.0 (2026-12-25)
+
+Every object is now a character with its own shape, vivid color and eyes, and whatever links to it holds its pale ghost. Lines show only while you point: at a link for the line to its object, at a deep property for the whole way there. Runs with more objects get richer shapes and accessories. Object properties and array items are the same low, open cardboard boxes as variables. The OBJECTS heading and the browser's own tooltips are gone.
+
+### New
+
+- **stage:** draw object properties and array items as cardboard boxes (13e5ea24)
+- **stage:** draw objects as characters, links as their ghosts and lines on hover (64b0aa28)
+
+### Fixes
+
+- **ui:** remove native tooltips (a55795f0)
+
 ## 2.191.0 (2026-12-25)
 
 Less text around the code: the help line on the canvas, the heading over the function scrolls and the note that code is kept are gone.
