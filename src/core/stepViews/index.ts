@@ -183,6 +183,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             const block = blocks.get(scope.id)
             if (block) cell.block = block
             if (variable.declarationType === 'const') cell.locked = true
+            if (cell.changed && step.memoryChange.type !== 'write_variable') cell.isMade = true
             if (cell.changed && cell.type !== 'empty') {
                 // what it held until this step
                 const before = steps[step.index - 1]
@@ -288,6 +289,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             line: frame.root ? renderWithSubs(code, getRootRange(code, frame.root), frame.subs.values()) : '',
             lineRange: frame.root ? getRootRange(code, frame.root) : null,
             memory,
+            ...(groups[depth] ? { hasScope: true as const } : null),
             status: frame.status,
             waitingFor: frame.waitingFor,
             result: frame.resultShown,
@@ -470,14 +472,15 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             for (const name of names) {
                 const { value, declarationType } = scope.variables[name]
                 // the lock of a const stands beside its name
-                let held = declarationType === 'const' ? 2 : 0
+                const named = name.length + (declarationType === 'const' ? 2 : 0)
+                let held = 0
                 if (!isTdz(value)) {
                     const type = getValueType(value, heap)
                     types.add(type)
                     // A text is shown with its quotes, and a link as the word on it with its badge.
-                    held += value.type !== 'primitive' ? type.length + 2 : typeof value.value === 'string' ? value.value.length + 2 : formatValue(value, heap).length
+                    held = value.type !== 'primitive' ? type.length + 2 : typeof value.value === 'string' ? value.value.length + 2 : formatValue(value, heap).length
                 }
-                if (name.length + held > widestCell) widestCell = name.length + held
+                widestCell = Math.max(widestCell, named, held)
             }
         }
         return count

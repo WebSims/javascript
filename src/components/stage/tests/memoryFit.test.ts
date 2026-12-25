@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryCell, Shown } from '@/core/stepViews'
 import { MEMORY } from '@/components/stage/geometry'
-import { NARROW_WAS_ROOM, fitCell, fitWas, getCaption, getMemoryWidth, getWasRoom, layNarrowCells, layWideCells } from '@/components/stage/memoryFit'
+import { NARROW_WAS_ROOM, fitCell, fitWas, getCaption, getMemoryWidth, getWasRoom, isReference, layNarrowCells, layWideCells, markNames } from '@/components/stage/memoryFit'
 
 const cell = (name: string, value: string, more: Partial<MemoryCell> = {}): MemoryCell =>
     ({ name, value, type: value === '' ? 'empty' : 'number', changed: false, read: false, scope: 0, ...more })
@@ -27,15 +27,15 @@ describe('the old value beside a new one', () => {
         expect(fitWas({ text: 'undefined', type: 'undefined' }, 110)).toBe('undefined')
     })
 
-    it('has less room beside a long name or a long value', () => {
-        expect(getWasRoom(cell('i', '7'), MEMORY.width)).toBeGreaterThan(getWasRoom(cell('counter', '7'), MEMORY.width))
+    it('has less room beside a long value, but not under a long name', () => {
+        expect(getWasRoom(cell('i', '7'), MEMORY.width)).toBe(getWasRoom(cell('counter', '7'), MEMORY.width))
         expect(getWasRoom(cell('i', '7'), MEMORY.width)).toBeGreaterThan(getWasRoom(cell('i', '1234567'), MEMORY.width))
         expect(getWasRoom(cell('i', '7'), MEMORY.width)).toBeLessThan(MEMORY.width)
         expect(getWasRoom(cell('i', '7'), MEMORY.maxWidth)).toBeGreaterThan(getWasRoom(cell('i', '7'), MEMORY.width))
     })
 })
 
-describe('a name and a value in a row of memory beside the code', () => {
+describe('a name on a box and the value in it, beside the code', () => {
     const text = (value: string) => cell('x', value, { type: 'string' })
 
     it('are both whole when they fit, however long the name is', () => {
@@ -49,12 +49,13 @@ describe('a name and a value in a row of memory beside the code', () => {
         const plain = cell('temperatureNow', '12')
         const locked = cell('temperatureNow', '12', { locked: true })
         expect(fitCell(plain, plain, MEMORY.width).name).toBe('temperatureNow')
-        expect(fitCell(locked, locked, MEMORY.width).name.length).toBeLessThan('temperatureNow'.length)
-        expect(getWasRoom(cell('i', '7', { locked: true }), MEMORY.width)).toBeLessThan(getWasRoom(cell('i', '7'), MEMORY.width))
+        const long = { ...plain, name: 'temperatureNowHere' }
+        expect(fitCell({ ...long, locked: true }, long, MEMORY.width).name.length).toBeLessThan(fitCell(long, long, MEMORY.width).name.length)
+        expect(getWasRoom(locked, MEMORY.width)).toBe(getWasRoom(plain, MEMORY.width))
         expect(lay([cell('a', '1', { locked: true }), cell('b', '2', { locked: true })], 400)).toEqual(lay([cell('a', '1'), cell('b', '2')], 400))
     })
 
-    it('cut the value first, and the name only when that is not enough', () => {
+    it('are cut on their own when they are too long: neither takes room from the other', () => {
         const long = { ...text('"a long piece of text"'), name: 'message' }
         const cut = fitCell(long, long, MEMORY.width)
         expect(cut.name).toBe('message')
@@ -66,7 +67,7 @@ describe('a name and a value in a row of memory beside the code', () => {
         expect(fit.text.endsWith('…')).toBe(true)
     })
 
-    it('never cut a word like function: the name gives way', () => {
+    it('never cut a word like function', () => {
         const named = cell('calculateTheWholeTotal', 'function', { type: 'function', ref: 1 })
         const fit = fitCell(named, named, MEMORY.width)
         expect(fit.text).toBe('function')
@@ -79,16 +80,16 @@ describe('a name and a value in a row of memory beside the code', () => {
         expect(fitCell(temperature, temperature)).toEqual({ name: 'temperat…', text: '12' })
     })
 
-    it('make memory wider for a long name with its value, up to a limit', () => {
+    it('make memory wider for a long name or value, up to a limit', () => {
         expect(getMemoryWidth(2)).toBe(MEMORY.width)
-        expect(getMemoryWidth(16)).toBeGreaterThan(MEMORY.width)
-        expect(getMemoryWidth(16)).toBeLessThan(MEMORY.maxWidth)
+        expect(getMemoryWidth(9)).toBeGreaterThan(MEMORY.width)
+        expect(getMemoryWidth(9)).toBeLessThan(MEMORY.maxWidth)
         expect(getMemoryWidth(60)).toBe(MEMORY.maxWidth)
     })
 
     it('leave room for the old value beside the longest value', () => {
         const clothes = { ...text('"jacket"'), name: 'clothes', was: { text: '"t-shirt"', type: 'string' as const } }
-        const width = getMemoryWidth('clothes'.length + '"t-shirt"'.length)
+        const width = getMemoryWidth('"t-shirt"'.length)
         expect(fitWas(clothes.was, getWasRoom(clothes, width))).not.toBeNull()
     })
 })
@@ -137,7 +138,7 @@ describe('the variables that fit in the rows of a narrow screen', () => {
 
     it('fills each row as far as it goes when an even share does not fit', () => {
         const mixed = [cell('a', '1'), cell('b', '2'), cell('c', '3'), cell('longername', '"some text"', { type: 'string' })]
-        expect(lay(mixed, 260, 2)).toEqual([0, 3, 4])
+        expect(lay(mixed, 230, 2)).toEqual([0, 3, 4])
     })
 
     it('starts at the touched variable in two rows too', () => {
@@ -161,7 +162,7 @@ describe('the variables that fit in the rows of a narrow screen', () => {
         const alone = layNarrowCells([cell('score', '7', { changed: true, was })], 312)
         expect(alone.wasRooms).toEqual([NARROW_WAS_ROOM])
         const full = ['one', 'two', 'three'].map(name => cell(name, '1234567', { was }))
-        const { bounds, wasRooms } = layNarrowCells(full, 312, 2)
+        const { bounds, wasRooms } = layNarrowCells(full, 270, 2)
         expect(bounds).toEqual([0, 2, 3])
         expect(fitWas(was, wasRooms[0])).toBeNull()
         expect(fitWas(was, wasRooms[2])).toBe('5')
@@ -176,16 +177,15 @@ describe('the variables that fit in the rows of a narrow screen', () => {
     })
 })
 
-describe('the small words over the name of a variable', () => {
+describe('the words printed on the box of a variable', () => {
     it('name the part of the code the variable lives in', () => {
-        expect(getCaption(cell('i', '1', { block: 'for loop' }), false)).toBe('for loop')
-        expect(getCaption(cell('x', '1', { block: 'block' }), false)).toBe('{ } block')
-        expect(getCaption(cell('x', '1'), false)).toBeNull()
+        expect(getCaption(cell('i', '1', { block: 'for loop' }))).toBe('for loop')
+        expect(getCaption(cell('x', '1', { block: 'block' }))).toBe('{ } block')
+        expect(getCaption(cell('x', '1'))).toBeNull()
     })
 
-    it('say that a variable is hidden, in one word on a narrow screen', () => {
-        expect(getCaption(cell('i', '1', { hiddenBy: 'for loop' }), false)).toBe('hidden in the for loop')
-        expect(getCaption(cell('i', '1', { hiddenBy: 'for loop' }), true)).toBe('hidden')
+    it('say that a variable is hidden, in one word', () => {
+        expect(getCaption(cell('i', '1', { hiddenBy: 'for loop' }))).toBe('hidden')
     })
 
     it('take room in the row of a narrow screen', () => {
@@ -201,8 +201,8 @@ describe('the variable a line puts its value in', () => {
     const cells = (more: Record<string, Partial<MemoryCell>> = {}) => names.map(name => cell(name, '', more[name]))
 
     it('stays in view on a narrow screen, where the newest variables would push it out', () => {
-        expect(lay(cells(), 312, 2)[0]).toBeGreaterThan(0)
-        expect(lay(cells({ apples: { isTarget: true } }), 312, 2)[0]).toBe(0)
+        expect(lay(cells(), 260, 2)[0]).toBeGreaterThan(0)
+        expect(lay(cells({ apples: { isTarget: true } }), 260, 2)[0]).toBe(0)
     })
 
     it('changes nothing when it is in view anyway', () => {
@@ -223,5 +223,34 @@ describe('the variable a line puts its value in', () => {
         expect(layWideCells(many([{}, { read: true }]), 12)).toEqual([1, 13])
         expect(layWideCells(many([{ isTarget: true }, { read: true }]), 12)).toEqual([0, 12])
         expect(layWideCells(many().slice(0, 5), 12)).toEqual([0, 5])
+    })
+})
+
+describe('what a variable holds', () => {
+    it('is either a value of its own, or a link to something that lives elsewhere', () => {
+        expect((['object', 'array', 'promise', 'function'] as const).every(isReference)).toBe(true)
+        expect((['number', 'string', 'boolean', 'undefined', 'null', 'symbol'] as const).some(isReference)).toBe(false)
+    })
+})
+
+describe('the mark on the names a scope makes', () => {
+    const made = (name: string, more: Partial<MemoryCell> = {}) => cell(name, '', { changed: true, isMade: true, ...more })
+
+    it('is one mark over all the names, as wide as the longest needs', () => {
+        const [mark, ...others] = markNames([made('apples'), made('pears'), made('jam')], MEMORY.width)
+        expect(others).toEqual([])
+        expect(mark).toMatchObject({ from: 0, count: 3 })
+        expect(mark.width).toBe(markNames([made('apples')], MEMORY.width)[0].width)
+        expect(mark.width).toBeGreaterThan(markNames([made('jam')], MEMORY.width)[0].width)
+    })
+
+    it('stays on the box, however long the name is', () => {
+        const [mark] = markNames([made('aVeryLongNameIndeedForAVariable')], MEMORY.width)
+        expect(mark.width).toBeLessThan(MEMORY.width - 2 * 11)
+    })
+
+    it('leaves out the variables that were there already, and a value a line writes', () => {
+        expect(markNames([cell('total', '3'), made('i', { block: 'for loop' })], MEMORY.width)).toMatchObject([{ from: 1, count: 1 }])
+        expect(markNames([cell('total', '3', { changed: true })], MEMORY.width)).toEqual([])
     })
 })

@@ -1,17 +1,17 @@
-import { MemoryCell, Shown } from '@/core/stepViews'
+import { MemoryCell, Shown, ValueType } from '@/core/stepViews'
 import { MEMORY, clamp, fitValue, shorten } from '@/components/stage/geometry'
 
-// What fits in a row of memory. The stage needs to know before it draws: what does not fit is
+// What fits on the box of a variable: its name on the front, and its value inside. The stage needs to know before it draws: what does not fit is
 // left out, not cut off at the edge.
 
-// A name is cut after this many letters where room is short: in a row of a narrow screen and
-// on a tab. Beside the code a name has more room.
+// A name is cut after this many letters where room is short: on a narrow screen and on a tab.
+// Beside the code a name has more room.
 export const MAX_NAME_LENGTH = 9
-const WIDE_NAME_LENGTH = 14
-// Where a name and a value do not both fit, neither is cut to less than this.
+const WIDE_NAME_LENGTH = 20
+// However little room there is, a name is not cut to less than this.
 const MIN_NAME_LENGTH = 5
-const MIN_VALUE_LENGTH = 5
 const MAX_VALUE_LENGTH = 12
+const NARROW_VALUE_LENGTH = 11
 
 // what a variable holds, however it is named
 export type Held = Pick<MemoryCell, 'value' | 'type' | 'ref' | 'keeps'>
@@ -21,56 +21,76 @@ export const EMPTY: Held = { value: '', type: 'empty', ref: undefined }
 export const toShown = (cell: Held): Shown | null =>
     cell.type === 'empty' ? null : { text: cell.value, type: cell.type, ref: cell.ref, keeps: cell.keeps }
 
+// Whether a value is only a link to a thing that lives elsewhere: an object, an array, a promise
+// or a function. Every other value is in the box itself.
+export const isReference = (type: ValueType) => type === 'object' || type === 'array' || type === 'promise' || type === 'function'
+
 // A short value is drawn in bigger letters.
 export const isBig = (value: Shown, text: string) => text === value.text && text.length <= 5 && value.ref === undefined
 
-// How wide the parts of a variable's row are drawn, in pixels.
+// How wide the parts of a variable's box are drawn, in pixels.
 const PANEL_PAD = 11
-const ROW_PAD = 12
-const ROW_GAP = 8
-const EMPTY_WIDTH = 60
+// beside the label on the front, with the room in the label around the name
+const FRONT_PAD = 38
+// beside the value, inside the box
+const OPEN_PAD = 28
+const EMPTY_WIDTH = 44
 const CHAR = 8.4
+// the backpack of a kept variable, the lock of a const, and one letter of the printed words
 const KEPT_BADGE = 22
-const LOCK_BADGE = 17
-const BLOCK_BAR = 4
+const LOCK_BADGE = 20
+const PRINT_CHAR = 6.6
+const PRINT_GAP = 6
+// the hole and the string at the end of a tag, and the badge at its start
+const TAG_END = 13
+const TAG_BADGE = 18
+// the backpack on the tag of a function that keeps memory alive
+const TAG_KEPT = 19
 
-// how wide a value is drawn with this text: its token, and the badge of a link
+// how wide a value is drawn with this text: its block, or its tag
 const getTokenWidth = (value: Shown, text: string) =>
-    Math.max(36, text.length * (isBig(value, text) ? 10.8 : CHAR) + 22 + (value.ref !== undefined ? 18 : 0))
+    Math.max(36, text.length * (isBig(value, text) ? 10.8 : CHAR) + 22 + (isReference(value.type) ? TAG_BADGE + TAG_END : 0) + (value.keeps !== undefined ? TAG_KEPT : 0))
 
-type Named = Pick<MemoryCell, 'name' | 'kept' | 'block' | 'locked'>
+type Named = Pick<MemoryCell, 'name' | 'kept' | 'block' | 'locked' | 'hiddenBy'>
 
-// the room the signs beside a name take: the backpack of a kept variable, the lock of a const
-const getBadgeWidth = (cell: Named) => (cell.kept !== undefined ? KEPT_BADGE : 0) + (cell.locked ? LOCK_BADGE : 0)
+// The words printed on the front of a box: the part of the code the variable lives in, like
+// `for loop`, or that it is hidden for now.
+export const getCaption = (cell: Named) =>
+    cell.hiddenBy ? 'hidden' : cell.block === 'block' ? '{ } block' : cell.block ?? null
 
-// The name of a variable and the text of what it holds, cut so that both fit in its row.
-// `width` is how wide memory is beside the code. Without it the row is one of a narrow screen,
-// which is as wide as what it holds: there a long value gets less room beside a long name.
-export const fitCell = (cell: Named, held: Held, width?: number): { name: string, text: string } => {
-    const value = toShown(held)
-    // each sign takes the room of two letters of the name
-    const badge = (cell.kept !== undefined ? 2 : 0) + (cell.locked ? 2 : 0)
-    if (width === undefined) {
-        return { name: shorten(cell.name, MAX_NAME_LENGTH - badge), text: value ? fitValue(value, cell.name.length > 6 ? 7 : 11) : '' }
-    }
-    const room = width - 2 * PANEL_PAD - ROW_PAD - ROW_GAP - (cell.block ? BLOCK_BAR : 0) - getBadgeWidth(cell)
-    const cutName = (heldWidth: number) => shorten(cell.name, clamp(Math.floor((room - heldWidth) / CHAR), MIN_NAME_LENGTH, WIDE_NAME_LENGTH - badge))
-    if (!value) return { name: cutName(EMPTY_WIDTH), text: '' }
-    // The value gives way first, down to a few characters. Then the name does.
-    const whole = shorten(cell.name, WIDE_NAME_LENGTH - badge)
-    const link = value.ref !== undefined ? 18 : 0
-    const text = fitValue(value, clamp(Math.floor((room - whole.length * CHAR - 22 - link) / CHAR), MIN_VALUE_LENGTH, MAX_VALUE_LENGTH))
-    return { name: cutName(getTokenWidth(value, text)), text }
+// the room the front has to keep beside the label
+const getPrintWidth = (cell: Named) => {
+    const caption = getCaption(cell)
+    return (cell.kept !== undefined ? KEPT_BADGE : 0) + (cell.locked ? LOCK_BADGE : 0) + (caption ? caption.length * PRINT_CHAR + PRINT_GAP : 0)
 }
 
-// The room memory keeps beside the longest value for the value it held before: a short number
-// whole, or the start of a longer value.
-const WAS_ROOM = 64
+// The name of a variable and the text of what it holds, each cut to fit. The name is on the
+// front of the box and the value inside, so neither takes room from the other. `width` is how
+// wide memory is beside the code. Without it the box is one of a narrow screen, which is as wide
+// as what is on it and in it.
+export const fitCell = (cell: Named, held: Held, width?: number): { name: string, text: string } => {
+    const value = toShown(held)
+    if (width === undefined) {
+        // each sign takes the room of two letters of the name
+        const badge = (cell.kept !== undefined ? 2 : 0) + (cell.locked ? 2 : 0)
+        return { name: shorten(cell.name, MAX_NAME_LENGTH - badge), text: value ? fitValue(value, NARROW_VALUE_LENGTH) : '' }
+    }
+    const box = width - 2 * PANEL_PAD
+    const nameRoom = Math.floor((box - FRONT_PAD - getPrintWidth(cell)) / CHAR)
+    return {
+        name: shorten(cell.name, clamp(nameRoom, MIN_NAME_LENGTH, WIDE_NAME_LENGTH)),
+        text: value ? fitValue(value, MAX_VALUE_LENGTH) : '',
+    }
+}
 
-// How wide memory is beside the code, so that the longest name with its value can be read
-// whole. `widestCell` is how many characters the two have together.
+// The room memory keeps at each side of the longest value, for the value it held before: a
+// short number whole, or the start of a longer value.
+const WAS_ROOM = 58
+
+// How wide memory is beside the code, so that the longest name and the longest value can be
+// read whole. `widestCell` is how many characters the longer of the two has.
 export const getMemoryWidth = (widestCell: number) =>
-    clamp(Math.ceil(2 * PANEL_PAD + ROW_PAD + ROW_GAP + 22 + BLOCK_BAR + widestCell * CHAR + WAS_ROOM), MEMORY.width, MEMORY.maxWidth)
+    clamp(Math.ceil(2 * PANEL_PAD + OPEN_PAD + 22 + widestCell * CHAR + 2 * WAS_ROOM), MEMORY.width, MEMORY.maxWidth)
 
 // How wide an old value is drawn, in pixels: one character, the token around the text, the
 // badge of a link, and the arrow with the room around it.
@@ -90,26 +110,47 @@ export const fitWas = (value: Shown, room: number) => {
 const getWasWidth = (value: Shown, text: string) =>
     WAS.token + WAS.arrow + (value.ref !== undefined ? WAS.badge : 0) + text.length * WAS.char
 
-// The small words over a variable's name: the part of the code it lives in, like `for loop`,
-// or that it is hidden for now. On a narrow screen there is room for one word.
-export const getCaption = (cell: MemoryCell, isNarrow: boolean) => {
-    if (cell.hiddenBy) return isNarrow ? 'hidden' : `hidden in the ${cell.hiddenBy}`
-    if (cell.block) return cell.block === 'block' ? '{ } block' : cell.block
-    return null
-}
-
-const getNameWidth = (cell: MemoryCell, width?: number) => fitCell(cell, cell, width).name.length * CHAR + getBadgeWidth(cell)
-// on a narrow screen a row is as wide as the wider of the name and the words over it
-const getNarrowNameWidth = (cell: MemoryCell) => Math.max(getNameWidth(cell), (getCaption(cell, true)?.length ?? 0) * 6.6) + (cell.block ? BLOCK_BAR : 0)
 const getHeldWidth = (cell: MemoryCell, width?: number) => {
     const value = toShown(cell)
     return value ? getTokenWidth(value, fitCell(cell, cell, width).text) : EMPTY_WIDTH
 }
 
-// The room beside a variable's value for the value it held before, in a row of memory that is
-// `width` wide: its name is on the left, its value on the right.
+// The room beside a variable's value for the value it held before, in a memory that is `width`
+// wide: the value lies in the middle of its box, the old one at its left.
 export const getWasRoom = (cell: MemoryCell, width: number) =>
-    width - 2 * PANEL_PAD - ROW_PAD - (cell.block ? BLOCK_BAR : 0) - getNameWidth(cell, width) - getHeldWidth(cell, width) - 10
+    (width - 2 * PANEL_PAD - OPEN_PAD - getHeldWidth(cell, width)) / 2
+
+// on a narrow screen a box is as wide as its front or what it holds needs
+const getNarrowWidth = (cell: MemoryCell) =>
+    Math.max(FRONT_PAD + fitCell(cell, cell).name.length * CHAR + getPrintWidth(cell), OPEN_PAD + getHeldWidth(cell))
+
+// The names that a scope makes at once are marked together, beside the code: one mark over their
+// labels, from the first box to the last.
+export type NameMark = {
+    // the first row it covers, and how many
+    from: number
+    count: number
+    // how wide it is, from the left of the boxes
+    width: number
+}
+
+// what a mark covers beside the letters of the longest name: the label with its tapes
+const MARK_PAD = 32
+
+// The marks on these rows of memory, which is `width` wide. Rows that were there already part them.
+export const markNames = (cells: MemoryCell[], width: number): NameMark[] => {
+    const marks: NameMark[] = []
+    cells.forEach((cell, row) => {
+        if (!cell.changed || !cell.isMade) return
+        const own = MARK_PAD + fitCell(cell, cell, width).name.length * CHAR
+        const last = marks[marks.length - 1]
+        if (last && last.from + last.count === row) {
+            last.count++
+            last.width = Math.max(last.width, own)
+        } else marks.push({ from: row, count: 1, width: own })
+    })
+    return marks
+}
 
 const NARROW_GAP = 8
 // The most room an old value gets on a narrow screen.
@@ -149,7 +190,7 @@ export const layWideCells = (cells: MemoryCell[], maxRows: number): [number, num
 // panel is.
 export const layNarrowCells = (cells: MemoryCell[], width: number, rows = 1): NarrowRows => {
     const room = width - 2 * PANEL_PAD
-    const widths = cells.map(cell => ROW_PAD + getNarrowNameWidth(cell) + 8 + getHeldWidth(cell))
+    const widths = cells.map(getNarrowWidth)
     const getUsed = (from: number, end: number) => widths.slice(from, end).reduce((sum, item) => sum + item, 0) + Math.max(0, end - from - 1) * NARROW_GAP
     // how many fit in one row, from this one on: at least one
     const fill = (from: number, end = cells.length) => {

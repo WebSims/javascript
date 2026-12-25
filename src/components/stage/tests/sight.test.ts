@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createStepViews } from '@/core/stepViews'
+import { Layer, createStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
 import { getCameraAt, getOverview, layoutCanvas, seeCanvasFrom } from '@/components/stage/canvas'
 import { FAR_LOOK, SIGHT, getFlightPath, getSight, getViewRect, uniteSights } from '@/components/stage/sight'
-import { Camera, MAIN_ORIGIN, ORIGIN, Place, canDraw, getCardHeightAt, getCardWidth, getMemoryDrop, getMemoryRoom, getOriginAt, isNearOrigin, seeCameraFrom, seePlaceFrom } from '@/components/stage/geometry'
+import { Camera, MAIN_ORIGIN, ORIGIN, Place, canDraw, getCardHeightAt, getCardWidth, getMemoryDrop, getMemoryRoom, getOriginAt, isMemoryOpen, isNearOrigin, seeCameraFrom, seePlaceFrom } from '@/components/stage/geometry'
 
 const fibonacci = (n: number) => `function fib(n) {
   if (n <= 1) {
@@ -227,9 +227,15 @@ let result = down(30)
 describe('the main program in the middle of the screen', () => {
     const rootId = views.tree.rootId as number
     const card = canvas.places.get(rootId)?.card as Place
-    const firstWithMemory = Array.from({ length: last + 1 }, (_, index) => index).find(index => (views.at(index)?.layers[0].memory.length ?? 0) > 0) as number
+    const steps = runEngine(fibonacci(8))
+    const firstWithMemory = steps.findIndex(step => step.type === 'push_scope')
 
-    it('shows only the code in the middle until the main program holds a variable', () => {
+    it('opens memory with nothing in it when the main program gets its scope, one step before its variables', () => {
+        const mainAt = (index: number) => views.at(index)?.layers[0] as Layer
+        expect([firstWithMemory - 1, firstWithMemory, firstWithMemory + 1].map(index => [isMemoryOpen(mainAt(index)), mainAt(index).memory.length])).toEqual([[false, 0], [true, 0], [true, 2]])
+    })
+
+    it('shows only the code in the middle until the main program has a memory', () => {
         const camera = getCameraAt(canvas, firstWithMemory - 1, stage, margins)
         expect(firstWithMemory).toBeGreaterThan(0)
         expect(camera.x).toBeCloseTo(card.x + getCardWidth(canvas.metrics, false) / 2)
@@ -243,11 +249,11 @@ describe('the main program in the middle of the screen', () => {
         expect(open.zoom).toBe(shut.zoom)
     })
 
-    it('gives a main program that never holds a variable no room for memory', () => {
+    it('gives a main program that never holds a variable room for its empty memory', () => {
         const plain = layOut('1 + 2\n')
         const size = plain.canvas.sizes.get(plain.views.tree.rootId as number)
-        expect(size?.width).toBe(plain.canvas.metrics.cardWidth - getMemoryRoom(plain.canvas.metrics))
-        expect(canvas.sizes.get(rootId)?.width).toBe(canvas.metrics.cardWidth)
+        expect(size?.width).toBe(plain.canvas.metrics.cardWidth)
+        expect(isMemoryOpen(plain.views.at(plain.last)?.layers[0] as Layer)).toBe(true)
     })
 
     describe('on a narrow screen, where memory stands under the code', () => {
@@ -256,7 +262,7 @@ describe('the main program in the middle of the screen', () => {
         const place = narrow.places.get(rootId)?.card as Place
         const room = narrow.sizes.get(rootId)?.height as number
 
-        it('ends the card under its code until the main program holds a variable', () => {
+        it('ends the card under its code until the main program has a memory', () => {
             const shut = getCardHeightAt(room, 8, narrow.metrics, false)
             expect(room - shut).toBe(getMemoryDrop(true))
             expect(getCardHeightAt(room, 8, narrow.metrics, true)).toBe(room)
@@ -272,11 +278,11 @@ describe('the main program in the middle of the screen', () => {
             expect(open.zoom).toBe(shut.zoom)
         })
 
-        it('gives a main program that never holds a variable no room for memory', () => {
+        it('gives a main program that never holds a variable room for its empty memory', () => {
             const plain = createStepViews(runEngine('1 + 2\n'), '1 + 2\n')
             const laidOut = layoutCanvas(plain, '1 + 2\n', true)
             const size = laidOut.sizes.get(plain.tree.rootId as number)
-            expect(size?.height).toBe(getCardHeightAt(0, 1, laidOut.metrics, false))
+            expect(size?.height).toBe(getCardHeightAt(0, 1, laidOut.metrics, false) + getMemoryDrop(true))
         })
 
         it('keeps a wide card as tall as its room, with memory shut or open', () => {
@@ -288,7 +294,7 @@ describe('the main program in the middle of the screen', () => {
     it('brings the objects into view with the first of them', () => {
         const withObjects = layOut('1 + 2\n[1, 2].length\n')
         const { canvas: laidOut } = withObjects
-        const middle = (laidOut.places.get(withObjects.views.tree.rootId as number)?.card.x ?? 0) + getCardWidth(laidOut.metrics, false) / 2
+        const middle = (laidOut.places.get(withObjects.views.tree.rootId as number)?.card.x ?? 0) + laidOut.metrics.cardWidth / 2
         const firstWithObjects = Array.from({ length: withObjects.last + 1 }, (_, index) => index).find(index => (withObjects.views.at(index)?.objects.length ?? 0) > 0) as number
         expect(firstWithObjects).toBeGreaterThan(0)
         expect(getCameraAt(laidOut, firstWithObjects - 1, stage, margins).x).toBeCloseTo(middle)

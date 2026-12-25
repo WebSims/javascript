@@ -25,6 +25,9 @@ export type MemoryCell = {
     keeps?: number
     changed: boolean
     read: boolean
+    // Set, with `changed`, at the step that sets the variable up: a scope makes room for all its
+    // names at once. The stage marks those names together, not each variable with its value.
+    isMade?: true
     // Set while the line the card is on is the one that puts a value in this variable, like
     // `apples` for `let apples = 3` or `total = total + 1`: the box the line is about.
     isTarget?: true
@@ -79,6 +82,9 @@ export type Layer = {
     line: string
     lineRange: [number, number] | null
     memory: MemoryCell[]
+    // Set once the scope of the call is there, so it has a memory, with or without variables in
+    // it. The main program has a card one step before it has a memory.
+    hasScope?: true
     // The code the computer passes over for now: the side of an if, or of a `? :`, that its test
     // did not pick. It stays until that if is finished.
     skipped?: [number, number][]
@@ -264,8 +270,8 @@ export type StepViews = {
     // Every value a variable of a call was given up to the step `upTo`, oldest first: at most
     // the newest `limit` of them. `earlier` counts the ones before those.
     historyOf: (callId: number, name: string, upTo: number, limit?: number) => { changes: ValueChange[], earlier: number }
-    // The most characters the name of a variable and the text of its value ever have together:
-    // memory is made wide enough to show both. A link counts as the word on it.
+    // The most characters the name of a variable or the text of its value ever has: memory is
+    // made wide enough to show both whole. A link counts as the word on it.
     widestCell: number
     // the words of the sentences: 'beginner' or 'advanced'
     level: Level

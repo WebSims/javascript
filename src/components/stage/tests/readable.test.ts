@@ -54,7 +54,8 @@ describe('the camera on a short screen', () => {
     it('shows the bottom of the card, where memory is, once the line that runs is near it', () => {
         const all = getWindow(getCameraAt(canvas, stepOn('yours = spare'), stage, whole), whole)
         const seen = getWindow(getCameraAt(canvas, stepOn('yours = spare'), stage, readable), readable)
-        expect(seen.bottom).toBeCloseTo(all.bottom)
+        // all of the card, but for the empty room under it
+        expect(seen.bottom).toBeGreaterThan(all.bottom - 16)
         expect(seen.top).toBeGreaterThan(all.top)
     })
 
