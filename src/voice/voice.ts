@@ -5,7 +5,7 @@ import { packSamples, readSound, unpackSamples, writeSound } from '@/voice/store
 
 // The voice of the page: it reads the sentence of a step, or what the coach of a lesson says.
 //
-// The sentences of the lessons are recorded ahead: those are small sound files, heard at once.
+// A site can record sentences ahead, like those of its lessons: small sound files, heard at once.
 // Every other sentence (the steps of the viewer's own code) is made on the device by Kokoro, a
 // small speech model that runs in the browser with WebAssembly. That model is a big download,
 // so it comes only when a sentence needs it and the viewer has said yes.
@@ -201,7 +201,7 @@ const pump = () => {
     })
 }
 
-// The recorded sound of a sentence of the lessons.
+// The recorded sound of a sentence.
 const fetchRecorded = async (text: string): Promise<AudioBuffer | null> => {
     const synth = getContext()
     if (!synth) return null

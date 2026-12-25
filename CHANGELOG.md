@@ -14,13 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.184.1 (2026-12-25)
+## 2.185.0 (2026-12-25)
 
-In code mode a part shows its name while you point at it, and nothing stays lit after. A click only brings the editor to its code.
+The lessons have moved out to a repository of their own. The simulator keeps the playground and the examples.
 
-### Fixes
+### New
 
-- **code-mode:** remove click-to-keep, pointing shows a part (df4cb65e)
+- **lessons:** move the lessons out to their own repository (60324a7e)
 
 ## 2.184.0 (2026-12-25)
 

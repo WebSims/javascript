@@ -33,7 +33,7 @@
     <!--
       What the page shows until the app has downloaded: the header and a note that the page is
       on its way. It needs no file but this one, so it is there at once. The sizes are those of
-      the real header (layouts/components/Header.tsx) and of the loading views in App.tsx.
+      the real header (layouts/components/Header.tsx) and of the loading view in App.tsx.
     -->
     <style>
       body { margin: 0; }
@@ -42,7 +42,6 @@
       .shell-menu { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; }
       .shell-name { font-size: 16px; font-weight: 700; line-height: 24px; padding-bottom: 16px; }
       .shell-wait { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; text-align: center; color: #62748e; }
-      .shell-learn .shell-wait { background: #f1f5f9; }
       .shell-wait svg { animation: shell-spin 1s linear infinite; }
       @keyframes shell-spin { to { transform: rotate(360deg); } }
       @media (min-width: 1024px) {
@@ -56,7 +55,7 @@
   </head>
   <body>
     <div id="root">
-      <div class="shell" id="shell">
+      <div class="shell">
         <div class="shell-bar">
           <span class="shell-menu">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16" /><path d="M4 12h16" /><path d="M4 19h16" /></svg>
@@ -71,11 +70,8 @@
       </div>
     </div>
     <script>
-      // the same words as the loading views in App.tsx, so nothing moves when the app takes over
-      if (/^\/learn(\/|$)/.test(location.pathname)) {
-        document.getElementById('shell').classList.add('shell-learn')
-        document.getElementById('shell-text').textContent = 'Loading the lessons…'
-      } else if (/^\/(examples\/[^/]+\/?)?$/.test(location.pathname)) {
+      // the same words as the loading view in App.tsx, so nothing moves when the app takes over
+      if (/^\/(examples\/[^/]+\/?)?$/.test(location.pathname)) {
         document.getElementById('shell-text').textContent = 'Loading the playground…'
       }
     </script>

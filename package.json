@@ -1,7 +1,7 @@
 {
   "name": "javascript",
   "private": true,
-  "version": "2.184.1",
+  "version": "2.185.0",
   "type": "module",
   "description": "A JavaScript simulator that plays code one step at a time, for people who have never coded",
   "scripts": {
@@ -12,7 +12,6 @@
     "preview": "vite preview",
     "test": "vitest run",
     "version": "node scripts/changelog.mjs && git add CHANGELOG.md",
-    "voice": "node scripts/voice.mjs",
     "audit": "AUDIT=1 vitest run src/core/tests/audit"
   },
   "dependencies": {

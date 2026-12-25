@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router'
-import { GraduationCapIcon, SparklesIcon } from 'lucide-react'
+import { SparklesIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getExampleById, getExamplePath } from '@/configs/examples'
 import { FIRST_EXAMPLES } from '@/configs/starter'
@@ -11,26 +11,18 @@ type StartChoicesProps = {
     isRunning?: boolean
 }
 
-// Ways to get code into an empty editor without typing: the starter program, an easy example,
-// or the lessons.
+// Ways to get code into an empty editor without typing: the starter program or an easy
+// example.
 const StartChoices: React.FC<StartChoicesProps> = ({ isRunning = false }) => {
     const { loadStarter } = useStarter()
     const examples = FIRST_EXAMPLES.map(getExampleById).filter(example => example?.active)
 
     return (
         <div className='flex flex-col gap-3'>
-            <div className='flex flex-wrap gap-2'>
-                <Button size='sm' onClick={loadStarter}>
-                    <SparklesIcon aria-hidden='true' />
-                    Start with a small program
-                </Button>
-                <Button asChild size='sm' variant='outline'>
-                    <Link to='/learn'>
-                        <GraduationCapIcon aria-hidden='true' />
-                        Take the lessons
-                    </Link>
-                </Button>
-            </div>
+            <Button size='sm' onClick={loadStarter} className='self-start'>
+                <SparklesIcon aria-hidden='true' />
+                Start with a small program
+            </Button>
             <p className='flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500'>
                 Or open an example:
                 {examples.map(example => example && (
