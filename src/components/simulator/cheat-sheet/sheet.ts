@@ -60,7 +60,7 @@ export const SHEET: SheetGroup[] = [
                 ['number', say('Number'), '42  -1.5', say('A number, whole or with a point.', 'A 64-bit floating point number.'), '42'],
                 ['string', say('Text', 'String'), '"text"  `text`', say('Letters between quotes.', 'An immutable sequence of characters.'), '"hello"'],
                 ['undefined', say('No value yet', 'undefined'), 'undefined', say('What a variable holds before it gets a value.', 'The value of anything not assigned.'), 'undefined'],
-                ['null', say('Nothing, on purpose', 'null'), 'null', say('Someone chose to leave it empty.', 'An intentional absence of any object.'), 'null'],
+                ['null', say('Empty on purpose', 'null'), 'null', say('Someone chose to leave it empty.', 'An intentional absence of any object.'), 'null'],
             ]),
             band('data-ref', '{}', say('Bigger things', 'By reference'), [
                 ['function', say('Function'), '() => {}', say('Code kept as a value. A variable holds a link to it.', 'A callable object. Variables hold a reference to it.'), '(a) => a * 2', 'exp-new-func'],
@@ -77,7 +77,7 @@ export const SHEET: SheetGroup[] = [
                 ['object', say('Object'), '{age: 1} → "[object Object]"', say('An object does not show what is in it.', 'A plain object gives its default tag.')],
             ]),
             note('data-tonumber', '0', say('Turned into a number', 'To number'), [
-                ['numeric', say('Text with a number', 'Numeric string'), '"-44.5" → -44.5', say('Text that reads as a number becomes that number.', 'A numeric string parses to its number.')],
+                ['numeric', say('Number as text', 'Numeric string'), '"-44.5" → -44.5', say('Text that reads as a number becomes that number.', 'A numeric string parses to its number.')],
                 ['other', say('Other text', 'Other string'), '"1x" → NaN', say('Other text becomes NaN: not a number.', 'Any other string gives NaN.')],
             ]),
         ],
@@ -96,6 +96,10 @@ export const SHEET: SheetGroup[] = [
                 ['short', say('Change by some', 'Update shorthand'), '«mem» += «exp»', say('Works with the old value and keeps the answer.', 'Applies an operator to the old value and stores the result.'), 'total += price'],
                 ['update', say('One more or less', 'Update'), '«mem»++  «mem»--', say('Adds one, or takes one away.', 'Increments or decrements in place.'), 'count++'],
             ]),
+            band('exp-call', 'f()', say('Run a function', 'Function call'), [
+                ['func', say('Call'), '«exp_func»(«args»)', say('Runs the function and gives back its answer.', 'Pushes a frame on the call stack; gives its return value.'), 'add(2, 3)'],
+                ['iife', say('Make and call', 'IIFE'), '(() => {})()', say('Makes a function and runs it right away.', 'Immediately invoked function expression.'), '(() => 42)()'],
+            ]),
             band('exp-num', '+', say('Numbers and text', 'Numbers & strings'), [
                 ['math', say('Math', 'Arithmetic'), '«exp_n» + «exp_n»', say('Works out a number: + - * / % **', 'Works on two numbers: + - * / % ** and bitwise.'), 'a * b'],
                 ['negate', say('Minus', 'Negate'), '-«exp_n»', say('Turns the sign of a number around.', 'Flips the sign of a number.'), '-price'],
@@ -108,9 +112,8 @@ export const SHEET: SheetGroup[] = [
                 ['not', say('Not'), '!«exp_b»', say('Turns true into false, and false into true.', 'Negates the truthiness of its operand.'), '!done'],
                 ['pick', say('Pick one of two', 'Conditional (ternary)'), '«exp_b» ? «exp» : «exp»', say('Gives the first value when the test is true, or else the second.', 'Evaluates one of two expressions by a test.'), 'ok ? "yes" : "no"'],
             ]),
-            band('exp-call', 'f()', say('Run a function', 'Function call'), [
-                ['func', say('Call'), '«exp_func»(«args»)', say('Runs the function and gives back its answer.', 'Pushes a frame on the call stack; gives its return value.'), 'add(2, 3)'],
-                ['iife', say('Make and call', 'IIFE'), '(() => {})()', say('Makes a function and runs it right away.', 'Immediately invoked function expression.'), '(() => 42)()'],
+            note('exp-order', '( )', say('What comes first', 'Reordering'), [
+                ['parens', say('Brackets first', 'Grouping'), '«exp» * ( «exp» + «exp» )', say('The part in ( ) is worked out first.', 'Parentheses override operator precedence.'), '2 * (3 + 4)'],
             ]),
             band('exp-new', 'new', say('Make new', 'New by reference'), [
                 ['object', say('Object'), '{ «key»: «exp» }', say('Makes a new object with these values.', 'Allocates an object on the heap.'), '{ name: "Ada" }'],
@@ -126,9 +129,6 @@ export const SHEET: SheetGroup[] = [
                 ['spread', say('Unpack', 'Spread'), '...«exp»', say('Takes every item out, one by one.', 'Expands an iterable or an object in place.'), '[...list]'],
                 ['delete', say('Take out', 'Delete property'), 'delete «exp_obj».«keyName»', say('Takes a value out of an object.', 'Removes a property from an object.'), 'delete user.age'],
             ]),
-            note('exp-order', '( )', say('What comes first', 'Reordering'), [
-                ['parens', say('Brackets first', 'Grouping'), '«exp» * ( «exp» + «exp» )', say('The part in ( ) is worked out first.', 'Parentheses override operator precedence.'), '2 * (3 + 4)'],
-            ]),
         ],
     },
     {
@@ -137,7 +137,7 @@ export const SHEET: SheetGroup[] = [
         bands: [
             band('st-dec', 'let', say('Make a name', 'Declaration'), [
                 ['var', say('Variable'), 'let «mem»', say('Makes a variable with no value yet.', 'Declares a scoped name; its value is undefined.'), 'let count'],
-                ['assign', say('Variable with a value', 'Variable & assign'), 'let «mem» = «exp»', say('Makes a variable and puts a value in it. const never changes.', 'Declares and initializes: let, const or var.'), 'let count = 0'],
+                ['assign', say('With a value', 'Variable & assign'), 'let «mem» = «exp»', say('Makes a variable and puts a value in it. const never changes.', 'Declares and initializes: let, const or var.'), 'let count = 0'],
                 ['func', say('Function', 'Named function'), 'function «mem»() {}', say('Makes a function with a name, to call later.', 'Declares a function; hoisted with its body.'), 'function add(a, b) { }'],
                 ['class', say('Class'), 'class «mem» {}', say('Makes a plan for objects of one kind.', 'Declares a constructor and its prototype.'), 'class Cat { }'],
             ]),
@@ -215,31 +215,49 @@ export const readPattern = (pattern: string, level: Level): Piece[] =>
         }
     })
 
-// How a band is drawn: every kind with its name and its shape, the shapes alone, or one button
-// that opens the band.
-export type Fold = 'full' | 'shapes' | 'folded'
+// How the map is drawn: every kind with its name and its shape, the shapes alone, or the bands as
+// tiles that open.
+export type Look = 'names' | 'shapes' | 'tiles'
 
-// How far apart things stand: where the page gives the ribbon room, there with less of it, or on
-// one line.
-export type Air = 'roomy' | 'snug' | 'line'
+export type Way = {
+    look: Look
+    // how many columns each group has
+    columns: Record<SheetGroup['id'], number>
+    // smaller letters
+    isSmall: boolean
+    // rows closer together
+    isSnug: boolean
+}
 
-// The ways to draw a group where the page gives the ribbon room, the best first: its bands in
-// even columns, on as few lines as fit.
-export const ROOMY_WAYS: { lines: number, air: Air }[] = [
-    { lines: 1, air: 'roomy' },
-    { lines: 2, air: 'roomy' },
-    { lines: 3, air: 'roomy' },
-    { lines: 2, air: 'snug' },
-    { lines: 3, air: 'snug' },
+const WIDE = { data: 2, exp: 3, st: 2 }
+const WIDEST = { data: 2, exp: 3, st: 3 }
+const NARROW = { data: 1, exp: 2, st: 2 }
+
+export const TILES: Way = { look: 'tiles', columns: { data: 5, exp: 4, st: 3 }, isSmall: false, isSnug: false }
+
+// The ways to draw the whole map, the best first. The names go only when nothing else makes it
+// fit, and the tiles are for the smallest pages.
+export const WAYS: Way[] = [
+    { look: 'names', columns: WIDE, isSmall: false, isSnug: false },
+    { look: 'names', columns: WIDEST, isSmall: false, isSnug: false },
+    { look: 'names', columns: WIDE, isSmall: true, isSnug: false },
+    { look: 'names', columns: WIDE, isSmall: true, isSnug: true },
+    { look: 'names', columns: NARROW, isSmall: false, isSnug: false },
+    { look: 'names', columns: NARROW, isSmall: true, isSnug: true },
+    { look: 'shapes', columns: WIDE, isSmall: false, isSnug: false },
+    { look: 'shapes', columns: WIDEST, isSmall: false, isSnug: false },
+    { look: 'shapes', columns: WIDE, isSmall: true, isSnug: true },
+    TILES,
 ]
 
-// How each band is drawn at a level of squeeze. 0 is roomy. Each level takes a little room back
-// from the right: first one more band drops its names, and once all have, one more band folds.
-export const getFolds = (count: number, squeeze: number): Fold[] =>
-    Array.from({ length: count }, (_, index) => {
-        if (index >= count - (squeeze - count)) return 'folded'
-        if (index >= count - squeeze) return 'shapes'
-        return 'full'
-    })
+// The rows a band takes: its name and its kinds.
+const getHeight = (bands: Band[]) => bands.reduce((sum, item) => sum + 1 + item.entries.length, 0)
 
-export const getMostSqueeze = (count: number) => 2 * count
+// Cuts the bands of a group into columns, in their order, so that the tallest is as short as it
+// can be.
+export const splitBands = (bands: Band[], count: number): Band[][] => {
+    if (count <= 1 || bands.length <= 1) return [bands]
+    const splits = bands.slice(1).map((_, index) => [bands.slice(0, index + 1), ...splitBands(bands.slice(index + 1), count - 1)])
+    const getTallest = (columns: Band[][]) => Math.max(...columns.map(getHeight))
+    return splits.reduce((best, split) => getTallest(split) < getTallest(best) ? split : best)
+}

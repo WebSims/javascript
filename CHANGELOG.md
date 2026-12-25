@@ -14,13 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.196.1 (2026-12-25)
+## 2.197.0 (2026-12-25)
 
-The line of a call runs in one piece from the call to its card, over the rod of the scroll it leaves.
+The cheat sheet shows Data, Values and Steps at once, with thin lines between its areas, like the printed sheet.
 
-### Fixes
+### New
 
-- **stage:** draw the line of a call in one piece over the rod of a scroll (dca81d22)
+- **cheat-sheet:** show the whole map without tabs, with lines between its areas (2610098a)
 
 ## 2.196.0 (2026-12-25)
 

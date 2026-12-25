@@ -6,7 +6,7 @@ import { getKind } from '@/components/code-view/kinds'
 import { isUnder } from '@/components/code-view/marks'
 import { collectNodes, RangedNode } from '@/components/code-view/source'
 import { LEVELS } from '@/lib/level'
-import { SHEET, getFolds, getKinds, getMostSqueeze, readPattern } from '@/components/simulator/cheat-sheet/sheet'
+import { SHEET, getKinds, readPattern, splitBands } from '@/components/simulator/cheat-sheet/sheet'
 
 const EXAMPLES = path.resolve(__dirname, '../../../../examples')
 
@@ -91,12 +91,21 @@ describe('cheat sheet wording', () => {
     })
 })
 
-describe('fit of the ribbon', () => {
-    it('takes room back from the right, until every band is folded', () => {
-        expect(getFolds(3, 0)).toEqual(['full', 'full', 'full'])
-        expect(getFolds(3, 1)).toEqual(['full', 'full', 'shapes'])
-        expect(getFolds(3, 3)).toEqual(['shapes', 'shapes', 'shapes'])
-        expect(getFolds(3, 4)).toEqual(['shapes', 'shapes', 'folded'])
-        expect(getFolds(3, getMostSqueeze(3))).toEqual(['folded', 'folded', 'folded'])
+describe('columns of the map', () => {
+    const heightOf = (column: typeof bands) => column.reduce((sum, band) => sum + 1 + band.entries.length, 0)
+
+    it.each(SHEET.map(group => [group.id, group] as const))('keeps every band of %s in its order', (_, group) => {
+        for (const count of [1, 2, 3]) {
+            const columns = splitBands(group.bands, count)
+            expect(columns).toHaveLength(count)
+            expect(columns.flat()).toEqual(group.bands)
+        }
+    })
+
+    it('makes the tallest column as short as it can be', () => {
+        const [data, exp, st] = SHEET
+        expect(splitBands(data.bands, 2).map(heightOf)).toEqual([10, 10])
+        expect(splitBands(exp.bands, 3).map(heightOf)).toEqual([11, 12, 12])
+        expect(Math.max(...splitBands(st.bands, 2).map(heightOf))).toBe(15)
     })
 })
