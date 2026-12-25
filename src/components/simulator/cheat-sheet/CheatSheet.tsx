@@ -85,7 +85,7 @@ const Tip: React.FC<TipProps> = ({ entry, isNote, box, hostWidth }) => {
             )}
             {!isNote && (
                 <p className="mt-1.5 text-[11px] leading-4 text-slate-500">
-                    {count > 0 ? `${count} in your code. Click to keep ${count === 1 ? 'it' : 'them'} lit.` : 'Not in your code yet.'}
+                    {count > 0 ? `${count} in your code.` : 'Not in your code yet.'}
                 </p>
             )}
         </div>

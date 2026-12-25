@@ -33,11 +33,11 @@ const marksField = StateField.define<DecorationSet>({
 
 // Links the editor to the parts beside it and to the cheat sheet:
 // - the code of the part under the mouse, or of every part of a cheat sheet entry, is marked
-// - the part the caret stands in is picked
-// - a click on a part selects its code
+// - the part the caret stands in is ringed, while the learner is in the editor
+// - a click on a part scrolls to its code
 // Draws nothing itself.
 const EditorLink = ({ view }: EditorLinkProps) => {
-    const { hover, spot, pick, parts, partsCode, setCaret } = useCodeLink()
+    const { hover, spot, asked, parts, partsCode, setCaret } = useCodeLink()
     const partsCodeRef = useRef(partsCode)
     useEffect(() => { partsCodeRef.current = partsCode }, [partsCode])
     const setCaretRef = useRef(setCaret)
@@ -52,14 +52,24 @@ const EditorLink = ({ view }: EditorLinkProps) => {
     // What the editor needs for the link, added once.
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout> | undefined
+        // the learner put the caret somewhere: only then does coming back to the editor ring a part
+        let hasCaret = false
         view.dispatch({
             effects: StateEffect.appendConfig.of([
                 marksField,
                 EditorView.updateListener.of(update => {
+                    if (update.focusChanged && !update.view.hasFocus) {
+                        clearTimeout(timer)
+                        setCaretRef.current(null)
+                        return
+                    }
+                    if (!update.view.hasFocus) return
+                    const isBack = update.focusChanged && hasCaret
                     // only the learner's own caret picks, not a selection made from here
-                    if (!update.selectionSet || !update.view.hasFocus) return
+                    if (!update.selectionSet && !isBack) return
                     if (update.transactions.some(transaction => transaction.annotation(byProgram))) return
                     const { from, to } = update.state.selection.main
+                    hasCaret = true
                     clearTimeout(timer)
                     timer = setTimeout(() => setCaretRef.current([from, to]), CARET_REST)
                 }),
@@ -76,13 +86,9 @@ const EditorLink = ({ view }: EditorLinkProps) => {
     }, [view, marks, partsCode])
 
     useEffect(() => {
-        if (pick?.from !== 'code' || view.state.doc.toString() !== partsCodeRef.current) return
-        view.dispatch({
-            selection: { anchor: pick.range[0], head: pick.range[1] },
-            effects: EditorView.scrollIntoView(pick.range[0], { y: 'nearest', yMargin: 66 }),
-            annotations: byProgram.of(true),
-        })
-    }, [view, pick])
+        if (!asked || view.state.doc.toString() !== partsCodeRef.current) return
+        view.dispatch({ effects: EditorView.scrollIntoView(asked.part.range[0], { y: 'nearest', yMargin: 66 }) })
+    }, [view, asked])
 
     return null
 }

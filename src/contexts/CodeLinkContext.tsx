@@ -13,8 +13,10 @@ type Spot =
 type CodeLink = {
     // under the mouse right now
     hover: Spot | null
-    // kept with a click, or by the caret of the editor
+    // where the caret of the editor stands or, on a touch screen, what was tapped last
     pick: Spot | null
+    // the part whose code the editor scrolls to, new with every click
+    asked: { part: PartInfo } | null
     // what everything shows: the hover or, without one, the pick
     spot: Spot | null
     // the parts on screen that count for a cheat sheet entry, and the code they were made from
@@ -27,9 +29,11 @@ type CodeLink = {
     // the group the cheat sheet shows where there is room for one only
     group: Group
     setHover: (spot: Spot | null) => void
-    setPick: (spot: Spot | null) => void
-    togglePick: (spot: Spot) => void
-    // the part the caret of the editor stands in; nothing only lets go of an earlier caret pick
+    // A finger can't point, so there a tap does: the spot shows until the next tap. With a
+    // mouse it does nothing, as pointing shows the spot already.
+    tap: (spot: Spot | null) => void
+    askEditor: (part: PartInfo) => void
+    // the part the caret of the editor stands in; nothing only ends an earlier caret pick
     pickByCaret: (part: PartInfo | null) => void
     setParts: (parts: Marked[], code: string) => void
     setCaret: (caret: Range | null) => void
@@ -44,6 +48,9 @@ const isSameSpot = (a: Spot | null, b: Spot | null) => {
     return a.from === 'sheet' || b.from === 'sheet' || isSamePart(a, b)
 }
 
+// Whether there is a mouse, or something else that can point without a press.
+const canPoint = () => window.matchMedia('(hover: hover)').matches
+
 const keyOfParts = (parts: Marked[]) => parts.map(part => `${part.id}@${part.range[0]}:${part.range[1]}`).join(' ')
 
 type Shown = {
@@ -56,6 +63,7 @@ const NOTHING_SHOWN: Shown = { parts: [], code: '' }
 export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [hover, setHoverState] = useState<Spot | null>(null)
     const [pick, setPickState] = useState<Spot | null>(null)
+    const [asked, setAsked] = useState<{ part: PartInfo } | null>(null)
     const [shown, setShown] = useState<Shown>(NOTHING_SHOWN)
     const [caret, setCaretState] = useState<Range | null>(null)
     const [group, setGroup] = useState<Group>('data')
@@ -71,15 +79,13 @@ export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         showGroupOf(spot)
     }, [showGroupOf])
 
-    const setPick = useCallback((spot: Spot | null) => {
+    const tap = useCallback((spot: Spot | null) => {
+        if (canPoint()) return
         setPickState(current => (isSameSpot(current, spot) ? current : spot))
         showGroupOf(spot)
     }, [showGroupOf])
 
-    const togglePick = useCallback((spot: Spot) => {
-        setPickState(current => (isSameSpot(current, spot) ? null : spot))
-        showGroupOf(spot)
-    }, [showGroupOf])
+    const askEditor = useCallback((part: PartInfo) => setAsked({ part }), [])
 
     const pickByCaret = useCallback((part: PartInfo | null) => {
         const spot: Spot | null = part ? { ...part, from: 'editor' } : null
@@ -98,7 +104,7 @@ export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setCaretState(current => (current && next && current[0] === next[0] && current[1] === next[1] ? current : next))
     }, [])
 
-    // Escape lets go of the pick.
+    // Escape ends the pick.
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') setPickState(null)
@@ -122,6 +128,7 @@ export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const value = useMemo<CodeLink>(() => ({
         hover,
         pick,
+        asked,
         spot: hover ?? pick,
         parts: shown.parts,
         partsCode: shown.code,
@@ -129,13 +136,13 @@ export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         caret,
         group,
         setHover,
-        setPick,
-        togglePick,
+        tap,
+        askEditor,
         pickByCaret,
         setParts,
         setCaret,
         setGroup,
-    }), [hover, pick, shown, counts, caret, group, setHover, setPick, togglePick, pickByCaret, setParts, setCaret])
+    }), [hover, pick, asked, shown, counts, caret, group, setHover, tap, askEditor, pickByCaret, setParts, setCaret])
 
     return <CodeLinkContext.Provider value={value}>{children}</CodeLinkContext.Provider>
 }
