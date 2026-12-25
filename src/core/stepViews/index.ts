@@ -3,7 +3,7 @@ import { ExecStep, ExecStepType, Heap, HeapObject, JSValue, Scope, isHole } from
 import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import { listHeapChanges } from '@/core/heapChanges'
-import type { KeptMemory, Layer, MemoryCell, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
+import type { KeptMemory, Layer, MemoryCell, ScrollItem, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
 import { MAX_ITEMS, Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, HEADED, LoopPlace, Member, RangedNode, findBlockWords, findDeciders, findJumps, findTargets, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { CUT_GAPS, MAX_SHELF_ROWS, OBJECT_HEAD, collectObjects, getCutRows, countRows, findNeededObjects, findNeededRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
@@ -16,6 +16,7 @@ import { findCurrentItems, markCurrentItems } from '@/core/stepViews/readItems'
 import { refOfBuilt, withBuilt } from '@/core/stepViews/building'
 import { withDropped, withTaken } from '@/core/stepViews/taken'
 import { LastUses, describeLetGo, findCut, findLoose, keepLinked, noteShown, noteUses } from '@/core/stepViews/loose'
+import { MAX_SCROLLS, collectScrolls, createMarks, findMarked } from '@/core/stepViews/scrolls'
 import { Level, say, withLevel } from '@/core/stepViews/level'
 
 // Turns the engine's steps into what the stage shows at each step:
@@ -40,6 +41,8 @@ const KEYFRAME_GAP_PER_LAYER = 16
 const KEPT_VIEWS = 128
 // how many steps keep their list of objects that nothing links to
 const KEPT_LOOSE = 8
+// how many of the steps that make a function are looked at for the room the scrolls take
+const MAX_LOOKS = 60
 const KEPT_CALLS = 4096
 
 // Keeps the last `size` things it was given, by number.
@@ -103,7 +106,10 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
     // The scopes that ended and were kept: the call each belonged to, and their numbers in the
     // order they ended. Filled in while the steps are read for the first time.
     const owners = new Map<number, number>()
-    const numbers = new Map<number, number>()
+    const marks = createMarks(members)
+    const numbers = Object.assign(new Map<number, number>(), { marks })
+    // the functions that have a scroll, in the order they were made
+    const functions: { ref: number, madeAt: number }[] = []
     // The scopes that belong to a part of the code, like a loop: what that part is, by the id
     // of the scope. Filled in while the steps are read for the first time.
     const blocks = new Map<number, string>()
@@ -268,6 +274,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
         ]
         const passed = traces.flatMap(trace => trace.skipped ? [trace.skipped] : [])
         const endedLoops = traces.flatMap(trace => trace.rounds === undefined ? [] : [{ at: trace.range[0], rounds: trace.rounds }])
+        const mark = frame.fn === undefined ? undefined : marks.get(frame.fn)
         const loops = (frame.loops ?? []).filter(loop => loop.rounds > 0).map(loop => ({ at: (loop.node as RangedNode).range[0], round: loop.rounds }))
         return {
             ...(uses.length > 0 ? { uses } : null),
@@ -281,6 +288,8 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             depth,
             scopeIndex: groups[depth]?.[0]?.scopeIndex ?? depth,
             title: frame.title,
+            ...(mark ? { fn: { ref: frame.fn as number, mark } } : null),
+            ...(step.type === 'script_execution' ? { isScroll: true } : null),
             codeRange: frame.codeRange,
             subs,
             covered: [...frame.subs.values()].filter(sub => isInside(sub.range, frame.codeRange) && !subs.includes(sub)),
@@ -384,6 +393,8 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
         const loose = keepLinked(step, looseAt(step.index), [
             ...shownLayers.flatMap(layer => [...layer.memory, ...layer.subs, ...(layer.result ? [layer.result] : [])]),
             ...[...kept.values()].flatMap(memory => memory.cells),
+            // a function stays while a call of it runs
+            ...shownLayers.flatMap(layer => layer.fn ? [layer.fn] : []),
         ])
         const before = step.index > 0 ? looseAt(step.index - 1) : loose
         const gone = loose === looseAt(step.index) ? before : new Set([...before].filter(ref => loose.has(ref)))
@@ -408,6 +419,13 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             const into = left.into === undefined ? undefined : objects.find(item => item.ref === left.into && item.more === undefined)
             if (into) into.from = 'splice took this out'
         }
+        const scrolls = collectScrolls(step, {
+            marks,
+            refs: functions.filter(item => item.madeAt <= step.index).map(item => item.ref),
+            members,
+            gone,
+            ...findMarked(shownLayers, note.flights, [...kept.values()], objects),
+        })
         // the object whose last link this very step took away: the sentence says so
         const taken = findCut(step, steps[step.index - 1])
         let cut: number | undefined
@@ -418,6 +436,15 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             object.isCut = true
             cut = taken
         }
+        for (const scroll of scrolls) {
+            const keeps = show({ type: 'reference', ref: scroll.ref }, step.memorySnapshot).keeps
+            if (keeps !== undefined) scroll.keeps = keeps
+            if (!loose.has(scroll.ref)) continue
+            scroll.isLoose = true
+            if (scroll.ref !== taken) continue
+            scroll.isCut = true
+            cut = taken
+        }
         return {
             index: step.index,
             sentence: note.sentence + describeLetGo(step, cut),
@@ -425,6 +452,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             leaving: note.leaving,
             flights: note.flights,
             objects: markCurrentItems(objects, spots),
+            scrolls,
             output,
             kept,
             paused,
@@ -564,6 +592,12 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             })
         }
 
+        // A new function gets its mark before the step is read: the step may show it already.
+        if (!before || heap !== before.memorySnapshot.heap) {
+            const made = (before && listHeapChanges(heap, before.memorySnapshot.heap)) ?? Object.keys(heap).map(Number)
+            for (const ref of marks.note(heap, made.sort((a, b) => a - b))) functions.push({ ref, madeAt: step.index })
+        }
+
         const note = read(reading, step, before, false)
         noteUses(lastUses, step)
         noteShown(lastShown, reading.frames[reading.frames.length - 1], note.flights, step, before)
@@ -692,6 +726,18 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
         call.result = frame.resultShown
     }
 
+    // The most scrolls there are at once is right after one is made. A run that makes very many is
+    // not looked at whole: it gets the room of its longest ones.
+    const scrollLoads: ScrollItem[][] = []
+    const madeSteps = [...new Set(functions.map(item => item.madeAt))]
+    const collectAt = (index: number, refs: number[]) => collectScrolls(steps[index], { marks, refs, members, gone: index > 0 ? looseAt(index - 1) : new Set(), linked: new Set(), active: new Set() })
+    for (const index of madeSteps.slice(0, MAX_LOOKS)) scrollLoads.push(collectAt(index, functions.filter(item => item.madeAt <= index).map(item => item.ref)))
+    if (madeSteps.length > MAX_LOOKS) {
+        const linesOf = ({ range }: ScrollItem) => code.slice(...range).split('\n').length
+        const all = functions.flatMap(({ ref, madeAt }) => collectScrolls(steps[madeAt], { marks, refs: [ref], members, gone: new Set(), linked: new Set(), active: new Set() }))
+        scrollLoads.push(all.sort((a, b) => linesOf(b) - linesOf(a)).slice(0, MAX_SCROLLS))
+    }
+
     /* The view of one step, with the words of one level */
 
     const makeViewer = (wordLevel: Level) => {
@@ -780,7 +826,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
                 const isSetup = steps[index].memoryChange.type === 'declaration' || steps[index].memoryChange.type === 'push_scope'
                 changes.push({
                     index,
-                    value: { text: cell.value, type: cell.type, ...(cell.ref !== undefined ? { ref: cell.ref } : null), ...(cell.keeps !== undefined ? { keeps: cell.keeps } : null) },
+                    value: { text: cell.value, type: cell.type, ...(cell.ref !== undefined ? { ref: cell.ref } : null), ...(cell.mark ? { mark: cell.mark } : null), ...(cell.keeps !== undefined ? { keeps: cell.keeps } : null) },
                     ...(isSetup && node.type === 'Program' ? null : { line: code.slice(0, node.range[0]).split('\n').length }),
                 })
             }
@@ -794,7 +840,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
         }
     }
 
-    const inLevel = (wordLevel: Level): StepViews => ({ length: steps.length, tree, types, maxScopeIndex, usesQueues, shelfLoads, widestCell, level: wordLevel, ...makeViewer(wordLevel), inLevel })
+    const inLevel = (wordLevel: Level): StepViews => ({ length: steps.length, tree, types, maxScopeIndex, usesQueues, shelfLoads, scrollLoads, widestCell, level: wordLevel, ...makeViewer(wordLevel), inLevel })
     return inLevel(level)
 })
 

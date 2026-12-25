@@ -197,7 +197,7 @@ export const toPieces = (code: string, range: Range, subs: Sub[], focus: Range |
                 isValue: true,
                 inFocus: isWithin(sub.range[0], sub.range[1], focus),
                 isFresh: !!focus && sub.range[0] === focus[0] && sub.range[1] === focus[1],
-                value: { text: sub.text, type: sub.type, ref: sub.ref, keeps: sub.keeps },
+                value: { text: sub.text, type: sub.type, ref: sub.ref, ...(sub.mark ? { mark: sub.mark } : null), keeps: sub.keeps },
             })
             cursor = sub.range[1]
             continue

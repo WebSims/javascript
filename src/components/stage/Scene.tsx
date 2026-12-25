@@ -5,13 +5,15 @@ import { CARD, Detour, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, 
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getFocusBox, getLastLineBox } from '@/components/stage/anchors'
 import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
-import { OVER_COLOR, getKeptColor, getLayerColor, getObjectBadge } from '@/components/stage/colors'
+import { OVER_COLOR, getKeptColor, getLayerColor, getObjectBadge, getSealColor } from '@/components/stage/colors'
 import { Sight } from '@/components/stage/sight'
 import LayerCard, { FarCard } from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
+import ScrollShelf from '@/components/stage/ScrollShelf'
 import { Packet, Pulses, Route, Spot } from '@/components/stage/Flights'
 import { CallLine, CallLines, CallStems, ObjectWire, ObjectWires } from '@/components/stage/Links'
-import { isLinkUsed } from '@/components/stage/wires'
+import { PAPERS, layoutScrolls } from '@/components/stage/paper'
+import { getUsedObjects, isLinkUsed } from '@/components/stage/wires'
 
 type SceneProps = {
     // The step on the canvas.
@@ -32,6 +34,9 @@ type SceneProps = {
     sizes: Map<number, Size>
     // where the objects stand, or null when they are too far away to draw
     shelf: Place | null
+    // where the scrolls stand and how wide they are, or null when they are too far away to draw
+    scrolls: Place | null
+    scrollWidth: number
     // The objects the running call uses, shown again beside its card, and where. `isNew` when
     // the peek comes with this step.
     peek: { callId: number, refs: number[], isNew: boolean, place: Place } | null
@@ -156,7 +161,7 @@ const isOverAt = (id: number, at: StepView) => !findLayer(at, id) && !at.paused.
 
 // Everything that stands on the canvas: the calls made so far that the camera can see, the lines
 // between them, the objects with their wires, and the values that fly.
-const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, peek, maxScopeIndex }) => {
+const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, scrolls, scrollWidth, peek, maxScopeIndex }) => {
     const { tree } = views
     const sceneRef = useRef<HTMLDivElement>(null)
     const [measured, setMeasured] = useState<Measured | null>(null)
@@ -173,8 +178,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const number = item?.dataset.kept ?? item?.dataset.keeps ?? item?.dataset.keptPanel
         setPointed(number === undefined ? null : Number(number))
         // A link or an object under the pointer: its wires light up.
-        const linked = (event.target as HTMLElement).closest<HTMLElement>('[data-link], [data-object]')
-        const ref = linked?.dataset.link ?? linked?.dataset.object
+        const linked = (event.target as HTMLElement).closest<HTMLElement>('[data-link], [data-object], [data-scroll]')
+        const ref = linked?.dataset.link ?? linked?.dataset.object ?? linked?.dataset.scroll
         setPointedObject(ref === undefined ? null : Number(ref))
     }
 
@@ -516,7 +521,14 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 const from = places.get(caller.id)?.card
                 const site = callerCard && getFocusBox(callerCard)
                 if (!card || !home || !from || !site) return
-                const written = toRect(site, from)
+                // What runs is a copy of the function's scroll. Where the camera sees the scroll,
+                // beside the main program, the card comes out of it.
+                const shelf = caller.depth === 0 && !metrics.isNarrow && scrolls && layer.fn ? scene.querySelector<HTMLElement>('[data-scrolls]') : null
+                const source = shelf?.querySelector<HTMLElement>(`[data-scroll="${layer.fn?.ref}"]`)
+                const position = view.scrolls.findIndex(scroll => scroll.ref === layer.fn?.ref)
+                const written = source && scrolls && position >= 0
+                    ? toRect(layoutScrolls(code, view.scrolls, scrollWidth, metrics.isNarrow)[position], scrolls)
+                    : toRect(site, from)
                 film.add(
                     card,
                     [
@@ -527,7 +539,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 )
                 film.add(
                     card.querySelector('[data-morph]'),
-                    [{ opacity: 1 }, { opacity: 0.9, offset: 0.3 }, { opacity: 0 }],
+                    [{ opacity: 1 }, { opacity: 0.9, offset: 0.3 }, { opacity: 0 }].map(frame => source ? { ...frame, backgroundColor: PAPERS.function.sheet } : frame),
                     { duration: TIMING.move, easing: 'ease-in' },
                 )
             })
@@ -543,7 +555,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             }
             return { film, routes, wires, sites, views, metrics }
         })
-    }, [view, start, film, shown, active, drawn, pairs, tree, places, sizes, shelf, peek, views, metrics])
+    }, [view, start, film, shown, active, drawn, pairs, tree, places, sizes, shelf, scrolls, scrollWidth, code, peek, views, metrics])
 
     const motion = useMemo(() => ({
         film: start ? film : null,
@@ -577,12 +589,14 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
     })
 
     const routes = film && measured?.film === film ? measured.routes : []
+    const pointedScroll = view.scrolls.find(scroll => scroll.ref === pointedObject)
+    const pointedColor = pointedScroll ? getSealColor(pointedScroll.mark) : getObjectBadge(pointedObject ?? 0).color
 
     return (
         <StageMotionContext.Provider value={motion}>
             <div ref={sceneRef} className='absolute left-0 top-0' onPointerOver={pointAt} onPointerLeave={() => { setPointed(null); setPointedObject(null) }}>
                 {pointedObject !== null && (
-                    <style>{`[data-object="${pointedObject}"], [data-link="${pointedObject}"] { outline: 3px solid ${getObjectBadge(pointedObject).color}; outline-offset: 2px; }`}</style>
+                    <style>{`[data-object="${pointedObject}"], [data-scroll="${pointedObject}"], [data-link="${pointedObject}"] { outline: 3px solid ${pointedColor}; outline-offset: 2px; }`}</style>
                 )}
                 {pointed !== null && (
                     <style>{`[data-kept="${pointed}"], [data-keeps="${pointed}"] { outline: 3px solid ${getKeptColor(pointed)}; outline-offset: 2px; }`}</style>
@@ -607,6 +621,17 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                         previous={start?.objects ?? null}
                         style={{ transform: `translate(${shelf.x}px, ${shelf.y}px) scale(${shelf.scale})` }}
                         hasPlate={metrics.isNarrow}
+                    />
+                )}
+                {scrolls && (view.scrolls.length > 0 || !!start?.scrolls.length) && (
+                    <ScrollShelf
+                        scrolls={view.scrolls}
+                        previous={start?.scrolls ?? null}
+                        code={code}
+                        width={scrollWidth}
+                        isNarrow={metrics.isNarrow}
+                        used={getUsedObjects(view)}
+                        style={{ transform: `translate(${scrolls.x}px, ${scrolls.y}px) scale(${scrolls.scale})` }}
                     />
                 )}
                 <CallStems calls={lines} />

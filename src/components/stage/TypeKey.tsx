@@ -1,7 +1,11 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { ValueType } from '@/core/stepViews'
+import { toMark } from '@/core/stepViews/scrolls'
 import { TYPE_LOOKS, TYPE_ORDER } from '@/components/stage/colors'
 import Token from '@/components/stage/Token'
+
+// the symbol that stands for any function of the program
+const SAMPLE_MARK = toMark(0)
 
 type TypeKeyProps = {
     // the types of value this program shows at some step
@@ -40,7 +44,7 @@ const TypeKey: React.FC<TypeKeyProps> = ({ types }) => {
         >
             {TYPE_ORDER.filter(type => types.has(type)).map(type => (
                 <li key={type} title={type} className='flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-slate-500'>
-                    <Token value={{ text: TYPE_LOOKS[type].sample, type }} className='text-[11px] leading-4' />
+                    <Token value={{ text: TYPE_LOOKS[type].sample, type, ...(type === 'function' ? { mark: SAMPLE_MARK } : null) }} className='text-[11px] leading-4' />
                     {TYPE_LOOKS[type].word}
                 </li>
             ))}

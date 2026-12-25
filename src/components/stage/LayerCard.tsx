@@ -10,7 +10,9 @@ import { FAR_LOOK } from '@/components/stage/sight'
 import CodeRow from '@/components/stage/CodeRow'
 import CodeSheet from '@/components/stage/CodeSheet'
 import MemoryPanel, { MemoryChips } from '@/components/stage/MemoryPanel'
-import Token, { TokenText } from '@/components/stage/Token'
+import Paper from '@/components/stage/Paper'
+import { MAIN_PAPER, PAPERS } from '@/components/stage/paper'
+import Token, { FunctionSeal, TokenText } from '@/components/stage/Token'
 import ValueTile from '@/components/stage/ValueTile'
 
 type LayerColor = { backgroundColor: string, textColor: string }
@@ -184,6 +186,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
     const bodyRef = useRef<HTMLDivElement>(null)
     const shellRef = useRef<HTMLDivElement>(null)
     const glowRef = useRef<HTMLDivElement>(null)
+    const headerRef = useRef<HTMLElement>(null)
     const memoryRef = useRef<HTMLDivElement>(null)
 
     // Memory that a function can still use does not step back with its card: it stays alive.
@@ -256,6 +259,14 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
         if (stepsBack && !isKept) film.add(shellRef.current, OVER_FRAMES, { duration: TIMING.move, easing: 'ease-out' })
     })
 
+    // The main program starts to run: over its scroll, the card that runs a copy of it comes up.
+    useFilmParts(film => {
+        if (!previous?.isScroll || layer.isScroll) return
+        const timing = { duration: TIMING.move, easing: 'ease-out' }
+        film.add(sectionRef.current, [{ backgroundColor: 'rgba(255, 255, 255, 0)', borderColor: 'transparent', boxShadow: 'none' }, {}], timing)
+        film.add(headerRef.current, [{ backgroundColor: 'transparent', color: PAPERS.main.ink }, {}], timing)
+    })
+
     // The body steps back when the call is over, rests when it pauses and comes forward again
     // when it wakes up.
     useFilmParts(film => {
@@ -310,25 +321,35 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             )}
 
             <div className='relative'>
+                {/* The main program is the script in the middle of the canvas: its scroll stays under the card that runs it. */}
+                {layer.depth === 0 && (
+                    <div className='absolute' style={{ left: -MAIN_PAPER.side, right: -MAIN_PAPER.side, top: -MAIN_PAPER.end, bottom: -MAIN_PAPER.end }}>
+                        <Paper kind='main' />
+                    </div>
+                )}
                 <div ref={bodyRef} className={cn('origin-center', LOOKS[look].className)}>
                     <section
                         ref={sectionRef}
-                        aria-label={`${title}, ${isOver ? 'finished' : layer.status}`}
+                        aria-label={`${title}, ${isOver ? 'finished' : layer.isScroll ? 'not running yet' : layer.status}`}
                         className={cn(
-                            'relative overflow-hidden rounded-2xl border bg-white transition-shadow duration-500',
-                            layer.status === 'running' || layer.status === 'returning' ? 'border-slate-300 shadow-2xl' : 'border-slate-200 shadow-lg',
+                            'relative overflow-hidden rounded-2xl border transition-shadow duration-500',
+                            layer.isScroll ? 'border-transparent' : 'bg-white',
+                            !layer.isScroll && (layer.status === 'running' || layer.status === 'returning' ? 'border-slate-300 shadow-2xl' : 'border-slate-200 shadow-lg'),
                         )}
                         style={{ height: getHeight(hasMemory) }}
                     >
                         <header
+                            ref={headerRef}
                             className='flex items-center gap-3 px-4 transition-colors duration-500'
-                            style={{ height: CARD.header, backgroundColor: color.backgroundColor, color: color.textColor }}
+                            style={{ height: CARD.header, ...(layer.isScroll ? { color: PAPERS.main.ink } : { backgroundColor: color.backgroundColor, color: color.textColor }) }}
                         >
-                            <h2 data-title='' className={cn('min-w-0 truncate text-lg font-bold', layer.depth > 0 && 'font-code')}>
+                            {/* the seal of the scroll that this card runs a copy of */}
+                            {layer.fn && <FunctionSeal mark={layer.fn.mark} className='-mr-1 text-xl' />}
+                            <h2 data-title='' className={cn('min-w-0 truncate text-lg font-bold', layer.depth > 0 && 'font-code', layer.isScroll && 'font-serif text-xl')}>
                                 {shorten(title, MAX_TITLE_LENGTH)}
                             </h2>
                             <span className='ml-auto shrink-0'>
-                                <Status layer={layer} isOver={isOver} />
+                                {!layer.isScroll && <Status layer={layer} isOver={isOver} />}
                             </span>
                         </header>
                         {/* As wide as the card with memory: the code keeps its width while the card grows. */}

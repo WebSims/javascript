@@ -14,12 +14,12 @@ const MIN_VALUE_LENGTH = 5
 const MAX_VALUE_LENGTH = 12
 
 // what a variable holds, however it is named
-export type Held = Pick<MemoryCell, 'value' | 'type' | 'ref' | 'keeps'>
+export type Held = Pick<MemoryCell, 'value' | 'type' | 'ref' | 'mark' | 'keeps'>
 
 export const EMPTY: Held = { value: '', type: 'empty', ref: undefined }
 
 export const toShown = (cell: Held): Shown | null =>
-    cell.type === 'empty' ? null : { text: cell.value, type: cell.type, ref: cell.ref, keeps: cell.keeps }
+    cell.type === 'empty' ? null : { text: cell.value, type: cell.type, ref: cell.ref, ...(cell.mark ? { mark: cell.mark } : null), keeps: cell.keeps }
 
 // A short value is drawn in bigger letters.
 export const isBig = (value: Shown, text: string) => text === value.text && text.length <= 5 && value.ref === undefined

@@ -1,7 +1,7 @@
 import * as ESTree from 'estree'
 import { ExecStep, Heap, JSValue, Scope } from '@/core/types'
 import type { Flight, Layer, LayerStatus, Shown, Sub, ValueType } from '@/core/stepViews/types'
-import { Memory, formatSaid } from '@/core/stepViews/values'
+import { KeptNumbers, Memory, formatSaid } from '@/core/stepViews/values'
 import { say } from '@/core/stepViews/level'
 import { ChoiceNode, Deciders, LoopNode, LoopPlace, Member, RangedNode, isInside } from '@/core/stepViews/code'
 import { groupScopesByLayer } from '@/core/stepViews/memory'
@@ -16,6 +16,8 @@ import type { Dropped, Taken } from '@/core/stepViews/taken'
 export type FrameState = {
     id: number
     title: string
+    // the function a call runs, by its ref
+    fn?: number
     codeRange: [number, number]
     headerRange: [number, number] | null
     root: RangedNode | null
@@ -137,6 +139,7 @@ export const forgetTraces = (frame: FrameState, range: [number, number]) => {
 
 export type PendingCall = {
     title: string
+    fn?: number
     params: string[]
     args: string[]
     argRanges: [number, number][]
@@ -299,8 +302,8 @@ export type Tools = {
     deciders: Deciders
     // the functions written as a method, a getter or a setter
     members: Map<ESTree.Node, Member>
-    // the numbers of the kept scopes, in the order they ended
-    numbers: Map<number, number>
+    // the numbers of the kept scopes, in the order they ended, and the marks of the functions
+    numbers: KeptNumbers
     // the code of a node, on one line
     src: (node: ESTree.Node) => string
     show: (value: JSValue | undefined, memory: Memory) => Shown
