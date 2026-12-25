@@ -168,10 +168,10 @@ export const getMetrics = (code: string, isNarrow: boolean, memoryWidth: number 
     }
 }
 
-// The main program opens its memory when it gets its first variable: until then its card is
-// only its code. A call has its memory open from the start, because what it is given arrives
-// one step after it opens.
-export const isMemoryOpen = (layer: Layer) => layer.depth > 0 || layer.memory.length > 0
+// The main program opens its memory, still empty, at the step that makes its scope: until then
+// its card is only its code. A call gets its card and its scope in one step, so its memory is
+// open from the start.
+export const isMemoryOpen = (layer: Layer) => layer.depth > 0 || !!layer.hasScope
 
 // How wide a card is drawn: `metrics.cardWidth` with memory, and only as wide as its code without.
 export const getCardWidth = (metrics: Metrics, hasMemory: boolean) =>

@@ -11,6 +11,8 @@ export const TIMING = {
     morph: 340,
     // something small showing up: a new variable, a value dropping into its box
     pop: 300,
+    // a variable showing up in a burst: a scope makes all its variables, one right after another
+    burst: 170,
     // the ring that leaves a target when a value has landed
     ring: 380,
     // the camera flying to the call that runs now
@@ -37,6 +39,16 @@ export const EASING = {
 
 // A value waits this share of its flight before it leaves.
 export const LEAD = 0.2
+
+// How long after the one before it a variable of a burst shows up, and the longest that the last
+// of them waits: a scope with many variables fires them faster.
+const BURST = { gap: 55, last: 440 }
+
+// When each of the `count` variables that a scope makes shows up, in milliseconds.
+export const getBurstTimes = (count: number): number[] => {
+    const gap = Math.min(BURST.gap, BURST.last / Math.max(1, count - 1))
+    return Array.from({ length: count }, (_, position) => position * gap)
+}
 
 type FilmTiming = {
     // when the movement starts, in milliseconds after the start of the film

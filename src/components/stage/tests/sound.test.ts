@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
-import { LEAD } from '@/components/stage/motion'
+import { LEAD, getBurstTimes } from '@/components/stage/motion'
 import { SOUNDS, SoundName, getCues, planSounds } from '@/components/stage/sound'
 import { getSoundLength, renderSound, reverseSound } from '@/components/stage/synth'
 
@@ -26,6 +26,18 @@ const cuesAt = (sentence: string, flight = FLIGHT) => {
 const namesAt = (sentence: string, flight = FLIGHT) => cuesAt(sentence, flight).map(cue => cue.name)
 
 describe('the sounds of a step', () => {
+    it('clicks once for each variable a scope makes, in a rapid burst', () => {
+        const index = views.findIndex(view => view.sentence.startsWith('First, the computer reads all the code.'))
+        expect(getCues(views[index], views[index - 1], { flight: 0, isLastStep: false })).toEqual([{ name: 'tick', at: 0 }, { name: 'tick', at: 55 }])
+    })
+
+    it('fires many variables faster, so that a burst stays short', () => {
+        const times = getBurstTimes(30)
+        expect(times).toHaveLength(30)
+        expect(times[29]).toBeCloseTo(440)
+        expect(getBurstTimes(0)).toEqual([])
+    })
+
     it('plays two notes up when a call opens its card', () => {
         expect(namesAt('A new card opens for fib(4). The main program waits for its answer.')).toEqual(['call'])
     })

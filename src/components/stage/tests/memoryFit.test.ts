@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryCell, Shown } from '@/core/stepViews'
 import { MEMORY } from '@/components/stage/geometry'
-import { NARROW_WAS_ROOM, fitCell, fitWas, getCaption, getMemoryWidth, getWasRoom, layNarrowCells, layWideCells } from '@/components/stage/memoryFit'
+import { NARROW_WAS_ROOM, fitCell, fitWas, getCaption, getMemoryWidth, getWasRoom, layNarrowCells, layWideCells, markNames } from '@/components/stage/memoryFit'
 
 const cell = (name: string, value: string, more: Partial<MemoryCell> = {}): MemoryCell =>
     ({ name, value, type: value === '' ? 'empty' : 'number', changed: false, read: false, scope: 0, ...more })
@@ -223,5 +223,27 @@ describe('the variable a line puts its value in', () => {
         expect(layWideCells(many([{}, { read: true }]), 12)).toEqual([1, 13])
         expect(layWideCells(many([{ isTarget: true }, { read: true }]), 12)).toEqual([0, 12])
         expect(layWideCells(many().slice(0, 5), 12)).toEqual([0, 5])
+    })
+})
+
+describe('the mark on the names a scope makes', () => {
+    const made = (name: string, more: Partial<MemoryCell> = {}) => cell(name, '', { changed: true, isMade: true, ...more })
+
+    it('is one mark over all the names, as wide as the longest needs', () => {
+        const [mark, ...others] = markNames([made('apples'), made('pears'), made('jam')], MEMORY.width)
+        expect(others).toEqual([])
+        expect(mark).toMatchObject({ from: 0, count: 3 })
+        expect(mark.width).toBe(markNames([made('apples')], MEMORY.width)[0].width)
+        expect(mark.width).toBeGreaterThan(markNames([made('jam')], MEMORY.width)[0].width)
+    })
+
+    it('stays clear of an empty value', () => {
+        const [mark] = markNames([made('aVeryLongNameIndeed')], MEMORY.width)
+        expect(mark.width).toBeLessThan(MEMORY.width - 2 * 11 - 60)
+    })
+
+    it('leaves out the variables that were there already, and a value a line writes', () => {
+        expect(markNames([cell('total', '3'), made('i', { block: 'for loop' })], MEMORY.width)).toMatchObject([{ from: 1, count: 1 }])
+        expect(markNames([cell('total', '3', { changed: true })], MEMORY.width)).toEqual([])
     })
 })

@@ -119,12 +119,16 @@ describe('step views of fib(4)', () => {
         })
     })
 
-    it('saves a function in memory from the place where it is written', () => {
+    it('makes all the variables of the program together, with no value on its way', () => {
         const view = views.find(item => item.sentence.startsWith('First, the computer reads all the code.'))
-        expect(view?.flights).toHaveLength(1)
-        const [flight] = view?.flights ?? []
-        expect(flight).toMatchObject({ kind: 'write', text: 'function', to: { layerId: 0, place: 'memory', name: 'fib' } })
-        expect(flight.from.place === 'code' && FIBONACCI.slice(...flight.from.range)).toBe('function fib(n)')
+        expect(view?.flights).toEqual([])
+        expect(view?.layers[0].memory.map(cell => [cell.name, cell.type, cell.changed, cell.isMade])).toEqual([['fib', 'function', true, true], ['result', 'empty', true, true]])
+    })
+
+    it('does not say that a variable is made when a line puts a value in it', () => {
+        const written = views.flatMap(view => view.layers.flatMap(layer => layer.memory)).filter(cell => cell.name === 'result' && cell.changed && cell.type !== 'empty')
+        expect(written.length).toBeGreaterThan(0)
+        expect(written.some(cell => cell.isMade)).toBe(false)
     })
 
     it('marks the program as done at the end', () => {

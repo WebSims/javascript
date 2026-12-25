@@ -98,9 +98,12 @@ export const getCaption = (cell: MemoryCell, isNarrow: boolean) => {
     return null
 }
 
+// how wide a letter of the small words over a name is
+const CAPTION_CHAR = 6.6
+
 const getNameWidth = (cell: MemoryCell, width?: number) => fitCell(cell, cell, width).name.length * CHAR + getBadgeWidth(cell)
 // on a narrow screen a row is as wide as the wider of the name and the words over it
-const getNarrowNameWidth = (cell: MemoryCell) => Math.max(getNameWidth(cell), (getCaption(cell, true)?.length ?? 0) * 6.6) + (cell.block ? BLOCK_BAR : 0)
+const getNarrowNameWidth = (cell: MemoryCell) => Math.max(getNameWidth(cell), (getCaption(cell, true)?.length ?? 0) * CAPTION_CHAR) + (cell.block ? BLOCK_BAR : 0)
 const getHeldWidth = (cell: MemoryCell, width?: number) => {
     const value = toShown(cell)
     return value ? getTokenWidth(value, fitCell(cell, cell, width).text) : EMPTY_WIDTH
@@ -110,6 +113,35 @@ const getHeldWidth = (cell: MemoryCell, width?: number) => {
 // `width` wide: its name is on the left, its value on the right.
 export const getWasRoom = (cell: MemoryCell, width: number) =>
     width - 2 * PANEL_PAD - ROW_PAD - (cell.block ? BLOCK_BAR : 0) - getNameWidth(cell, width) - getHeldWidth(cell, width) - 10
+
+// The names that a scope makes at once are marked together, beside the code: one mark behind the
+// names, from the first row to the last, that leaves the values out.
+export type NameMark = {
+    // the first row it covers, and how many
+    from: number
+    count: number
+    // how wide it is, from the left of the rows
+    width: number
+}
+
+// The room a mark keeps at the right of the longest name.
+const MARK_PAD = 8
+
+// The marks on these rows of memory, which is `width` wide. Rows that were there already part them.
+export const markNames = (cells: MemoryCell[], width: number): NameMark[] => {
+    const marks: NameMark[] = []
+    cells.forEach((cell, row) => {
+        if (!cell.changed || !cell.isMade) return
+        const pad = 8 + (cell.block ? BLOCK_BAR : 0) + MARK_PAD
+        const own = pad + Math.max(getNameWidth(cell, width), (getCaption(cell, false)?.length ?? 0) * CAPTION_CHAR)
+        const last = marks[marks.length - 1]
+        if (last && last.from + last.count === row) {
+            last.count++
+            last.width = Math.max(last.width, own)
+        } else marks.push({ from: row, count: 1, width: own })
+    })
+    return marks
+}
 
 const NARROW_GAP = 8
 // The most room an old value gets on a narrow screen.

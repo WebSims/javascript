@@ -207,18 +207,6 @@ export const readHoisting: Reader = (tools, moment) => {
         if (variables.length) parts.push(`It makes room for ${listAll(variables)}, empty for now.`)
         if (!functions.length && !variables.length) parts.push('There is nothing to set up yet.')
         note.sentence = say(parts.join(' '), sayHoisted(declarations))
-        // Each function goes from where it is written into memory, under its name.
-        for (const statement of (node as unknown as ESTree.Program).body) {
-            if (statement.type !== 'FunctionDeclaration' || !statement.id || !functions.includes(statement.id.name)) continue
-            const start = (statement as RangedNode).range[0]
-            note.flights.push({
-                kind: 'write',
-                text: 'function',
-                type: 'function',
-                from: { layerId: frame.id, place: 'code', range: [start, (statement.body as RangedNode).range[0] - 1] },
-                to: { layerId: frame.id, place: 'memory', name: statement.id.name },
-            })
-        }
         return
     }
 
