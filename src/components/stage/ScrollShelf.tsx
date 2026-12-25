@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { ScrollText, Unlink } from 'lucide-react'
+import { Unlink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ScrollItem } from '@/core/stepViews'
 import CodeText from '@/components/code/CodeText'
@@ -127,12 +127,6 @@ const ScrollShelf: React.FC<ScrollShelfProps> = ({ scrolls, previous, code, widt
     const gone = (previous ?? []).flatMap((scroll, index) => scroll.isLoose && !scrolls.some(item => item.ref === scroll.ref) ? [{ scroll, rect: rectsBefore[index] }] : [])
     return (
         <section aria-label={words.scrolls} data-scrolls='' className='absolute left-0 top-0 origin-top-left' style={{ ...style, width }}>
-            {!isNarrow && scrolls.length > 0 && (
-                <h3 className='flex items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wide text-slate-500'>
-                    <ScrollText aria-hidden='true' className='h-4 w-4 text-amber-700' />
-                    {words.scrolls}
-                </h3>
-            )}
             {gone.map(({ scroll, rect }) => <Scroll key={`gone-${scroll.ref}`} scroll={scroll} code={code} rect={rect} change='gone' isRead={false} />)}
             {scrolls.map((scroll, index) => {
                 const place = previous?.findIndex(item => item.ref === scroll.ref) ?? -1

@@ -30,7 +30,7 @@ import {
     seePlaceFrom,
     uniteRects,
 } from '@/components/stage/geometry'
-import { SCROLL, getScrollWidth, getScrollsSize } from '@/components/stage/paper'
+import { MAIN_PAPER, SCROLL, getScrollWidth, getScrollsSize } from '@/components/stage/paper'
 import { getMemoryWidth } from '@/components/stage/memoryFit'
 import { getUsedObjects } from '@/components/stage/wires'
 
@@ -138,12 +138,12 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
             : { x: root.card.x + rootSize.width + SHELF.gap, y: root.card.y, scale: 1 }
     const shelfRect: Rect | null = hasShelf ? { x: shelfPlace.x, y: shelfPlace.y, ...shelfSize } : null
     // The scrolls stand at the left of the main program, or over it on a narrow screen: there
-    // their corner is the lower one.
+    // their corner is the lower one. Beside it, they start as high as its paper.
     const scrollsPlace: Place = !root || !rootSize
         ? { x: 0, y: 0, scale: 1 }
         : metrics.isNarrow
             ? { x: root.card.x + (rootSize.width - scrollWidth) / 2, y: root.card.y - SCROLL.gap / 2, scale: 1 }
-            : { x: root.card.x - SCROLL.gap - scrollWidth, y: root.card.y, scale: 1 }
+            : { x: root.card.x - SCROLL.gap - scrollWidth, y: root.card.y - MAIN_PAPER.end, scale: 1 }
     const scrollsRect: Rect | null = scrollsHeight > 0
         ? { x: scrollsPlace.x, y: scrollsPlace.y - (metrics.isNarrow ? scrollsHeight : 0), width: scrollWidth, height: scrollsHeight }
         : null
