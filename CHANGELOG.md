@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.196.1 (2026-12-25)
+
+The line of a call runs in one piece from the call to its card, over the rod of the scroll it leaves.
+
+### Fixes
+
+- **stage:** draw the line of a call in one piece over the rod of a scroll (dca81d22)
+
 ## 2.196.0 (2026-12-25)
 
 The paper stays when a program runs: the main scroll opens wider to make room for its memory, and every function call runs on a paper of its own.
