@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.197.0 (2026-12-25)
+
+The cheat sheet shows Data, Values and Steps at once, with thin lines between its areas, like the printed sheet.
+
+### New
+
+- **cheat-sheet:** show the whole map without tabs, with lines between its areas (2610098a)
+
 ## 2.196.0 (2026-12-25)
 
 The paper stays when a program runs: the main scroll opens wider to make room for its memory, and every function call runs on a paper of its own.
