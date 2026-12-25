@@ -41,7 +41,7 @@ const LevelSwitch: React.FC<LevelSwitchProps> = ({ look = 'small', className }) 
                     type="button"
                     data-level={each}
                     aria-pressed={each === level}
-                    title={isWide ? undefined : NOTES[each]}
+                    aria-description={isWide ? undefined : NOTES[each]}
                     onClick={() => setLevel(each)}
                     className={cn(
                         'rounded-md font-medium text-slate-600 transition-colors hover:text-slate-900 aria-pressed:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 aria-pressed:bg-slate-900 aria-pressed:text-white aria-pressed:shadow-sm',

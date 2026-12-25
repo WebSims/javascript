@@ -29,15 +29,11 @@ const StageControls: React.FC<StageControlsProps> = ({ isTight = false, isSoundO
 
     return (
         <div className={cn('absolute flex items-center sm:bottom-auto sm:right-3 sm:top-3 sm:gap-3', isTight ? 'right-2 top-2 gap-1.5' : 'bottom-3 right-3 gap-3')}>
-            <span className='hidden rounded-md bg-slate-100/85 px-2 py-1 text-xs text-slate-500 md:inline'>
-                Drag to move · <span className='pointer-coarse:hidden'>Scroll</span><span className='hidden pointer-coarse:inline'>Pinch</span> to zoom
-            </span>
             <div className='flex items-center gap-1.5'>
                 <Toggle
                     aria-label='Sound'
                     pressed={isSoundOn}
                     onPressedChange={onSoundClick}
-                    title={isSoundOn ? 'Sound is on' : 'Sound is off'}
                     className={cn(
                         'size-8 min-w-8 rounded-lg border border-slate-200 bg-white/90 px-0 shadow-xs pointer-coarse:size-10 hover:bg-slate-100 data-[state=on]:bg-white/90 data-[state=on]:hover:bg-slate-100',
                         isSoundOn ? 'text-slate-800 hover:text-slate-800 data-[state=on]:text-slate-800' : 'text-slate-400 hover:text-slate-400',
@@ -56,11 +52,11 @@ const StageControls: React.FC<StageControlsProps> = ({ isTight = false, isSoundO
                 className='cursor-default rounded-lg border border-slate-200 bg-white/90 p-0.5 shadow-xs'
             >
                 {/* Words need room: a small screen gets signs, like the tight row. */}
-                <ToggleGroupItem value='follow' aria-label='Follow' title='Follow the step that runs' className={CAMERA_BUTTON}>
+                <ToggleGroupItem value='follow' aria-label='Follow' aria-description='Follow the step that runs' className={CAMERA_BUTTON}>
                     <LocateFixedIcon aria-hidden='true' className={cn('size-4.5', !isTight && 'sm:hidden')} />
                     {!isTight && <span className='hidden sm:inline'>Follow</span>}
                 </ToggleGroupItem>
-                <ToggleGroupItem value='overview' aria-label='Overview' title='Show the whole run' className={CAMERA_BUTTON}>
+                <ToggleGroupItem value='overview' aria-label='Overview' aria-description='Show the whole run' className={CAMERA_BUTTON}>
                     <ScanIcon aria-hidden='true' className={cn('size-4.5', !isTight && 'sm:hidden')} />
                     {!isTight && <span className='hidden sm:inline'>Overview</span>}
                 </ToggleGroupItem>

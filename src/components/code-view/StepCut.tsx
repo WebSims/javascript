@@ -29,7 +29,7 @@ const StepCut: React.FC<StepCutProps> = ({ code, node, steps, views, run = 0 }) 
         <ol className='space-y-1'>
             {rows.map(row => (
                 <li key={row.from} className='grid grid-cols-[4rem_minmax(0,1fr)] gap-3 rounded-lg px-2 py-1.5 odd:bg-slate-50'>
-                    <span className='pt-1.5 text-right font-code text-xs text-slate-500' title='Step number'>
+                    <span className='pt-1.5 text-right font-code text-xs text-slate-500'>
                         {formatSteps(row.from, row.to)}
                     </span>
                     <div className='min-w-0'>

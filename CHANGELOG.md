@@ -14,13 +14,50 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.186.0 (2026-12-25)
+## 2.192.0 (2026-12-25)
 
-In code mode, the whole `let` line and the name and value inside it now have different names. The names follow the Beginner and Advanced switch.
+Every object is now a character with its own shape, vivid color and eyes, and whatever links to it holds its pale ghost. Lines show only while you point: at a link for the line to its object, at a deep property for the whole way there. Runs with more objects get richer shapes and accessories. Object properties and array items are the same low, open cardboard boxes as variables. The OBJECTS heading and the browser's own tooltips are gone.
 
 ### New
 
-- **code:** give each part its own name in the words of each level (8e95418e)
+- **stage:** draw object properties and array items as cardboard boxes (13e5ea24)
+- **stage:** draw objects as characters, links as their ghosts and lines on hover (64b0aa28)
+
+### Fixes
+
+- **ui:** remove native tooltips (a55795f0)
+
+## 2.191.0 (2026-12-25)
+
+Less text around the code: the help line on the canvas, the heading over the function scrolls and the note that code is kept are gone.
+
+### New
+
+- **stage:** drop the canvas help text, the functions heading and the saved note (a4634010)
+
+## 2.190.0 (2026-12-25)
+
+What a program prints comes out of a small printer on a strip of paper, line by line. The paper no longer covers the code; point at it to see all of it.
+
+### New
+
+- **stage:** print on a strip of paper that never covers the code (7aa21a6c)
+
+## 2.189.0 (2026-12-25)
+
+The knob follows how fast your hand goes: slowly, you move back and forth inside one step, also in a long program; quickly, you cross the whole run.
+
+### New
+
+- **player:** let a slow hand move the knob through one step at a time (23c89b34)
+
+## 2.186.0 (2026-12-25)
+
+On a computer the cheat sheet may take half of the page: a large screen shows Data, Values and Steps together with every name, a smaller one shows all names of one tab. The line between the editor and the parts has no knob any more; it lights up when you point at it and you can drag it.
+
+### New
+
+- **code-mode:** give the cheat sheet half the page and drop the resize knob (0e843467)
 
 ## 2.185.0 (2026-12-25)
 
