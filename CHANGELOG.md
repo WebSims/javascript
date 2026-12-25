@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.194.0 (2026-12-25)
+
+Point at an operator in code mode and only its signs stay sharp: what it works on is blurred and highlighted, every other line is blurred, and its name stands below.
+
+### New
+
+- **code-mode:** blur the code around a pointed operator (51b95718)
+
 ## 2.193.1 (2026-12-25)
 
 In code mode a part shows its name while you point at it, and nothing stays lit after. A click only brings the editor to its code.
