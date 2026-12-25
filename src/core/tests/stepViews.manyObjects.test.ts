@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { StepView, buildStepViews, createStepViews } from '@/core/stepViews'
-import { MAX_SHELF_ROWS, OBJECT_HEAD, pickObjects } from '@/core/stepViews/memory'
+import { MAX_SHELF_ROWS, OBJECT_HEAD, SMALL_OBJECT, pickObjects } from '@/core/stepViews/memory'
 import { runEngine } from '@/core/tests/run'
 
 // A run with many objects does not draw a card for each: the column would shrink the code to
@@ -26,12 +26,12 @@ const USERS = (count: number) => `const users = []\nfor (let i = 0; i < ${count}
 
 describe('the objects of a column that are drawn', () => {
     // ten objects with two rows each
-    const small = Array.from({ length: 10 }, () => 2 + OBJECT_HEAD)
+    const small = Array.from({ length: 10 }, () => SMALL_OBJECT)
 
     it('are all of them while the column is not too tall', () => {
         expect(pickObjects([])).toEqual([])
-        expect(pickObjects([10, 10, 10])).toEqual([0, 1, 2])
-        expect(pickObjects([10, 10, 10], [1])).toEqual([0, 1, 2])
+        expect(pickObjects([8, 8, 8])).toEqual([0, 1, 2])
+        expect(pickObjects([8, 8, 8], [1])).toEqual([0, 1, 2])
     })
 
     it('are the newest and the oldest, with a card that counts the others', () => {
@@ -39,8 +39,8 @@ describe('the objects of a column that are drawn', () => {
     })
 
     it('are the newest first when there is little room', () => {
-        expect(pickObjects([20, ...small])).toEqual([{ from: 0, more: 8 }, 8, 9, 10])
-        expect(pickObjects([20, ...small], [0])).toEqual([0, { from: 1, more: 8 }, 9, 10])
+        expect(pickObjects([16, ...small])).toEqual([{ from: 0, more: 8 }, 8, 9, 10])
+        expect(pickObjects([16, ...small], [0])).toEqual([0, { from: 1, more: 8 }, 9, 10])
     })
 
     it('are the ones the step needs, the most important first', () => {
@@ -57,13 +57,13 @@ describe('the objects of a column that are drawn', () => {
     })
 
     it('are no more needed ones than there is room for', () => {
-        const picks = pickObjects([23, 4, 4, 4, 4, 4, 4], [0, 1, 2, 3, 4, 5])
+        const picks = pickObjects([20, 3, 3, 3, 3, 3, 3], [0, 1, 2, 3, 4, 5])
         expect(picks.filter(pick => typeof pick === 'number')).toEqual([0, 1])
     })
 
     it('have one small object in place of a card that counts one', () => {
-        expect(pickObjects([4, 4, 4, 4, 4, 4, 4, 4], [4])).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
-        expect(pickObjects([4, 4, 4, 23, 4, 4, 4, 4, 4], [4])).toEqual([0, 1, 2, { from: 3, more: 1 }, 4, 5, 6, 7, 8])
+        expect(pickObjects(small.slice(1), [4])).toEqual([0, 1, 2, 3, 4, { from: 5, more: 1 }, 6, 7, 8])
+        expect(pickObjects([3, 3, 3, 17, 3, 3, 3, 3, 3], [4])).toEqual([0, 1, 2, { from: 3, more: 1 }, 4, 5, 6, 7, 8])
     })
 
     it('never take more room than the limit, but for the ones that are always drawn', () => {
@@ -71,7 +71,7 @@ describe('the objects of a column that are drawn', () => {
             const costs = Array.from({ length: count }, (_, place) => 3 + place % 5)
             const picks = pickObjects(costs, [count - 4, 3, Math.floor(count / 2)])
             const spent = picks.reduce<number>((sum, pick) => typeof pick === 'number' ? sum + costs[pick] : sum, 0)
-            expect(spent).toBeLessThanOrEqual(MAX_SHELF_ROWS + 2 * OBJECT_HEAD)
+            expect(spent).toBeLessThanOrEqual(MAX_SHELF_ROWS + SMALL_OBJECT)
             const counted = picks.reduce<number>((sum, pick) => typeof pick === 'number' ? sum + 1 : sum + pick.more, 0)
             expect(counted).toBe(count)
         }
@@ -105,7 +105,7 @@ describe('a loop that makes 40 objects', () => {
     })
 
     it('keeps the column short at every step', () => {
-        for (const view of views) expect(countRows(view)).toBeLessThanOrEqual(MAX_SHELF_ROWS + 2 * OBJECT_HEAD)
+        for (const view of views) expect(countRows(view)).toBeLessThanOrEqual(MAX_SHELF_ROWS + SMALL_OBJECT)
     })
 
     it('gives the counting card a ref no object has', () => {
@@ -129,12 +129,12 @@ describe('a loop that makes 3,000 objects', () => {
 
     it('draws a few cards at its last step', () => {
         const view = run.at(run.length - 1) as StepView
-        expect(cardsOf(view)).toEqual(['array', '0', '+2996', '2997', '2998', '2999'])
+        expect(cardsOf(view)).toEqual(['array', '0', '1', '+2995', '2997', '2998', '2999'])
     })
 
     it('keeps room for a short column only', () => {
         const cut = run.shelfLoads.filter(load => load.isCut)
         expect(cut).toHaveLength(1)
-        expect(cut[0].rows).toBe(MAX_SHELF_ROWS + 2 * OBJECT_HEAD)
+        expect(cut[0].rows).toBe(MAX_SHELF_ROWS + SMALL_OBJECT)
     })
 })

@@ -71,7 +71,11 @@ export const SHELF = {
     between: 18,
     // sizes of one object: its title, one entry, and the room under the entries
     title: 30,
-    row: 34,
+    // An entry is a box like a variable, a little smaller: the part you look into, its front,
+    // and the gap under them.
+    boxOpen: 24,
+    boxFront: 18,
+    row: 46,
     pad: 6,
     // room at the right of the objects for the wires that run between them
     arcs: 64,

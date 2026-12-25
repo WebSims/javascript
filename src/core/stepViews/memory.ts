@@ -84,8 +84,8 @@ export const toCell = (name: string, value: JSValue, scope: number, memory: Memo
 // An object with more rows than `MAX_ROWS` does not draw them all: a card of thousands of rows
 // would shrink everything else on the stage to dots. It shows its first and last `EDGE_ROWS`,
 // the rows the step works with, and a row that counts the ones left out between them.
-export const MAX_ROWS = 20
-const EDGE_ROWS = 6
+export const MAX_ROWS = 15
+const EDGE_ROWS = 5
 // More rows in the middle than this are not kept for one step.
 const MAX_NEEDED = 4
 // The most rows a long object draws: its edges, the needed rows, and the counting rows around them.
@@ -217,8 +217,10 @@ export const findNeededObjects = (step: ExecStep, flights: Flight[], spots: { re
 // The objects stand in one column. A column that is taller than this is not drawn whole: a
 // loop that makes 40 objects, or 3,000, would shrink the code to a dot. It is counted in rows:
 // an object takes its rows, and `OBJECT_HEAD` more for its title and the gap under it.
-export const MAX_SHELF_ROWS = 30
-export const OBJECT_HEAD = 2
+export const MAX_SHELF_ROWS = 24
+export const OBJECT_HEAD = 1
+// what a small object takes, with two rows
+export const SMALL_OBJECT = 2 + OBJECT_HEAD
 // Then the column draws the objects the step needs, the most important first: the first
 // `KEPT_OBJECTS` always, the next ones while there is room, no more than `MAX_NEEDED_OBJECTS`.
 const KEPT_OBJECTS = 2
@@ -227,7 +229,7 @@ const MAX_NEEDED_OBJECTS = 6
 const EDGE_OBJECTS = 3
 // The most rows a column takes that is not drawn whole, when its two tallest objects have
 // `tallest` rows together: the limit, or the objects it always draws, and one small object more.
-export const getCutRows = (tallest: number) => Math.max(MAX_SHELF_ROWS, tallest + KEPT_OBJECTS * OBJECT_HEAD) + 2 * OBJECT_HEAD
+export const getCutRows = (tallest: number) => Math.max(MAX_SHELF_ROWS, tallest + KEPT_OBJECTS * OBJECT_HEAD) + SMALL_OBJECT
 // The room such a column is given for the cards that count the objects left out: this many.
 export const CUT_GAPS = 4
 
@@ -255,7 +257,7 @@ export const pickObjects = (costs: number[], wanted: number[] = []): (number | R
     return [...places, count].flatMap((place, position) => {
         const from = position === 0 ? 0 : places[position - 1] + 1
         const more = place - from
-        const fills = more === 1 && !isFilled && costs[from] <= 2 * OBJECT_HEAD
+        const fills = more === 1 && !isFilled && costs[from] <= SMALL_OBJECT
         if (fills) isFilled = true
         const picks = more === 0 ? [] : fills ? [from] : [{ from, more }]
         return place === count ? picks : [...picks, place]

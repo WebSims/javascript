@@ -1,8 +1,8 @@
 import { MemoryCell, Shown, ValueType } from '@/core/stepViews'
 import { MEMORY, clamp, fitValue, shorten } from '@/components/stage/geometry'
 
-// What fits on the box of a variable: its name on the front, and its value inside. The stage needs to know before it draws: what does not fit is
-// left out, not cut off at the edge.
+// What fits on the box of a variable: its name on the front, and its value inside. The stage
+// needs to know before it draws: what does not fit is left out, not cut off at the edge.
 
 // A name is cut after this many letters where room is short: on a narrow screen and on a tab.
 // Beside the code a name has more room.
