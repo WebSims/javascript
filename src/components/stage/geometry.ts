@@ -36,12 +36,16 @@ export const MEMORY = {
     width: 208,
     maxWidth: 276,
     head: 36,
-    row: 44,
+    // A variable is a low box: the part you look into, and its front with the name. A row is
+    // both, and the gap under them.
+    boxOpen: 30,
+    boxFront: 22,
+    row: 58,
     padBottom: 10,
     gap: 14,
-    maxRows: 12,
+    maxRows: 10,
     // On a narrow screen memory is one row under the code, or two for a call with many variables.
-    narrowHeight: 86,
+    narrowHeight: 98,
     narrowRows: 2,
 }
 
@@ -512,6 +516,9 @@ type WireOptions = {
     // What stands between a variable and the objects under it: the variables of the rows below
     // it, as memory has on a narrow screen. The wire goes around them.
     under?: Rect[]
+    // Where a wire leaves the box its link lies in: at the box's right side. It goes over that
+    // side and then down, so it never runs over the name on the front.
+    exit?: number
 }
 
 // How far a wire stays from a variable it passes: half the gap between two variables.
@@ -524,7 +531,7 @@ const roundTo = (value: number) => Math.round(value * 10) / 10
 // - A variable beside the objects: the wire crosses the gap and comes in from the left.
 // - A variable above or under the objects: the wire runs along a lane at their left and comes in from the left.
 // So wires never run over an object, and the two sides tell the two kinds of link apart.
-export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTop, under = [] }: WireOptions): Wire => {
+export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTop, under = [], exit }: WireOptions): Wire => {
     const y = object.y + Math.min(SHELF.title / 2, object.height / 2)
     const middle = link.y + link.height / 2
 
@@ -548,8 +555,9 @@ export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTo
     const laneX = object.x - 10 - step
     const isAbove = link.y + link.height <= zoneTop
     if (!isAbove) return { end, path: toRoundedPath([[link.x, middle], [laneX, middle], [laneX, y], [end.x, y]], 8) }
-    const startX = link.x + link.width / 2
-    const bottom = link.y + link.height
+    const startX = exit ?? link.x + link.width / 2
+    const bottom = exit === undefined ? link.y + link.height : middle
+    const out: Dot[] = exit === undefined ? [] : [[link.x + link.width, middle]]
     const turnY = zoneTop - 14 - step
     // Straight down, unless a variable of a row below is in the way: then the wire turns in
     // the gap over that row and goes down through the nearest gap between two variables.
@@ -563,7 +571,7 @@ export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTo
     const down: [number, number][] = crossed.length > 0 && free !== undefined
         ? [[startX, bottom], [startX, Math.min(...crossed.map(block => block.y)) - WIRE_CLEARANCE], [free, Math.min(...crossed.map(block => block.y)) - WIRE_CLEARANCE], [free, turnY]]
         : [[startX, bottom], [startX, turnY]]
-    return { end, path: toRoundedPath([...down, [laneX, turnY], [laneX, y], [end.x, y]], 8) }
+    return { end, path: toRoundedPath([...out, ...down, [laneX, turnY], [laneX, y], [end.x, y]], 8) }
 }
 
 type Dot = [number, number]
