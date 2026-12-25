@@ -86,14 +86,12 @@ type RibbonBandProps = {
     fold: Fold
     // every band is folded: they stand as tiles in two rows
     isTile: boolean
-    // where the ribbon is on the page, so a folded band opens away from the edge
-    side: 'top' | 'bottom'
 }
 
 // One band of the ribbon: its kinds in even columns on the band's color, its name below.
-const RibbonBand: React.FC<RibbonBandProps> = ({ band, fold, isTile, side }) => {
+const RibbonBand: React.FC<RibbonBandProps> = ({ band, fold, isTile }) => {
     const { level } = useLevel()
-    if (fold === 'folded') return <FoldedBand band={band} isTile={isTile} side={side} />
+    if (fold === 'folded') return <FoldedBand band={band} isTile={isTile} />
     const hasName = fold === 'full'
     const columnCount = Math.ceil(band.entries.length / ROWS)
     const rows = Math.ceil(band.entries.length / columnCount)
@@ -113,7 +111,7 @@ const RibbonBand: React.FC<RibbonBandProps> = ({ band, fold, isTile, side }) => 
 }
 
 // A band where there is no room: a scrap of its code and its name. It opens the band as a list.
-const FoldedBand: React.FC<Omit<RibbonBandProps, 'fold'>> = ({ band, isTile, side }) => {
+const FoldedBand: React.FC<Omit<RibbonBandProps, 'fold'>> = ({ band, isTile }) => {
     const { counts } = useCodeLink()
     const { level } = useLevel()
     const count = band.entries.reduce((sum, entry) => sum + (counts[entry.partId] ?? 0), 0)
@@ -135,7 +133,7 @@ const FoldedBand: React.FC<Omit<RibbonBandProps, 'fold'>> = ({ band, isTile, sid
                 </button>
             </PopoverTrigger>
             <PopoverContent
-                side={side === 'top' ? 'bottom' : 'top'}
+                side="top"
                 align="start"
                 collisionPadding={8}
                 onOpenAutoFocus={event => event.preventDefault()}

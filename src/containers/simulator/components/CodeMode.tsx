@@ -66,11 +66,10 @@ const CodeMode: React.FC = () => {
     }
   }
 
-  // On a computer the cheat sheet is a ribbon over the editor and the parts, like in Office.
+  // On a computer the cheat sheet is a ribbon under the editor and the parts.
   if (isDesktop) {
     return (
       <div className="flex h-full flex-col">
-        <CheatSheet side="top" isOpen={isCheatSheetOpen} onOpenChange={setIsCheatSheetOpen} />
         <div className="min-h-0 flex-1">
           <ResizablePanelGroup orientation="horizontal">
             <ResizablePanel minSize="20%" maxSize="80%">
@@ -82,6 +81,7 @@ const CodeMode: React.FC = () => {
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>
+        <CheatSheet isOpen={isCheatSheetOpen} onOpenChange={setIsCheatSheetOpen} />
       </div>
     )
   }
@@ -109,7 +109,7 @@ const CodeMode: React.FC = () => {
           </div>
         </Tabs>
       </div>
-      <CheatSheet side="bottom" isOpen={isPhoneSheetOpen} onOpenChange={setIsPhoneSheetOpen} />
+      <CheatSheet isOpen={isPhoneSheetOpen} onOpenChange={setIsPhoneSheetOpen} />
     </div>
   )
 }

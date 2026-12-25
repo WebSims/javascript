@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.180.0 (2026-12-25)
+
+The cheat sheet sits at the bottom of code mode on a computer too, so the code starts right under the header.
+
+### New
+
+- **cheat-sheet:** move the ribbon to the bottom on a computer (d6776691)
+
 ## 2.179.1 (2026-12-24)
 
 A call's line now leaves its call with no bar under it and no circle at the card's edge, and an answer's glass tube runs from the answer to the value in "gives back".
