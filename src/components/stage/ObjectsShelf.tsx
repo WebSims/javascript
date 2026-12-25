@@ -349,7 +349,7 @@ const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, p
             <div ref={peekRef}>
                 {/* a peek has a frame of its own: these are not new objects, they are the ones that stand further away */}
                 {peek && <div aria-hidden='true' className='absolute -inset-2 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/70' />}
-                {hasPlate && !peek && <div aria-hidden='true' data-plate='' className='absolute -inset-2 rounded-2xl border border-slate-200 bg-slate-100' />}
+                {hasPlate && !peek && <div aria-hidden='true' data-plate='' className='absolute -inset-2 rounded-2xl bg-slate-100' />}
                 {peek && (
                     <h3 className='relative flex items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
                         <Telescope aria-hidden='true' className='h-4 w-4 text-indigo-500' />
