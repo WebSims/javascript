@@ -1,5 +1,5 @@
 import { StepView } from '@/core/stepViews'
-import { LEAD } from '@/components/stage/motion'
+import { LEAD, getBurstTimes } from '@/components/stage/motion'
 import { Layer, getSoundLength, renderSound, reverseSound } from '@/components/stage/synth'
 
 // What a step sounds like. Every kind of action has a sound of its own, so that a viewer can
@@ -49,6 +49,10 @@ export const getCues = (view: StepView, previous: StepView | undefined, { flight
     }
     if (isLastStep) cues.push({ name: 'done', at: view.flights.length > 0 ? flight + 120 : 0 })
     if (cues.length > 0) return dedupe(cues)
+
+    // A scope makes its variables: one click for each, as fast as they show up.
+    const made = view.layers.flatMap(layer => layer.memory).filter(cell => cell.changed && cell.isMade)
+    if (made.length > 0) return getBurstTimes(made.length).map(at => ({ name: 'tick', at }))
 
     // A part of the code that turns into its value without anything moving: it was worked out.
     const before = previous ? keysOf(previous) : new Set<string>()

@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.181.0 (2026-12-25)
+
+Memory now opens empty as soon as the main program gets its scope. One step later all its variables pop in, one right after another, with one mark over their names.
+
+### New
+
+- **stage:** open memory empty with its scope and fill it in one burst (366e075c)
+
 ## 2.180.0 (2026-12-25)
 
 The cheat sheet sits at the bottom of code mode on a computer too, so the code starts right under the header.

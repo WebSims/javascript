@@ -189,6 +189,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             const block = blocks.get(scope.id)
             if (block) cell.block = block
             if (variable.declarationType === 'const') cell.locked = true
+            if (cell.changed && step.memoryChange.type !== 'write_variable') cell.isMade = true
             if (cell.changed && cell.type !== 'empty') {
                 // what it held until this step
                 const before = steps[step.index - 1]
@@ -297,6 +298,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             line: frame.root ? renderWithSubs(code, getRootRange(code, frame.root), frame.subs.values()) : '',
             lineRange: frame.root ? getRootRange(code, frame.root) : null,
             memory,
+            ...(groups[depth] ? { hasScope: true as const } : null),
             status: frame.status,
             waitingFor: frame.waitingFor,
             result: frame.resultShown,

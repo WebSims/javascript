@@ -103,9 +103,7 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
         const key = `${call.codeRange[0]}:${call.codeRange[1]}`
         let lineCount = lineCounts.get(key)
         if (lineCount === undefined) lineCounts.set(key, lineCount = countLines(code, call.codeRange))
-        // A main program that never holds a variable has no room for memory.
-        const hasMemory = call.depth > 0 || call.cellCount > 0
-        sizes.set(call.id, { width: getCardWidth(metrics, hasMemory), height: getCardHeight(lineCount, call.cellCount, metrics, hasMemory) })
+        sizes.set(call.id, { width: getCardWidth(metrics, true), height: getCardHeight(lineCount, call.cellCount, metrics) })
     })
     const rootSize = tree.rootId !== null ? sizes.get(tree.rootId) : undefined
     const shelfSize = { width: 0, height: 0 }
