@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.193.3 (2026-12-25)
+
+On a phone the objects stand right on the canvas, without a frame around all of them.
+
+### Fixes
+
+- **stage:** drop the frame around the objects on a phone (53a42954)
+
 ## 2.193.2 (2026-12-25)
 
 When the program starts, its scroll turns into the running card. Code and memory stand right on that card, without boxes of their own.
