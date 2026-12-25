@@ -16,11 +16,7 @@ import { SHEET, Band, SheetEntry, SheetGroup, getFolds, getKinds, getMostSqueeze
 // Layout effects only run in a browser; tests draw on the server.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-// The height of the row of tabs, which the tip of a ribbon at the bottom stands over.
-const TABS_HEIGHT = 36
 const TIP_WIDTH = 288
-
-type Side = 'top' | 'bottom'
 
 // How squeezed the bands must be to fit the width without scrolling. Each time the row is too
 // wide, the next level is tried, before the page is painted. A new width, tab or set of used
@@ -66,11 +62,10 @@ type TipProps = {
     isNote: boolean
     box: Box
     hostWidth: number
-    side: Side
 }
 
 // What a kind does in one sentence, with real code of it, beside the entry the mouse is on.
-const Tip: React.FC<TipProps> = ({ entry, isNote, box, hostWidth, side }) => {
+const Tip: React.FC<TipProps> = ({ entry, isNote, box, hostWidth }) => {
     const { counts } = useCodeLink()
     const { level } = useLevel()
     const count = counts[entry.partId] ?? 0
@@ -78,8 +73,8 @@ const Tip: React.FC<TipProps> = ({ entry, isNote, box, hostWidth, side }) => {
     return (
         <div
             role="tooltip"
-            style={{ left, width: TIP_WIDTH, ...(side === 'top' ? { top: '100%', marginTop: 6 } : { bottom: `calc(100% + ${TABS_HEIGHT + 6}px)` }) }}
-            className="pointer-events-none absolute z-30 animate-in rounded-lg bg-white px-3 py-2 text-slate-900 shadow-xl ring-1 ring-slate-900/10 fade-in-0 zoom-in-95"
+            style={{ left, width: TIP_WIDTH }}
+            className="pointer-events-none absolute bottom-full z-30 mb-1.5 animate-in rounded-lg bg-white px-3 py-2 text-slate-900 shadow-xl ring-1 ring-slate-900/10 fade-in-0 zoom-in-95"
         >
             <p className="text-[13px] font-semibold leading-snug">{entry.label[level]}</p>
             <p className="mt-0.5 text-xs leading-snug text-slate-700">{entry.about[level]}</p>
@@ -113,13 +108,12 @@ const measure = (element: HTMLElement, frame: HTMLElement): Box => {
 
 type BodyProps = {
     group: SheetGroup
-    side: Side
     // the whole ribbon: the tip stands outside it, so it is drawn there
     host: HTMLElement | null
 }
 
 // The bands of one tab, side by side, with a marker that glides to the entry of the spot.
-const RibbonBody: React.FC<BodyProps> = ({ group, side, host }) => {
+const RibbonBody: React.FC<BodyProps> = ({ group, host }) => {
     const { spot, hover, counts } = useCodeLink()
     const { level } = useLevel()
     const rowRef = useRef<HTMLDivElement>(null)
@@ -147,18 +141,18 @@ const RibbonBody: React.FC<BodyProps> = ({ group, side, host }) => {
 
     return (
         <>
-            <div className={cn('px-2 py-1.5', side === 'top' ? 'h-[132px]' : 'h-[114px]')}>
+            <div className={cn('px-2 py-1.5', isTiled ? 'h-[114px]' : 'h-[132px]')}>
                 <div
                     ref={rowRef}
                     style={isTiled ? { gridTemplateColumns: `repeat(${Math.ceil(bands.length / 2)}, minmax(0, 1fr))` } : undefined}
                     className={cn('relative h-full gap-1 overflow-hidden', isTiled ? 'grid grid-rows-2' : 'flex')}
                 >
-                    {bands.map((band, index) => <RibbonBand key={band.id} band={band} fold={folds[index]} isTile={isTiled} side={side} />)}
+                    {bands.map((band, index) => <RibbonBand key={band.id} band={band} fold={folds[index]} isTile={isTiled} />)}
                     <GlideBox box={marker} className={cn('z-10 rounded-[4px] ring-2 ring-inset', getTone(spotId).ring)} />
                 </div>
             </div>
             {host && tipBand && tipEntry && tipBox && createPortal(
-                <Tip entry={tipEntry} isNote={tipBand.isNote} box={tipBox} hostWidth={host.clientWidth} side={side} />, host)}
+                <Tip entry={tipEntry} isNote={tipBand.isNote} box={tipBox} hostWidth={host.clientWidth} />, host)}
         </>
     )
 }
@@ -203,21 +197,19 @@ const Tab: React.FC<TabProps> = ({ group, isActive, onShow }) => {
 type CheatSheetProps = {
     isOpen: boolean
     onOpenChange: (isOpen: boolean) => void
-    // on top of code mode on a computer, at the bottom on a phone
-    side: Side
 }
 
-// The cheat sheet as a ribbon: a tab for each group and its kinds of code as colorful buttons,
+// The cheat sheet as a ribbon at the bottom of code mode: a tab for each group and its kinds of code as colorful buttons,
 // all in sight without scrolling. Shut, only the tabs stay; a tab opens it again.
-const CheatSheet: React.FC<CheatSheetProps> = ({ isOpen, onOpenChange, side }) => {
+const CheatSheet: React.FC<CheatSheetProps> = ({ isOpen, onOpenChange }) => {
     const { group: groupId, setGroup } = useCodeLink()
     const { level } = useLevel()
     const group = SHEET.find(entry => entry.id === groupId) ?? SHEET[0]
     const [host, setHost] = useState<HTMLDivElement | null>(null)
 
     return (
-        <div ref={setHost} className={cn('relative z-20 flex-none bg-white', side === 'top' ? 'border-b border-slate-200' : 'border-t border-slate-200')}>
-            <div role="tablist" aria-label="Cheat sheet" className="flex items-center gap-0.5 border-b border-slate-100 px-2 sm:gap-1" style={{ height: TABS_HEIGHT }}>
+        <div ref={setHost} className="relative z-20 flex-none border-t border-slate-200 bg-white">
+            <div role="tablist" aria-label="Cheat sheet" className="flex h-9 items-center gap-0.5 border-b border-slate-100 px-2 sm:gap-1">
                 {SHEET.map(entry => (
                     <Tab
                         key={entry.id}
@@ -240,12 +232,12 @@ const CheatSheet: React.FC<CheatSheetProps> = ({ isOpen, onOpenChange, side }) =
                     aria-expanded={isOpen}
                     className="ml-auto h-7 w-7 flex-none"
                 >
-                    {(side === 'top') === isOpen ? <ChevronUpIcon /> : <ChevronDownIcon />}
+                    {isOpen ? <ChevronDownIcon /> : <ChevronUpIcon />}
                 </Button>
             </div>
             <div inert={!isOpen} className={cn('grid transition-[grid-template-rows] duration-300 ease-out', isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
                 <div className="min-h-0 overflow-hidden">
-                    <RibbonBody group={group} side={side} host={host} />
+                    <RibbonBody group={group} host={host} />
                 </div>
             </div>
         </div>
