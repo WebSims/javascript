@@ -134,9 +134,8 @@ const Cell: React.FC<CellProps> = ({ layerId, cell, before, isNew, isNarrow, wid
             {...(isKept ? { 'data-kept': cell.kept } : {})}
             data-cell={cell.name}
             {...(cell.isTarget ? { 'data-target': '' } : {})}
-            title={`Every value ${cell.name} has held`}
             className={cn(
-                'relative flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg bg-slate-100 pr-1',
+                'relative flex min-w-0 items-center justify-between gap-2 rounded-lg bg-slate-100 pr-1',
                 cell.block ? 'pl-3' : 'pl-2',
                 isNarrow && 'shrink-0',
                 (cell.read || cell.changed) && 'ring-2 ring-amber-400',

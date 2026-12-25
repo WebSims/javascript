@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
-import { StepViews, ValueType } from '@/core/stepViews'
+import { StepViews } from '@/core/stepViews'
 import { RunTree } from '@/core/runTree'
 import {
     CARD,
@@ -81,7 +81,6 @@ export type Canvas = {
     bounds: Rect
     // the scale of the smallest card
     smallest: number
-    types: Set<ValueType>
 }
 
 export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean): Canvas => {
@@ -144,7 +143,6 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
         shelfRect,
         bounds: rects.length > 0 ? uniteRects(rects) : { x: 0, y: 0, width: 1, height: 1 },
         smallest,
-        types: views.types,
     }
 }
 

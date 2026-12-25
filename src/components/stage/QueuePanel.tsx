@@ -106,7 +106,7 @@ const QueuePanel: React.FC<QueuePanelProps> = ({ queues, isNarrow }) => {
         <section
             aria-label='Event loop: what waits to run later'
             data-no-drag=''
-            className={cn('absolute left-2 top-11 cursor-default rounded-xl border border-slate-200 bg-white shadow-sm', isOpen && 'right-2 flex max-h-[60%] flex-col')}
+            className={cn('absolute left-2 top-2 cursor-default rounded-xl border border-slate-200 bg-white shadow-sm', isOpen && 'right-2 flex max-h-[60%] flex-col')}
         >
             <button
                 type='button'

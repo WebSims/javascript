@@ -14,11 +14,9 @@ import { getRunKeys, getRunKeysForAria } from '@/lib/keyboard'
 type HeaderProps = {
     // shown in place of the Run / Code button, on pages that have no code mode
     actions?: React.ReactNode
-    // shown before the Run / Code button
-    tools?: React.ReactNode
 }
 
-const Header: React.FC<HeaderProps> = ({ actions, tools }) => {
+const Header: React.FC<HeaderProps> = ({ actions }) => {
     const { isDesktop } = useResponsive()
     const { currentMode, toggleMode } = useModeToggle()
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -70,7 +68,6 @@ const Header: React.FC<HeaderProps> = ({ actions, tools }) => {
                 {/* On a phone the level is in the menu: the header has no room. */}
                 {isDesktop && <LevelSwitch />}
                 {actions ?? <div className="flex items-center space-x-2">
-                    {tools}
                     <Button
                         variant='default'
                         size="sm"

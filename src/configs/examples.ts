@@ -333,12 +333,3 @@ export const getExamplePath = (id: string, isRunning: boolean) => ({
     pathname: `/examples/${id}`,
     search: isRunning ? '?mode=run' : '',
 })
-
-// The example to go on with after a run: the one after this example in the menu, or the first
-// one after the learner's own code. Null after the last example.
-export const getNextExample = (id?: string): ExampleConfig | null => {
-    const examples = getExampleGroups().flatMap(group => group.examples).filter(example => example.active)
-    if (!id) return examples[0] ?? null
-    const index = examples.findIndex(example => example.id === id)
-    return index === -1 ? examples[0] ?? null : examples[index + 1] ?? null
-}

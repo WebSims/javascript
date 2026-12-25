@@ -1,15 +1,13 @@
 import React, { useSyncExternalStore } from 'react'
 import { Undo2Icon } from 'lucide-react'
-import { getExampleById } from '@/configs/examples'
 import { useCodeAddress } from '@/hooks/useCodeAddress'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { hasEarlierFiles, restoreEarlierFiles, subscribeEarlier } from '@/lib/storage'
 
-// Says whose code is in the editor: an example, a shared program, or the learner's own. A
-// change to an example or a shared program makes it the learner's own code; the program it
-// takes the place of can be brought back from here.
+// Says that the learner's own code is kept. A change to an example or a shared program makes it
+// the learner's own code; the program it takes the place of can be brought back from here.
 const CodeOrigin: React.FC = () => {
-    const { exampleId, isOwn } = useCodeAddress()
+    const { isOwn } = useCodeAddress()
     const { initializeFiles } = useSimulatorStore()
     const hasEarlier = useSyncExternalStore(subscribeEarlier, hasEarlierFiles, () => false)
 
@@ -18,14 +16,7 @@ const CodeOrigin: React.FC = () => {
         if (files) initializeFiles(files)
     }
 
-    if (!isOwn) {
-        const example = exampleId ? getExampleById(exampleId) : undefined
-        return (
-            <p className='ml-auto min-w-0 truncate px-3 text-xs text-slate-500' title={example?.description}>
-                {exampleId ? <>Example{example && <>: <span className='font-medium text-slate-700'>{example.title}</span></>}</> : 'Shared program'} · a change makes it yours
-            </p>
-        )
-    }
+    if (!isOwn) return null
 
     if (hasEarlier) {
         return (

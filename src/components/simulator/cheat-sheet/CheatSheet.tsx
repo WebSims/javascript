@@ -163,14 +163,11 @@ type TabProps = {
     onShow: () => void
 }
 
-// The tab of one group, in its color, with how many of its kinds the code uses. Pointing at it
-// washes every part of the group in the code.
+// The tab of one group, in its color. Pointing at it washes every part of the group in the code.
 const Tab: React.FC<TabProps> = ({ group, isActive, onShow }) => {
-    const { counts, setHover } = useCodeLink()
+    const { setHover } = useCodeLink()
     const { level } = useLevel()
     const tone = getTone(group.id)
-    const kinds = getKinds(group)
-    const used = kinds.filter(entry => counts[entry.partId]).length
     return (
         <button
             type="button"
@@ -186,9 +183,6 @@ const Tab: React.FC<TabProps> = ({ group, isActive, onShow }) => {
         >
             <span aria-hidden="true" className={cn('h-2 w-2 flex-none rounded-full', tone.dot)} />
             {group.title[level]}
-            <span title={`${used} of ${kinds.length} kinds in your code`} className={cn('hidden rounded-full px-1.5 text-[10px] font-semibold leading-4 sm:inline', isActive ? tone.count : 'bg-slate-100 text-slate-500')}>
-                {used}/{kinds.length}
-            </span>
             <span aria-hidden="true" className={cn('absolute inset-x-2 bottom-0 h-0.5 rounded-full transition-opacity duration-200', tone.dot, isActive ? 'opacity-100' : 'opacity-0')} />
         </button>
     )
@@ -203,7 +197,6 @@ type CheatSheetProps = {
 // all in sight without scrolling. Shut, only the tabs stay; a tab opens it again.
 const CheatSheet: React.FC<CheatSheetProps> = ({ isOpen, onOpenChange }) => {
     const { group: groupId, setGroup } = useCodeLink()
-    const { level } = useLevel()
     const group = SHEET.find(entry => entry.id === groupId) ?? SHEET[0]
     const [host, setHost] = useState<HTMLDivElement | null>(null)
 
@@ -221,9 +214,6 @@ const CheatSheet: React.FC<CheatSheetProps> = ({ isOpen, onOpenChange }) => {
                         }}
                     />
                 ))}
-                <p className="ml-3 hidden min-w-0 truncate text-xs text-slate-500 xl:block">
-                    {group.about[level]} Point at a kind to find it in your code.
-                </p>
                 <Button
                     variant="ghost"
                     size="icon"

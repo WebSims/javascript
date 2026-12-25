@@ -33,7 +33,7 @@ age = 13
         },
         {
             at: { on: 'let name = "Sam"' },
-            say: 'A number is one kind of value. Text is another kind, and it is written inside quotes. Every kind has its own shape and color: the key at the top shows them.',
+            say: 'A number is one kind of value. Text is another kind, and it is written inside quotes. Every kind has its own shape and color.',
             question: {
                 kind: 'boxes',
                 ask: 'Fill the boxes the way they will be after this line.',

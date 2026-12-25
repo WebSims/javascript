@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SHARE_PARAM, decodeCode, encodeCode, getMailLink, getSharePath } from '@/lib/share'
+import { decodeCode, encodeCode, getMailLink } from '@/lib/share'
 
 describe('getMailLink', () => {
     it('opens a new message to nobody, with the page address in its text', () => {
@@ -39,22 +39,5 @@ describe('a program in a link', () => {
         expect(decodeCode('_w')).toBeNull()
         // only blanks
         expect(decodeCode(encodeCode('  \n'))).toBeNull()
-    })
-
-    it('opens the program at the root of the site, in the run view when asked', () => {
-        const path = getSharePath({ code: CODE, isRunning: false })
-        const url = new URL(path, 'https://example.org')
-        expect(url.pathname).toBe('/')
-        expect(decodeCode(url.searchParams.get(SHARE_PARAM))).toBe(CODE)
-        expect(url.searchParams.get('mode')).toBeNull()
-
-        const running = new URL(getSharePath({ code: CODE, isRunning: true }), 'https://example.org')
-        expect(running.searchParams.get('mode')).toBe('run')
-        expect(decodeCode(running.searchParams.get(SHARE_PARAM))).toBe(CODE)
-    })
-
-    it('shares an example by its own short address', () => {
-        expect(getSharePath({ code: CODE, exampleId: 'for-loop', isRunning: false })).toBe('/examples/for-loop')
-        expect(getSharePath({ code: CODE, exampleId: 'for-loop', isRunning: true })).toBe('/examples/for-loop?mode=run')
     })
 })

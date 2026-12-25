@@ -41,9 +41,6 @@ export const TYPE_LOOKS: Record<ValueType, TypeLook> = {
     promise: { shape: 'link', fill: 'bg-white', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-800', word: 'link to a promise', sample: 'promise' },
 }
 
-// The order in which the key lists the types.
-export const TYPE_ORDER: ValueType[] = ['number', 'string', 'boolean', 'undefined', 'null', 'symbol', 'function', 'object', 'array', 'promise']
-
 const BADGE_SHAPES = ['circle', 'triangle', 'square', 'star', 'diamond', 'hexagon', 'heart'] as const
 export type BadgeShape = typeof BADGE_SHAPES[number]
 

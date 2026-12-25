@@ -9,7 +9,6 @@ import { isPlayerUsed, markPlayerUsed } from '@/lib/storage'
 import { useLevel } from '@/hooks/useLevel'
 import StepSlider from './StepSlider'
 import StepNote from './StepNote'
-import EndChoices from './EndChoices'
 import StopNotice from './StopNotice'
 
 type PlayerButtonProps = {
@@ -137,8 +136,8 @@ const StartHint: React.FC = () => (
 )
 
 type PlayerBarProps = {
-    // true in the playground, where the learner drives the player alone: the end offers what
-    // to do next, and a first visit is told how to start. A lesson has its coach for all of that.
+    // true in the playground, where the learner drives the player alone: a first visit is told
+    // how to start. A lesson has its coach for that.
     isFree?: boolean
 }
 
@@ -161,7 +160,6 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
     const isDisabled = Boolean(astError) || !currentStep || isRunning
 
     const isAtEnd = !!currentStep && totalSteps > 1 && currentStep.index === totalSteps - 1
-    const hasEndChoices = isFree && isAtEnd && !isPlaying
 
     // The first time in the playground, the player says how to start. Leaving the first step is
     // the end of that, for good.
@@ -196,13 +194,9 @@ const PlayerBar: React.FC<PlayerBarProps> = ({ isFree = false }) => {
     // On a desktop the buttons stand beside the slider, and the sentence under it.
     return (
         <div className="w-full flex flex-wrap items-center lg:relative border-t border-slate-200 px-2.5 pt-1 pb-1.5 lg:py-0 lg:px-2.5 bg-slate-50">
-            {/* At the end of a run: on a wide screen a card over the corner of the stage, on a phone
-                a line of the player. */}
-            {hasEndChoices && (
-                <EndChoices className="order-0 w-full pb-1 pt-0.5 short:hidden animate-in fade-in duration-300 motion-reduce:animate-none lg:absolute lg:bottom-full lg:right-3 lg:z-40 lg:mb-3 lg:w-auto lg:rounded-xl lg:border lg:border-slate-200 lg:bg-white lg:p-2 lg:pl-3.5 lg:shadow-lg lg:slide-in-from-bottom-2" />
-            )}
-            {/* In the playground, a run the simulator had to stop says so from its first step, in the
-                same places. A lesson has its coach to say it. */}
+            {/* In the playground, a run the simulator had to stop says so from its first step: on a
+                wide screen a card over the corner of the stage, on a phone a line of the player. A
+                lesson has its coach to say it. */}
             {isFree && !isAtEnd && !isDisabled && (
                 <StopNotice className="order-0 w-full px-1.5 pb-1 pt-1 short:hidden lg:absolute lg:bottom-full lg:right-3 lg:z-40 lg:mb-3 lg:w-auto lg:max-w-md lg:rounded-xl lg:border lg:border-amber-200 lg:bg-amber-50 lg:p-2 lg:pl-3.5 lg:shadow-lg" />
             )}

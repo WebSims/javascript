@@ -1,5 +1,3 @@
-import { getExamplePath } from '@/configs/examples'
-
 // A link that opens the learner's own mail app with a page's address in a new message. No
 // address is asked for and nothing is sent from here.
 export const getMailLink = (url: string) => {
@@ -32,21 +30,4 @@ export const decodeCode = (text: string | null): string | null => {
     } catch {
         return null
     }
-}
-
-type Shared = {
-    code: string
-    // an example that was not changed is shared by its own short address
-    exampleId?: string
-    // the link opens the run view
-    isRunning: boolean
-}
-
-// The address, from the root of the site, that opens this program.
-export const getSharePath = ({ code, exampleId, isRunning }: Shared): string => {
-    if (exampleId) {
-        const { pathname, search } = getExamplePath(exampleId, isRunning)
-        return pathname + search
-    }
-    return `/?${SHARE_PARAM}=${encodeCode(code)}${isRunning ? '&mode=run' : ''}`
 }

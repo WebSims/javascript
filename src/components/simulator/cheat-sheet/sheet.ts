@@ -36,7 +36,6 @@ export type Band = {
 export type SheetGroup = {
     id: 'data' | 'exp' | 'st'
     title: Words
-    about: Words
     bands: Band[]
 }
 
@@ -84,7 +83,6 @@ export const SHEET: SheetGroup[] = [
     {
         id: 'data',
         title: say('Data', 'Data'),
-        about: say('Every value is one of these kinds.', 'The types of values, and how they convert.'),
         bands: [
             band('data-value', '42', say('Simple values', 'By value'), 'sky', [
                 ['boolean', say('True or false', 'Boolean'), 'true  false', say('An answer to a yes or no question.', 'One of the two logical values.'), 'true'],
@@ -116,7 +114,6 @@ export const SHEET: SheetGroup[] = [
     {
         id: 'exp',
         title: say('Values', 'Expressions'),
-        about: say('Code that works out a value.', 'An expression evaluates to a value.'),
         bands: [
             band('exp-read', 'x', say('Read', 'Read from memory'), 'sky', [
                 ['var', say('A variable', 'Variable'), '«name»', say('Gives the value the variable holds.', 'Resolves a name in the nearest scope. this works the same way.'), 'count'],
@@ -166,7 +163,6 @@ export const SHEET: SheetGroup[] = [
     {
         id: 'st',
         title: say('Steps', 'Statements'),
-        about: say('Code that does something. A program is a list of steps.', 'A statement is an instruction. It gives no value.'),
         bands: [
             band('st-dec', 'let', say('Make a name', 'Declaration'), 'amber', [
                 ['var', say('Variable'), 'let «mem»', say('Makes a variable with no value yet.', 'Declares a scoped name; its value is undefined.'), 'let count'],

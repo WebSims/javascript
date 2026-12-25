@@ -18,7 +18,6 @@ import CodeMistake from '@/components/simulator/start/CodeMistake'
 import RunStopped from '@/components/simulator/start/RunStopped'
 import LostPage from '@/containers/lost/LostPage'
 import { askEditorJump, type EditorPlace } from '@/lib/editorJump'
-import ShareProgram from '@/components/simulator/share/ShareProgram'
 import { useCodeAddress } from '@/hooks/useCodeAddress'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { getExampleById } from '@/configs/examples'
@@ -124,7 +123,7 @@ const SimulatorContainer: React.FC = () => {
   if (isLost) return <LostPage isExample />
 
   return (
-    <MainLayout headerTools={<ShareProgram />}>
+    <MainLayout>
       <main className='h-full'>
         <h1 className='sr-only'>
           {currentMode === 'RUN' ? 'Run view: watch the code run step by step' : 'Playground: write JavaScript and see its parts'}

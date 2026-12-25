@@ -14,12 +14,10 @@ import { Film, TIMING, createFilm, getNow, isMotionReduced } from '@/components/
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
 import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
 import Printed from '@/components/stage/Printed'
-import ValueHistory, { Watched } from '@/components/stage/ValueHistory'
 import QueuePanel, { QUEUE_PANEL_WIDTH } from '@/components/stage/QueuePanel'
 import Scene from '@/components/stage/Scene'
 import StageControls from '@/components/stage/StageControls'
 import StageNotice from '@/components/stage/StageNotice'
-import TypeKey from '@/components/stage/TypeKey'
 import { useCamera } from '@/components/stage/useCamera'
 import { useGestures } from '@/components/stage/useGestures'
 
@@ -31,16 +29,16 @@ const READABLE_FONT = 11.5
 // smaller there, but never as small as a long program would make it.
 const PHONE_FONT = 10
 
-// Room kept free around what the camera shows: the key sits on top, and the buttons too, or at
-// the bottom on a narrow screen.
+// Room kept free around what the camera shows: the buttons sit on top, or at the bottom on a
+// narrow screen.
 const MARGINS = {
     wide: { x: 28, top: 56, bottom: 24 },
-    narrow: { x: 10, top: 42, bottom: 60, minFont: PHONE_FONT },
-    // with the list of what waits to run: at the right side, or under the key on a narrow screen
+    narrow: { x: 10, top: 12, bottom: 60, minFont: PHONE_FONT },
+    // with the list of what waits to run: at the right side, or on top on a narrow screen
     roomy: { x: 28, top: 56, bottom: 24, right: QUEUE_PANEL_WIDTH },
-    narrowRoomy: { x: 10, top: 84, bottom: 60, minFont: PHONE_FONT },
-    // a narrow screen that is short too: the key and the buttons share one row on top, and the
-    // bottom is kept free only while a printed line stands there
+    narrowRoomy: { x: 10, top: 54, bottom: 60, minFont: PHONE_FONT },
+    // a narrow screen that is short too: the buttons stand on top, and the bottom is kept free
+    // only while a printed line stands there
     tight: { x: 8, top: 58, bottom: 8, minFont: READABLE_FONT },
     tightPrinted: { x: 8, top: 58, bottom: 62, minFont: READABLE_FONT },
 }
@@ -82,20 +80,17 @@ type Playhead = {
 // step is a film that plays forward or backward, at the speed the player moves.
 type StageProps = {
     // The canvas shares a phone's screen with something else, like the card of a lesson: on a
-    // narrow screen it keeps as little room as it can for its key and its buttons.
+    // narrow screen it keeps as little room as it can for its buttons.
     isTight?: boolean
 }
 
 const Stage: React.FC<StageProps> = ({ isTight = false }) => {
-    const { stepViews, currentStep, simulatorError, runLimit, astError, isRunning, isPlaying, speed, changeStep, seekHead } = useSimulatorStore()
+    const { stepViews, currentStep, simulatorError, runLimit, astError, isRunning, isPlaying, speed, seekHead } = useSimulatorStore()
     const words = useStageWords()
     const [sizeRef, stageSize] = useElementSize<HTMLDivElement>()
     const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null)
     const hasCameraRef = useRef(false)
     const [isFollowing, setIsFollowing] = useState(true)
-    // the variable whose history is open, of the program it was picked in
-    const [watch, setWatch] = useState<{ views: StepViews, watched: Watched } | null>(null)
-    const watched = watch && watch.views === stepViews ? watch.watched : null
     const index = currentStep?.index ?? 0
 
     const isNarrow = stageSize.width < NARROW_BELOW
@@ -159,17 +154,8 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
         })
     }, [])
 
-    // A tap on a variable opens its history. A tap on the same one again shuts it.
-    const handleTap = (target: HTMLElement) => {
-        const cell = target.closest<HTMLElement>('[data-cell]')
-        const card = cell?.closest<HTMLElement>('[data-layer]')
-        if (!cell?.dataset.cell || !card) return
-        const picked = { callId: Number(card.dataset.layer), name: cell.dataset.cell }
-        setWatch(watched && watched.callId === picked.callId && watched.name === picked.name ? null : { views: stepViews, watched: picked })
-    }
-
     const { worldRef, cameraRef, showCamera, stopCamera, flyTo } = useCamera({ liveRef: live, setShown, look })
-    const { isHeld, handlePointerDown, handlePointerMove, handlePointerUp } = useGestures({ stageNode, cameraRef, limits, showCamera, stopCamera, look, onTap: handleTap })
+    const { isHeld, handlePointerDown, handlePointerMove, handlePointerUp } = useGestures({ stageNode, cameraRef, limits, showCamera, stopCamera, look })
 
     const headRef = useRef<Playhead>({ step: index, isMoving: false, time: 0, direction: 1, ahead: 0, rate: 1, at: null })
     const targetRef = useRef(index)
@@ -491,12 +477,8 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
                 </div>
             )}
 
-            {/* A card that is cut off at the top goes under a strip, not under the key and the buttons. */}
-            {isNarrow && <div aria-hidden='true' className={cn('pointer-events-none absolute inset-x-0 top-0 border-b border-slate-200 bg-slate-100/95', hasTightLook ? 'h-12.5' : 'h-10')} />}
-
-            <div className={cn('absolute left-2 top-2 sm:right-56 sm:top-3 md:right-108', hasTightLook ? 'right-50 top-3 mask-[linear-gradient(to_right,black_calc(100%-24px),transparent)]' : 'right-2')}>
-                <TypeKey types={canvas.types} />
-            </div>
+            {/* A card that is cut off at the top goes under a strip, not under the buttons. */}
+            {hasTightLook && <div aria-hidden='true' className='pointer-events-none absolute inset-x-0 top-0 h-12.5 border-b border-slate-200 bg-slate-100/95' />}
 
             <StageControls
                 isTight={hasTightLook}
@@ -510,18 +492,6 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
             {view.queues && <QueuePanel queues={view.queues} isNarrow={isNarrow} />}
 
             <Printed lines={view.output} isNarrow={isNarrow} isAlone={hasTightLook} />
-
-            {watched && (
-                <ValueHistory
-                    views={stepViews}
-                    watched={watched}
-                    step={shown.step}
-                    isNarrow={isNarrow}
-                    hasSidePanel={keepsSideFree}
-                    onJump={changeStep}
-                    onClose={() => setWatch(null)}
-                />
-            )}
         </div>
     )
 }

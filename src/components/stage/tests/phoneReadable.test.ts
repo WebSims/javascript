@@ -10,8 +10,8 @@ import { CARD, CODE, Camera, Margins, Rect, Size, layoutShelf } from '@/componen
 // canvas the step is about.
 
 const stage: Size = { width: 390, height: 430 }
-const margins: Margins = { x: 10, top: 42, bottom: 60, minFont: 10 }
-const plain: Margins = { x: 10, top: 42, bottom: 60 }
+const margins: Margins = { x: 10, top: 12, bottom: 60, minFont: 10 }
+const plain: Margins = { x: 10, top: 12, bottom: 60 }
 
 const CODE_LINES = [
     'const cat = { name: "Tom", age: 3 }',
@@ -63,7 +63,7 @@ const objectRect = (index: number, name: string): Rect => {
 describe('the camera on a phone, with a program of a dozen lines', () => {
     it('would show the code too small to read without the rule', () => {
         const camera = getCameraAt(canvas, stepThat('Next: put 1 in a'), stage, plain)
-        expect(camera.zoom * canvas.metrics.font).toBeLessThan(9)
+        expect(camera.zoom * canvas.metrics.font).toBeLessThan(10)
     })
 
     it('keeps the code at 10 pixels at every step', () => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import * as ESTree from 'estree'
-import { MousePointerClickIcon, XIcon } from 'lucide-react'
+import { XIcon } from 'lucide-react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { useCodeLink } from '@/hooks/useCodeLink'
 import { useResponsive } from '@/hooks/useResponsive'
@@ -99,7 +99,7 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
         <div className='flex h-full w-full flex-col bg-white'>
             <div className={cn('h-9 flex-none items-center justify-between gap-3 border-b border-slate-100 px-4 text-sm', isDesktop ? 'flex' : 'hidden')}>
                 <h2 className='font-medium text-slate-700'>Parts of the code</h2>
-                {picked ? (
+                {picked && (
                     <button
                         type='button'
                         onClick={() => setPick(null)}
@@ -109,11 +109,6 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
                         <span className='truncate'>Let go of the kept part</span>
                         <XIcon aria-hidden='true' className='h-3.5 w-3.5 flex-none' />
                     </button>
-                ) : (
-                    <p className='flex min-w-0 items-center gap-1.5 text-xs text-slate-500'>
-                        <MousePointerClickIcon aria-hidden='true' className='h-3.5 w-3.5 flex-none' />
-                        <span className='truncate'>Point at a part to see its name. Click to keep it.</span>
-                    </p>
                 )}
             </div>
             <div role='region' aria-label='Parts of the code' tabIndex={0} className='min-h-0 w-full flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600'>
