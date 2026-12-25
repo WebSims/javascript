@@ -8,7 +8,7 @@ export const MODEL = {
     megabytes: 90,
 } as const
 
-// The voice, and how fast it speaks. The ready-made sentences of the lessons are recorded with
+// The voice, and how fast it speaks. The sentences a site records ahead are made with
 // the same two, so a lesson sounds the same whether it is played or made.
 export const VOICE = 'af_heart'
 export const SPEED = 1

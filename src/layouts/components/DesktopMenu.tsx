@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/navigation-menu'
 import { type ExampleCategory, type ExampleConfig, getExampleById, getExampleGroups, getExamplePath } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
-import { BlocksIcon, BoxesIcon, GraduationCapIcon, HourglassIcon, RocketIcon, SquarePenIcon, type LucideIcon, ZapIcon } from 'lucide-react'
+import { BlocksIcon, BoxesIcon, HourglassIcon, RocketIcon, SquarePenIcon, type LucideIcon, ZapIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const CATEGORY_ICONS: Record<ExampleCategory, LucideIcon> = {
@@ -61,7 +61,6 @@ const DesktopMenu: React.FC = () => {
     const { exampleId } = useParams()
     const { currentMode } = useModeToggle()
     const { pathname } = useLocation()
-    const isLearning = pathname.startsWith('/learn')
     // the playground with the learner's own code; an example lights the Examples button
     const isPlaying = pathname === '/'
     const currentExample = exampleId ? getExampleById(exampleId) : null
@@ -84,14 +83,6 @@ const DesktopMenu: React.FC = () => {
                         <Link to="/" aria-current={isPlaying ? 'page' : undefined} className="flex-row items-center gap-1.5">
                             <SquarePenIcon className="w-4 h-4" aria-hidden="true" />
                             Playground
-                        </Link>
-                    </NavigationMenuLink>
-                </NavigationMenuItem>
-                <NavigationMenuItem>
-                    <NavigationMenuLink asChild className={cn(navigationMenuTriggerStyle(), isLearning && "text-blue-600 focus:text-blue-600")}>
-                        <Link to="/learn" className="flex-row items-center gap-1.5">
-                            <GraduationCapIcon className="w-4 h-4" aria-hidden="true" />
-                            Learn
                         </Link>
                     </NavigationMenuLink>
                 </NavigationMenuItem>

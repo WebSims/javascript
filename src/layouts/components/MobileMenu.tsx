@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { XIcon, BookOpenIcon, GraduationCapIcon, SquarePenIcon } from 'lucide-react'
+import { XIcon, BookOpenIcon, SquarePenIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getExampleById, getExampleGroups } from '@/configs/examples'
 import { useModeToggle } from '@/hooks/useModeToggle'
@@ -10,10 +10,10 @@ const EXAMPLE_GROUPS = getExampleGroups()
 // the example a newcomer is pointed to, as in the menu of wide screens
 const FIRST_EXAMPLE = EXAMPLE_GROUPS[0]?.examples[0]?.id
 
-// The playground and the lessons look the same. Blue marks the place that is open, as it does
-// for the open example below and in the menu of wide screens.
+// Blue marks the playground while it is open, as it does for the open example below and in the
+// menu of wide screens.
 const PLACE = 'flex w-full min-w-0 items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2.5 text-left text-slate-900 transition-colors hover:bg-slate-50 aria-[current=page]:border-blue-200 aria-[current=page]:bg-blue-50 aria-[current=page]:text-blue-900'
-// On a phone held sideways there is little height: the two sit side by side, without their notes.
+// On a phone held sideways there is little height: the note is left out.
 const PLACE_NOTE = 'block text-xs text-current/80 [@media(max-height:480px)]:hidden'
 
 interface MobileMenuProps {
@@ -41,11 +41,6 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
     const handleHomeClick = () => {
         const url = currentMode === 'RUN' ? '/?mode=run' : '/'
         navigate(url)
-        onClose()
-    }
-
-    const handleLearnClick = () => {
-        navigate('/learn')
         onClose()
     }
 
@@ -151,8 +146,8 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                         </Button>
                     </div>
 
-                    {/* The two places, the playground and the beginner path, stay in view above the list */}
-                    <div className="flex flex-none flex-col gap-2 border-b border-border p-4 [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:py-2">
+                    {/* The playground stays in view above the list */}
+                    <div className="flex-none border-b border-border p-4 [@media(max-height:480px)]:py-2">
                         <button
                             onClick={handleHomeClick}
                             aria-current={pathname === '/' ? 'page' : undefined}
@@ -163,18 +158,6 @@ const MobileMenu: React.FC<MobileMenuProps> = ({ isOpen, onClose }) => {
                             <span>
                                 <span className="block text-sm font-medium">Playground</span>
                                 <span className={PLACE_NOTE}>Write your own code and watch it run</span>
-                            </span>
-                        </button>
-                        <button
-                            onClick={handleLearnClick}
-                            aria-current={pathname.startsWith('/learn') ? 'page' : undefined}
-                            className={PLACE}
-                            aria-label="Open the lessons"
-                        >
-                            <GraduationCapIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
-                            <span>
-                                <span className="block text-sm font-medium">Learn</span>
-                                <span className={PLACE_NOTE}>Short lessons for beginners</span>
                             </span>
                         </button>
                     </div>

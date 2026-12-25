@@ -21,9 +21,9 @@ const LOOKS = {
     bubble: 'size-7 min-w-7 rounded-full border border-slate-200 bg-white px-0 shadow-xs hover:bg-slate-50 data-[state=on]:bg-white data-[state=on]:hover:bg-slate-50',
 }
 
-// Turns the voice on and off. The lessons are recorded, so there the voice speaks at once. For
-// other code the voice has to be made on the device: when such a sentence is due, the button
-// on the canvas asks before it downloads the model. While the model comes, the button fills
+// Turns the voice on and off. A sentence that the site has recorded is heard at once. Any other
+// has to be made on the device: when such a sentence is due, the button on the canvas asks
+// before it downloads the model. While the model comes, the button fills
 // up. While a sentence is being made, it breathes.
 const VoiceButton: React.FC<VoiceButtonProps> = ({ className, look = 'tile', onReplay }) => {
     const { isOn, status, progress, isMaking, needsModel } = useVoice()
@@ -77,7 +77,7 @@ const VoiceButton: React.FC<VoiceButtonProps> = ({ className, look = 'tile', onR
                 <p className='mt-1 text-sm leading-relaxed text-slate-600'>
                     {hasFailed
                         ? 'Check your connection and try again.'
-                        : <>The lessons are recorded. For any other code, the voice is made on your device. That needs a one-time download of about {MODEL.megabytes} MB.</>}
+                        : <>The voice for this code is made on your device. That needs a one-time download of about {MODEL.megabytes} MB.</>}
                 </p>
                 <div className='mt-3 flex items-center gap-2'>
                     <Button size='sm' onClick={voice.loadModel} className='bg-blue-700 text-white hover:bg-blue-800'>
