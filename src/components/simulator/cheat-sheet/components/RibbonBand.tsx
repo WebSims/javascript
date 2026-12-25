@@ -50,6 +50,7 @@ const Cell: React.FC<CellProps> = ({ entry, band, hasName, isLoose }) => {
         <button
             {...props}
             data-part={entry.partId}
+            data-entry={entry.id}
             aria-label={`${entry.label[level]}: ${entry.about[level]}`}
             className={cn('grid grid-cols-subgrid rounded-[3px] text-left', hasName ? 'col-span-2' : 'col-span-1', isLoose ? 'h-9' : 'h-[22px]', FOCUS)}
         >
@@ -97,7 +98,7 @@ const RibbonBand: React.FC<RibbonBandProps> = ({ band, fold, isTile }) => {
     const rows = Math.ceil(band.entries.length / columnCount)
     const columns = Array.from({ length: columnCount }, (_, index) => band.entries.slice(index * rows, (index + 1) * rows))
     return (
-        <section data-band={band.id} aria-label={band.title[level]} className={cn('flex h-full flex-none flex-col rounded-md px-1 pt-1', band.hue.wash)}>
+        <section data-band={band.id} aria-label={band.title[level]} className={cn('flex flex-none flex-col gap-0.5 rounded-md px-1 pt-1', band.hue.wash)}>
             <div className="flex items-start gap-1.5">
                 {columns.map((entries, index) => (
                     <div key={index} className={cn('grid gap-y-0.5', hasName ? 'grid-cols-[auto_auto]' : 'grid-cols-[auto]')}>
