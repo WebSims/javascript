@@ -307,6 +307,23 @@
   }
 }
 
+/* Code mode: the code around the part under the mouse (components/code-view/pointing.ts). Letting
+   go waits a moment, so the code does not flash while the mouse goes from one part to the next. */
+[data-blur] {
+  transition: filter 0.15s ease-out 0.08s;
+}
+
+[data-blur='on'] {
+  filter: blur(2px);
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blur] {
+    transition: none;
+  }
+}
+
 /* Code mode: the editor marks the code of the part, or of the cheat sheet entry, in focus.
    One color per group of the cheat sheet, as in components/code-view/tones.ts */
 .code-link {

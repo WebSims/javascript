@@ -132,7 +132,7 @@ const PartsPage: React.FC = () => {
                 {ast && (
                     <div className='grid gap-4 lg:grid-cols-2'>
                         <Section title='All together' note='The whole program, built from the parts below. Click any part to see its steps.' className='lg:sticky lg:top-20 lg:self-start'>
-                            <div className='overflow-x-auto pt-4'>
+                            <div className='overflow-x-auto pb-4'>
                                 <CodeView code={code} node={ast} picked={shownPart ? { range: shownPart.range, type: shownPart.type } : null} onPick={handlePick} />
                             </div>
                         </Section>
@@ -210,7 +210,7 @@ const PartsPage: React.FC = () => {
                                     >
                                         <span className='text-sm font-medium text-slate-900'>{getKind(node).label[level]}</span>
                                         <span className='font-code text-[11px] text-slate-500'>{node.type}</span>
-                                        <span className='max-h-48 overflow-hidden pt-4'>
+                                        <span className='max-h-48 overflow-hidden pb-4'>
                                             <CodeView code={code} node={node} className='text-[13px] leading-6' />
                                         </span>
                                     </button>

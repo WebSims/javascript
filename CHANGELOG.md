@@ -14,21 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.193.3 (2026-12-25)
+## 2.194.0 (2026-12-25)
 
-On a phone the objects stand right on the canvas, without a frame around all of them.
+Point at an operator in code mode and only its signs stay sharp: what it works on is blurred and highlighted, every other line is blurred, and its name stands below.
 
-### Fixes
+### New
 
-- **stage:** drop the frame around the objects on a phone (53a42954)
-
-## 2.193.2 (2026-12-25)
-
-When the program starts, its scroll turns into the running card. Code and memory stand right on that card, without boxes of their own.
-
-### Fixes
-
-- **stage:** turn the scroll into the running card, without frames inside (0a5a612d)
+- **code-mode:** blur the code around a pointed operator (51b95718)
 
 ## 2.193.1 (2026-12-25)
 

@@ -1,4 +1,5 @@
 import * as ESTree from 'estree'
+import { inkCode } from '@/lib/codeInk'
 
 // Small helpers about the source text. Every part draws its own slice of the source,
 // so the code always reads exactly as written.
@@ -58,6 +59,32 @@ export const toBodyRows = (code: string, range: Range, statements: RangedNode[])
 }
 
 // Cuts a range where `mark` starts and ends, and says which pieces are inside `mark`.
+// A piece of the text between two parts. An aside is no sign of the part it stands in: a comment,
+// or a paren, which may only hold an operand together, like the ( ) in `(a + b) * 2`.
+export type GapPiece = {
+    range: Range
+    aside: 'paren' | 'comment' | null
+}
+
+export const splitAsides = (code: string, [start, end]: Range): GapPiece[] => {
+    const pieces: GapPiece[] = []
+    const push = (from: number, to: number, aside: GapPiece['aside']) => {
+        const last = pieces[pieces.length - 1]
+        if (last && last.aside === null && aside === null) last.range = [last.range[0], to]
+        else pieces.push({ range: [from, to], aside })
+    }
+    for (const ink of inkCode(code)) {
+        if (ink.end <= start) continue
+        if (ink.start >= end) break
+        const from = Math.max(start, ink.start)
+        const to = Math.min(end, ink.end)
+        if (ink.kind === 'comment') push(from, to, 'comment')
+        else if (ink.kind !== 'sign') push(from, to, null)
+        else for (let at = from; at < to; at++) push(at, at + 1, code[at] === '(' || code[at] === ')' ? 'paren' : null)
+    }
+    return pieces
+}
+
 export const splitByMark = (range: Range, mark: Range | null): { range: Range, isMarked: boolean }[] => {
     if (!mark || mark[1] <= range[0] || mark[0] >= range[1]) return [{ range, isMarked: false }]
     const cuts = [range[0], Math.max(range[0], mark[0]), Math.min(range[1], mark[1]), range[1]]

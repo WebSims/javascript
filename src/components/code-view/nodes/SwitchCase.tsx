@@ -14,7 +14,7 @@ const SwitchCase: NodeComponent<ESTree.SwitchCase> = ({ node }) => {
         <Part node={node} look='statement'>
             <Slots range={[node.range[0], colon]} parts={[node.test]} />
             {node.consequent.length > 0 && (
-                <span className='my-4 ml-1 block border-l-2 border-slate-100 pl-4 pr-3'>
+                <span data-body='' className='my-4 ml-1 block border-l-2 border-slate-100 pl-4 pr-3'>
                     <Body range={[colon, node.range[1]]} statements={node.consequent as RangedNode[]} />
                 </span>
             )}
