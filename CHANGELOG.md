@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.191.0 (2026-12-25)
+
+Less text around the code: the help line on the canvas, the heading over the function scrolls and the note that code is kept are gone.
+
+### New
+
+- **stage:** drop the canvas help text, the functions heading and the saved note (a4634010)
+
 ## 2.190.0 (2026-12-25)
 
 What a program prints comes out of a small printer on a strip of paper, line by line. The paper no longer covers the code; point at it to see all of it.
