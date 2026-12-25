@@ -34,6 +34,8 @@ type LayerCardProps = {
     isOver: boolean
     // How the card stood one step earlier, while the change from that step is on the screen.
     was: { hadCaller: boolean, isOver: boolean } | null
+    // The card opens in this step: it comes out of its caller, over the lines that are there.
+    isOpening: boolean
 }
 
 const MAX_TITLE_LENGTH = 22
@@ -177,7 +179,7 @@ FarCard.displayName = 'FarCard'
 // One call on the canvas: the main program, or one call of a function.
 // A card with the call's name on top, its code, and its own memory.
 // A card whose call has finished looks the same at every later step, so it is drawn once.
-const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was }) => {
+const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was, isOpening }) => {
     const title = useCardTitle(layer.title, layer.depth)
     const callerTitle = useCardTitle(caller?.layer.title ?? '', caller?.layer.depth ?? 1)
     const cardRef = useRef<HTMLDivElement>(null)
@@ -293,7 +295,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
         <div
             ref={cardRef}
             data-layer={layer.id}
-            className='absolute left-0 top-0 origin-top-left'
+            className={cn('absolute left-0 top-0 origin-top-left', isOpening && 'z-1')}
             style={{
                 width: getCardWidth(metrics, hasMemory),
                 transform: `translate(${place.x}px, ${place.y}px) scale(${place.scale})`,
