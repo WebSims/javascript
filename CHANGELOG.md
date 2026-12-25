@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.186.0 (2026-12-25)
+
+In code mode, the whole `let` line and the name and value inside it now have different names. The names follow the Beginner and Advanced switch.
+
+### New
+
+- **code:** give each part its own name in the words of each level (8e95418e)
+
 ## 2.185.0 (2026-12-25)
 
 The lessons have moved out to a repository of their own. The simulator keeps the playground and the examples.
