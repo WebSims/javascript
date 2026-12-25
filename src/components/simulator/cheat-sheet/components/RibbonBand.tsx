@@ -1,5 +1,4 @@
 import React from 'react'
-import { PinIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { useCodeLink } from '@/hooks/useCodeLink'
@@ -13,10 +12,10 @@ const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-slate-500'
 // the most kinds that stand in one column of a band
 const ROWS = 4
 
-// What pointing at a kind, or at a whole band, does: the code washes every part of it, and a
-// click keeps it. A note stands for no part, so it only shows its tip.
+// What pointing at a kind, or at a whole band, does: the code washes every part of it. On a
+// touch screen a tap does. A note stands for no part, so it only shows its tip.
 const usePointing = (id: string, isNote = false) => {
-    const { pick, counts, setHover, togglePick } = useCodeLink()
+    const { pick, counts, setHover, tap } = useCodeLink()
     const isPicked = pick?.from === 'sheet' && pick.id === id
     const point = () => setHover({ from: 'sheet', id })
     const leave = () => setHover(null)
@@ -29,7 +28,7 @@ const usePointing = (id: string, isNote = false) => {
             onMouseLeave: leave,
             onFocus: point,
             onBlur: leave,
-            ...(isNote ? {} : { 'aria-pressed': isPicked, onClick: () => togglePick({ from: 'sheet', id }) }),
+            ...(isNote ? {} : { onClick: () => tap({ from: 'sheet', id }) }),
         },
     }
 }
@@ -61,12 +60,7 @@ const Cell: React.FC<CellProps> = ({ entry, band, hasName, isLoose }) => {
             )}
             <span className={cn('flex items-center gap-1.5 bg-white px-1.5', hasName ? 'rounded-r-[3px]' : 'rounded-[3px]', isPicked && 'ring-1 ring-inset ring-slate-400')}>
                 <Shape pattern={entry.pattern} />
-                {(count > 0 || isPicked) && (
-                    <span className="ml-auto flex items-center gap-1">
-                        {isPicked && <PinIcon aria-label="Kept" className={cn('h-3 w-3', band.hue.ink)} />}
-                        {count > 0 && <Count value={count} className={cn('text-white', band.hue.count)} />}
-                    </span>
-                )}
+                {count > 0 && <Count value={count} className={cn('ml-auto text-white', band.hue.count)} />}
             </span>
         </button>
     )

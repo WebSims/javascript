@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.193.1 (2026-12-25)
+
+In code mode a part shows its name while you point at it, and nothing stays lit after. A click only brings the editor to its code.
+
+### Fixes
+
+- **code-mode:** remove click-to-keep, pointing shows a part (df4cb65e)
+
 ## 2.193.0 (2026-12-25)
 
 In code mode, the whole `let` line and the name and value inside it now have different names. The names follow the Beginner and Advanced switch.
