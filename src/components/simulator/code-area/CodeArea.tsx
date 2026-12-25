@@ -1,6 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import * as ESTree from 'estree'
-import { XIcon } from 'lucide-react'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { useCodeLink } from '@/hooks/useCodeLink'
 import { useResponsive } from '@/hooks/useResponsive'
@@ -22,8 +21,8 @@ type ShownCode = {
 }
 
 // The right side of code mode: the code as parts. Hover a part to see what it is called; the
-// cheat sheet below goes to the same entry and the editor marks the same code. A click keeps
-// the part picked. Pointing at a cheat sheet entry washes every part of that kind with color.
+// cheat sheet below goes to the same entry and the editor marks the same code. A click scrolls
+// the editor there. On a touch screen a tap shows the part instead, until the next tap. Pointing at a cheat sheet entry washes every part of that kind with color.
 // While the code has a mistake, the last code that worked stays on screen, faded, under a note
 // that says where the mistake is. With no code that worked yet (the page opened on code with a
 // mistake, or the phone came from the editor tab), the lines around the mistake show instead.
@@ -35,7 +34,7 @@ type CodeAreaProps = {
 const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
     const { astOfCode, astError, files, activeFile, codeAreaRef } = useSimulatorStore()
     const { isDesktop } = useResponsive()
-    const { spot, pick, parts, caret, setHover, setPick, togglePick, pickByCaret, setParts } = useCodeLink()
+    const { spot, pick, parts, caret, setHover, tap, askEditor, pickByCaret, setParts } = useCodeLink()
     const code = files[activeFile] ?? ''
     // the last code that had no mistake
     const [shown, setShown] = useState<ShownCode | null>(null)
@@ -80,35 +79,26 @@ const CodeArea: React.FC<CodeAreaProps> = ({ onShowPlace }) => {
         return parts.filter(part => isUnder(part.id, spot.id))
     }, [spot, parts])
 
-    // the part kept with a click or by the caret; not while the code on screen is out of date
+    // the part that was tapped, or that the caret stands in; not while the code on screen is out of date
     const picked = pick && pick.from !== 'sheet' && !astError ? pick : null
 
     const handleHover = (part: PartInfo | null) => setHover(part && part.type !== 'Program' ? { ...part, from: 'code' } : null)
 
     const handlePick = (_node: RangedNode, part: PartInfo) => {
-        if (part.type === 'Program') setPick(null)
-        else togglePick({ ...part, from: 'code' })
+        const isPart = part.type !== 'Program'
+        tap(isPart ? { ...part, from: 'code' } : null)
+        if (isPart) askEditor(part)
     }
 
-    // A click beside the code lets go of the pick.
+    // A tap beside the code ends what the last one showed.
     const handleBlankClick = (event: React.MouseEvent) => {
-        if (event.target === event.currentTarget) setPick(null)
+        if (event.target === event.currentTarget) tap(null)
     }
 
     return (
         <div className='flex h-full w-full flex-col bg-white'>
-            <div className={cn('h-9 flex-none items-center justify-between gap-3 border-b border-slate-100 px-4 text-sm', isDesktop ? 'flex' : 'hidden')}>
+            <div className={cn('h-9 flex-none items-center border-b border-slate-100 px-4 text-sm', isDesktop ? 'flex' : 'hidden')}>
                 <h2 className='font-medium text-slate-700'>Parts of the code</h2>
-                {picked && (
-                    <button
-                        type='button'
-                        onClick={() => setPick(null)}
-                        className='flex min-w-0 items-center gap-1 rounded-md py-0.5 pl-2 pr-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700 animate-in fade-in duration-200'
-                    >
-                        <span className='truncate'>Let go of the kept part</span>
-                        <XIcon aria-hidden='true' className='h-3.5 w-3.5 flex-none' />
-                    </button>
-                )}
             </div>
             <div role='region' aria-label='Parts of the code' tabIndex={0} className='min-h-0 w-full flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600'>
                 {mistake && (

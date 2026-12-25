@@ -11,8 +11,8 @@ import { tags } from '@lezer/highlight'
 import { EDITOR_LABEL } from './editorWords'
 import { NAME_SOURCES, NO_NAMES } from './editorNames'
 
-// Marks a change the page made itself: another example put into the editor, a part picked
-// beside it. The editor's listeners tell these from what the learner did.
+// Marks a change the page made itself: another example put into the editor. The
+// editor's listeners tell these from what the learner did.
 export const byProgram = Annotation.define<boolean>()
 
 // The quiet syntax colors that every place showing code shares (see lib/codeInk.ts). They live
