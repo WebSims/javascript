@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.187.0 (2026-12-25)
+
+Object properties and array items are now the same low, open cardboard boxes as variables, with their names on taped paper labels. A property that can no longer change turns to steel with a glass lid.
+
+### New
+
+- **stage:** draw object properties and array items as cardboard boxes (13e5ea24)
+
 ## 2.186.0 (2026-12-25)
 
 On a computer the cheat sheet may take half of the page: a large screen shows Data, Values and Steps together with every name, a smaller one shows all names of one tab. The line between the editor and the parts has no knob any more; it lights up when you point at it and you can drag it.
