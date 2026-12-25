@@ -14,6 +14,15 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.182.0 (2026-12-25)
+
+The main program and every function are paper scrolls on the canvas, each function has a wax seal of its own, and what nothing links to fades away.
+
+### New
+
+- **stage:** show functions and the main program as scrolls (8ce9aaeb)
+- **stage:** fade out scrolls and objects that nothing links to (fc0b3e62)
+
 ## 2.181.0 (2026-12-25)
 
 Memory now opens empty as soon as the main program gets its scope. One step later all its variables pop in, one right after another, with one mark over their names.
