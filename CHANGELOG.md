@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.198.0 (2026-12-26)
+
+On a first visit the Run button itself invites: it says "Watch it run" and a slow ring goes out from it. The blue bar above the code is gone.
+
+### New
+
+- **start:** let the Run button invite a new visitor in place of the blue bar (035128f3)
+
 ## 2.197.2 (2026-12-26)
 
 Point at a reference and its ghost comes to life: it takes the full color of its object, and both glow softly, with no extra borders. The line between them goes past the variables, not over them.
