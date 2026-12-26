@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.201.1 (2026-12-26)
+
+The paper of a running card is clean at the top: no blue line under its rod, and no black line over the line of its caller.
+
+### Fixes
+
+- **stage:** remove the blue and black lines at the top of a running card (3e6675f4)
+
 ## 2.201.0 (2026-12-26)
 
 What waits to run later stands on the canvas as paper tickets with the seals of their functions, beside a clock whose hand moves. Beginner sentences say "next in line" in place of "microtask queue".
