@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.200.0 (2026-12-26)
+
+The canvas is quieter: the line of a finished call shows only while you point at its card, or in the overview. Memory that a function keeps has no frame any more: it glows on the pale card.
+
+### New
+
+- **stage:** show the line of a finished call on hover only, and take the frame off kept memory (6379e582)
+
 ## 2.199.0 (2026-12-26)
 
 After the first run, the invitation to change the code stands right at the number to change. Change it, and the Run button invites again.
