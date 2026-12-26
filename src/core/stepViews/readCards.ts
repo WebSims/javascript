@@ -455,7 +455,7 @@ export const readCall: Reader = (tools, moment) => {
     }
     const waiter = nameOf(frame, true)
     if (isQueueCaller(calledBy)) {
-        note.sentence = say(`The event loop calls ${title}.`, `The event loop runs the callback ${title}.`)
+        note.sentence = say(`${title} gets its turn: a new card opens for it.`, `The event loop runs the callback ${title}.`)
     } else if (calledBy === 'new Promise') {
         note.sentence = say(`new Promise calls ${title} right away. ${waiter} waits until it is done.`, `The Promise constructor calls the executor ${title} synchronously. ${waiter} waits until it returns.`)
     } else if (calledAs && calledBy) {

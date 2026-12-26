@@ -51,7 +51,7 @@ describe('the words of a beginner for code that waits', () => {
     it('do not read out the code of a promise or of a function given to queueMicrotask', () => {
         const sentences = sentencesOf('queueMicrotask(() => console.log("micro"))\nconst p = new Promise((done) => done(1))\n', 'beginner')
         expect(sentences).toContain('A new promise is made. It is fulfilled already, with 1.')
-        expect(sentences).toContain('The main program is done. Now the event loop runs what waits, one at a time. Next from the microtask queue: the function given to queueMicrotask.')
+        expect(sentences).toContain('The main program is done. Now what waits gets its turn, one at a time. Next in line: the function given to queueMicrotask.')
     })
 
     it('name a generator call by what it calls when it holds other code', () => {

@@ -73,7 +73,7 @@ const whyWait = ({ before, frame, node, memory }: Moment, title: string) => {
     const isQueued = memory.queues.jobs.some(job => job.kind === 'await' && !known.has(job.id))
     if (!awaitsPromise(frame, node)) {
         return say(
-            `An await always waits a turn, even for a ready value: the rest of ${title} goes to the microtask queue.`,
+            `An await always waits a turn, even for a ready value: the rest of ${title} gets in line.`,
             `await suspends even for a value that is not a promise: the continuation of ${sayTitle(title)} is queued as a microtask.`,
         )
     }
@@ -99,7 +99,7 @@ const whyLoopWaits = ({ before, step, memory }: Moment) => {
     if (waits === 'leave') return say('The loop was left early: a for await loop then waits one more turn.', 'The loop was exited early: for await...of waits one more microtask before it completes.')
     if (waits === 'none') return say('The list has no more items. The loop learns that one turn later.', 'The iterator is done. The loop learns it one microtask later.')
     return queued.length > 0
-        ? say('The loop waits a turn for each item, even a ready one, in the microtask queue.', 'for await...of awaits each iterator result, even a ready one, as a microtask.')
+        ? say('The loop waits in line for each item, even a ready one.', 'for await...of awaits each iterator result, even a ready one, as a microtask.')
         : say('The loop waits for its next item: its promise is still pending.', 'for await...of awaits the next iterator result: its promise is still pending.')
 }
 
@@ -122,7 +122,7 @@ export const readPause: Reader = (tools, moment) => {
         const place = isLoopWait(node) ? 'for await' : 'await'
         const again = frame.hasLeft ? ' again' : ''
         note.sentence = say(
-            `The main program pauses at this ${place}${again}. ${why}${frame.hasLeft ? '' : ' Meanwhile the event loop runs what waits.'}`,
+            `The main program pauses at this ${place}${again}. ${why}${frame.hasLeft ? '' : ' Meanwhile what waits gets its turn.'}`,
             `The top-level code is suspended at this ${place}${again}. ${why}${frame.hasLeft ? '' : ' Meanwhile the event loop runs queued jobs.'}`,
         )
         frame.hasLeft = true
@@ -164,7 +164,7 @@ export const readPause: Reader = (tools, moment) => {
                 `${receiver} gets a promise for ${frame.isAsyncGenerator ? 'the next item' : 'its answer'} and goes on.`,
                 `${receiver} receives a pending promise for ${frame.isAsyncGenerator ? 'the next iterator result' : 'its return value'} and continues.`,
             )
-            : say('The event loop goes on with what waits next.', 'The event loop continues with the next job.')
+            : say('Now it is the turn of what waits next.', 'The event loop continues with the next job.')
         note.sentence = say(`${title} pauses at this ${place}${again}. ${why} ${next}`, `${title} is suspended at this ${place}${again}. ${why} ${next}`)
     } else if (change.at === 'start') {
         // A generator function was called: nothing of its code has run.
@@ -222,7 +222,7 @@ export const readResume: Reader = (tools, moment) => {
     if (change.type !== 'resume_call') return
     if (change.kind === 'main') {
         // The event loop took the rest of the main program from the microtask queue.
-        const next = `${startTurn(moment)}${say('Next from the microtask queue: the rest of the main program.', 'The event loop dequeues a microtask: the continuation of the top-level code.')}`
+        const next = `${startTurn(moment)}${say('Next in line: the rest of the main program.', 'The event loop dequeues a microtask: the continuation of the top-level code.')}`
         frame.status = 'running'
         note.focusOverride = frame.awaitsAt ?? null
         frame.waitingAt = null
@@ -251,7 +251,7 @@ export const readResume: Reader = (tools, moment) => {
         // The event loop took the rest of an async function from the microtask queue. No line
         // of the code below waits for it.
         caller.waitingAt = null
-        const next = `${startTurn(moment)}${say(`Next from the microtask queue: the rest of ${title}.`, `The event loop dequeues a microtask: the continuation of ${title}.`)}`
+        const next = `${startTurn(moment)}${say(`Next in line: the rest of ${title}.`, `The event loop dequeues a microtask: the continuation of ${title}.`)}`
         const place = placeOf(node)
         if (change.how === 'return' && (place === 'yield' || place === 'yield*')) {
             // An async generator that was told to stop waited a turn for the value to end with.

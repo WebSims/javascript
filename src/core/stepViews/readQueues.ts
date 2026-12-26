@@ -88,14 +88,26 @@ const labelJob = (job: QueuedJob, heap: Heap, tools: Tools, reading: Reading) =>
     return `${methodOf(job)}: ${nameFunction(job.fn, heap, tools, job.node)}`
 }
 
+// A job of a promise itself, which runs no function of the program.
+const isInternal = (job: QueuedJob) => job.kind === 'pass' || job.kind === 'thenable' || (methodOf(job) === 'finally' && job.kind !== 'finally')
+
+// The words on a ticket. The seal says which function it is, so code is not repeated beside it.
+const nameJob = (job: QueuedJob, heap: Heap, tools: Tools, reading: Reading, mark: string | undefined) => {
+    if (!mark) return { label: labelJob(job, heap, tools, reading) }
+    const name = nameFunction(job.fn, heap, tools, job.node)
+    return { mark, label: isName(name) ? `${methodOf(job)}: ${name}` : methodOf(job) }
+}
+
 // The queues at a step, as the stage lists them.
 export const viewQueues = (tools: Tools, step: ExecStep, before: ExecStep | undefined, reading: Reading): QueuesView => {
     const memory = step.memorySnapshot
     const { queues, heap } = memory
     const added = findNew(step, before)
+    // The seal of the function that will run, when it has a scroll to point at.
+    const findMark = (job: QueuedJob) => job.fn && !isInternal(job) ? tools.show(job.fn, memory).mark : undefined
     const toItem = (job: QueuedJob, isNew: boolean): QueueItem => ({
         id: job.id,
-        label: labelJob(job, heap, tools, reading),
+        ...nameJob(job, heap, tools, reading, findMark(job)),
         ...(job.value && job.kind !== 'finally' && job.kind !== 'thenable' ? { value: tools.show(job.value, memory) } : null),
         ...(job.time !== undefined ? { time: job.time } : null),
         isNew,
@@ -113,7 +125,7 @@ export const viewQueues = (tools: Tools, step: ExecStep, before: ExecStep | unde
 // Said once, at the first step that runs something from a queue: the main program is over.
 export const startTurn = ({ before, frames }: Moment) =>
     before && !before.memorySnapshot.queues.running && !frames[0]?.awaitsAt
-        ? say('The main program is done. Now the event loop runs what waits, one at a time. ', 'The script has finished and the call stack is empty. From here the event loop runs queued jobs, one at a time. ')
+        ? say('The main program is done. Now what waits gets its turn, one at a time. ', 'The script has finished and the call stack is empty. From here the event loop runs queued jobs, one at a time. ')
         : ''
 
 // A promise by a name the viewer can find on the screen: the variable that holds it, or else
@@ -138,7 +150,7 @@ const namePromise = (ref: number, tools: Tools, { memory, heap, reading }: Momen
     return maker ? `the promise of ${maker}` : 'the promise'
 }
 
-// Who waited for a promise and now goes to the microtask queue.
+// Who waited for a promise and now gets in line.
 const describeWaiter = (job: QueuedJob, reading: Reading) => {
     const called = sayAsync(job.promise, reading)
     if (job.kind === 'await') return say(`the rest of ${called ?? 'an async function'}`, `the continuation of ${called ?? 'an async function'}`)
@@ -170,7 +182,7 @@ export const readSettle: Reader = (tools, moment) => {
     const name = capitalize(namePromise(ref, tools, moment))
     if (state.status === 'pending') {
         note.sentence = say(
-            `${name} was given another promise, so it waits for that one and will end the same way. A job that links the two goes to the microtask queue.`,
+            `${name} was given another promise, so it waits for that one and will end the same way. A job that links the two gets in line.`,
             `${name} is resolved with another promise, so it stays pending and follows that one. A job that subscribes to it is queued as a microtask.`,
         )
         return
@@ -185,12 +197,12 @@ export const readSettle: Reader = (tools, moment) => {
             : say(`${name} ${what}. Nothing waits for it yet: a catch can still take the error.`, `${name} ${what}. No handler is attached yet: a later catch can still handle the rejection.`)
     } else if (waiters.length === 1) {
         note.sentence = say(
-            `${name} ${what}. ${capitalize(waiters[0])} waited for it and goes to the microtask queue.`,
+            `${name} ${what}. ${capitalize(waiters[0])} waited for it and gets in line.`,
             `${name} ${what}. Its reaction, ${waiters[0]}, is queued as a microtask.`,
         )
     } else {
         note.sentence = say(
-            `${name} ${what}. ${waiters.length} jobs waited for it. They go to the microtask queue in the order they were set up.`,
+            `${name} ${what}. ${waiters.length} jobs waited for it. They get in line in the order they were set up.`,
             `${name} ${what}. ${waiters.length} reactions are queued as microtasks, in the order they were registered.`,
         )
     }
@@ -217,7 +229,7 @@ export const readJob: Reader = (tools, moment) => {
         const { clock } = step.memorySnapshot.queues
         const was = before?.memorySnapshot.queues.clock ?? 0
         const due = clock > was
-            ? say(`The microtask queue is empty, so the clock jumps to ${clock} ms. A timer is due`, `The microtask queue is empty, so the clock moves to ${clock} ms and a timer task is dequeued`)
+            ? say(`Nothing is in line, so the clock jumps to ${clock} ms. A timer is due`, `The microtask queue is empty, so the clock moves to ${clock} ms and a timer task is dequeued`)
             : say(`Another timer is due at ${clock} ms`, `Another timer task is due at ${clock} ms`)
         const args = (job.args ?? []).map(item => formatShort(item, heap)).join(', ')
         // A function without a name is not quoted: its card opens at the next step.
@@ -226,7 +238,7 @@ export const readJob: Reader = (tools, moment) => {
         note.sentence = `${turn}${due}: ${runs}`
         return
     }
-    const next = `${turn}${say('Next from the microtask queue: ', 'The event loop dequeues a microtask: ')}`
+    const next = `${turn}${say('Next in line: ', 'The event loop dequeues a microtask: ')}`
     const value = formatSaid(job.value, heap)
     if (method === 'finally' && (job.kind === 'thenable' || job.kind === 'pass')) {
         // finally waits for what its function gave back before it passes on what the promise had.
@@ -321,7 +333,7 @@ export const readNative: (tools: Tools, moment: Moment, code?: string) => boolea
             )
         } else if (job) {
             note.sentence = say(
-                `The promise has its ${isError ? 'error' : 'value'} already, so the function goes to the microtask queue: it runs after this code. ${back}, for the function's answer.`,
+                `The promise has its ${isError ? 'error' : 'value'} already, so the function waits in line: it runs after this code. ${back}, for the function's answer.`,
                 `The promise is settled already, so the callback is queued as a microtask: it runs after the current code. ${back} for the callback's return value.`,
             )
         } else {
@@ -346,7 +358,7 @@ export const readNative: (tools: Tools, moment: Moment, code?: string) => boolea
         const delay = timer?.delay ?? 0
         const when = native === 'setInterval'
             ? say(`every ${Math.max(1, delay)} ms, until clearInterval stops it`, `every ${Math.max(1, delay)} ms, until clearInterval cancels it`)
-            : delay > 0 ? say(`after ${delay} ms`, `as a task after ${delay} ms`) : say('as soon as it can, after this code and every promise job', 'as a task, after the current code and every microtask')
+            : delay > 0 ? say(`after ${delay} ms`, `as a task after ${delay} ms`) : say('as soon as it can, after this code and what waits in line', 'as a task, after the current code and every microtask')
         const goesOn = native === 'setTimeout' && delay <= 0 ? '' : say(' The code does not wait.', ' The call does not block.')
         // The timer's number matters only where the code keeps it.
         const isAlone = moment.frame.root?.type === 'ExpressionStatement' && (moment.frame.root as unknown as ESTree.ExpressionStatement).expression === (call as ESTree.Expression)
@@ -364,7 +376,7 @@ export const readNative: (tools: Tools, moment: Moment, code?: string) => boolea
             : say('No such timer waits any more, so nothing changes.', 'No pending timer has that ID, so nothing changes.')
     } else if (native === 'queueMicrotask') {
         note.sentence = say(
-            `${capitalize(fn)} goes to the microtask queue. It runs right after this code, before any timer.`,
+            `${capitalize(fn)} gets in line. It runs right after this code, before any timer.`,
             `${capitalize(fn)} is queued as a microtask. It runs as soon as the call stack is empty, before any timer task.`,
         )
     } else if (native === 'Promise.resolve' && state?.status === 'fulfilled') {

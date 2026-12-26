@@ -1,131 +1,204 @@
-import React, { useState } from 'react'
-import { ChevronDown, ChevronUp, Clock, ListOrdered, Play } from 'lucide-react'
+import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { QueueItem, QueuesView } from '@/core/stepViews'
 import { fitValue } from '@/components/stage/geometry'
-import Token, { TokenText } from '@/components/stage/Token'
+import { EASING, TIMING, useFilmParts } from '@/components/stage/motion'
+import { PAPERS, getSheetFill } from '@/components/stage/paper'
+import Token, { FunctionSeal, TokenText } from '@/components/stage/Token'
+import { useStageWords } from '@/components/stage/words'
 
-// How wide the list is on a wide screen. The camera keeps this much of the screen free for it.
+// How wide the tickets are on a wide screen. The camera keeps this much of the screen free for them.
 export const QUEUE_PANEL_WIDTH = 264
 
+// A ticket and the room under it, in pixels. A ticket slides over this way to its new place.
+const TICKET = { wide: 38, narrow: 34, gap: 6 }
+// The most tickets of a kind that stand on the stage. The rest is counted.
+const MAX_TICKETS = { wide: { jobs: 5, timers: 5 }, narrow: { jobs: 2, timers: 1 } }
+// On a wide screen: the title of a line with the room under it, and the room between two lines.
+const TITLE = 30
+const BETWEEN = 16
+// how tall the words are that count the tickets not shown
+const COUNT = 16
 const MAX_VALUE_LENGTH = 9
 
-type QueuePanelProps = {
-    queues: QueuesView
+// How much room the first line takes over the second one, on a wide screen.
+const getLineRoom = (count: number) => {
+    if (count === 0) return 0
+    const { jobs } = MAX_TICKETS.wide
+    return TITLE + Math.min(count, jobs) * (TICKET.wide + TICKET.gap) + (count > jobs ? COUNT : -TICKET.gap) + BETWEEN
+}
+
+// A slip of paper with a half round bite out of both ends.
+const BITE = 5
+const SHAPE = `radial-gradient(circle at 0 50%, transparent ${BITE}px, black ${BITE + 0.5}px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent ${BITE}px, black ${BITE + 0.5}px) right / 51% 100% no-repeat`
+
+type ClockProps = {
+    // the time on it, in milliseconds
+    time: number
+    // the time one step earlier: the hand goes round from there
+    from?: number
+    className?: string
+}
+
+// The hand goes round once in a second. It never goes round more than twice in one step.
+const toTurn = (time: number) => time / 1000 * 360
+const MOST_TURN = 720
+
+const ClockFace: React.FC<ClockProps> = ({ time, from = time, className }) => {
+    const handRef = useRef<SVGLineElement>(null)
+    const turn = toTurn(time)
+
+    useFilmParts(film => {
+        if (from === time) return
+        const way = Math.max(180, Math.min(MOST_TURN, turn - toTurn(from)))
+        film.add(handRef.current, [{ transform: `rotate(${turn - way}deg)` }, { transform: `rotate(${turn}deg)` }], { duration: TIMING.flight, easing: EASING.flight })
+    })
+
+    return (
+        <svg aria-hidden='true' viewBox='0 0 24 24' className={cn('shrink-0 text-slate-700', className)}>
+            <circle cx='12' cy='12' r='10.5' fill='#fff' stroke='currentColor' strokeWidth='2.5' />
+            <line ref={handRef} x1='12' y1='12' x2='12' y2='5' stroke='#dc2626' strokeWidth='2.5' strokeLinecap='round' style={{ transform: `rotate(${turn}deg)`, transformOrigin: '12px 12px' }} />
+        </svg>
+    )
+}
+
+type TicketProps = {
+    item: QueueItem
+    isNarrow: boolean
+    // how many places it moved up at this step
+    moved: number
+    // its turn has come: it goes to the stage
+    isLeaving?: boolean
+}
+
+// One thing that waits: what will run, by its seal, and the value it will be given.
+const Ticket: React.FC<TicketProps> = ({ item, isNarrow, moved, isLeaving = false }) => {
+    const ticketRef = useRef<HTMLLIElement>(null)
+
+    useFilmParts(film => {
+        if (isLeaving) {
+            const way = isNarrow ? 'translateY(26px)' : 'translateX(-90px)'
+            film.add(ticketRef.current, [{ transform: 'none', opacity: 1 }, { transform: way, opacity: 0 }], { duration: TIMING.pop, easing: 'ease-in' })
+        } else if (item.isNew) {
+            const start = isNarrow ? 'translateY(26px)' : 'translateX(-90px)'
+            film.add(ticketRef.current, [{ transform: start, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: TIMING.move, easing: EASING.move })
+        } else if (moved > 0 && !isNarrow) {
+            film.add(ticketRef.current, [{ transform: `translateY(${moved * (TICKET.wide + TICKET.gap)}px)` }, { transform: 'none' }], { at: TIMING.pop / 2, duration: TIMING.pop, easing: EASING.move })
+        }
+    })
+
+    const isTimer = item.time !== undefined
+    // A clock says that it is a timer: only the name of its function stands beside it.
+    const label = isTimer ? item.label.slice(item.label.indexOf(': ') + 1).trim() : item.label
+    return (
+        <li
+            ref={ticketRef}
+            data-queue-item={item.id}
+            {...(isLeaving ? { 'aria-hidden': true } : { 'aria-label': `${item.label}${item.value ? `, gets ${item.value.text}` : ''}${isTimer ? `, at ${item.time} ms` : ''}` })}
+            className={cn('drop-shadow-[0_1px_2px_rgba(67,48,28,0.35)]', isLeaving && 'pointer-events-none absolute left-0 top-0 opacity-0', !isNarrow && 'w-full')}
+        >
+            <span
+                className='flex items-center gap-2 px-3.5'
+                style={{ height: isNarrow ? TICKET.narrow : TICKET.wide, background: getSheetFill('function'), color: PAPERS.function.ink, mask: SHAPE }}
+            >
+                {isTimer && (
+                    <span className='flex shrink-0 items-center gap-1 text-[11px] font-bold tabular-nums'>
+                        {!isNarrow && <ClockFace time={item.time ?? 0} className='size-4' />}
+                        {item.time} ms
+                    </span>
+                )}
+                {item.mark && <FunctionSeal mark={item.mark} className='text-[13px]' />}
+                {!(isNarrow && item.mark) && <span className={cn('min-w-0 truncate font-code text-xs font-semibold', isNarrow && 'max-w-24')}>{label}</span>}
+                {item.value && !isNarrow && (
+                    <Token value={item.value} className='ml-auto shrink-0 text-[11px] leading-4'>
+                        <TokenText value={item.value} text={fitValue(item.value, MAX_VALUE_LENGTH)} />
+                    </Token>
+                )}
+            </span>
+        </li>
+    )
+}
+
+type LineProps = {
+    title: string
+    lead?: React.ReactNode
+    items: QueueItem[]
+    before: QueueItem[] | null
+    // the most tickets to show
+    most: number
+    // how far the line moved up at this step, in pixels
+    shift?: number
     isNarrow: boolean
 }
 
-type RowProps = {
-    item: QueueItem
-    // what stands in front: its place in the queue, or the time a timer is due at
-    lead: string
-}
+// Tickets in the order they get their turn, the next one first. Nothing shows while nobody waits.
+const Line: React.FC<LineProps> = ({ title, lead, items, before, most, shift = 0, isNarrow }) => {
+    const lineRef = useRef<HTMLDivElement>(null)
+    useFilmParts(film => {
+        if (shift !== 0) film.add(lineRef.current, [{ transform: `translateY(${shift}px)` }, { transform: 'none' }], { at: shift > 0 ? TIMING.pop / 2 : 0, duration: TIMING.pop, easing: EASING.move })
+    })
 
-// One thing that waits: what will run, and the value it will be given.
-const Row: React.FC<RowProps> = ({ item, lead }) => (
-    <li
-        data-queue-item={item.id}
-        className={cn('flex h-7 items-center gap-2 rounded-lg pl-2 pr-1 transition-colors', item.isNew ? 'bg-amber-100 ring-2 ring-amber-400' : 'bg-slate-100')}
-    >
-        <span className='shrink-0 text-[11px] font-bold tabular-nums text-slate-400'>{lead}</span>
-        <span className='min-w-0 flex-1 truncate font-code text-xs font-semibold text-slate-700'>{item.label}</span>
-        {item.value && (
-            <Token value={item.value} className='shrink-0 text-[11px] leading-4'>
-                <TokenText value={item.value} text={fitValue(item.value, MAX_VALUE_LENGTH)} />
-            </Token>
-        )}
-    </li>
-)
+    const known = before ?? []
+    const gone = known.filter(old => !items.some(item => item.id === old.id))
+    if (items.length === 0 && gone.length === 0) return null
+    const shown = items.slice(0, most)
+    const hidden = items.length - shown.length
 
-const Heading: React.FC<{ children: React.ReactNode, note?: string }> = ({ children, note }) => (
-    <h4 className='mb-1 mt-2.5 flex items-baseline justify-between gap-2 text-xs font-bold text-slate-700'>
-        {children}
-        {note && <span className='text-[10px] font-medium text-slate-400'>{note}</span>}
-    </h4>
-)
-
-const Empty: React.FC = () => <p className='px-2 text-xs text-slate-400'>empty</p>
-
-const describeRunning = (running: QueuesView['running']) => {
-    if (running === 'main') return 'the main program'
-    if (running === 'waits') return 'nothing: the main program waits'
-    if (running === null) return 'nothing left'
-    return running.label
-}
-
-// What waits to run later, in a corner of the canvas: what the event loop runs now, the
-// microtask queue (promise jobs) and the timers with the clock. Each list is in the order it
-// will run. On a narrow screen only a count shows, and a tap opens the lists.
-const QueuePanel: React.FC<QueuePanelProps> = ({ queues, isNarrow }) => {
-    const [isOpen, setIsOpen] = useState(false)
-    const { jobs, timers, clock, running } = queues
-
-    const handleToggle = () => setIsOpen(!isOpen)
-
-    const lists = (
-        <>
-            <p className={cn('flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs', typeof running === 'string' || running === null ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-950')}>
-                <Play aria-hidden='true' className='h-3 w-3 shrink-0' fill='currentColor' strokeWidth={0} />
-                <span className='shrink-0 font-semibold'>Runs now:</span>
-                <span className='min-w-0 truncate font-code font-semibold'>{describeRunning(running)}</span>
-            </p>
-            <Heading note='promise jobs, first in line'>Microtask queue</Heading>
-            {jobs.length === 0 ? <Empty /> : (
-                <ol aria-label='Microtask queue' className='flex flex-col gap-1'>
-                    {jobs.map((item, position) => <Row key={item.id} item={item} lead={String(position + 1)} />)}
-                </ol>
-            )}
-            <Heading note={`clock: ${clock} ms`}>Timers</Heading>
-            {timers.length === 0 ? <Empty /> : (
-                <ol aria-label='Timers' className='flex flex-col gap-1'>
-                    {timers.map(item => <Row key={item.id} item={item} lead={`${item.time ?? 0} ms`} />)}
-                </ol>
-            )}
-        </>
-    )
-
-    if (!isNarrow) {
-        return (
-            <section
-                aria-label='Event loop: what waits to run later'
-                data-no-drag=''
-                className='absolute right-3 top-14 max-h-[calc(100%-4.5rem)] cursor-default overflow-y-auto rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm'
-                style={{ width: QUEUE_PANEL_WIDTH }}
-            >
-                <h3 className='mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400'>
-                    <ListOrdered aria-hidden='true' className='h-4 w-4 text-indigo-500' />
-                    Event loop
+    return (
+        // a line whose last ticket leaves takes no room any more
+        <div ref={lineRef} className={cn(isNarrow && 'flex shrink-0 items-center gap-1.5', items.length === 0 && 'absolute left-0 top-0 w-full')}>
+            {(!isNarrow || lead) && (
+                <h3 className={cn('flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-600', isNarrow ? 'shrink-0 rounded-full bg-slate-100/90 pr-2' : 'mb-1.5 h-6', items.length === 0 && 'opacity-0')}>
+                    {!isNarrow && title}
+                    {lead}
                 </h3>
-                {lists}
-            </section>
-        )
-    }
+            )}
+            <ol aria-label={title} className={cn('relative flex', isNarrow ? 'items-center gap-1.5' : 'flex-col')} style={isNarrow ? undefined : { gap: TICKET.gap }}>
+                {shown.map((item, place) => {
+                    const old = known.findIndex(other => other.id === item.id)
+                    return <Ticket key={item.id} item={item} isNarrow={isNarrow} moved={old < 0 ? 0 : old - place} />
+                })}
+                {gone.slice(0, 1).map(item => <Ticket key={`gone-${item.id}`} item={item} isNarrow={isNarrow} moved={0} isLeaving />)}
+                {hidden > 0 && <li className='px-1 text-xs font-semibold text-slate-500'>+{hidden}{!isNarrow && ' more'}</li>}
+            </ol>
+        </div>
+    )
+}
 
-    const waiting = jobs.length + timers.length
+type QueuePanelProps = {
+    queues: QueuesView
+    // the same one step earlier, while the change from that step is on the screen
+    before: QueuesView | null
+    isNarrow: boolean
+}
+
+// What waits to run later, as paper tickets in a corner of the canvas: first the ones that are
+// next in line (promise jobs), under them the ones that wait for a time on the clock. A ticket
+// comes in when something starts to wait and leaves when its turn has come. On a narrow screen
+// the tickets stand in one row and show only their seals.
+const QueuePanel: React.FC<QueuePanelProps> = ({ queues, before, isNarrow }) => {
+    const words = useStageWords()
+    const { jobs, timers, clock } = queues
+    const most = isNarrow ? MAX_TICKETS.narrow : MAX_TICKETS.wide
+    const shift = before && !isNarrow ? getLineRoom(before.jobs.length) - getLineRoom(jobs.length) : 0
+
     return (
         <section
-            aria-label='Event loop: what waits to run later'
+            aria-label={words.waiting}
             data-no-drag=''
-            className={cn('absolute left-2 top-2 cursor-default rounded-xl border border-slate-200 bg-white shadow-sm', isOpen && 'right-2 flex max-h-[60%] flex-col')}
+            className={cn('pointer-events-none absolute flex cursor-default', isNarrow ? 'inset-x-2 top-2 items-center gap-2' : 'right-4 top-16 flex-col')}
+            style={isNarrow ? undefined : { width: QUEUE_PANEL_WIDTH - 24, gap: BETWEEN }}
         >
-            <button
-                type='button'
-                onClick={handleToggle}
-                aria-expanded={isOpen}
-                aria-label={isOpen ? 'Hide what waits to run' : `Show what waits to run: ${jobs.length} in the microtask queue, ${timers.length} timers`}
-                className='flex h-9 w-full touch-manipulation items-center gap-2 px-3 text-left text-xs font-semibold text-slate-700'
-            >
-                <ListOrdered aria-hidden='true' className='h-4 w-4 shrink-0 text-indigo-500' />
-                <span>Waiting: {waiting}</span>
-                <span className='flex items-center gap-1 font-medium text-slate-400'>
-                    <Clock aria-hidden='true' className='h-3 w-3' />
-                    {clock} ms
-                </span>
-                {isOpen
-                    ? <ChevronUp aria-hidden='true' className='ml-auto h-4 w-4 shrink-0 text-slate-400' />
-                    : <ChevronDown aria-hidden='true' className='ml-auto h-4 w-4 shrink-0 text-slate-400' />}
-            </button>
-            {isOpen && <div className='min-h-0 touch-pan-y overflow-y-auto px-3 pb-3'>{lists}</div>}
+            <Line title={words.next} items={jobs} before={before?.jobs ?? null} most={most.jobs} isNarrow={isNarrow} />
+            <Line
+                title={words.timers}
+                lead={<span className={cn('flex items-center gap-1.5 normal-case tabular-nums tracking-normal', !isNarrow && 'ml-auto')}><ClockFace time={clock} from={before?.clock} className='size-6' />{clock} ms</span>}
+                items={timers}
+                before={before?.timers ?? null}
+                most={most.timers}
+                shift={shift}
+                isNarrow={isNarrow}
+            />
         </section>
     )
 }

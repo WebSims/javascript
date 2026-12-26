@@ -132,8 +132,9 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
         return { callId: now.callId, refs: now.refs, isNew, place: seePlaceFrom(now.place, shown.origin) }
     }, [canvas, view, shown.step, shown.origin, hasFilm, stageSize, margins, getMargins])
 
-    // The printer stands on the screen, not on the canvas, and moves with the same film.
-    const printerMotion = useMemo(() => ({ film: shown.film, land: 0, targets: [] }), [shown.film])
+    // The printer and the tickets of what waits stand on the screen, not on the canvas, and move
+    // with the same film.
+    const cornerMotion = useMemo(() => ({ film: shown.film, land: 0, targets: [] }), [shown.film])
 
     const overview = useMemo(() => getOverview(canvas, stageSize, margins), [canvas, stageSize, margins])
     const limits = useMemo(() => ({ min: overview.zoom * 0.4, max: 3 / canvas.smallest }), [overview, canvas])
@@ -507,9 +508,8 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
                     onOverviewClick={handleOverviewClick}
                 />
 
-                {view.queues && <QueuePanel queues={view.queues} isNarrow={isNarrow} />}
-
-                <StageMotionContext.Provider value={printerMotion}>
+                <StageMotionContext.Provider value={cornerMotion}>
+                    {view.queues && <QueuePanel queues={view.queues} before={before?.queues ?? null} isNarrow={isNarrow} />}
                     <Printed lines={view.output} before={before?.output ?? null} isNarrow={isNarrow} isAlone={hasTightLook} />
                 </StageMotionContext.Provider>
             </div>

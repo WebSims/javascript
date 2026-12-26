@@ -69,7 +69,7 @@ describe('a method taken off its object', () => {
     it('gets a warning when a call takes it, and its card keeps the name of the method', () => {
         const sentences = sentencesOf(`${TOM}setTimeout(tom.hello, 10)\n`)
         expect(sentences).toContain('tom.hello is a function. Careful: setTimeout gets the function alone. When it runs, this is not tom.')
-        expect(sentences).toContain('The event loop calls hello().')
+        expect(sentences).toContain('hello() gets its turn: a new card opens for it.')
         expect(sentencesOf(`${TOM}const list = [1]\nlist.forEach(tom.hello)\n`)).toContain('tom.hello is a function. Careful: list.forEach gets the function alone. When it runs, this is not tom.')
     })
 

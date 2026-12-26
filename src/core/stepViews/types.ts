@@ -221,8 +221,10 @@ export type ScrollItem = {
 // Something that waits to run later, as the stage lists it.
 export type QueueItem = {
     id: number
-    // what will run, in a few words, like `then: text => console.log(text)`
+    // what will run, in a few words, like `setTimeout: tick`
     label: string
+    // the symbol of the function that will run, when it is one of the program
+    mark?: string
     // the value it will be given
     value?: Shown
     // a timer: the time on the clock at which it is due, in milliseconds
