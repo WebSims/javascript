@@ -9,10 +9,13 @@ import EditorLink from './EditorLink'
 import EditorMistake from './EditorMistake'
 import EditorLeave from './EditorLeave'
 import EditorKeys from './EditorKeys'
+import EditorInvite from './EditorInvite'
 
 type EditorFieldProps = {
     // the text the editor opens with; later texts from outside come through the handle
     text: string
+    // true while the starter program invites a first change
+    hasInvite: boolean
     onText: (text: string) => void
     onRun: () => void
     onToggle: () => void
@@ -37,7 +40,7 @@ const open = (text: string, parent: HTMLElement, extensions: Parameters<typeof E
 
 // The code editor itself. It is a download of its own (see CodeEditor), so everything that
 // needs the editor's own code lives here or below.
-const EditorField = ({ text, onText, onRun, onToggle, onSave, onReady }: EditorFieldProps) => {
+const EditorField = ({ text, hasInvite, onText, onRun, onToggle, onSave, onReady }: EditorFieldProps) => {
     const hostRef = useRef<HTMLDivElement>(null)
     const [view, setView] = useState<EditorView | null>(null)
 
@@ -106,6 +109,7 @@ const EditorField = ({ text, onText, onRun, onToggle, onSave, onReady }: EditorF
             <div ref={hostRef} className='h-full text-[14px] pointer-coarse:text-[16px]' />
             {view && <EditorLink view={view} />}
             {view && <EditorMistake view={view} />}
+            {view && hasInvite && <EditorInvite view={view} />}
             {view && <EditorLeave view={view} />}
             {view && <EditorKeys view={view} />}
         </>

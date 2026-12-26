@@ -56,8 +56,8 @@ export const isWelcomeSeen = () => read(WELCOME_KEY) !== null
 
 export const markWelcomeSeen = () => write(WELCOME_KEY, '1')
 
-// The "Your turn" note of the playground: 'ready' once the starter program was run as it
-// came, 'done' once the learner ran a change of their own or closed the note. null before.
+// The "Your turn" invitation of the playground: 'ready' once the starter program was run as it
+// came, 'done' once the learner ran a change of their own. null before.
 export type TryChange = 'ready' | 'done'
 
 export const readTryChange = (): TryChange | null => {

@@ -11,7 +11,6 @@ import useSimulatorHotkeys from '@/hooks/useSimulatorHotkeys'
 import { useModeToggle } from '@/hooks/useModeToggle'
 import useEmailReminderTrigger from '@/hooks/useEmailReminderTrigger'
 import { CodeLinkProvider } from '@/contexts/CodeLinkContext'
-import TryChange from '@/components/simulator/start/TryChange'
 import NoCode from '@/components/simulator/start/NoCode'
 import CodeMistake from '@/components/simulator/start/CodeMistake'
 import RunStopped from '@/components/simulator/start/RunStopped'
@@ -20,7 +19,7 @@ import { askEditorJump, type EditorPlace } from '@/lib/editorJump'
 import { useCodeAddress } from '@/hooks/useCodeAddress'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { getExampleById } from '@/configs/examples'
-import { STARTER_CHANGE, STARTER_CODE, STARTER_FILE, getStarterFiles } from '@/configs/starter'
+import { STARTER_CODE, STARTER_FILE, getStarterFiles } from '@/configs/starter'
 import { isWelcomeSeen, markTryChange, markWelcomeSeen, readSavedFiles, readTryChange } from '@/lib/storage'
 
 const exampleFiles = import.meta.glob('/src/examples/**', { query: '?raw', import: 'default', eager: true })
@@ -66,8 +65,9 @@ const SimulatorContainer: React.FC = () => {
     if (hasRun) markWelcomeSeen()
   }, [hasRun])
 
-  // "Your turn": the note after the first run. It is ready once the starter program was run
-  // as it came, and done for good once the learner ran a change of their own or closed it.
+  // "Your turn": the invitation after the first run, right in the code. It is ready once the
+  // starter program was run as it came, and done for good once the learner ran a change of
+  // their own. When the code is changed, the Run button invites again.
   const isStarter = (files[activeFile] ?? '') === STARTER_CODE
   const [tryChange, setTryChange] = useState(readTryChange)
   const nextTryChange = !hasRun || !isOwn ? tryChange
@@ -117,25 +117,13 @@ const SimulatorContainer: React.FC = () => {
   if (isLost) return <LostPage isExample />
 
   return (
-    <MainLayout isRunCalling={isNew && !isBlank}>
+    <MainLayout isRunCalling={(isNew && !isBlank) || (isTryOpen && !isStarter && !astError)}>
       <main className='h-full'>
         <h1 className='sr-only'>
           {currentMode === 'RUN' ? 'Run view: watch the code run step by step' : 'Playground: write JavaScript and see its parts'}
         </h1>
         {currentMode === 'CODE' && (
-          <div className='flex h-full flex-col'>
-            {isTryOpen && (
-              <TryChange
-                isChanged={!isStarter}
-                onShow={() => askEditorJump({ line: STARTER_CHANGE.line, column: STARTER_CHANGE.column, length: STARTER_CHANGE.from.length })}
-                onRun={toggleMode}
-                onClose={() => setTryChange('done')}
-              />
-            )}
-            <div className='min-h-0 flex-1'>
-              <CodeLinkProvider><CodeMode /></CodeLinkProvider>
-            </div>
-          </div>
+          <CodeLinkProvider><CodeMode hasInvite={isTryOpen && isStarter} /></CodeLinkProvider>
         )}
         {currentMode === 'RUN' && (
           isBlank ? <NoCode onWrite={toggleMode} />

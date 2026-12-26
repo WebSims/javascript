@@ -20,7 +20,12 @@ let lastTab: PhoneTab = 'EDITOR'
 // Whether the cheat sheet ribbon is open on a computer, kept while the page is.
 let isWideSheetOpen = true
 
-const CodeMode: React.FC = () => {
+type CodeModeProps = {
+  // true while the starter program invites a first change
+  hasInvite: boolean
+}
+
+const CodeMode: React.FC<CodeModeProps> = ({ hasInvite }) => {
   const { isDesktop } = useResponsive()
   const codeEditorRef = useRef<CodeEditorRef>(null)
 
@@ -43,8 +48,8 @@ const CodeMode: React.FC = () => {
   const isPhoneSheetOpen = isSheetOpenIn[tab]
   const setIsPhoneSheetOpen = (isOpen: boolean) => setIsSheetOpenIn(current => ({ ...current, [tab]: isOpen }))
 
-  // A place asked for from outside code mode, like from the note above the code: on a phone
-  // the editor opens.
+  // A place asked for from outside code mode, like from a mistake: on a phone the editor
+  // opens.
   useEffect(() => onJumpAsked(() => {
     lastTab = 'EDITOR'
     setShownTab('EDITOR')
@@ -73,7 +78,7 @@ const CodeMode: React.FC = () => {
         <div className="min-h-0 flex-1">
           <ResizablePanelGroup orientation="horizontal">
             <ResizablePanel minSize="20%" maxSize="80%">
-              <CodeEditor />
+              <CodeEditor hasInvite={hasInvite} />
             </ResizablePanel>
             <ResizableHandle
               aria-label="Width of the editor and the parts"
@@ -104,7 +109,7 @@ const CodeMode: React.FC = () => {
           </TabsList>
           <div className='h-[calc(100%-44px)]'>
             <TabsContent value="EDITOR" className='h-full overflow-auto'>
-              <CodeEditor ref={codeEditorRef} />
+              <CodeEditor ref={codeEditorRef} hasInvite={hasInvite} />
             </TabsContent>
             <TabsContent value="PARSED" className='h-full overflow-auto'>
               <CodeArea onShowPlace={handleShowPlace} />

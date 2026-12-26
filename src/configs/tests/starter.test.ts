@@ -18,7 +18,7 @@ describe('starter program', () => {
     it('asks for a first change that is there to make, and that changes the answer', () => {
         const { from, to, line, column, name } = STARTER_CHANGE
         const lines = STARTER_CODE.split('\n')
-        // the note says "the 3 on line 1": that line holds it once, where the caret is put
+        // the invitation stands beside the 3 on line 1: that line holds it once
         expect(lines[line - 1].split(from)).toHaveLength(2)
         expect(lines[line - 1].slice(column - 1, column - 1 + from.length)).toBe(from)
         lines[line - 1] = lines[line - 1].replace(from, to)

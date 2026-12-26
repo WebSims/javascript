@@ -34,7 +34,12 @@ export interface CodeEditorRef {
     focus: () => void
 }
 
-const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
+type CodeEditorProps = {
+    // true while the starter program invites a first change
+    hasInvite?: boolean
+}
+
+const CodeEditor = forwardRef<CodeEditorRef, CodeEditorProps>(({ hasInvite = false }, ref) => {
     const { files, updateFileContent, activeFile, changeCurrentFile, settings } = useSimulatorStore()
     const fileContent = files[activeFile]
     const navigate = useNavigate()
@@ -164,6 +169,7 @@ const CodeEditor = forwardRef<CodeEditorRef>((_props, ref) => {
                 <Suspense fallback={<EditorLoading />}>
                     <EditorField
                         text={fileContent ?? ''}
+                        hasInvite={hasInvite}
                         onText={handleText}
                         onRun={toggleMode}
                         onToggle={toggleMode}
