@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.199.0 (2026-12-26)
+
+After the first run, the invitation to change the code stands right at the number to change. Change it, and the Run button invites again.
+
+### New
+
+- **start:** invite the first change right at the number in the code (7200344a)
+
 ## 2.198.0 (2026-12-26)
 
 On a first visit the Run button itself invites: it says "Watch it run" and a slow ring goes out from it. The blue bar above the code is gone.
