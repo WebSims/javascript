@@ -1,7 +1,7 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Detour, Point, routeArrowHead, routeCallLine } from '@/components/stage/geometry'
-import { EASING, TIMING, useFilmParts } from '@/components/stage/motion'
+import { EASING, TIMING, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
 import type { Trace } from '@/components/stage/usePointedLinks'
 
@@ -23,6 +23,10 @@ export type CallLine = {
     color: string
     width: number
     isOver: boolean
+    // true while the call's card is pointed at
+    isPointed: boolean
+    // The step on the screen ends the call: its line goes once the answer has gone up along it.
+    isLeaving: boolean
     // The first part of the line, on the caller's card: from the call itself, as it is written in
     // the code, down to that rod. null while the caller's card is not drawn.
     stem: {
@@ -40,19 +44,31 @@ type LinesProps = {
 }
 
 const OVERLAY = 'pointer-events-none absolute left-0 top-0 overflow-visible'
-// A line whose call is over fades, and stays readable.
-const getOpacity = (line: CallLine) => line.isOver ? 0.6 : 1
+// The line of a call that is over is pale, until its card is pointed at.
+const getOpacity = (line: CallLine) => line.isLeaving ? 0 : line.isOver && !line.isPointed ? 0.6 : 1
 // It gets thin too, all the way from the call to its card: a card that made many calls stays easy to read.
 const getWidth = (line: CallLine) => line.isOver ? line.width * 0.7 : line.width
+// How long a line that leaves takes to fade.
+const LEAVE = 200
 // A line that is not drawn yet: its one dash is wholly before its start.
 const DASH = { shown: 0, hidden: 1.02 }
 
+// Fades a line out once the value that flies along it has landed.
+const useLineLeaving = (ref: React.RefObject<SVGGElement | null>, line: CallLine) => {
+    const { land } = useStageMotion()
+    useFilmParts(film => {
+        if (line.isLeaving) film.add(ref.current, [{ opacity: 1 }, { opacity: 0 }], { at: land, duration: LEAVE })
+    })
+}
+
 const Line: React.FC<{ line: CallLine }> = ({ line }) => {
+    const groupRef = useRef<SVGGElement>(null)
     const pathRef = useRef<SVGPathElement>(null)
     const headRef = useRef<SVGPathElement>(null)
     const { from, to, drop, via, hasTab, color, width, was } = line
     const route = routeCallLine(from, to, drop, hasTab, width, via)
 
+    useLineLeaving(groupRef, line)
     useFilmParts(film => {
         if (!was) return
         // A new call: the line runs from the call to the card while the card opens, and the arrow lands.
@@ -69,7 +85,7 @@ const Line: React.FC<{ line: CallLine }> = ({ line }) => {
     })
 
     return (
-        <g opacity={getOpacity(line)} className='transition-opacity duration-500'>
+        <g ref={groupRef} opacity={getOpacity(line)}>
             <path
                 ref={pathRef}
                 data-call-line={line.id}
@@ -92,8 +108,8 @@ const Line: React.FC<{ line: CallLine }> = ({ line }) => {
     )
 }
 
-// One line from every call to the place in its caller's code where it was made, with an arrow
-// that points at the call's card. What goes into the call went down this line, and its answer
+// One line from a call to the place in its caller's code where it was made, with an arrow that
+// points at the call's card. What goes into the call went down this line, and its answer
 // comes back up along it.
 export const CallLines: React.FC<LinesProps> = ({ calls }) => (
     <svg aria-hidden='true' width={1} height={1} className={OVERLAY}>
@@ -103,10 +119,12 @@ export const CallLines: React.FC<LinesProps> = ({ calls }) => (
 
 const Stem: React.FC<{ line: CallLine, stem: NonNullable<CallLine['stem']> }> = ({ line, stem }) => {
     const partsRef = useRef<SVGGElement>(null)
+    const groupRef = useRef<SVGGElement>(null)
     const { from, color, was } = line
     // Under the start of the next part no hairline shows. A faded line would show the overlap.
     const overlap = line.isOver ? 0 : line.width / 2
 
+    useLineLeaving(groupRef, line)
     useFilmParts(film => {
         if (was?.isNew) film.add(partsRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: 160 })
     })
@@ -115,7 +133,7 @@ const Stem: React.FC<{ line: CallLine, stem: NonNullable<CallLine['stem']> }> = 
         // Seen from far away, the far look covers the card, and this with it.
         <g data-call-stem={line.id} style={{ opacity: `calc(1 - (${FAR_LOOK.from} - var(--zoom, 1) * ${stem.scale}) * ${FAR_LOOK.rise})` }}>
             <g ref={partsRef}>
-                <g opacity={getOpacity(line)} fill='none' stroke={color} strokeWidth={getWidth(line)}>
+                <g ref={groupRef} opacity={getOpacity(line)} fill='none' stroke={color} strokeWidth={getWidth(line)}>
                     {/* It runs over the code under the call and lets that darker code show through.
                         It goes on into the line over the rod with no seam: square ends, and on the
                         light paper the very color of the line. */}

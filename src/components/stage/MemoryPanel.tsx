@@ -70,7 +70,8 @@ const toSlots = (memory: MemoryCell[]) => {
 }
 
 // The memory of one call: its variables, right on the call's card. When the call is over and a
-// function can still use them, a frame goes around them: it is memory that was kept.
+// function can still use them, they were kept: they stay bright on the pale card, in the light of
+// that function's backpack.
 const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, width, rows = 1, style, ref }) => {
     const words = useStageWords()
     const paper = PAPERS[getCardPaper(layer.depth)]
@@ -116,11 +117,8 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
         <div
             ref={ref}
             {...(kept !== undefined ? { 'data-kept-panel': kept } : {})}
-            className={cn(
-                'pointer-events-auto absolute overflow-hidden rounded-xl px-2.5 pb-2.5 transition-shadow duration-500',
-                isKept ? 'border-2 shadow-xl' : 'border border-transparent',
-            )}
-            style={isKept ? { ...style, backgroundColor: paper.sheet, borderColor: color, boxShadow: `0 0 0 4px ${color}33, 0 20px 25px -5px rgb(0 0 0 / 0.1)` } : style}
+            className='pointer-events-auto absolute overflow-hidden rounded-xl border border-transparent px-2.5 pb-2.5'
+            style={style}
         >
             <h3 ref={headRef} className='flex min-w-0 items-center gap-1.5 text-xs font-bold uppercase tracking-wide' style={{ height: MEMORY.head, color: paper.ink }}>
                 {isKept ? (
@@ -139,7 +137,10 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                 {hidden > 0 && <span className='ml-auto shrink-0 font-semibold normal-case tracking-normal' style={{ color: paper.faint }}>+{hidden} more</span>}
             </h3>
             {slots.length === 0 && <p className='flex items-center text-sm' style={{ height: MEMORY.row - ROW_GAP, color: paper.faint }}>Nothing yet</p>}
-            <ul className={cn('relative isolate flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}>
+            <ul
+                className={cn('relative isolate flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}
+                style={isKept ? { filter: `drop-shadow(0 0 5px ${color}99)` } : undefined}
+            >
                 {slots.map(({ cell, slot }, position) => {
                     // A kept variable is the one that lived in the same scope. Any other is the
                     // one of the same name in the same place.

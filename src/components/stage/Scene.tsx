@@ -13,7 +13,7 @@ import ScrollShelf from '@/components/stage/ScrollShelf'
 import { Packet, Pulses, Route, Spot } from '@/components/stage/Flights'
 import { CallLine, CallLines, CallStems, PointedLinks } from '@/components/stage/Links'
 import { PAPERS, PaperKind, getPaperReach, layoutScrolls } from '@/components/stage/paper'
-import { usePointedLinks } from '@/components/stage/usePointedLinks'
+import { usePointed, usePointedLinks } from '@/components/stage/usePointedLinks'
 import { getReadFunctions } from '@/components/stage/wires'
 
 type SceneProps = {
@@ -42,6 +42,8 @@ type SceneProps = {
     // the peek comes with this step.
     peek: { callId: number, refs: number[], isNew: boolean, place: Place } | null
     maxScopeIndex: number
+    // The whole run is in view: the lines of the calls that are over show too, as a map of the run.
+    isOverview: boolean
 }
 
 // What is read from the laid out cards: positions that depend on the text in them.
@@ -160,7 +162,7 @@ const isOverAt = (id: number, at: StepView) => !findLayer(at, id) && !at.paused.
 // Everything that stands on the canvas: the calls made so far that the camera can see, the lines
 // between them, the objects, and the values that fly. The lines from links to objects show only
 // where the pointer is.
-const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, scrolls, scrollWidth, peek, maxScopeIndex }) => {
+const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, scrolls, scrollWidth, peek, maxScopeIndex, isOverview }) => {
     const { tree } = views
     const sceneRef = useRef<HTMLDivElement>(null)
     const [measured, setMeasured] = useState<Measured | null>(null)
@@ -170,12 +172,11 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
     const openedRef = useRef<Film | null>(null)
     // The kept memory under the pointer, by its number: its variables and the functions that
     // can use them light up together, wherever they stand.
-    const [pointed, setPointed] = useState<number | null>(null)
-    const pointAt = (event: React.PointerEvent) => {
-        const item = (event.target as HTMLElement).closest<HTMLElement>('[data-kept], [data-keeps], [data-kept-panel]')
-        const number = item?.dataset.kept ?? item?.dataset.keeps ?? item?.dataset.keptPanel
-        setPointed(number === undefined ? null : Number(number))
-    }
+    const { pointed: keptItem, pointers: keptPointers } = usePointed('[data-kept], [data-keeps], [data-kept-panel]')
+    const pointedKept = keptItem?.dataset.kept ?? keptItem?.dataset.keeps ?? keptItem?.dataset.keptPanel
+    // The card under the pointer: when its call is over, its line shows for as long.
+    const { pointed: card, pointers: cardPointers } = usePointed('[data-layer], [data-far]')
+    const pointedCall = card ? Number(card.dataset.layer ?? card.dataset.far) : null
 
     const sites = measured && measured.views === views && measured.metrics === metrics ? measured.sites : NO_SITES
 
@@ -520,6 +521,12 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const hasTab = !!card?.caller
         const isNew = !!start && start.index < call.firstStep
         const hadTab = !!card && !!start && !!getWaiter(id, start)
+        // The line of a call that is over leaves with the step that ends the call. Later it shows
+        // only while its card is pointed at, so the lines on the canvas are the ones in use.
+        const isOver = isOverAt(id, view)
+        const isShown = !isOver || isOverview || pointedCall === id
+        const isLeaving = !isShown && !!start && start.index >= call.firstStep && !isOverAt(id, start)
+        if (!isShown && !isLeaving) return []
         return [{
             id,
             from,
@@ -527,14 +534,17 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             drop: TAB_DROP * place.scale,
             via: pair.via,
             hasTab,
-            color: isOverAt(id, view) ? OVER_COLOR.backgroundColor : colors(call.scopeIndex).backgroundColor,
+            color: isOver ? OVER_COLOR.backgroundColor : colors(call.scopeIndex).backgroundColor,
             width: CALL_LINE_WIDTH * place.scale,
-            isOver: isOverAt(id, view),
+            isOver,
+            isPointed: pointedCall === id,
+            isLeaving,
             stem: top !== null && cards.has(parentId) ? { top, scale: callerPlace.scale } : null,
             was: start && active.has(id) && (isNew || hadTab !== hasTab) ? { isNew, hadTab } : null,
         }]
     })
 
+    const allPointers = [pointers, keptPointers, cardPointers]
     const routes = film && measured?.film === film ? measured.routes : []
 
     return (
@@ -542,12 +552,12 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             <div
                 ref={sceneRef}
                 className='absolute left-0 top-0'
-                onPointerDown={pointers.onPointerDown}
-                onPointerOver={event => { pointAt(event); pointers.onPointerOver(event) }}
-                onPointerLeave={event => { setPointed(null); pointers.onPointerLeave(event) }}
+                onPointerDown={event => allPointers.forEach(({ onPointerDown }) => onPointerDown(event))}
+                onPointerOver={event => allPointers.forEach(({ onPointerOver }) => onPointerOver(event))}
+                onPointerLeave={event => allPointers.forEach(({ onPointerLeave }) => onPointerLeave(event))}
             >
-                {pointed !== null && (
-                    <style>{`[data-kept="${pointed}"], [data-keeps="${pointed}"] { outline: 3px solid ${getKeptColor(pointed)}; outline-offset: 2px; }`}</style>
+                {pointedKept !== undefined && (
+                    <style>{`[data-kept="${pointedKept}"], [data-keeps="${pointedKept}"] { filter: drop-shadow(0 0 2px ${getKeptColor(Number(pointedKept))}) drop-shadow(0 0 6px ${getKeptColor(Number(pointedKept))}); }`}</style>
                 )}
                 {/* What stands on the canvas. A card that opens is over the rest of it, and under what flies. */}
                 <div className='isolate'>

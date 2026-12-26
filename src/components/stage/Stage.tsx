@@ -490,6 +490,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
                             scrollWidth={canvas.scrollWidth}
                             peek={peek}
                             maxScopeIndex={canvas.maxScopeIndex}
+                            isOverview={!isFollowing}
                         />
                     </div>
                 )}

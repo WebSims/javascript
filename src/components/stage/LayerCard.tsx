@@ -234,10 +234,10 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             film.add(memoryRef.current, [hadMemory ? open : shut, hasMemory ? open : shut], timing)
         }
         const stepsBack = !!was && isOver && !was.isOver
-        // Memory that stays alive comes forward while its card steps back, and a ring goes out
-        // from it: this is what the function takes along.
+        // Memory that stays alive comes forward while its card steps back, and light goes out
+        // from behind it: this is what the function takes along.
         if (isKept && !wasKept) {
-            // The ring is as big as memory is now.
+            // The light is as big as memory is now.
             if (glowRef.current && memoryRef.current) glowRef.current.style.height = `${memoryRef.current.offsetHeight}px`
             film.add(
                 memoryRef.current,
@@ -246,7 +246,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             )
             film.add(
                 glowRef.current,
-                [{ opacity: 0, transform: 'scale(1)' }, { opacity: 0.9, transform: 'scale(1.04)', offset: 0.35 }, { opacity: 0, transform: 'scale(1.3)' }],
+                [{ opacity: 0, transform: 'scale(1)' }, { opacity: 0.6, transform: 'scale(1.04)', offset: 0.35 }, { opacity: 0, transform: 'scale(1.3)' }],
                 { duration: TIMING.keep, easing: 'ease-out' },
             )
         }
@@ -360,8 +360,8 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                             <div
                                 ref={glowRef}
                                 aria-hidden='true'
-                                className='absolute rounded-xl border-4 opacity-0'
-                                style={{ ...memoryStyle, borderColor: getKeptColor(keptNumber ?? 0) }}
+                                className='absolute rounded-3xl opacity-0 blur-md'
+                                style={{ ...memoryStyle, backgroundColor: getKeptColor(keptNumber ?? 0) }}
                             />
                         )}
                         <MemoryPanel

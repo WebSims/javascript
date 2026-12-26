@@ -63,6 +63,7 @@ const Snapshot: React.FC<SnapshotProps> = ({ index, width, height }) => {
                             scrollWidth={canvas.scrollWidth}
                             peek={peek}
                             maxScopeIndex={canvas.maxScopeIndex}
+                            isOverview={false}
                         />
                     </CrowdContext>
                 </div>

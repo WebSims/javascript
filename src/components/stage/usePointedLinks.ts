@@ -41,8 +41,35 @@ type Options = {
 
 const findAll = (parent: Element, selector: string) => [...parent.querySelectorAll<HTMLElement>(selector)]
 
-export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, places, shelf, scrolls, scrollWidth, peek }: Options) => {
+// What the pointer is on, of the things `selector` finds. A finger does not point, it taps: what
+// it tapped stays pointed at until it taps something else.
+export const usePointed = (selector: string) => {
     const [pointed, setPointed] = useState<HTMLElement | null>(null)
+
+    useEffect(() => {
+        if (!pointed) return
+        const letGo = (event: PointerEvent) => {
+            if (event.pointerType === 'touch' && !(event.target as Element).closest(selector)) setPointed(null)
+        }
+        document.addEventListener('pointerdown', letGo)
+        return () => document.removeEventListener('pointerdown', letGo)
+    }, [pointed, selector])
+
+    const pointAt = (event: React.PointerEvent) => setPointed((event.target as HTMLElement).closest<HTMLElement>(selector))
+
+    return {
+        pointed,
+        setPointed,
+        pointers: {
+            onPointerDown: (event: React.PointerEvent) => { if (event.pointerType === 'touch') pointAt(event) },
+            onPointerOver: (event: React.PointerEvent) => { if (event.pointerType !== 'touch') pointAt(event) },
+            onPointerLeave: (event: React.PointerEvent) => { if (event.pointerType !== 'touch') setPointed(null) },
+        },
+    }
+}
+
+export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, places, shelf, scrolls, scrollWidth, peek }: Options) => {
+    const { pointed, setPointed, pointers } = usePointed(POINTED)
     const [trace, setTrace] = useState<Trace | null>(null)
 
     useLayoutEffect(() => {
@@ -176,7 +203,7 @@ export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, pl
 
         film?.seek(moment)
         setTrace(wires.length > 0 || lights.length > 0 ? { wires, lights } : null)
-    }, [sceneRef, pointed, view, film, code, crowd, metrics, places, shelf, scrolls, scrollWidth, peek])
+    }, [sceneRef, pointed, setPointed, view, film, code, crowd, metrics, places, shelf, scrolls, scrollWidth, peek])
 
     useLayoutEffect(() => {
         trace?.lights.forEach(({ element, color }) => {
@@ -189,24 +216,5 @@ export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, pl
         })
     }, [trace])
 
-    // A finger does not point, it taps: what it tapped stays shown until it taps something else.
-    useEffect(() => {
-        if (!pointed) return
-        const letGo = (event: PointerEvent) => {
-            if (event.pointerType === 'touch' && !(event.target as Element).closest(POINTED)) setPointed(null)
-        }
-        document.addEventListener('pointerdown', letGo)
-        return () => document.removeEventListener('pointerdown', letGo)
-    }, [pointed])
-
-    const pointAt = (event: React.PointerEvent) => setPointed((event.target as HTMLElement).closest<HTMLElement>(POINTED))
-
-    return {
-        trace,
-        pointers: {
-            onPointerDown: (event: React.PointerEvent) => { if (event.pointerType === 'touch') pointAt(event) },
-            onPointerOver: (event: React.PointerEvent) => { if (event.pointerType !== 'touch') pointAt(event) },
-            onPointerLeave: (event: React.PointerEvent) => { if (event.pointerType !== 'touch') setPointed(null) },
-        },
-    }
+    return { trace, pointers }
 }
