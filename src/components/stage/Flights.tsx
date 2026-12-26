@@ -18,6 +18,9 @@ export type Route = {
     to: Spot
     // the whole way, from the middle of the source to the middle of the target
     path: string
+    // For an answer that goes back to its caller: the way up the line of the call. The tube it
+    // goes through is exactly this.
+    tube?: string
 }
 
 // Every effect here is a part of the step's film: its keyframes go from how the canvas looks
@@ -25,6 +28,8 @@ export type Route = {
 // can be shown, and a step played backward undoes every effect, in order.
 
 const MAX_TOKEN_LENGTH = 16
+// how long the tube on the line of a call takes to go
+const TUBE_FADE = 220
 
 // When the value leaves and how long it flies, in milliseconds of the film.
 const getFlightTimes = (land: number) => {
@@ -43,7 +48,7 @@ const getRouteScale = (route: Route) => (route.from.scale + route.to.scale) / 2
 const Trail: React.FC<{ route: Route }> = ({ route }) => {
     const rootRef = useRef<SVGSVGElement>(null)
     const { land } = useStageMotion()
-    const { flight, path } = route
+    const { flight, path, tube } = route
     const color = TRAIL_COLORS[flight.kind]
     const scale = getRouteScale(route)
 
@@ -53,13 +58,14 @@ const Trail: React.FC<{ route: Route }> = ({ route }) => {
         const { lead, duration } = getFlightTimes(land)
         const strokes = [...root.querySelectorAll<SVGPathElement>('path')]
         // The line runs from the edge of the value to the edge of its place, never over them.
-        const trimmed = trimPath(strokes[0], route.from, route.to, 3 * scale)
+        const trimmed = tube ? null : trimPath(strokes[0], route.from, route.to, 3 * scale)
         if (trimmed) strokes.forEach(stroke => stroke.setAttribute('d', trimmed))
         if (flight.kind === 'answer') {
-            // The tube is there before the answer leaves, and goes once the answer is in.
+            // The tube is there before the answer leaves, and goes once the answer is in. One that ends
+            // at a call goes as the answer comes out of it: the call makes way for its answer then.
             strokes.forEach(stroke => film.add(stroke, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: lead, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' }))
             film.add(root, [{ opacity: 0 }, { opacity: 1, offset: 0.02 }, { opacity: 1 }], { duration: lead })
-            film.add(root, [{ opacity: 1 }, { opacity: 0 }], { at: land, duration: TIMING.ring, easing: 'ease-in' })
+            film.add(root, [{ opacity: 1 }, { opacity: 0 }], tube ? { at: land - TUBE_FADE / 2, duration: TUBE_FADE } : { at: land, duration: TIMING.ring, easing: 'ease-in' })
             return
         }
         if (flight.kind === 'read') {
@@ -107,7 +113,7 @@ const Trail: React.FC<{ route: Route }> = ({ route }) => {
             {strokes.map((stroke, position) => (
                 <path
                     key={position}
-                    d={path}
+                    d={tube ?? path}
                     pathLength={1}
                     fill='none'
                     stroke={stroke.color}

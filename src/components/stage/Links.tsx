@@ -1,7 +1,7 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Detour, Point, routeArrowHead, routeCallLine } from '@/components/stage/geometry'
-import { EASING, TIMING, useFilmParts, useStageMotion } from '@/components/stage/motion'
+import { EASING, Film, LEAD, TIMING, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
 import type { Trace } from '@/components/stage/usePointedLinks'
 
@@ -27,6 +27,9 @@ export type CallLine = {
     isPointed: boolean
     // The step on the screen ends the call: its line goes once the answer has gone up along it.
     isLeaving: boolean
+    // The answer of the call flies in this step, in a tube along this line: until it has landed,
+    // the tube stands in the place of the line.
+    isAnswering: boolean
     // The first part of the line, on the caller's card: from the call itself, as it is written in
     // the code, down to that rod. null while the caller's card is not drawn.
     stem: {
@@ -50,14 +53,25 @@ const getOpacity = (line: CallLine) => line.isLeaving ? 0 : line.isOver && !line
 const getWidth = (line: CallLine) => line.isOver ? line.width * 0.7 : line.width
 // How long a line that leaves takes to fade.
 const LEAVE = 200
+// and its arrow, when an answer comes the other way
+const HEAD_LEAVE = 50
 // A line that is not drawn yet: its one dash is wholly before its start.
 const DASH = { shown: 0, hidden: 1.02 }
 
-// Fades a line out once the value that flies along it has landed.
+// The tube of an answer stands in the place of something until the answer lands. That is `gone`
+// after so many milliseconds, and comes back, as pale as it is then, when the tube goes.
+const hideForTube = (film: Film, element: Element | null, land: number, gone: number, opacity: number) => {
+    const duration = land + LEAVE
+    film.add(element, [{ opacity: 1 }, { opacity: 0, offset: gone / duration }, { opacity: 0, offset: land / duration }, { opacity }], { duration })
+}
+
+// Fades a line out: at once when the tube of an answer takes its place, else when what flies in
+// the step has landed. A line that stays comes back after the tube.
 const useLineLeaving = (ref: React.RefObject<SVGGElement | null>, line: CallLine) => {
     const { land } = useStageMotion()
     useFilmParts(film => {
-        if (line.isLeaving) film.add(ref.current, [{ opacity: 1 }, { opacity: 0 }], { at: land, duration: LEAVE })
+        if (line.isAnswering) hideForTube(film, ref.current, land, land * LEAD, getOpacity(line))
+        else if (line.isLeaving) film.add(ref.current, [{ opacity: 1 }, { opacity: 0 }], { at: land, duration: LEAVE })
     })
 }
 
@@ -66,10 +80,13 @@ const Line: React.FC<{ line: CallLine }> = ({ line }) => {
     const pathRef = useRef<SVGPathElement>(null)
     const headRef = useRef<SVGPathElement>(null)
     const { from, to, drop, via, hasTab, color, width, was } = line
+    const { land } = useStageMotion()
     const route = routeCallLine(from, to, drop, hasTab, width, via)
 
     useLineLeaving(groupRef, line)
     useFilmParts(film => {
+        // The arrow points down, and the answer goes up: it is gone before the tube is there.
+        if (line.isAnswering) hideForTube(film, headRef.current, land, HEAD_LEAVE, 1)
         if (!was) return
         // A new call: the line runs from the call to the card while the card opens, and the arrow lands.
         if (was.isNew) {
@@ -159,7 +176,8 @@ type PointedLinksProps = {
 
 // What the pointer is on, shown until it leaves: a line from a link to the one object it leads
 // to, and for a row of an object the whole way there. Nothing of this is drawn while nothing is
-// pointed at. What the lines connect lights up by itself: there is no frame around it. White under each line keeps it sharp over the cards.
+// pointed at. What the lines connect lights up by itself: there is no frame around it.
+// White under each line keeps it sharp over the cards.
 export const PointedLinks: React.FC<PointedLinksProps> = ({ trace }) => (
     <svg aria-hidden='true' width={1} height={1} className={cn(OVERLAY, 'duration-150 animate-in fade-in')}>
         {trace.wires.map(({ ref, path, end, color, scale }) => (

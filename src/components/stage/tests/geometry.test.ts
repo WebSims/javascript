@@ -441,12 +441,29 @@ describe('the ways values travel', () => {
     const numbers = (path: string) => (path.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
 
     it('joins a call to its card from straight above', () => {
-        expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 150 })).toBe('M 100 50 C 100 100 300 100 300 150')
+        const [x, y, handleX, handleY, ...rest] = numbers(routeCall({ x: 100, y: 50 }, { x: 300, y: 150 }))
+        expect([x, y, handleX]).toEqual([100, 50, 100])
+        expect(handleY).toBeGreaterThan(50)
+        const [lastX, lastY, endX, endY] = rest.slice(-4)
+        expect([lastX, endX, endY]).toEqual([300, 300, 150])
+        expect(lastY).toBeLessThan(150)
+    })
+
+    it('bends round, however far to the side it goes: a thick line has no kink', () => {
+        for (const width of [0, 8, 60, 100, 900, -900]) {
+            const [startX, startY, , , , , arcX, arcY, lineX, lineY, , , , , endX, endY] = numbers(routeCall({ x: 0, y: 0 }, { x: width, y: 100 }))
+            expect([startX, startY, endX, endY]).toEqual([0, 0, width, 100])
+            // the two arcs are the same, turned round
+            expect(lineX).toBeCloseTo(width - arcX, 1)
+            expect(lineY).toBeCloseTo(100 - arcY, 1)
+            // the arc is a part of a circle that is 42 around, whatever the width
+            expect(Math.hypot(42 - Math.abs(arcX), arcY)).toBeCloseTo(42, 1)
+        }
     })
 
     it('brings the line of a call in straight where the tab of the card stands', () => {
         // the bend ends at the top of the tab, 30 above the card
-        expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 180 }, 30)).toBe('M 100 50 C 100 100 300 100 300 150 L 300 180')
+        expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 180 }, 30)).toBe(`${routeCall({ x: 100, y: 50 }, { x: 300, y: 150 })} L 300 180`)
     })
 
     it('brings the line of a call in straight above its arrow, and ends it inside the head', () => {
@@ -456,7 +473,7 @@ describe('the ways values travel', () => {
         // the caller's line stands on the tab: the arrow points at the tab
         const onTab = routeCallLine(from, to, 30, true, width)
         expect(onTab.tip).toEqual({ x: 300, y: 250 })
-        const [, , , , , , turnX, turnY, endX, endY] = numbers(onTab.path)
+        const [turnX, turnY, endX, endY] = numbers(onTab.path).slice(-4)
         // straight down for the length of the head and more
         expect([turnX, endX]).toEqual([300, 300])
         expect(turnY).toBe(onTab.turn)
@@ -495,30 +512,41 @@ describe('the ways values travel', () => {
         expect(rightX - leftX).toBeGreaterThan(5)
     })
 
-    it('sends an answer up the line of its call and into the code', () => {
-        const path = routeAnswer({ x: 380, y: 170 }, { x: 300, y: 150 }, { x: 100, y: 50 }, { x: 100, y: 20 })
-        // out along the top of its card, then exactly the line of the call, backward
-        expect(path.startsWith('M 380 170 Q 300 170 300 150 C 300 100 100 100 100 50')).toBe(true)
+    // the points of a route, last one first
+    const pointsBack = (path: string) => {
+        const all = numbers(path)
+        return Array.from({ length: all.length / 2 }, (_, index) => [all[index * 2], all[index * 2 + 1]]).reverse()
+    }
+
+    it('sends an answer up the very line of its call, round a corner without a kink', () => {
+        const line = routeCall({ x: 100, y: 50 }, { x: 300, y: 150 })
+        const path = routeAnswer({ x: 480, y: 200 }, { x: 300, y: 150 }, { x: 100, y: 50 }, { x: 100, y: 20 })
+        // out along the top of its card, a quarter of a circle, and straight up to the bend
+        expect(path.startsWith('M 480 200 L 340 200 C 317.91 200 300 182.09 300 160 L 300 150 C')).toBe(true)
+        // then the line of the call, backward, and on to where that starts
+        expect(pointsBack(path).slice(1, 9)).toEqual(pointsBack(line).reverse())
         expect(numbers(path).slice(-2)).toEqual([100, 20])
     })
 
-    it('sends an answer straight up past the tab before it takes the bend', () => {
-        const path = routeAnswer({ x: 380, y: 200 }, { x: 300, y: 180 }, { x: 100, y: 50 }, { x: 100, y: 20 }, 30)
-        expect(path.startsWith('M 380 200 Q 300 200 300 180 L 300 150 C 300 100 100 100 100 50')).toBe(true)
+    it('starts an answer beside the line with a corner as wide as there is room for', () => {
+        const path = routeAnswer({ x: 310, y: 200 }, { x: 300, y: 150 }, { x: 100, y: 50 }, { x: 100, y: 20 })
+        expect(path.startsWith('M 310 200 L 310 200 C 304.48 200 300 195.52 300 190 L 300 150')).toBe(true)
     })
 
     it('takes the line of a call straight down through the gaps on its way', () => {
         const via = [{ x: 200, top: 100, bottom: 160 }]
         // a bend to the gap, straight through it, and a bend to the card
-        expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 200 }, 0, via)).toBe('M 100 50 C 100 75 200 75 200 100 L 200 160 C 200 180 300 180 300 200')
+        const [first, second] = [routeCall({ x: 100, y: 50 }, { x: 200, y: 100 }), routeCall({ x: 200, y: 160 }, { x: 300, y: 200 })]
+        expect(routeCall({ x: 100, y: 50 }, { x: 300, y: 200 }, 0, via)).toBe(`${first} ${second.replace('M', 'L')}`)
         // the bend above the arrow has half of the way from the last gap, not from the caller
         expect(routeCallLine({ x: 100, y: 50 }, { x: 300, y: 230 }, 30, true, 5, via).turn).toBe(180)
     })
 
     it('sends an answer back up through the same gaps', () => {
         const via = [{ x: 200, top: 100, bottom: 160 }]
-        const path = routeAnswer({ x: 380, y: 220 }, { x: 300, y: 200 }, { x: 100, y: 50 }, { x: 100, y: 20 }, 0, via)
-        expect(path).toBe('M 380 220 Q 300 220 300 200 C 300 180 200 180 200 160 L 200 100 C 200 75 100 75 100 50 L 100 20')
+        const path = routeAnswer({ x: 380, y: 220 }, { x: 300, y: 200 }, { x: 100, y: 50 }, { x: 100, y: 20 }, via)
+        const line = pointsBack(routeCall({ x: 100, y: 50 }, { x: 300, y: 200 }, 0, via)).reverse()
+        expect(pointsBack(path).slice(1, 1 + line.length)).toEqual(line)
     })
 
     it('throws a value in an arc that rises above both ends', () => {

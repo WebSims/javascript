@@ -631,10 +631,33 @@ export const routeCall = (from: Point, to: Point, drop = 0, via: Detour[] = []) 
     return drop > 0 ? `${path} L ${fix(to.x)} ${fix(to.y)}` : path
 }
 
-// A curve from one point to another that leaves and arrives straight up or down.
+// How round a bend is: the radius of its two arcs, as a share of its height.
+const ROUNDNESS = 0.42
+
+// A bend from one point to another that leaves and arrives straight up or down: an arc, a
+// straight part that touches both arcs, and the same arc the other way round. The arcs are parts
+// of circles, so a thick line has no kink in them, however far it goes to the side. The way back
+// is the same line.
 const bendTo = (from: Point, to: Point) => {
-    const half = (to.y - from.y) / 2
-    return `C ${fix(from.x)} ${fix(from.y + half)} ${fix(to.x)} ${fix(to.y - half)} ${fix(to.x)} ${fix(to.y)}`
+    const [width, height] = [Math.abs(to.x - from.x), Math.abs(to.y - from.y)]
+    const [toSide, onward] = [Math.sign(to.x - from.x), Math.sign(to.y - from.y)]
+    const radius = height * ROUNDNESS
+    // from the middle of one circle to the middle of the other, and the straight part between them
+    const across = width - 2 * radius
+    const apart = across ** 2 + height ** 2
+    const straight = Math.sqrt(Math.max(0, apart - 4 * radius ** 2))
+    // how far the line turns to the side
+    const turn = apart > 0 ? Math.atan2(straight * across + 2 * radius * height, straight * height - 2 * radius * across) : 0
+    const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
+    // how far the handles of a curve reach that draws such an arc
+    const reach = (4 / 3) * Math.tan(turn / 4) * radius
+    const at = (point: Point, x: number, y: number) => `${fix(point.x + x * toSide)} ${fix(point.y + y * onward)}`
+    const arc = { x: radius * (1 - cos), y: radius * sin }
+    return [
+        `C ${at(from, 0, reach)} ${at(from, arc.x - reach * sin, arc.y - reach * cos)} ${at(from, arc.x, arc.y)}`,
+        `L ${at(to, -arc.x, -arc.y)}`,
+        `C ${at(to, reach * sin - arc.x, reach * cos - arc.y)} ${at(to, 0, -reach)} ${at(to, 0, 0)}`,
+    ].join(' ')
 }
 
 // A part of a call's line that runs straight down through a gap in a row of cards: the calls
@@ -670,16 +693,22 @@ export const findDetours = (rows: (Rect & { id: number, to: number })[][], cente
     return detours
 }
 
-// The way an answer takes back to its caller: along the top of its own card, up the line of
-// the call (`top` and `bottom` are the ends of that line, `drop` and `via` as in routeCall) and
-// into the caller's code.
-export const routeAnswer = (start: Point, top: Point, bottom: Point, end: Point, drop = 0, via: Detour[] = []) => {
+// The way an answer takes back to its caller: along the top of its own card, round a wide corner
+// and up the very line of the call, to where that line starts under the call (`end`). `turn` is
+// where the straight part of the line above the card starts, and `bottom` is where the line
+// leaves the caller's paper. `via` as in routeCall.
+export const routeAnswer = (start: Point, turn: Point, bottom: Point, end: Point, via: Detour[] = []) => {
+    const radius = Math.max(0, Math.min(Math.abs(start.x - turn.x), (start.y - turn.y) * 0.8))
+    const corner = turn.x + Math.sign(start.x - turn.x) * radius
+    // the handles of a curve that draws a quarter of a circle
+    const reach = radius * (1 - 0.5523)
     const parts = [
         `M ${fix(start.x)} ${fix(start.y)}`,
-        `Q ${fix(top.x)} ${fix(start.y)} ${fix(top.x)} ${fix(top.y)}`,
-        ...(drop > 0 ? [`L ${fix(top.x)} ${fix(top.y - drop)}`] : []),
+        `L ${fix(corner)} ${fix(start.y)}`,
+        `C ${fix(turn.x + Math.sign(start.x - turn.x) * reach)} ${fix(start.y)} ${fix(turn.x)} ${fix(start.y - reach)} ${fix(turn.x)} ${fix(start.y - radius)}`,
+        `L ${fix(turn.x)} ${fix(turn.y)}`,
     ]
-    let at = { x: top.x, y: top.y - drop }
+    let at = turn
     for (const part of [...via].reverse()) {
         parts.push(bendTo(at, { x: part.x, y: part.bottom }), `L ${fix(part.x)} ${fix(part.top)}`)
         at = { x: part.x, y: part.top }

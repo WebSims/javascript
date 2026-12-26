@@ -400,7 +400,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         film?.seek(0)
 
         const fresh = !!film && !!start && openedRef.current !== film
-        const ends = new Map<number, { top: Point, bottom: Point, drop: number, via: Detour[] }>()
+        const ways = new Map<number, { turn: Point, bottom: Point, end: Point, via: Detour[] }>()
         for (const pair of pairs) {
             const { id, place } = pair
             const site = read.get(id)
@@ -410,11 +410,16 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             // as the line is drawn: with the arrow on the tab while the caller's line stands there
             const hasTab = !!getWaiter(id, view) && !!scene.querySelector(`[data-layer="${id}"]`)
             const width = CALL_LINE_WIDTH * place.scale
-            // an answer goes up the line: straight above the card for as long as the line is
-            if (active.has(id)) ends.set(id, { top: { x: line.to.x, y: place.y }, bottom: line.from, drop: place.y - routeCallLine(line.from, line.to, drop, hasTab, width, pair.via).turn, via: pair.via })
+            const old = first.get(id)
+            // An answer goes up the line as it stands when the step starts: to the call, which the
+            // answer replaces only when it lands.
+            if (active.has(id)) {
+                const { from, to, top } = getEnds(pair, old ?? site, metrics.line, metrics.isNarrow)
+                const { turn } = routeCallLine(from, to, drop, hasTab, width, pair.via)
+                ways.set(id, { turn: { x: to.x, y: turn }, bottom: from, end: { x: from.x, y: top ?? from.y - from.rod }, via: pair.via })
+            }
 
             // The code around a call changed: the line follows the call to where it is written now.
-            const old = first.get(id)
             if (!film || !fresh || !old || !canMovePaths()) continue
             if (Math.abs(old.x - site.x) < 0.5 && Math.abs(old.width - site.width) < 0.5) continue
             const before = getEnds(pair, old, metrics.line, metrics.isNarrow)
@@ -438,16 +443,16 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             const first = toSpot(from.box, from.place)
             const last = toSpot(to.box, to.place)
             // An answer goes back along the line of its call: out of the side of "gives back", up
-            // the line, and in from under the code that waits for it.
-            const line = from.card !== to.card && tree.calls.get(flight.from.layerId)?.parentId === flight.to.layerId
-                ? ends.get(flight.from.layerId)
+            // the line to the call, and from there into its place in the code.
+            const way = from.card !== to.card && tree.calls.get(flight.from.layerId)?.parentId === flight.to.layerId
+                ? ways.get(flight.from.layerId)
                 : undefined
-            if (line) {
+            if (way) {
                 const pill = from.card.querySelector<HTMLElement>('[data-result]')
                 const given = pill ? toSpot(getBoxWithin(pill, from.card), from.place) : first
-                const out = { x: given.x - given.width / 2, y: given.y }
-                const into = { x: last.x, y: last.y + last.height / 2 }
-                routes.push({ flight, from: given, to: last, path: `${routeAnswer(out, line.top, line.bottom, into, line.drop, line.via)} L ${last.x} ${last.y}` })
+                const out = { x: given.x + Math.sign(way.turn.x - given.x) * given.width / 2, y: given.y }
+                const tube = routeAnswer(out, way.turn, way.bottom, way.end, way.via)
+                routes.push({ flight, from: given, to: last, path: `${tube} Q ${way.end.x} ${last.y} ${last.x} ${last.y}`, tube })
                 continue
             }
             // Everything else is thrown from where it is to where it is needed.
@@ -527,6 +532,11 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const isShown = !isOver || isOverview || pointedCall === id
         const isLeaving = !isShown && !!start && start.index >= call.firstStep && !isOverAt(id, start)
         if (!isShown && !isLeaving) return []
+        // The answer goes back up in a tube that takes the place of the line.
+        const isAnswering = !!start && !!card && cards.has(parentId)
+            && view.flights.some(flight => flight.kind === 'answer' && flight.from.layerId === id && flight.to.layerId === parentId)
+        // A line that leaves keeps the look it had.
+        const isPale = isOver && !isLeaving
         return [{
             id,
             from,
@@ -534,11 +544,12 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             drop: TAB_DROP * place.scale,
             via: pair.via,
             hasTab,
-            color: isOver ? OVER_COLOR.backgroundColor : colors(call.scopeIndex).backgroundColor,
+            color: isPale ? OVER_COLOR.backgroundColor : colors(call.scopeIndex).backgroundColor,
             width: CALL_LINE_WIDTH * place.scale,
-            isOver,
+            isOver: isPale,
             isPointed: pointedCall === id,
             isLeaving,
+            isAnswering,
             stem: top !== null && cards.has(parentId) ? { top, scale: callerPlace.scale } : null,
             was: start && active.has(id) && (isNew || hadTab !== hasTab) ? { isNew, hadTab } : null,
         }]
