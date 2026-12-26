@@ -89,7 +89,7 @@ type DrawnCall = {
         layer: Layer
         previous: Layer | null
         marks: Range[]
-        caller: { layer: Layer, marks: Range[], color: LayerColor } | null
+        caller: { layer: Layer, marks: Range[] } | null
         isOver: boolean
         was: { hadCaller: boolean, isOver: boolean } | null
         isOpening: boolean
@@ -273,7 +273,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     previous: (start && (findLayer(start, id) ?? start.paused.get(id)))
                         ?? (start && isOver && active.has(id) && call.firstStep <= start.index ? getCallAt(views, start, id) ?? null : null),
                     marks: marksOf(id),
-                    caller: caller ? { layer: caller, marks: marksOf(caller.id), color: colors(caller.scopeIndex) } : null,
+                    caller: caller ? { layer: caller, marks: marksOf(caller.id) } : null,
                     isOver,
                     // only given when the card changes in this step: its tab comes up, or it steps back
                     was: start && ((caller && !hadCaller) || (isOver && !wasOver)) ? { hadCaller, isOver: wasOver } : null,

@@ -29,7 +29,7 @@ type LayerCardProps = {
     // Parts of the code that a value flies to or from in this step.
     marks: Range[]
     // The call that made this one, while it waits for this one's answer.
-    caller: { layer: Layer, color: LayerColor, marks: Range[] } | null
+    caller: { layer: Layer, marks: Range[] } | null
     // true once the call has given its answer back
     isOver: boolean
     // How the card stood one step earlier, while the change from that step is on the screen.
@@ -307,9 +307,9 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                 <div
                     ref={tabRef}
                     data-tab-of={caller.layer.id}
-                    className='absolute left-5 right-5 flex items-center gap-3 border-t-4 px-4 shadow-md'
+                    className='absolute left-5 right-5 flex items-center gap-3 px-4 shadow-md'
                     // the roll of this card lies over the lower end
-                    style={{ top: -TREE.rise, height: TREE.rise, paddingBottom: reach.end, background: getSheetFill(callerPaper), borderColor: caller.color.backgroundColor, color: PAPERS[callerPaper].ink }}
+                    style={{ top: -TREE.rise, height: TREE.rise, paddingBottom: reach.end, background: getSheetFill(callerPaper), color: PAPERS[callerPaper].ink }}
                 >
                     <span className='shrink-0 font-serif text-base font-bold'>
                         {shorten(callerTitle, MAX_TITLE_LENGTH)}
@@ -324,7 +324,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                 <div ref={bodyRef} className={cn('relative origin-center', LOOKS[look].className)}>
                     {/* The card is a copy of the scroll, on the same paper. It opens wider to make room for memory. */}
                     <div className='absolute' style={{ left: -reach.side, right: -reach.side, top: -reach.end, bottom: -reach.end }}>
-                        <Paper kind={paper} ribbon={layer.depth > 0 ? color.backgroundColor : undefined} isLit={isLit} />
+                        <Paper kind={paper} knobColor={layer.depth > 0 ? color.backgroundColor : undefined} isLit={isLit} />
                     </div>
                     <section
                         ref={sectionRef}
