@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.201.0 (2026-12-26)
+
+What waits to run later stands on the canvas as paper tickets with the seals of their functions, beside a clock whose hand moves. Beginner sentences say "next in line" in place of "microtask queue".
+
+### New
+
+- **stage:** show what waits to run as paper tickets with a clock, in plain words for a beginner (2ec99a75)
+
 ## 2.200.0 (2026-12-26)
 
 The canvas is quieter: the line of a finished call shows only while you point at its card, or in the overview. Memory that a function keeps has no frame any more: it glows on the pale card.
