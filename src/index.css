@@ -20,6 +20,20 @@
   --color-code-literal: oklch(0.5 0.07 315);
   --color-code-comment: oklch(0.63 0.012 260);
   --color-code-sign: oklch(0.58 0.015 260);
+
+  /* A slow ring that goes out from the one thing to press next, in the color `--call`. It is a
+     shadow, so it follows the shape and never makes the page wider. */
+  --animate-call: call 2s ease-out infinite;
+
+  @keyframes call {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--call) 70%, transparent);
+    }
+    70%,
+    to {
+      box-shadow: 0 0 0 12px transparent;
+    }
+  }
 }
 
 @theme inline {

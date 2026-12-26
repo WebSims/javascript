@@ -11,7 +11,6 @@ import useSimulatorHotkeys from '@/hooks/useSimulatorHotkeys'
 import { useModeToggle } from '@/hooks/useModeToggle'
 import useEmailReminderTrigger from '@/hooks/useEmailReminderTrigger'
 import { CodeLinkProvider } from '@/contexts/CodeLinkContext'
-import Welcome from '@/components/simulator/start/Welcome'
 import TryChange from '@/components/simulator/start/TryChange'
 import NoCode from '@/components/simulator/start/NoCode'
 import CodeMistake from '@/components/simulator/start/CodeMistake'
@@ -58,11 +57,11 @@ const SimulatorContainer: React.FC = () => {
     currentMode === 'RUN' && !isLost && 'Run view',
   )
 
-  // The welcome note is for a newcomer who has not run anything yet. Closing it, or running
-  // the code once, ends it for good.
-  const [isWelcomeOpen, setIsWelcomeOpen] = useState(() => !isWelcomeSeen())
+  // For a newcomer who has not run anything yet, the Run button invites. Running the code once
+  // ends that for good.
+  const [isNew, setIsNew] = useState(() => !isWelcomeSeen())
   const hasRun = currentMode === 'RUN' && !isBlank && !astError
-  if (isWelcomeOpen && hasRun) setIsWelcomeOpen(false)
+  if (isNew && hasRun) setIsNew(false)
   useEffect(() => {
     if (hasRun) markWelcomeSeen()
   }, [hasRun])
@@ -79,17 +78,12 @@ const SimulatorContainer: React.FC = () => {
   useEffect(() => {
     if (tryChange) markTryChange(tryChange)
   }, [tryChange])
-  const isTryOpen = tryChange === 'ready' && isOwn && !isWelcomeOpen && !isBlank
+  const isTryOpen = tryChange === 'ready' && isOwn && !isNew && !isBlank
 
   // From a mistake the run view points at, the editor opens at that place.
   const handleFix = (place: EditorPlace | null) => {
     if (place) askEditorJump(place)
     toggleMode()
-  }
-
-  const handleWelcomeClose = () => {
-    markWelcomeSeen()
-    setIsWelcomeOpen(false)
   }
 
   useEffect(() => {
@@ -123,14 +117,13 @@ const SimulatorContainer: React.FC = () => {
   if (isLost) return <LostPage isExample />
 
   return (
-    <MainLayout>
+    <MainLayout isRunCalling={isNew && !isBlank}>
       <main className='h-full'>
         <h1 className='sr-only'>
           {currentMode === 'RUN' ? 'Run view: watch the code run step by step' : 'Playground: write JavaScript and see its parts'}
         </h1>
         {currentMode === 'CODE' && (
           <div className='flex h-full flex-col'>
-            {isWelcomeOpen && !isBlank && <Welcome onRun={toggleMode} onClose={handleWelcomeClose} />}
             {isTryOpen && (
               <TryChange
                 isChanged={!isStarter}

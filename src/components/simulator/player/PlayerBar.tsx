@@ -99,7 +99,8 @@ const PlayerButton: React.FC<PlayerButtonProps> = ({ label, caption, hint, isDis
                             'short:h-11 short:w-11 short:flex-none',
                             'lg:h-12 lg:w-14 lg:flex-none lg:rounded-xl lg:px-1',
                             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600',
-                            isPrimary ? 'relative bg-slate-900 text-white' : 'text-gray-700',
+                            isPrimary ? 'bg-slate-900 text-white' : 'text-gray-700',
+                            isCalling && 'animate-call [--call:var(--color-slate-900)] motion-reduce:animate-none',
                             isDisabled
                                 ? 'opacity-50 cursor-not-allowed'
                                 : cn(isPrimary ? 'hover:bg-slate-700 max-lg:active:bg-slate-700' : 'hover:bg-gray-100 max-lg:active:bg-gray-200', 'max-lg:active:scale-95 max-lg:transition-transform'),
@@ -108,7 +109,6 @@ const PlayerButton: React.FC<PlayerButtonProps> = ({ label, caption, hint, isDis
                         tabIndex={0}
                         disabled={isDisabled}
                     >
-                        {isCalling && <span aria-hidden='true' className='pointer-events-none absolute inset-0 rounded-[inherit] bg-slate-900/40 animate-ping [animation-duration:1.8s] motion-reduce:hidden' />}
                         {children}
                         <span aria-hidden='true' className={cn('text-[11px] font-medium leading-none short:hidden lg:text-[10px]', isPrimary ? 'text-white' : 'text-gray-600')}>{caption}</span>
                     </button>
@@ -131,7 +131,7 @@ const StartHint: React.FC = () => (
         <strong className='font-semibold'>Drag the knob</strong> to watch the code run, as slowly as you like.
         <br />
         <strong className='font-semibold'>Next</strong> goes one step at a time.
-        <span aria-hidden='true' className='absolute left-4 top-full h-0 w-0 border-x-8 border-t-8 border-x-transparent border-t-slate-900' />
+        <span aria-hidden='true' className='absolute left-20 top-full h-0 w-0 border-x-8 border-t-8 border-x-transparent border-t-slate-900' />
     </p>
 )
 

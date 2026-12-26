@@ -55,13 +55,13 @@ describe('storage', () => {
         expect(readTryChange()).toBe(null)
     })
 
-    it('remembers that the welcome note was seen', () => {
+    it('remembers that the first run is done', () => {
         expect(isWelcomeSeen()).toBe(false)
         markWelcomeSeen()
         expect(isWelcomeSeen()).toBe(true)
     })
 
-    it('remembers that the player was used, apart from the welcome note', () => {
+    it('remembers that the player was used, apart from the first run', () => {
         expect(isPlayerUsed()).toBe(false)
         markPlayerUsed()
         expect(isPlayerUsed()).toBe(true)

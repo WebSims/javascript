@@ -8,20 +8,23 @@ import { MenuIcon, PlayIcon, CodeIcon } from 'lucide-react'
 import DesktopMenu from '@/layouts/components/DesktopMenu'
 import MobileMenu from '@/layouts/components/MobileMenu'
 import LevelSwitch from '@/layouts/components/LevelSwitch'
-import { getAppBuild, getAppVersion } from '@/lib/utils'
+import { cn, getAppBuild, getAppVersion } from '@/lib/utils'
 import { getRunKeysForAria } from '@/lib/keyboard'
 
 type HeaderProps = {
     // shown in place of the Run / Code button, on pages that have no code mode
     actions?: React.ReactNode
+    // The Run button invites: it says what it is for, and a slow ring goes out from it.
+    isRunCalling?: boolean
 }
 
-const Header: React.FC<HeaderProps> = ({ actions }) => {
+const Header: React.FC<HeaderProps> = ({ actions, isRunCalling = false }) => {
     const { isDesktop } = useResponsive()
     const { currentMode, toggleMode } = useModeToggle()
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
     const appVersion = getAppVersion()
     const appBuild = getAppBuild()
+    const isCalling = isRunCalling && currentMode === 'CODE'
 
     const handleMobileMenuToggle = () => {
         setIsMobileMenuOpen(!isMobileMenuOpen)
@@ -72,10 +75,11 @@ const Header: React.FC<HeaderProps> = ({ actions }) => {
                         size="sm"
                         onClick={toggleMode}
                         aria-keyshortcuts={currentMode === 'RUN' ? undefined : getRunKeysForAria()}
-                        className={`w-20 text-white ${currentMode === 'RUN'
-                            ? 'bg-blue-600 hover:bg-blue-700 border-blue-600'
-                            : 'bg-green-700 hover:bg-green-800 border-green-700'
-                            }`}
+                        className={cn(
+                            'text-white',
+                            isCalling ? 'animate-call [--call:var(--color-green-600)] motion-reduce:animate-none' : 'w-20',
+                            currentMode === 'RUN' ? 'bg-blue-600 hover:bg-blue-700 border-blue-600' : 'bg-green-700 hover:bg-green-800 border-green-700',
+                        )}
                     >
                         {currentMode === 'RUN' ? (
                             <CodeIcon className="w-4 h-4 mr-1" />
@@ -83,7 +87,7 @@ const Header: React.FC<HeaderProps> = ({ actions }) => {
                             <PlayIcon className="w-4 h-4 mr-1" fill="currentColor" />
                         )}
                         <span>
-                            {currentMode === 'RUN' ? 'Code' : 'Run'}
+                            {currentMode === 'RUN' ? 'Code' : isCalling ? 'Watch it run' : 'Run'}
                         </span>
                     </Button>
                 </div>}

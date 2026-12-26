@@ -51,7 +51,7 @@ export const readSavedFiles = (): Record<string, string> | null => parseFiles(re
 
 export const saveFiles = (files: Record<string, string>) => write(FILES_KEY, JSON.stringify(files))
 
-// The welcome note shows until it is closed or the program was run once.
+// The Run button invites a newcomer until a program was run once.
 export const isWelcomeSeen = () => read(WELCOME_KEY) !== null
 
 export const markWelcomeSeen = () => write(WELCOME_KEY, '1')
