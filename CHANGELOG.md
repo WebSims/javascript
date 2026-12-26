@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.201.2 (2026-12-26)
+
+A call has one connector: its answer goes back in a tube that takes the exact place of the call line, and both bend in smooth, round corners.
+
+### Fixes
+
+- **stage:** send an answer back along the very line of its call, with round bends (9c51ed08)
+
 ## 2.201.1 (2026-12-26)
 
 The paper of a running card is clean at the top: no blue line under its rod, and no black line over the line of its caller.
