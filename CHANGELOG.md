@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.201.3 (2026-12-26)
+
+The cheat sheet marks the row you point at with a soft tint instead of a border.
+
+### Fixes
+
+- **cheat-sheet:** mark the pointed row with a soft tint, not a border (29faf188)
+
 ## 2.201.2 (2026-12-26)
 
 A call has one connector: its answer goes back in a tube that takes the exact place of the call line, and both bend in smooth, round corners.
