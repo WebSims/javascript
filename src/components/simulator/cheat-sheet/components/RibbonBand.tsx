@@ -29,6 +29,8 @@ const usePointing = (id: string, isNote = false) => {
         isLit: spot?.id === id,
         props: {
             type: 'button' as const,
+            // a click leaves the focus where it is, often in the editor; Tab still gets here
+            onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
             onMouseEnter: point,
             onMouseLeave: leave,
             onFocus: point,

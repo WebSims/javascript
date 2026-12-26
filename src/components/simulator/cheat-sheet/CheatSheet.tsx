@@ -189,6 +189,9 @@ type BodyProps = {
 const SheetBody: React.FC<BodyProps> = ({ way, fitKey, bodyRef, host }) => {
     const { spot, hover } = useCodeLink()
     const spotId = spot?.id ?? null
+    // the last spot, so the marker keeps its color while it fades
+    const [lastSpotId, setLastSpotId] = useState(spotId)
+    if (spotId && spotId !== lastSpotId) setLastSpotId(spotId)
     const tipId = useTipId(hover?.from === 'sheet' ? hover.id : null)
     const [marker, setMarker] = useState<Box | null>(null)
     const [tip, setTip] = useState<Omit<TipProps, 'hostWidth'> | null>(null)
@@ -221,7 +224,8 @@ const SheetBody: React.FC<BodyProps> = ({ way, fitKey, bodyRef, host }) => {
         <>
             <div ref={bodyRef} className={cn('relative flex overflow-hidden', isTiled ? 'flex-col divide-y divide-slate-400' : 'divide-x divide-slate-400')}>
                 {SHEET.map(group => <Group key={group.id} group={group} way={way} />)}
-                <GlideBox box={marker} className={cn('z-10 rounded ring-2 ring-inset', getTone(spotId).ring)} />
+                {/* a soft tint that lies over the words like a text marker, without an edge */}
+                <GlideBox box={marker} className={cn('z-10 rounded mix-blend-multiply transition-colors duration-200', getTone(lastSpotId).marker)} />
             </div>
             {host && tip && createPortal(<Tip {...tip} hostWidth={host.clientWidth} />, host)}
         </>
