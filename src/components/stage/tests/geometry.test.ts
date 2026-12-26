@@ -476,6 +476,15 @@ describe('the ways values travel', () => {
         expect(short.turn).toBe(220)
     })
 
+    it('brings the line of a call straight down over the rod of its caller, in one piece', () => {
+        const to = { x: 300, y: 280 }
+        const plain = routeCallLine({ x: 100, y: 50 }, to, 30, true, 5)
+        const line = routeCallLine({ x: 100, y: 50, rod: 16 }, to, 30, true, 5)
+        expect(line.path).toBe(plain.path.replace('M 100 50', 'M 100 34 L 100 50'))
+        expect(line.path.match(/M/g)).toHaveLength(1)
+        expect(line.turn).toBe(plain.turn)
+    })
+
     it('ends the line of a call in an arrow head that points down at the card', () => {
         const [tipX, tipY, leftX, leftY, rightX, rightY] = numbers(routeArrowHead({ x: 300, y: 150 }, 5))
         expect([tipX, tipY]).toEqual([300, 150])

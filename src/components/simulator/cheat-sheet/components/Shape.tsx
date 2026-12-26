@@ -18,10 +18,10 @@ export type Voice = 'quiet' | 'used' | 'lit'
 
 // The shape of a kind of code in one line, with its blanks as words in italics, the way the
 // printed sheet writes them.
-const Shape: React.FC<{ pattern: string, voice: Voice }> = ({ pattern, voice }) => {
+const Shape: React.FC<{ pattern: string, voice: Voice, className?: string }> = ({ pattern, voice, className }) => {
     const { level } = useLevel()
     return (
-        <code className={cn('whitespace-pre font-code text-xs', voice === 'quiet' ? 'text-slate-500' : 'text-slate-800')}>
+        <code className={cn('whitespace-pre font-code', voice === 'quiet' ? 'text-slate-500' : 'text-slate-800', className)}>
             {readPattern(pattern, level).map((piece, index) => {
                 if (piece.blank) return <i key={index} className={cn('transition-colors duration-150', voice === 'lit' && BLANK_INK[piece.blank])}>{piece.text}</i>
                 return voice === 'quiet' ? piece.text : <CodeText key={index} code={piece.text} />

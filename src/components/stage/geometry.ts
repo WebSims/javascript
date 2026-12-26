@@ -52,8 +52,9 @@ export const MEMORY = {
 export const TREE = {
     // A call's card is this much smaller than the card of its caller.
     shrink: 0.66,
-    // the room between a card and the calls it made, and between those calls, in the caller's pixels
-    drop: 72,
+    // the room between a card, with the roll of its paper, and the calls it made, and between
+    // those calls, in the caller's pixels
+    drop: 88,
     between: 36,
     // The calls one caller made stand in rows of this many.
     perRow: 4,
@@ -694,8 +695,9 @@ export const ARROW = { length: 3.6, half: 2.2, lead: 3 }
 // The line of a call with its arrow. The arrow points at the tab on top of the card while the
 // caller's line stands there (`hasTab`), and at the card itself after. The line comes in
 // straight above the arrow and ends inside its head: the arrow is as straight as its head, and
-// its tip stays sharp. `turn` is how high the straight part starts.
-export const routeCallLine = (from: Point, to: Point, drop: number, hasTab: boolean, width: number, via: Detour[] = []) => {
+// its tip stays sharp. `turn` is how high the straight part starts. `from` is where the line
+// leaves the paper of the caller; it starts `rod` higher, and runs straight over the rod there.
+export const routeCallLine = (from: Point & { rod?: number }, to: Point, drop: number, hasTab: boolean, width: number, via: Detour[] = []) => {
     const tip = { x: to.x, y: hasTab ? to.y - drop : to.y }
     const end = { x: to.x, y: tip.y - (width * ARROW.length) / 2 }
     const top = to.y - drop
@@ -703,7 +705,8 @@ export const routeCallLine = (from: Point, to: Point, drop: number, hasTab: bool
     const start = via.length > 0 ? via[via.length - 1].bottom : from.y
     // never more than half of the way down: the line needs room to bend
     const turn = Math.min(end.y, Math.max(top - width * (ARROW.length + ARROW.lead), (start + top) / 2))
-    return { tip, turn, path: routeCall(from, end, end.y - turn, via) }
+    const path = routeCall(from, end, end.y - turn, via)
+    return { tip, turn, path: from.rod ? path.replace('M', `M ${fix(from.x)} ${fix(from.y - from.rod)} L`) : path }
 }
 
 // The head of the arrow a call's line ends in: it points down at `tip`. `size` is the width of the line.

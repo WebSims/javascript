@@ -12,7 +12,7 @@ import ObjectsShelf from '@/components/stage/ObjectsShelf'
 import ScrollShelf from '@/components/stage/ScrollShelf'
 import { Packet, Pulses, Route, Spot } from '@/components/stage/Flights'
 import { CallLine, CallLines, CallStems, PointedLinks } from '@/components/stage/Links'
-import { PAPERS, layoutScrolls } from '@/components/stage/paper'
+import { PAPERS, PaperKind, getPaperReach, layoutScrolls } from '@/components/stage/paper'
 import { usePointedLinks } from '@/components/stage/usePointedLinks'
 import { getReadFunctions } from '@/components/stage/wires'
 
@@ -69,6 +69,10 @@ type Site = Point & {
 const NO_SITES = new Map<number, Site>()
 // how thick the line of a call is, on a card drawn at its full size
 const CALL_LINE_WIDTH = 5
+// how far the upper rod of a call's paper stands out above its card
+const CALL_ROD = getPaperReach('function', false).end
+// how far the tab on a card stands out above that rod: the line comes in straight there
+const TAB_DROP = TREE.rise - CALL_ROD
 
 type LayerColor = ReturnType<typeof getLayerColor>
 
@@ -86,6 +90,7 @@ type DrawnCall = {
         caller: { layer: Layer, marks: Range[], color: LayerColor } | null
         isOver: boolean
         was: { hadCaller: boolean, isOver: boolean } | null
+        isOpening: boolean
         // whether the call is on the stack in this step, or was at its start
         isActive: boolean
     } | null
@@ -102,6 +107,8 @@ type Pair = {
     // whether the card, or the caller's, has stepped back because its call is over
     isBack: boolean
     isCallerBack: boolean
+    // the paper of the caller
+    callerPaper: PaperKind
     // the gaps the line goes through, when rows of other calls stand between the two
     via: Detour[]
 }
@@ -111,15 +118,21 @@ const stepBack = (value: number, length: number, isBack: boolean) => isBack ? le
 
 // The ends of the line of a call, on the canvas. `site` is where the call is written, when that
 // is known; `row` is how tall a line of code is.
-const getEnds = ({ place, size, callerPlace, callerSize, isBack, isCallerBack }: Pair, site: Site | undefined, row: number) => {
+const getEnds = ({ place, size, callerPlace, callerSize, isBack, isCallerBack, callerPaper }: Pair, site: Site | undefined, row: number, isNarrow: boolean) => {
+    const { end } = getPaperReach(callerPaper, isNarrow)
     const onCaller = (x: number, y: number): Point => ({
         x: callerPlace.x + stepBack(x, callerSize.width, isCallerBack) * callerPlace.scale,
         y: callerPlace.y + stepBack(y, callerSize.height, isCallerBack) * callerPlace.scale,
     })
     return {
-        // under the call as it is written, or under the middle of the caller's card until that is known
-        from: onCaller(site?.x ?? callerSize.width / 2, callerSize.height),
-        to: { x: place.x + (size.width / 2) * place.scale, y: place.y + stepBack(0, size.height, isBack) * place.scale },
+        // Under the call as it is written, or under the middle of the caller's card until that is
+        // known: where the paper of the caller ends, with its rod and trim that the line runs over.
+        from: {
+            ...onCaller(site?.x ?? callerSize.width / 2, callerSize.height + end),
+            rod: (end + CARD.pad) * (isCallerBack ? CARD.stepBack : 1) * callerPlace.scale,
+        },
+        // the top of the upper rod of the call's own paper
+        to: { x: place.x + (size.width / 2) * place.scale, y: place.y + stepBack(-CALL_ROD, size.height, isBack) * place.scale },
         // the edge of the band behind the line of code the call is written on
         top: site && !site.isOffPage ? onCaller(site.x, site.y + row / 2 - 1).y : null,
     }
@@ -263,6 +276,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     isOver,
                     // only given when the card changes in this step: its tab comes up, or it steps back
                     was: start && ((caller && !hadCaller) || (isOver && !wasOver)) ? { hadCaller, isOver: wasOver } : null,
+                    isOpening: !!start && start.index < call.firstStep,
                     isActive: active.has(id),
                 },
                 place,
@@ -307,6 +321,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 callerSize: { width: callerSize.width, height: heightOf(parentId, callerSize) },
                 isBack: cards.has(id) && isOverAt(id, view),
                 isCallerBack: cards.has(parentId) && isOverAt(parentId, view),
+                callerPaper: tree.calls.get(parentId)?.parentId === null ? 'main' : 'function',
                 via: viaOf(id, parentId, callerPlace, callerSize),
             }]
         })
@@ -389,8 +404,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             const { id, place } = pair
             const site = read.get(id)
             if (!site) continue
-            const line = getEnds(pair, site, metrics.line)
-            const drop = TREE.rise * place.scale
+            const line = getEnds(pair, site, metrics.line, metrics.isNarrow)
+            const drop = TAB_DROP * place.scale
             // as the line is drawn: with the arrow on the tab while the caller's line stands there
             const hasTab = !!getWaiter(id, view) && !!scene.querySelector(`[data-layer="${id}"]`)
             const width = CALL_LINE_WIDTH * place.scale
@@ -401,7 +416,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             const old = first.get(id)
             if (!film || !fresh || !old || !canMovePaths()) continue
             if (Math.abs(old.x - site.x) < 0.5 && Math.abs(old.width - site.width) < 0.5) continue
-            const before = getEnds(pair, old, metrics.line)
+            const before = getEnds(pair, old, metrics.line, metrics.isNarrow)
             // A value that flies into the code gets its room just before it lands (see ValueTile).
             const lands = flights.some(flight => flight.to.place === 'code' && flight.to.layerId === pair.parentId)
             const timing = { at: lands ? TIMING.flight - TIMING.morph : 0, duration: TIMING.morph, easing: EASING.move }
@@ -500,7 +515,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const { id, parentId, place, callerPlace } = pair
         const call = tree.calls.get(id)
         if (!call) return []
-        const { from, to, top } = getEnds(pair, sites.get(id), metrics.line)
+        const { from, to, top } = getEnds(pair, sites.get(id), metrics.line, metrics.isNarrow)
         const card = cards.get(id)
         const hasTab = !!card?.caller
         const isNew = !!start && start.index < call.firstStep
@@ -509,7 +524,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             id,
             from,
             to,
-            drop: TREE.rise * place.scale,
+            drop: TAB_DROP * place.scale,
             via: pair.via,
             hasTab,
             color: isOverAt(id, view) ? OVER_COLOR.backgroundColor : colors(call.scopeIndex).backgroundColor,
@@ -534,40 +549,44 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 {pointed !== null && (
                     <style>{`[data-kept="${pointed}"], [data-keeps="${pointed}"] { outline: 3px solid ${getKeptColor(pointed)}; outline-offset: 2px; }`}</style>
                 )}
-                <CallLines calls={lines} />
+                {/* What stands on the canvas. A card that opens is over the rest of it, and under what flies. */}
+                <div className='isolate'>
+                    {drawn.map(({ id, far, card, place, height, color }) => {
+                        if (far) return <FarCard key={id} id={id} {...far} color={color} place={place} height={height} />
+                        if (!card) return null
+                        const { isActive, ...parts } = card
+                        return (
+                            // Nothing moves on a card that has no part in the step, so it is not drawn again.
+                            <StageMotionContext.Provider key={id} value={isActive ? motion : STILL}>
+                                <LayerCard {...parts} code={code} metrics={metrics} color={color} place={place} height={height} />
+                            </StageMotionContext.Provider>
+                        )
+                    })}
 
-                {drawn.map(({ id, far, card, place, height, color }) => {
-                    if (far) return <FarCard key={id} id={id} {...far} color={color} place={place} height={height} />
-                    if (!card) return null
-                    const { isActive, ...parts } = card
-                    return (
-                        // Nothing moves on a card that has no part in the step, so it is not drawn again.
-                        <StageMotionContext.Provider key={id} value={isActive ? motion : STILL}>
-                            <LayerCard {...parts} code={code} metrics={metrics} color={color} place={place} height={height} />
-                        </StageMotionContext.Provider>
-                    )
-                })}
+                    {/* over the cards, so that a line runs on over the rod of the caller's paper and its shadow */}
+                    <CallLines calls={lines} />
 
-                {shelf && (view.objects.length > 0 || !!start?.objects.some(object => object.isLoose)) && (
-                    <ObjectsShelf
-                        objects={view.objects}
-                        previous={start?.objects ?? null}
-                        style={{ transform: `translate(${shelf.x}px, ${shelf.y}px) scale(${shelf.scale})` }}
-                        hasPlate={metrics.isNarrow}
-                    />
-                )}
-                {scrolls && (view.scrolls.length > 0 || !!start?.scrolls.some(scroll => scroll.isLoose)) && (
-                    <ScrollShelf
-                        scrolls={view.scrolls}
-                        previous={start?.scrolls ?? null}
-                        code={code}
-                        width={scrollWidth}
-                        isNarrow={metrics.isNarrow}
-                        read={getReadFunctions(view)}
-                        style={{ transform: `translate(${scrolls.x}px, ${scrolls.y}px) scale(${scrolls.scale})` }}
-                    />
-                )}
-                <CallStems calls={lines} />
+                    {shelf && (view.objects.length > 0 || !!start?.objects.some(object => object.isLoose)) && (
+                        <ObjectsShelf
+                            objects={view.objects}
+                            previous={start?.objects ?? null}
+                            style={{ transform: `translate(${shelf.x}px, ${shelf.y}px) scale(${shelf.scale})` }}
+                            hasPlate={metrics.isNarrow}
+                        />
+                    )}
+                    {scrolls && (view.scrolls.length > 0 || !!start?.scrolls.some(scroll => scroll.isLoose)) && (
+                        <ScrollShelf
+                            scrolls={view.scrolls}
+                            previous={start?.scrolls ?? null}
+                            code={code}
+                            width={scrollWidth}
+                            isNarrow={metrics.isNarrow}
+                            read={getReadFunctions(view)}
+                            style={{ transform: `translate(${scrolls.x}px, ${scrolls.y}px) scale(${scrolls.scale})` }}
+                        />
+                    )}
+                    <CallStems calls={lines} />
+                </div>
                 {peek && (
                     <ObjectsShelf
                         objects={view.objects.filter(object => peek.refs.includes(object.ref))}

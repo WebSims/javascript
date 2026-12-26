@@ -14,13 +14,21 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.196.1 (2026-12-25)
+## 2.197.1 (2026-12-25)
 
-Point at a reference and its ghost comes to life: it takes the full color of its object, and both glow softly, with no extra borders. The line between them goes past the variables, not over them.
+The line of a call runs in one piece from the call to its card, over the rod of the scroll it leaves.
 
 ### Fixes
 
-- **stage:** light up a pointed reference and its object without frames (7c3e9539)
+- **stage:** draw the line of a call in one piece over the rod of a scroll (dca81d22)
+
+## 2.197.0 (2026-12-25)
+
+The cheat sheet shows Data, Values and Steps at once, with thin lines between its areas, like the printed sheet.
+
+### New
+
+- **cheat-sheet:** show the whole map without tabs, with lines between its areas (2610098a)
 
 ## 2.196.0 (2026-12-25)
 
