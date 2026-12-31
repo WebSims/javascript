@@ -31,7 +31,6 @@ import {
     uniteRects,
 } from '@/components/stage/geometry'
 import { SCROLL, getPaperReach, getScrollWidth, getScrollsSize } from '@/components/stage/paper'
-import { getMemoryWidth } from '@/components/stage/memoryFit'
 import { getUsedObjects } from '@/components/stage/wires'
 
 // The card the camera follows is never drawn bigger than this.
@@ -93,7 +92,7 @@ export type Canvas = {
 }
 
 export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean): Canvas => {
-    const metrics = getMetrics(code, isNarrow, getMemoryWidth(views.widestCell))
+    const metrics = getMetrics(code, isNarrow)
     const { tree, maxScopeIndex } = views
     const sizes = new Map<number, Size>()
     // Many calls run the same code: its lines are counted once.
@@ -346,7 +345,7 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
         // there, which stand under it too.
         if (metrics.isNarrow && hasCalls) return close
         const near = touched.map(position => view.objects[position])
-        const last = layoutShelf(near, SHELF.head)[near.length - 1]
+        const last = layoutShelf(near)[near.length - 1]
         const corner = metrics.isNarrow
             ? { x: place.x + SHELF.indent * place.scale, y: place.y + (size.height + PEEK_GAP) * place.scale }
             : { x: place.x + (size.width + PEEK_GAP) * place.scale, y: place.y }

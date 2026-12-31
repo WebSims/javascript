@@ -32,20 +32,18 @@ export const CARD = {
 }
 
 export const MEMORY = {
-    // Memory beside the code is this wide, and wider when long names or values need it.
+    // Memory beside the code: a box, and the room at its right for the value it held before.
     width: 208,
-    maxWidth: 276,
     head: 36,
-    // A variable is a low box: the part you look into, and its front with the name. A row is
-    // both, and the gap under them.
-    boxOpen: 30,
-    boxFront: 22,
-    row: 58,
+    // A variable is a box (see tray.ts). A row is a box and the gap under it.
+    box: 60,
+    row: 68,
     padBottom: 10,
     gap: 14,
     maxRows: 10,
-    // On a narrow screen memory is one row under the code, or two for a call with many variables.
-    narrowHeight: 98,
+    // On a narrow screen the boxes are smaller, and memory is one row under the code, or two for a call with many variables.
+    narrowHeight: 96,
+    narrowRow: 56,
     narrowRows: 2,
 }
 
@@ -65,19 +63,15 @@ export const TREE = {
 }
 
 export const SHELF = {
-    width: 232,
+    width: 148,
     // between the main program and the objects: wires from memory cross this gap
     gap: 64,
-    // the line over the objects that are shown again beside a call
-    head: 28,
     between: 18,
     // sizes of one object: its title, one entry, and the room under the entries
     title: 30,
-    // An entry is a box like a variable, a little smaller: the part you look into, its front,
-    // and the gap under them.
-    boxOpen: 24,
-    boxFront: 18,
-    row: 46,
+    // An entry is a box like a variable, a little smaller. A row is a box and the gap under it.
+    box: 48,
+    row: 53,
     pad: 6,
     // room at the right of the objects for the wires that run between them
     arcs: 64,
@@ -153,15 +147,15 @@ export const getMemoryRoom = (metrics: Pick<Metrics, 'isNarrow' | 'memoryWidth'>
 export const getNarrowRows = (cellCount: number) => cellCount > 2 ? MEMORY.narrowRows : 1
 
 // how tall memory is on a narrow screen, with this many rows
-export const getNarrowHeight = (rows: number) => MEMORY.narrowHeight + (rows - 1) * MEMORY.row
+export const getNarrowHeight = (rows: number) => MEMORY.narrowHeight + (rows - 1) * MEMORY.narrowRow
 
 // The room memory takes under the code, on a narrow screen.
 export const getMemoryDrop = (isNarrow: boolean, cellCount = 0) => isNarrow ? MEMORY.gap + getNarrowHeight(getNarrowRows(cellCount)) : 0
 
 // The code font is as big as the longest line allows, and the card is as wide as the code needs.
-export const getMetrics = (code: string, isNarrow: boolean, memoryWidth: number = MEMORY.width): Metrics => {
+export const getMetrics = (code: string, isNarrow: boolean): Metrics => {
     const longest = Math.max(16, ...code.split('\n').map(line => line.length)) + 3
-    const beside = 2 * CARD.pad + getMemoryRoom({ isNarrow, memoryWidth })
+    const beside = 2 * CARD.pad + getMemoryRoom({ isNarrow, memoryWidth: MEMORY.width })
     const minWidth = isNarrow ? CARD.narrowMin : CARD.wideMin
     const maxWidth = isNarrow ? CARD.narrowMax : CARD.wideMax
     const room = maxWidth - beside - CODE.gutter - CODE.padRight
@@ -173,7 +167,7 @@ export const getMetrics = (code: string, isNarrow: boolean, memoryWidth: number 
         char,
         line: font * CODE.lineRatio,
         cardWidth: clamp(Math.ceil(codeWidth + beside), minWidth, maxWidth),
-        memoryWidth,
+        memoryWidth: MEMORY.width,
         isNarrow,
     }
 }
@@ -313,7 +307,7 @@ export const getCardHeightAt = (height: number, lineCount: number, metrics: Metr
 // of the card, which was made for them.
 export const getNarrowRowsIn = (height: number, lineCount: number, metrics: Metrics) => {
     const memoryHeight = height - CARD.header - 2 * CARD.pad - getCodeHeight(lineCount, metrics) - MEMORY.gap
-    return clamp(1 + Math.round((memoryHeight - MEMORY.narrowHeight) / MEMORY.row), 1, MEMORY.narrowRows)
+    return clamp(1 + Math.round((memoryHeight - MEMORY.narrowHeight) / MEMORY.narrowRow), 1, MEMORY.narrowRows)
 }
 
 type Room = Size & { ownHeight: number, rows: { ids: number[], width: number, height: number }[] }

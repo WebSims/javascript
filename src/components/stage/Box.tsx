@@ -1,53 +1,61 @@
-import React, { useRef } from 'react'
-import { Lock, LockOpen } from 'lucide-react'
+import React, { useId, useRef } from 'react'
 import { cn } from '@/lib/utils'
-import { Shown, ValueType } from '@/core/stepViews'
-import { BoxLook } from '@/components/stage/boxLooks'
+import { Shown } from '@/core/stepViews'
+import { BoxLook, INKS } from '@/components/stage/boxLooks'
 import { isGhost } from '@/components/stage/faces'
-import { isBig, isReference } from '@/components/stage/memoryFit'
+import { LARGE_LABEL_LENGTH } from '@/components/stage/memoryFit'
 import { EASING, useFilmParts } from '@/components/stage/motion'
 import Token, { TokenText } from '@/components/stage/Token'
+import { CUT_DEPTH, FRONT, OPEN, PAPER, PAPER_LIES, PAPER_MIDDLE, PATHS, SMALL, WIDTH, getPrintFont, isPrinted } from '@/components/stage/tray'
 
-// The parts of the low, open box that holds a value: a variable, a property of an object or an
-// item of an array. It has a name on a paper label taped to its front. What it holds lies
-// inside: a plain value is a solid block, a link to an object is the ghost of that object, and
-// a function is the seal of its scroll. The box is the same whatever it holds. Only a box that is
-// closed for good is another one: steel, with a glass lid that slides shut over the value.
-
-// The opening is seen from the front and a little from above: its far edge is shorter.
-const SLANT = 9
-const RIM = 2
-const WALL = 8
-const toOpening = (top: number, side: number, far: number) =>
-    `polygon(${far}px ${top}px, calc(100% - ${far}px) ${top}px, calc(100% - ${side}px) 100%, ${side}px 100%)`
-const OPENING = toOpening(0, 0, SLANT)
-const INSIDE = toOpening(RIM, RIM, SLANT + 1)
-const BACK_WALL = `polygon(${SLANT + 1}px ${RIM}px, calc(100% - ${SLANT + 1}px) ${RIM}px, calc(100% - ${SLANT + 5}px) ${RIM + WALL}px, ${SLANT + 5}px ${RIM + WALL}px)`
-const FLOOR = toOpening(RIM + WALL, SLANT, SLANT + 5)
-
-// Glass: slanted bands of light at both sides of the value, a faint one over it, and a cool tint.
-const GLASS = 'linear-gradient(115deg, transparent 0 27%, rgba(255, 255, 255, 0.45) 27% 35%, transparent 35% 37%, rgba(255, 255, 255, 0.25) 37% 39%, transparent 39% 48%, rgba(255, 255, 255, 0.16) 48% 54%, transparent 54% 68%, rgba(255, 255, 255, 0.35) 68% 71%, transparent 71%), linear-gradient(rgba(224, 242, 254, 0.24), rgba(224, 242, 254, 0.06))'
+// The box that holds a value: a variable, a property of an object or an item of an array. It is
+// a low paper tray, seen from the front and above (see tray.ts), with its name on a paper label
+// on the front wall. A plain value is printed on a sheet of paper that lies in it. A link to an
+// object is the ghost of that object, and a function is the seal of its scroll. The box is the
+// same whatever it holds. Only a box that is closed for good is another one: steel, with a glass
+// lid that slides shut over the value.
 
 // How far the glass lid of an empty const is pushed aside: only its edge shows.
-const LID_ASIDE = 'translateX(calc(100% - 22px))'
+const LID_ASIDE = 'translateX(82%)'
 // The lid starts to close this long after the value has landed, in milliseconds.
 const LID_WAITS = 140
 const LID_TIME = 260
 
-// The side of a block, under its face: a darker shade of the color of its type.
-const BLOCK_SIDES: Partial<Record<ValueType, string>> = {
-    number: '#0369a1',
-    string: '#be123c',
-    boolean: '#6d28d9',
-    symbol: '#b45309',
-}
-const PLAIN_SIDE = '#64748b'
-// the side of the block this step put here
-const NOW_SIDE = '#b45309'
+const HEIGHT = OPEN + FRONT
 
-const Tape: React.FC<{ className: string }> = ({ className }) => (
-    <span aria-hidden='true' className={cn('absolute top-1/2 h-2.5 w-2.5 -translate-y-1/2 bg-[rgba(246,226,176,0.82)] shadow-[0_0.5px_1px_rgba(60,35,10,0.35)]', className)} />
-)
+type SheetProps = {
+    value: Shown
+    // the text of the value, cut to fit
+    text: string
+    isSmall?: boolean
+}
+
+// A sheet of paper with a value printed on it, lying flat. The print lies on the paper: it gets
+// smaller toward the far edge like the sheet itself.
+const Sheet: React.FC<SheetProps> = ({ value, text, isSmall = false }) => {
+    const label = value.type === 'function' ? `ƒ ${text}` : text
+    return (
+        <span
+            data-sheet=''
+            className='absolute bottom-0 left-1/2 flex items-center justify-center whitespace-nowrap rounded-[2px] font-code font-bold shadow-[0_3px_4px_rgba(30,18,4,0.5)]'
+            style={{
+                width: PAPER.width,
+                height: PAPER.height,
+                marginLeft: -PAPER.width / 2,
+                transformOrigin: '50% 100%',
+                transform: isSmall ? PAPER_LIES.small : PAPER_LIES.normal,
+                background: 'linear-gradient(#ebe6d9, #fffefa 45%, #f6f2e8)',
+                color: INKS[value.type],
+                fontSize: getPrintFont(label),
+                lineHeight: 1,
+                // the lower part of the sheet is behind the front wall
+                paddingBottom: 7,
+            }}
+        >
+            {label}
+        </span>
+    )
+}
 
 type BoxContentProps = {
     // what the box holds, or null when it is empty
@@ -59,39 +67,36 @@ type BoxContentProps = {
     isSmall?: boolean
 }
 
-// The end of a tag, for a function that JavaScript brings: a hole, and the string that goes out
-// through it.
-const TagEnd: React.FC = () => (
-    <span aria-hidden='true' className='absolute right-0 top-1/2 flex -translate-y-1/2 items-center'>
-        <span className='h-[9px] w-[9px] rounded-full border-2 border-current bg-white opacity-70' />
-        <span className='h-0.5 w-1 bg-current opacity-70' />
-    </span>
-)
-
-// What lies in the box. Nothing at all when it has no value yet.
+// What lies in the box. Nothing at all when it has no value yet. It is as big as the place where
+// a value lands.
 export const BoxContent: React.FC<BoxContentProps> = ({ value, text, isNow, isSmall = false }) => {
-    if (!value) return <span className={cn('block', isSmall ? 'h-5 w-9' : 'h-6 w-11')} />
-    const big = isBig(value, text)
-    const isLink = isReference(value.type)
-    // a seal and a ghost say by themselves what they lead to, without a string
-    const isTag = isLink && value.mark === undefined && !isGhost(value)
+    const scale = isSmall ? SMALL : 1
+    const size = { width: 44 * scale, height: 28 * scale }
+    if (!value) return <span className='block' style={size} />
+    if (isPrinted(value)) return (
+        <span data-holds={value.type === 'function' ? 'reference' : 'value'} className='relative block' style={size}>
+            {/* The sheet is laid out from the middle of the front wall's upper edge. */}
+            <span className='absolute inset-x-0' style={{ bottom: size.height / 2 - PAPER_MIDDLE * scale }}>
+                <Sheet value={value} text={text} isSmall={isSmall} />
+            </span>
+        </span>
+    )
     return (
-        <Token
-            value={value}
-            isNow={isNow}
-            data-holds={isLink ? 'reference' : 'value'}
-            className={cn('block', isSmall ? cn('min-w-8', big ? 'text-sm' : 'text-xs', 'leading-4') : cn('min-w-9', isGhost(value) ? 'text-base' : big ? 'text-lg' : 'text-sm', 'leading-5'), isTag && 'rounded-r-full pr-[1.35em]')}
-            style={isLink
-                ? { filter: 'drop-shadow(0 1px 1px rgba(40, 20, 0, 0.45))' }
-                : { filter: `drop-shadow(0 3px 0 ${isNow ? NOW_SIDE : BLOCK_SIDES[value.type] ?? PLAIN_SIDE}) drop-shadow(0 2px 2px rgba(40, 20, 0, 0.4))` }}
-        >
-            <TokenText value={value} text={text} />
-            {isTag && <TagEnd />}
-        </Token>
+        <span className='flex items-center justify-center' style={size}>
+            <Token
+                value={value}
+                isNow={isNow}
+                data-holds='reference'
+                className='block leading-none'
+                style={{ fontSize: (isGhost(value) ? 25 : 23) * scale, filter: 'drop-shadow(0 3px 2px rgba(40, 20, 0, 0.45))' }}
+            >
+                <TokenText value={value} text={text} />
+            </Token>
+        </span>
     )
 }
 
-type LockedProps = {
+type LidProps = {
     // whether the box is closed for good: its value is in
     isShut: boolean
     // When it closes in the step on the screen, in milliseconds after the start of the film:
@@ -99,9 +104,9 @@ type LockedProps = {
     shutsAt: number | null
 }
 
-// The glass lid of a steel box, seen in its opening. It slides over the value.
-const GlassLid: React.FC<LockedProps> = ({ isShut, shutsAt }) => {
-    const lidRef = useRef<HTMLSpanElement>(null)
+// The glass lid of a steel box. It slides over the value.
+const GlassLid: React.FC<LidProps & { id: string }> = ({ isShut, shutsAt, id }) => {
+    const lidRef = useRef<SVGPathElement>(null)
 
     useFilmParts(parts => {
         if (shutsAt === null) return
@@ -109,94 +114,101 @@ const GlassLid: React.FC<LockedProps> = ({ isShut, shutsAt }) => {
     })
 
     return (
-        <span aria-hidden='true' className='pointer-events-none absolute inset-0 overflow-hidden' style={{ clipPath: INSIDE }}>
-            <span
-                ref={lidRef}
-                {...(isShut ? { 'data-shut': '' } : {})}
-                className='absolute inset-0 border-l-2 border-t border-white/80'
-                style={{ background: GLASS, transform: isShut ? undefined : LID_ASIDE }}
-            />
-        </span>
+        <g clipPath={`url(#${id}opening)`}>
+            <path ref={lidRef} {...(isShut ? { 'data-shut': '' } : {})} d={PATHS.lid} fill={`url(#${id}glass)`} style={{ transform: isShut ? undefined : LID_ASIDE }} />
+        </g>
     )
 }
 
-// The lock on the front of a steel box: open until the lid is shut, then it snaps.
-export const BoxLock: React.FC<LockedProps & { className?: string }> = ({ isShut, shutsAt, className }) => {
-    const lockRef = useRef<HTMLSpanElement>(null)
-    const openRef = useRef<HTMLSpanElement>(null)
-
-    useFilmParts(parts => {
-        if (shutsAt === null) return
-        const at = shutsAt + LID_WAITS + LID_TIME * 0.6
-        parts.add(openRef.current, [{ opacity: 1 }, { opacity: 0 }], { at, duration: 40 })
-        parts.add(
-            lockRef.current,
-            [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'scale(1)' }],
-            { at, duration: LID_TIME * 0.6, easing: EASING.pop },
-        )
-    })
-
-    return (
-        <span data-locked='' aria-hidden='true' className={cn('relative flex shrink-0', className)}>
-            <span ref={lockRef} className={cn('block', !isShut && 'opacity-0')}><Lock strokeWidth={2.75} className='h-3.5 w-3.5' /></span>
-            <span ref={openRef} className={cn('absolute inset-0', isShut && 'opacity-0')}><LockOpen strokeWidth={2.75} className='h-3.5 w-3.5' /></span>
-        </span>
-    )
-}
-
-type BoxOpeningProps = {
+type BoxProps = {
     look: BoxLook
-    height: number
+    isSmall?: boolean
     // given for a steel box, which has a glass lid
-    lid?: LockedProps
+    lid?: LidProps
+    // true while the line is about to put a value in: light falls into the empty box
+    isWaiting?: boolean
+    // what it holds
     children: React.ReactNode
+    label?: React.ReactNode
 }
 
-// The part of a box you look into, with what it holds in the middle.
-export const BoxOpening: React.FC<BoxOpeningProps> = ({ look, height, lid, children }) => (
-    <span className='relative flex items-center justify-center px-3.5' style={{ height }}>
-        <span aria-hidden='true' className='absolute inset-0' style={{ clipPath: OPENING, background: look.rim }} />
-        <span aria-hidden='true' className='absolute inset-0' style={{ clipPath: INSIDE, background: look.sides }} />
-        <span aria-hidden='true' className='absolute inset-0' style={{ clipPath: BACK_WALL, background: look.back }} />
-        <span aria-hidden='true' className='absolute inset-0' style={{ clipPath: FLOOR, background: look.floor }} />
-        <span className='relative flex shrink-0 items-center'>{children}</span>
-        {lid && <GlassLid {...lid} />}
-    </span>
-)
+const SVG = { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, 'aria-hidden': true, className: 'pointer-events-none absolute left-0 top-0 h-full w-full overflow-visible' }
 
-type BoxFrontProps = {
-    look: BoxLook
-    height: number
-    children: React.ReactNode
+// The box: what is behind the value, the value, and the front wall before it.
+const Box: React.FC<BoxProps> = ({ look, isSmall = false, lid, isWaiting = false, children, label }) => {
+    const id = useId()
+    const scale = isSmall ? SMALL : 1
+    const fade = (name: string, [from, to]: readonly [string, string]) => (
+        <linearGradient id={id + name} x1='0' y1='0' x2='0' y2='1'><stop stopColor={from} /><stop offset='1' stopColor={to} /></linearGradient>
+    )
+    return (
+        <span className='relative block shrink-0' style={{ width: WIDTH * scale, height: HEIGHT * scale }}>
+            <span aria-hidden='true' className='absolute bottom-0.5 h-1 rounded-full shadow-[0_3px_6px_1px_rgba(51,34,12,0.38)]' style={{ left: 9 * scale, right: 9 * scale }} />
+            <svg {...SVG}>
+                <defs>
+                    {fade('back', look.back)}
+                    {fade('floor', look.floor)}
+                    {fade('front', look.front)}
+                    <radialGradient id={`${id}light`}><stop stopColor='#fde047' stopOpacity='0.95' /><stop offset='1' stopColor='#fbbf24' stopOpacity='0' /></radialGradient>
+                </defs>
+                <path d={PATHS.edge} fill={look.edge} />
+                <path d={PATHS.back} fill={`url(#${id}back)`} />
+                <path d={PATHS.left} fill={look.sides[0]} />
+                <path d={PATHS.right} fill={look.sides[1]} />
+                <path d={PATHS.floor} fill={`url(#${id}floor)`} />
+                {isWaiting && <ellipse data-waiting='' cx={WIDTH / 2} cy={OPEN - 7} rx={WIDTH * 0.42} ry={17} fill={`url(#${id}light)`} />}
+            </svg>
+            <span className='absolute left-1/2 z-1 -translate-x-1/2' style={{ top: (OPEN - PAPER_MIDDLE - 14) * scale }}>{children}</span>
+            <svg {...SVG} className={cn(SVG.className, 'z-2')}>
+                {lid && (
+                    <>
+                        <defs>
+                            <clipPath id={`${id}opening`}><path d={PATHS.edge} /></clipPath>
+                            <linearGradient id={`${id}glass`} x1='0' y1='0' x2='1' y2='0.35'>
+                                <stop stopColor='#e0f2fe' stopOpacity='0.2' /><stop offset='0.16' stopColor='#fff' stopOpacity='0.65' /><stop offset='0.27' stopColor='#f0f9ff' stopOpacity='0.08' /><stop offset='0.72' stopColor='#f0f9ff' stopOpacity='0.08' /><stop offset='1' stopColor='#bae6fd' stopOpacity='0.4' />
+                            </linearGradient>
+                        </defs>
+                        <GlassLid {...lid} id={id} />
+                    </>
+                )}
+                <path d={PATHS.frontEdge} fill={look.edge} />
+                <path d={PATHS.front} fill={`url(#${id}front)`} />
+            </svg>
+            <span className='absolute inset-x-0 bottom-0 z-3 flex items-center justify-center' style={{ top: (OPEN + CUT_DEPTH) * scale }}>{label}</span>
+        </span>
+    )
 }
 
-// The front of a box, with its label.
-export const BoxFront: React.FC<BoxFrontProps> = ({ look, height, children }) => (
-    <span
-        className='relative flex items-center gap-1.5 rounded-b-[3px] border-t px-1.5 shadow-[0_3px_4px_-1px_rgba(30,41,59,0.4)]'
-        style={{ height, background: look.front, borderColor: look.rim, color: look.print }}
-    >
-        {children}
-    </span>
+export default Box
+
+// A piece of see-through tape over an end of the label.
+const Tape: React.FC<{ className: string }> = ({ className }) => (
+    <span aria-hidden='true' className={cn('absolute inset-y-[3px] w-[9px] bg-[rgba(255,246,218,0.6)]', className)} />
 )
 
 type BoxLabelProps = {
     look: React.CSSProperties
     isSmall?: boolean
+    // how many letters the name has: a long one is written smaller
+    length: number
     children: React.ReactNode
     ref?: React.Ref<HTMLSpanElement>
 }
 
-// The name of a box, on paper that is taped to its front.
-export const BoxLabel: React.FC<BoxLabelProps> = ({ look, isSmall = false, children, ref }) => (
+// The name of a box, on a piece of paper on its front.
+export const BoxLabel: React.FC<BoxLabelProps> = ({ look, isSmall = false, length, children, ref }) => (
     <span
         ref={ref}
         data-label=''
-        className={cn('relative mx-1 flex shrink-0 items-center gap-1 px-2 font-code font-semibold text-slate-800', isSmall ? 'text-xs leading-[14px]' : 'text-sm leading-[17px]')}
+        className={cn(
+            'relative flex items-center gap-1 whitespace-nowrap rounded-[1px] px-1.5 shadow-[0_1px_1px_rgba(60,35,10,0.3)] font-code font-semibold text-slate-800',
+            isSmall ? 'leading-[13px]' : 'leading-[15px]',
+            length > LARGE_LABEL_LENGTH ? 'text-[10px]' : isSmall ? 'text-[11px]' : 'text-[13px]',
+        )}
         style={look}
     >
-        <Tape className='-left-1.5' />
-        <Tape className='-right-1.5' />
+        <Tape className='-left-[5px]' />
+        <Tape className='-right-[5px]' />
         {children}
     </span>
 )

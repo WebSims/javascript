@@ -316,9 +316,6 @@ export type StepViews = {
     // Every value a variable of a call was given up to the step `upTo`, oldest first: at most
     // the newest `limit` of them. `earlier` counts the ones before those.
     historyOf: (callId: number, name: string, upTo: number, limit?: number) => { changes: ValueChange[], earlier: number }
-    // The most characters the name of a variable or the text of its value ever has: memory is
-    // made wide enough to show both whole. A link counts as the word on it.
-    widestCell: number
     // the words of the sentences: 'beginner' or 'advanced'
     level: Level
     // the same run, with the sentences in the words of another level

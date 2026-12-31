@@ -3,8 +3,8 @@ import { Backpack, Brain } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
-import { MAX_NAME_LENGTH, getWasRoom, layNarrowCells, layWideCells, markNames, toShown } from '@/components/stage/memoryFit'
-import { TIMING, getBurstTimes, useFilmParts, useStageMotion } from '@/components/stage/motion'
+import { MAX_NAME_LENGTH, WAS_ROOM, layNarrowCells, layWideCells, toShown } from '@/components/stage/memoryFit'
+import { TIMING, getBurstTimes, useFilmParts } from '@/components/stage/motion'
 import { getKeptColor } from '@/components/stage/colors'
 import { PAPERS, getCardPaper } from '@/components/stage/paper'
 import Token, { TokenText } from '@/components/stage/Token'
@@ -27,40 +27,7 @@ type MemoryPanelProps = {
 const MAX_CHIPS = 3
 
 // the room between two boxes beside the code
-const ROW_GAP = MEMORY.row - MEMORY.boxOpen - MEMORY.boxFront
-
-type NameMarksProps = {
-    // the variables that are shown, one in each row
-    cells: MemoryCell[]
-    width: number
-    // true one step after the variables were made: the mark fades away
-    isLeaving?: boolean
-}
-
-// One mark over the labels of all the variables a scope just made, from the first to the last,
-// so they read as one thing. It comes down over them as fast as they show up.
-const NameMarks: React.FC<NameMarksProps> = ({ cells, width, isLeaving = false }) => {
-    const listRef = useRef<HTMLLIElement>(null)
-    const marks = markNames(cells, width)
-    const times = getBurstTimes(marks.reduce((sum, mark) => sum + mark.count, 0))
-    useFilmParts(film => {
-        if (isLeaving) film.add(listRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: 200 })
-        else film.add(listRef.current, [{ clipPath: 'inset(-4px -4px 100% -4px)' }, { clipPath: 'inset(-4px -4px -4px -4px)' }], { duration: times[times.length - 1] + TIMING.burst })
-    })
-    if (marks.length === 0) return null
-    return (
-        <li ref={listRef} role='presentation' aria-hidden='true' className={cn('pointer-events-none absolute inset-0 z-1', isLeaving && 'opacity-0')}>
-            {marks.map(mark => (
-                <span
-                    key={mark.from}
-                    data-name-mark={mark.count}
-                    className='absolute left-0.5 rounded-sm ring-2 ring-amber-400'
-                    style={{ top: mark.from * MEMORY.row + MEMORY.boxOpen, height: mark.count * MEMORY.row - ROW_GAP - MEMORY.boxOpen, width: mark.width }}
-                />
-            ))}
-        </li>
-    )
-}
+const ROW_GAP = MEMORY.row - MEMORY.box
 
 // Where each variable stands among the ones the call holds now. Kept ones are not counted:
 // they come and go above the others without moving them.
@@ -93,10 +60,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
     // The variables the scope makes at this step show up one right after another.
     const made = slots.filter(({ cell }) => cell.changed && cell.isMade)
     const burst = getBurstTimes(made.length)
-    // The mark on the names made one step earlier fades, as long as the rows stand where they did.
-    const { film: isPlaying } = useStageMotion()
     const wide = !isNarrow && previous ? layWideCells(previous.memory, MEMORY.maxRows) : null
-    const leaving = isPlaying && previous && wide && wide[0] === first && made.length === 0 ? previous.memory.slice(...wide) : null
 
     useFilmParts(film => {
         // The panel gets longer as the variables come in. On a narrow screen it keeps its size.
@@ -138,7 +102,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
             </h3>
             {slots.length === 0 && <p className='flex items-center text-sm' style={{ height: MEMORY.row - ROW_GAP, color: paper.faint }}>Nothing yet</p>}
             <ul
-                className={cn('relative isolate flex', isNarrow ? 'flex-row flex-wrap gap-x-2 gap-y-1.5' : 'flex-col gap-1.5')}
+                className={cn('relative isolate flex', isNarrow ? 'flex-row flex-wrap gap-2' : 'flex-col gap-2')}
                 style={isKept ? { filter: `drop-shadow(0 0 5px ${color}99)` } : undefined}
             >
                 {slots.map(({ cell, slot }, position) => {
@@ -152,7 +116,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                     return (
                         <React.Fragment key={key}>
                             {/* the row ends here: the next variable starts a new one */}
-                            {rowStarts.includes(first + position) && <li role='presentation' aria-hidden='true' className='-mt-1.5 h-0 basis-full' />}
+                            {rowStarts.includes(first + position) && <li role='presentation' aria-hidden='true' className='-mt-2 h-0 basis-full' />}
                             <VariableBox
                                 layerId={layer.id}
                                 cell={cell}
@@ -160,14 +124,11 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                                 isNew={!!previous && !old}
                                 burstAt={burst[burstPosition]}
                                 isNarrow={isNarrow}
-                                width={narrow ? undefined : width}
-                                wasRoom={narrow ? narrow.wasRooms[first + position] : getWasRoom(cell, width)}
+                                wasRoom={narrow ? narrow.wasRooms[first + position] : WAS_ROOM}
                             />
                         </React.Fragment>
                     )
                 })}
-                {!isNarrow && <NameMarks key='marks' cells={slots.map(({ cell }) => cell)} width={width} />}
-                {leaving && <NameMarks key='leaving' cells={leaving} width={width} isLeaving />}
             </ul>
         </div>
     )

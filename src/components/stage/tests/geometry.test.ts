@@ -85,8 +85,8 @@ describe('the size of the code and the cards', () => {
         expect(getNarrowRows(3)).toBe(2)
         expect(getNarrowRows(30)).toBe(2)
         expect(getCardHeight(6, 2, narrow)).toBe(getCardHeight(6, 1, narrow))
-        expect(getCardHeight(6, 3, narrow) - getCardHeight(6, 2, narrow)).toBe(MEMORY.row)
-        expect(getMemoryDrop(true, 3) - getMemoryDrop(true)).toBe(MEMORY.row)
+        expect(getCardHeight(6, 3, narrow) - getCardHeight(6, 2, narrow)).toBe(MEMORY.narrowRow)
+        expect(getMemoryDrop(true, 3) - getMemoryDrop(true)).toBe(MEMORY.narrowRow)
         expect(getNarrowRowsIn(getCardHeight(6, 2, narrow), 6, narrow)).toBe(1)
         expect(getNarrowRowsIn(getCardHeight(6, 5, narrow), 6, narrow)).toBe(2)
         // a card with no room for memory at all
@@ -386,7 +386,7 @@ describe('the wire from a link to its object', () => {
     })
 
     it('bends around the right side between two objects, and never runs over them', () => {
-        const link = { x: 640, y: 320, width: 70, height: 22 }
+        const link = { x: 560, y: 320, width: 40, height: 22 }
         const wire = routeWire(link, object, { isFromObject: true, lane: 0, zoneTop: 60 })
         expect(wire.end).toEqual({ x: 500 + SHELF.width, y: 100 + SHELF.title / 2 })
         const [, , firstBendX] = numbers(wire.path)
