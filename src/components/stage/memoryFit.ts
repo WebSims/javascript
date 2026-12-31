@@ -26,7 +26,7 @@ export const toShown = (cell: Held): Shown | null =>
 // or a function. Every other value is in the box itself.
 export const isReference = (type: ValueType) => type === 'object' || type === 'array' || type === 'promise' || type === 'function'
 
-// A short value is drawn in bigger letters, and so are the seal of a function and the ghost of an object.
+// A short value is drawn in bigger letters, and so are the spirit of a function and the ghost of an object.
 export const isBig = (value: Shown, text: string) => value.mark !== undefined || isGhost(value) || (text === value.text && text.length <= 5 && value.ref === undefined)
 
 // How wide the parts of a variable's box are drawn, in pixels.
@@ -47,12 +47,12 @@ const TAG_END = 13
 const TAG_BADGE = 18
 // the backpack on the tag of a function that keeps memory alive
 const TAG_KEPT = 19
-// the seal of a function, which needs no tag, and the ghost of an object
-const SEAL = 40
+// the spirit of a function, which needs no tag, and the ghost of an object
+const SPIRIT = 40
 const GHOST = 38
 
-// how wide a value is drawn with this text: its block, its seal, its ghost or its tag
-const getTokenWidth = (value: Shown, text: string) => isGhost(value) ? GHOST : value.mark !== undefined ? SEAL + (value.keeps !== undefined ? TAG_KEPT : 0) :
+// how wide a value is drawn with this text: its block, its spirit, its ghost or its tag
+const getTokenWidth = (value: Shown, text: string) => isGhost(value) ? GHOST : value.mark !== undefined ? SPIRIT + (value.keeps !== undefined ? TAG_KEPT : 0) :
     Math.max(36, text.length * (isBig(value, text) ? 10.8 : CHAR) + 22 + (isReference(value.type) ? TAG_BADGE + TAG_END : 0) + (value.keeps !== undefined ? TAG_KEPT : 0))
 
 type Named = Pick<MemoryCell, 'name' | 'kept' | 'block' | 'locked' | 'hiddenBy'>

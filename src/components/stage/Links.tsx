@@ -9,10 +9,10 @@ import type { Trace } from '@/components/stage/usePointedLinks'
 
 export type CallLine = {
     id: number
-    // From the lower end of the caller's paper, under the call as it is written, to the top of the
-    // new card's paper. `rod` is how tall the lower edge of the caller's paper is, with its rod
-    // and trim: no code stands there, and the line runs over it.
-    from: Point & { rod: number }
+    // From the lower end of the caller's card, under the call as it is written, to the top of the
+    // new card. `foot` is how tall the lower edge of the caller's card is: no code stands there,
+    // and the line runs over it.
+    from: Point & { foot: number }
     to: Point
     // the room the tab takes on top of the new card: the line comes in straight there
     drop: number
@@ -31,7 +31,7 @@ export type CallLine = {
     // the tube stands in the place of the line.
     isAnswering: boolean
     // The first part of the line, on the caller's card: from the call itself, as it is written in
-    // the code, down to that rod. null while the caller's card is not drawn.
+    // the code, down to its lower edge. null while the caller's card is not drawn.
     stem: {
         // just under the call, on the canvas
         top: number
@@ -152,9 +152,9 @@ const Stem: React.FC<{ line: CallLine, stem: NonNullable<CallLine['stem']> }> = 
             <g ref={partsRef}>
                 <g ref={groupRef} opacity={getOpacity(line)} fill='none' stroke={color} strokeWidth={getWidth(line)}>
                     {/* It runs over the code under the call and lets that darker code show through.
-                        It goes on into the line over the rod with no seam: square ends, and on the
-                        light paper the very color of the line. */}
-                    <path d={`M ${from.x} ${stem.top} L ${from.x} ${from.y - from.rod + overlap}`} strokeLinecap='butt' className='mix-blend-darken transition-[stroke-width] duration-500' />
+                        It goes on into the line over the lower edge with no seam: square ends, and on
+                        the white card the very color of the line. */}
+                    <path d={`M ${from.x} ${stem.top} L ${from.x} ${from.y - from.foot + overlap}`} strokeLinecap='butt' className='mix-blend-darken transition-[stroke-width] duration-500' />
                 </g>
             </g>
         </g>
@@ -162,7 +162,7 @@ const Stem: React.FC<{ line: CallLine, stem: NonNullable<CallLine['stem']> }> = 
 }
 
 // Where each of those lines starts: right under the call as it is written in the caller's code,
-// and from there down to the rod of the caller's paper, where the line goes on without a break.
+// and from there down to the lower edge of the caller's card, where the line goes on without a break.
 // Drawn over the cards.
 export const CallStems: React.FC<LinesProps> = ({ calls }) => (
     <svg aria-hidden='true' width={1} height={1} className={OVERLAY}>
