@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.208.0 (2026-12-31)
+
+A function call now shows one thing at a time: the spirit comes to the call, its play button is pressed, a light runs to the scroll, and a new card comes out of it.
+
+### New
+
+- **stage:** play a call as one chain from the spirit to its new card (f90a7a75)
+
 ## 2.207.0 (2026-12-31)
 
 Code mode is one panel: you type right inside the boxes that show the parts of the code, and they slide smoothly to their places.
