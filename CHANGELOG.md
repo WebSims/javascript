@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.202.0 (2026-12-31)
+
+Code mode is one panel: you type right inside the boxes that show the parts of the code.
+
+### New
+
+- **editor:** draw the parts of the code on the text you type (7a27a6b7)
+
 ## 2.201.3 (2026-12-26)
 
 The cheat sheet marks the row you point at with a soft tint instead of a border.
