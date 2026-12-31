@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import CodeMode from './components/CodeMode'
+import { cn } from '@/lib/utils'
 import MainLayout from '@/layouts/MainLayout'
 import RunMode from './components/RunMode'
 import EmailReminder from './components/EmailReminder'
@@ -44,6 +45,10 @@ const SimulatorContainer: React.FC = () => {
   const { files, initializeFiles, activeFile, astError, simulatorError, runLimit, runLimitLine, isRunning } = useSimulatorStore()
   const { currentMode, toggleMode } = useModeToggle()
   const { shouldShowDrawer, dismissDrawer } = useEmailReminderTrigger()
+  // Going from the code to the run view and back fades the new one in. The first one is there at once.
+  const [firstMode] = useState(currentMode)
+  const [hasSwitched, setHasSwitched] = useState(false)
+  if (currentMode !== firstMode && !hasSwitched) setHasSwitched(true)
   const isBlank = (files[activeFile] ?? '').trim() === ''
 
   // The tab names the code that is open, and the run view when it shows.
@@ -118,7 +123,7 @@ const SimulatorContainer: React.FC = () => {
 
   return (
     <MainLayout isRunCalling={(isNew && !isBlank) || (isTryOpen && !isStarter && !astError)}>
-      <main className='h-full'>
+      <main key={currentMode} className={cn('h-full', hasSwitched && 'animate-in fade-in duration-300 motion-reduce:animate-none')}>
         <h1 className='sr-only'>
           {currentMode === 'RUN' ? 'Run view: watch the code run step by step' : 'Playground: write JavaScript and see its parts'}
         </h1>
