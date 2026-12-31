@@ -1,12 +1,12 @@
 import React, { RefObject, useEffect, useLayoutEffect, useState } from 'react'
 import type { Crowd, StepView } from '@/core/stepViews'
-import { Metrics, Place, Rect, Wire, routeWire } from '@/components/stage/geometry'
+import { Metrics, Place, Rect, SHELF, Size, Wire, routeWire } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
 import { getBoxWithin } from '@/components/stage/anchors'
-import { getSealColor } from '@/components/stage/colors'
+import { getSigil } from '@/components/stage/sigils'
 import { getFace } from '@/components/stage/faces'
 import { Film } from '@/components/stage/motion'
-import { layoutScrolls, routeSeal } from '@/components/stage/paper'
+import { getAround, layoutScrolls, routeSpirit } from '@/components/stage/paper'
 import { LinkSource, findPath } from '@/components/stage/wires'
 
 // What the pointer is on. A link shows its line to the object it leads to, and to nothing else:
@@ -33,6 +33,7 @@ type Options = {
     crowd: Crowd
     metrics: Metrics
     places: Places
+    sizes: Map<number, Size>
     shelf: Place | null
     scrolls: Place | null
     scrollWidth: number
@@ -68,7 +69,7 @@ export const usePointed = (selector: string) => {
     }
 }
 
-export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, places, shelf, scrolls, scrollWidth, peek }: Options) => {
+export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, places, sizes, shelf, scrolls, scrollWidth, peek }: Options) => {
     const { pointed, setPointed, pointers } = usePointed(POINTED)
     const [trace, setTrace] = useState<Trace | null>(null)
 
@@ -125,7 +126,7 @@ export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, pl
         const light = (element: HTMLElement | null | undefined, color: string) => {
             if (element) lights.push({ element, color })
         }
-        const findFace = (element: HTMLElement) => element.querySelector<HTMLElement>('[data-character], [data-seal]')
+        const findFace = (element: HTMLElement) => element.querySelector<HTMLElement>('[data-character], [data-sigil], [data-spirit]')
         // Draws the line of a link and wakes the faces at its two ends. Gives what it leads to.
         const connect = (token: HTMLElement): Light | null => {
             const ref = Number(token.dataset.link)
@@ -136,11 +137,18 @@ export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, pl
                 const { x, y, width, height } = layoutScrolls(code, view.scrolls, scrollWidth, metrics.isNarrow)[position]
                 const { scale } = scrolls
                 const rect = { x: scrolls.x + x * scale, y: scrolls.y + y * scale, width: width * scale, height: height * scale }
-                const color = getSealColor(view.scrolls[position].mark)
+                const color = getSigil(view.scrolls[position].mark).color
                 const element = scene.querySelector<HTMLElement>(`[data-scroll="${ref}"]`)
                 light(findFace(token), color)
                 light(element && findFace(element), color)
-                wires.push({ ref, ...routeSeal(from.rect, rect), color, scale: from.scale })
+                // From an object, which stands at the right of the main program, it goes round that card.
+                const card = token.closest<HTMLElement>('[data-layer]')
+                const id = card ? Number(card.dataset.layer) : view.layers[0]?.id
+                const place = id === undefined ? undefined : places.get(id)?.card
+                const size = id === undefined ? undefined : sizes.get(id)
+                const around = place && size && getAround(place, size, metrics)
+                if (around && !card) around.lane = around.card.x + around.card.width + (SHELF.gap / 2) * place.scale
+                wires.push({ ref, ...routeSpirit(from.rect, rect, metrics.isNarrow, around), color, scale: from.scale })
                 return element && { element, color }
             }
             const target = findObject(ref)
@@ -203,7 +211,7 @@ export const usePointedLinks = ({ sceneRef, view, film, code, crowd, metrics, pl
 
         film?.seek(moment)
         setTrace(wires.length > 0 || lights.length > 0 ? { wires, lights } : null)
-    }, [sceneRef, pointed, setPointed, view, film, code, crowd, metrics, places, shelf, scrolls, scrollWidth, peek])
+    }, [sceneRef, pointed, setPointed, view, film, code, crowd, metrics, places, sizes, shelf, scrolls, scrollWidth, peek])
 
     useLayoutEffect(() => {
         trace?.lights.forEach(({ element, color }) => {

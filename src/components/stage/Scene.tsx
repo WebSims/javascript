@@ -1,18 +1,19 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 import { findLayer, getCallAt } from '@/core/runTree'
-import { CARD, Detour, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, countLines, findDetours, getCardHeightAt, getCardWidth, isMemoryOpen, routeAnswer, routeCallLine, routeThrow } from '@/components/stage/geometry'
+import { CARD, Detour, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, findDetours, routeAnswer, routeCallLine, routeThrow, toRoundedPath } from '@/components/stage/geometry'
 import { Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getFocusBox, getLastLineBox } from '@/components/stage/anchors'
-import { EASING, Film, StageMotion, StageMotionContext, TIMING } from '@/components/stage/motion'
+import { EASING, Film, StageMotion, StageMotionContext, TIMING, pressPlay } from '@/components/stage/motion'
 import { OVER_COLOR, getKeptColor, getLayerColor } from '@/components/stage/colors'
 import { Sight } from '@/components/stage/sight'
 import LayerCard, { FarCard } from '@/components/stage/LayerCard'
 import ObjectsShelf from '@/components/stage/ObjectsShelf'
-import ScrollShelf from '@/components/stage/ScrollShelf'
+import Press, { Pressed } from '@/components/stage/Press'
+import ScrollShelf, { MainScroll } from '@/components/stage/ScrollShelf'
 import { Packet, Pulses, Route, Spot } from '@/components/stage/Flights'
 import { CallLine, CallLines, CallStems, PointedLinks } from '@/components/stage/Links'
-import { PAPERS, PaperKind, getPaperReach, layoutScrolls } from '@/components/stage/paper'
+import { PAPERS, getAround, getMainScript, getScriptHeight, layoutScrolls, routeSpirit } from '@/components/stage/paper'
 import { usePointed, usePointedLinks } from '@/components/stage/usePointedLinks'
 import { getReadFunctions } from '@/components/stage/wires'
 
@@ -35,7 +36,9 @@ type SceneProps = {
     sizes: Map<number, Size>
     // where the objects stand, or null when they are too far away to draw
     shelf: Place | null
-    // where the scrolls stand and how wide they are, or null when they are too far away to draw
+    // Where the scroll of the main program stands, and the scrolls of the functions, and how wide
+    // they are. null when they are too far away to draw.
+    source: Place | null
     scrolls: Place | null
     scrollWidth: number
     // The objects the running call uses, shown again beside its card, and where. `isNew` when
@@ -50,6 +53,8 @@ type SceneProps = {
 type Measured = {
     film: Film | null
     routes: Route[]
+    // the play button the step presses
+    pressed: Pressed | null
     // For every call that is drawn, where it is written in its caller's code. It is read from
     // the caller's card, and kept for as long as the call is drawn, because that card is not
     // always drawn.
@@ -71,10 +76,13 @@ type Site = Point & {
 const NO_SITES = new Map<number, Site>()
 // how thick the line of a call is, on a card drawn at its full size
 const CALL_LINE_WIDTH = 5
-// how far the upper rod of a call's paper stands out above its card
-const CALL_ROD = getPaperReach('function', false).end
-// how far the tab on a card stands out above that rod: the line comes in straight there
-const TAB_DROP = TREE.rise - CALL_ROD
+// how big a spirit that comes up at a call is, in the caller's pixels
+const SPIRIT_SIZE = 44
+// where the play button is on a spirit, in parts of its size (see Sigil.tsx)
+const PLAY = { x: 0.86, y: 0.81 }
+// The card of a call comes out of its scroll when the scroll is not drawn bigger than this many
+// times the card. Deeper in the run it comes out of the call.
+const MAX_SOURCE = 3
 
 type LayerColor = ReturnType<typeof getLayerColor>
 
@@ -84,7 +92,7 @@ type DrawnCall = {
     place: Place
     height: number
     color: LayerColor
-    far: { title: string, isMain: boolean, result?: Shown, isBare: boolean, width: number } | null
+    far: { title: string, result?: Shown, isBare: boolean, width: number } | null
     card: {
         layer: Layer
         previous: Layer | null
@@ -109,8 +117,6 @@ type Pair = {
     // whether the card, or the caller's, has stepped back because its call is over
     isBack: boolean
     isCallerBack: boolean
-    // the paper of the caller
-    callerPaper: PaperKind
     // the gaps the line goes through, when rows of other calls stand between the two
     via: Detour[]
 }
@@ -120,21 +126,20 @@ const stepBack = (value: number, length: number, isBack: boolean) => isBack ? le
 
 // The ends of the line of a call, on the canvas. `site` is where the call is written, when that
 // is known; `row` is how tall a line of code is.
-const getEnds = ({ place, size, callerPlace, callerSize, isBack, isCallerBack, callerPaper }: Pair, site: Site | undefined, row: number, isNarrow: boolean) => {
-    const { end } = getPaperReach(callerPaper, isNarrow)
+const getEnds = ({ place, size, callerPlace, callerSize, isBack, isCallerBack }: Pair, site: Site | undefined, row: number) => {
     const onCaller = (x: number, y: number): Point => ({
         x: callerPlace.x + stepBack(x, callerSize.width, isCallerBack) * callerPlace.scale,
         y: callerPlace.y + stepBack(y, callerSize.height, isCallerBack) * callerPlace.scale,
     })
     return {
         // Under the call as it is written, or under the middle of the caller's card until that is
-        // known: where the paper of the caller ends, with its rod and trim that the line runs over.
+        // known: at the lower edge of the card, which the line runs over.
         from: {
-            ...onCaller(site?.x ?? callerSize.width / 2, callerSize.height + end),
-            rod: (end + CARD.pad) * (isCallerBack ? CARD.stepBack : 1) * callerPlace.scale,
+            ...onCaller(site?.x ?? callerSize.width / 2, callerSize.height),
+            foot: CARD.pad * (isCallerBack ? CARD.stepBack : 1) * callerPlace.scale,
         },
-        // the top of the upper rod of the call's own paper
-        to: { x: place.x + (size.width / 2) * place.scale, y: place.y + stepBack(-CALL_ROD, size.height, isBack) * place.scale },
+        // the top of the call's own card
+        to: { x: place.x + (size.width / 2) * place.scale, y: place.y + stepBack(0, size.height, isBack) * place.scale },
         // the edge of the band behind the line of code the call is written on
         top: site && !site.isOffPage ? onCaller(site.x, site.y + row / 2 - 1).y : null,
     }
@@ -162,13 +167,13 @@ const isOverAt = (id: number, at: StepView) => !findLayer(at, id) && !at.paused.
 // Everything that stands on the canvas: the calls made so far that the camera can see, the lines
 // between them, the objects, and the values that fly. The lines from links to objects show only
 // where the pointer is.
-const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, scrolls, scrollWidth, peek, maxScopeIndex, isOverview }) => {
+const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, source, scrolls, scrollWidth, peek, maxScopeIndex, isOverview }) => {
     const { tree } = views
     const sceneRef = useRef<HTMLDivElement>(null)
     const [measured, setMeasured] = useState<Measured | null>(null)
     // Nothing moves without both the film and the step it starts from.
     const start = film ? before : null
-    // the film whose call already has its opening
+    // the film that has the movements of the scene already
     const openedRef = useRef<Film | null>(null)
     // The kept memory under the pointer, by its number: its variables and the functions that
     // can use them light up together, wherever they stand.
@@ -228,16 +233,6 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         return { shown, active }
     }, [sight, view, start, tree, places, sizes])
 
-    // How tall the main program's card is drawn now: on a narrow screen it ends under its code
-    // until its memory opens. Every other card is as tall as its room.
-    const main = view.layers[0]
-    const mainRoom = main ? sizes.get(main.id)?.height : undefined
-    const mainHeight = main && mainRoom !== undefined && metrics.isNarrow && !isMemoryOpen(main)
-        ? getCardHeightAt(mainRoom, countLines(code, main.codeRange), metrics, false)
-        : mainRoom
-    const mainId = main?.id
-    const heightOf = useCallback((id: number, size: Size) => id === mainId && mainHeight !== undefined ? mainHeight : size.height, [mainId, mainHeight])
-
     const drawn = useMemo(() => {
         const anchors = view.flights.flatMap(flight => [flight.from, flight.to])
         const marksOf = (id: number) => {
@@ -255,8 +250,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             if (detail !== 'card') {
                 // A call that is over shows the answer it gave back.
                 const result = live ? (live.status === 'returning' ? live.result : undefined) : call.result
-                const width = live ? getCardWidth(metrics, isMemoryOpen(live)) : size.width
-                return [{ id, far: { title: call.title, isMain: call.depth === 0, result, isBare: detail === 'dot', width }, card: null, place, height: heightOf(id, size), color }]
+                return [{ id, far: { title: call.title, result, isBare: detail === 'dot', width: size.width }, card: null, place, height, color }]
             }
             const layer = getCallAt(views, view, id)
             if (!layer) return []
@@ -285,7 +279,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 color,
             }]
         })
-    }, [shown, active, view, start, views, colors, metrics, heightOf])
+    }, [shown, active, view, start, views, colors])
 
     // Every call that is drawn and has a line to its caller.
     const pairs = useMemo(() => {
@@ -318,15 +312,13 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 place,
                 size,
                 callerPlace,
-                // as tall as the caller's card is drawn now
-                callerSize: { width: callerSize.width, height: heightOf(parentId, callerSize) },
+                callerSize,
                 isBack: cards.has(id) && isOverAt(id, view),
                 isCallerBack: cards.has(parentId) && isOverAt(parentId, view),
-                callerPaper: tree.calls.get(parentId)?.parentId === null ? 'main' : 'function',
                 via: viaOf(id, parentId, callerPlace, callerSize),
             }]
         })
-    }, [shown, drawn, view, places, sizes, heightOf, tree])
+    }, [shown, drawn, view, places, sizes, tree])
 
     // Reads positions from the cards once they are laid out, and adds the scene's own movements
     // to the film: a new call's card opening, the values that fly, and a line that follows the
@@ -400,13 +392,14 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         film?.seek(0)
 
         const fresh = !!film && !!start && openedRef.current !== film
+        if (film) openedRef.current = film
         const ways = new Map<number, { turn: Point, bottom: Point, end: Point, via: Detour[] }>()
         for (const pair of pairs) {
             const { id, place } = pair
             const site = read.get(id)
             if (!site) continue
-            const line = getEnds(pair, site, metrics.line, metrics.isNarrow)
-            const drop = TAB_DROP * place.scale
+            const line = getEnds(pair, site, metrics.line)
+            const drop = TREE.rise * place.scale
             // as the line is drawn: with the arrow on the tab while the caller's line stands there
             const hasTab = !!getWaiter(id, view) && !!scene.querySelector(`[data-layer="${id}"]`)
             const width = CALL_LINE_WIDTH * place.scale
@@ -414,15 +407,15 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             // An answer goes up the line as it stands when the step starts: to the call, which the
             // answer replaces only when it lands.
             if (active.has(id)) {
-                const { from, to, top } = getEnds(pair, old ?? site, metrics.line, metrics.isNarrow)
+                const { from, to, top } = getEnds(pair, old ?? site, metrics.line)
                 const { turn } = routeCallLine(from, to, drop, hasTab, width, pair.via)
-                ways.set(id, { turn: { x: to.x, y: turn }, bottom: from, end: { x: from.x, y: top ?? from.y - from.rod }, via: pair.via })
+                ways.set(id, { turn: { x: to.x, y: turn }, bottom: from, end: { x: from.x, y: top ?? from.y - from.foot }, via: pair.via })
             }
 
             // The code around a call changed: the line follows the call to where it is written now.
             if (!film || !fresh || !old || !canMovePaths()) continue
             if (Math.abs(old.x - site.x) < 0.5 && Math.abs(old.width - site.width) < 0.5) continue
-            const before = getEnds(pair, old, metrics.line, metrics.isNarrow)
+            const before = getEnds(pair, old, metrics.line)
             // A value that flies into the code gets its room just before it lands (see ValueTile).
             const lands = flights.some(flight => flight.to.place === 'code' && flight.to.layerId === pair.parentId)
             const timing = { at: lands ? TIMING.flight - TIMING.morph : 0, duration: TIMING.morph, easing: EASING.move }
@@ -455,31 +448,42 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 routes.push({ flight, from: given, to: last, path: `${tube} Q ${way.end.x} ${last.y} ${last.x} ${last.y}`, tube })
                 continue
             }
+            // An answer goes to the header of its own card: along the rest of its line, up beside
+            // the code and in from the left, over no other code.
+            const ownSize = flight.to.place === 'result' && from.card === to.card ? sizes.get(flight.to.layerId) : undefined
+            if (ownSize) {
+                const lane = Math.max(getAround(from.place, ownSize, metrics).lane, first.x)
+                routes.push({ flight, from: first, to: last, path: toRoundedPath([[first.x, first.y], [lane, first.y], [lane, last.y], [last.x, last.y]], 18 * from.place.scale) })
+                continue
+            }
             // Everything else is thrown from where it is to where it is needed.
             routes.push({ flight, from: first, to: last, path: routeThrow(first, last, Math.max(first.scale, last.scale)) })
         }
 
-        // A function call opens: its card grows out of the call in the caller's code, down to its own place.
+        // where the scroll of a function stands, or the one of the main program without a ref
+        const findScroll = (ref?: number): Rect | null => {
+            if (ref === undefined) return source && { x: source.x, y: source.y, width: scrollWidth * source.scale, height: getScriptHeight(code, getMainScript(code), scrollWidth) * source.scale }
+            const position = view.scrolls.findIndex(scroll => scroll.ref === ref && !scroll.more)
+            return scrolls && position >= 0 ? toRect(layoutScrolls(code, view.scrolls, scrollWidth, metrics.isNarrow)[position], scrolls) : null
+        }
+
+        // A script starts to run: a card with a copy of it comes out of its scroll. It is covered
+        // by the paper of the scroll at first.
         if (film && start && fresh) {
-            openedRef.current = film
             // A call that wakes up has its card already.
-            const known = new Set([...start.layers.map(layer => layer.id), ...start.paused.keys()])
-            view.layers.filter(layer => layer.depth > 0 && !known.has(layer.id)).forEach(layer => {
-                const caller = view.layers[layer.depth - 1]
+            const known = new Set([...start.layers.filter(layer => !layer.isScroll).map(layer => layer.id), ...start.paused.keys()])
+            view.layers.filter(layer => !known.has(layer.id)).forEach(layer => {
                 const card = cardOf(layer.id)
-                const callerCard = cardOf(caller.id)
                 const home = places.get(layer.id)?.card
-                const from = places.get(caller.id)?.card
+                if (!card || !home) return
+                const caller = layer.depth > 0 ? view.layers[layer.depth - 1] : undefined
+                const callerCard = caller && cardOf(caller.id)
+                const from = caller && places.get(caller.id)?.card
                 const site = callerCard && getFocusBox(callerCard)
-                if (!card || !home || !from || !site) return
-                // What runs is a copy of the function's scroll. Where the camera sees the scroll,
-                // beside the main program, the card comes out of it.
-                const shelf = caller.depth === 0 && !metrics.isNarrow && scrolls && layer.fn ? scene.querySelector<HTMLElement>('[data-scrolls]') : null
-                const source = shelf?.querySelector<HTMLElement>(`[data-scroll="${layer.fn?.ref}"]`)
-                const position = view.scrolls.findIndex(scroll => scroll.ref === layer.fn?.ref)
-                const written = source && scrolls && position >= 0
-                    ? toRect(layoutScrolls(code, view.scrolls, scrollWidth, metrics.isNarrow)[position], scrolls)
-                    : toRect(site, from)
+                const scroll = !caller || layer.fn ? findScroll(layer.fn?.ref) : null
+                const isNear = scroll && scroll.width <= MAX_SOURCE * card.offsetWidth * home.scale
+                const written = isNear ? scroll : site && from ? toRect(site, from) : null
+                if (!written) return
                 film.add(
                     card,
                     [
@@ -488,12 +492,50 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     ],
                     { duration: TIMING.move, easing: EASING.flight },
                 )
+                const { sheet } = PAPERS[caller ? 'function' : 'main']
                 film.add(
                     card.querySelector('[data-morph]'),
-                    [{ opacity: 1 }, { opacity: 0.9, offset: 0.3 }, { opacity: 0 }].map(frame => source ? { ...frame, backgroundColor: PAPERS.function.sheet } : frame),
+                    [{ opacity: 1, backgroundColor: sheet }, { opacity: 0.9, backgroundColor: sheet, offset: 0.3 }, { opacity: 0, backgroundColor: sheet }],
                     { duration: TIMING.move, easing: 'ease-in' },
                 )
             })
+        }
+
+        // A function is called: the play button of its spirit is pressed. That is the spirit in
+        // the caller's memory. Where the caller does not hold the function itself, one comes up
+        // at the call.
+        let pressed: Pressed | null = null
+        const callerCard = view.calling && cardOf(view.calling.layerId)
+        const callerPlace = callerCard && placeOf(callerCard)
+        if (view.calling && callerCard && callerPlace) {
+            const { ref, mark } = view.calling
+            const spirit = [...callerCard.querySelectorAll<SVGElement>('[data-cell] [data-spirit]')].find(item => item.dataset.spirit === mark) ?? null
+            // the spirit stands in the middle of its token
+            const token = spirit?.closest<HTMLElement>('[data-link]')
+            const around = token && getBoxWithin(token, callerCard)
+            const box = spirit && around && {
+                x: around.x + (around.width - spirit.clientWidth) / 2,
+                y: around.y + (around.height - spirit.clientHeight) / 2,
+                width: spirit.clientWidth,
+                height: spirit.clientHeight,
+            }
+            const call = getFocusBox(callerCard)
+            // beside the card, at the line of the call: there it is over no code
+            const held = box ?? (call && { x: -SPIRIT_SIZE * (metrics.isNarrow ? 0.4 : 1.15), y: call.y + (call.height - SPIRIT_SIZE) / 2, width: SPIRIT_SIZE, height: SPIRIT_SIZE })
+            const target = findScroll(ref)
+            const size = sizes.get(view.calling.layerId)
+            if (held) {
+                const rect = toRect(held, callerPlace)
+                pressed = {
+                    mark,
+                    x: rect.x + rect.width * PLAY.x,
+                    y: rect.y + rect.height * PLAY.y,
+                    scale: callerPlace.scale,
+                    ...(box ? null : { size: rect.width }),
+                    path: target && routeSpirit(rect, target, metrics.isNarrow, box && size ? getAround(callerPlace, size, metrics) : undefined).path,
+                }
+                if (fresh && film) pressPlay(film, spirit)
+            }
         }
 
         film?.seek(moment)
@@ -504,11 +546,11 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 const site = read.get(call.id) ?? known.get(call.id)
                 if (site !== undefined) sites.set(call.id, offPage.has(call.id) ? { ...site, isOffPage: true } : site)
             }
-            return { film, routes, sites, views, metrics }
+            return { film, routes, pressed, sites, views, metrics }
         })
-    }, [view, start, film, shown, active, drawn, pairs, tree, places, sizes, shelf, scrolls, scrollWidth, code, peek, views, metrics])
+    }, [view, start, film, shown, active, drawn, pairs, tree, places, sizes, shelf, source, scrolls, scrollWidth, code, peek, views, metrics])
 
-    const { trace, pointers } = usePointedLinks({ sceneRef, view, film, code, crowd: views.getCrowd(), metrics, places, shelf, scrolls, scrollWidth, peek })
+    const { trace, pointers } = usePointedLinks({ sceneRef, view, film, code, crowd: views.getCrowd(), metrics, places, sizes, shelf, scrolls, scrollWidth, peek })
 
     const motion = useMemo(() => ({
         film: start ? film : null,
@@ -521,7 +563,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
         const { id, parentId, place, callerPlace } = pair
         const call = tree.calls.get(id)
         if (!call) return []
-        const { from, to, top } = getEnds(pair, sites.get(id), metrics.line, metrics.isNarrow)
+        const { from, to, top } = getEnds(pair, sites.get(id), metrics.line)
         const card = cards.get(id)
         const hasTab = !!card?.caller
         const isNew = !!start && start.index < call.firstStep
@@ -541,7 +583,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             id,
             from,
             to,
-            drop: TAB_DROP * place.scale,
+            drop: TREE.rise * place.scale,
             via: pair.via,
             hasTab,
             color: isPale ? OVER_COLOR.backgroundColor : colors(call.scopeIndex).backgroundColor,
@@ -557,6 +599,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
 
     const allPointers = [pointers, keptPointers, cardPointers]
     const routes = film && measured?.film === film ? measured.routes : []
+    const pressed = view.calling && measured?.film === film ? measured.pressed : null
 
     return (
         <StageMotionContext.Provider value={motion}>
@@ -570,6 +613,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 {pointedKept !== undefined && (
                     <style>{`[data-kept="${pointedKept}"], [data-keeps="${pointedKept}"] { filter: drop-shadow(0 0 2px ${getKeptColor(Number(pointedKept))}) drop-shadow(0 0 6px ${getKeptColor(Number(pointedKept))}); }`}</style>
                 )}
+                {/* the spirit whose button is pressed comes to life */}
+                {view.calling && <style>{`[data-layer="${view.calling.layerId}"] [data-spirit="${view.calling.mark}"] { --life: 100%; --awake: 100%; }`}</style>}
                 {/* What stands on the canvas. A card that opens is over the rest of it, and under what flies. */}
                 <div className='isolate'>
                     {drawn.map(({ id, far, card, place, height, color }) => {
@@ -584,7 +629,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                         )
                     })}
 
-                    {/* over the cards, so that a line runs on over the rod of the caller's paper and its shadow */}
+                    {/* over the cards, so that a line runs on over the edge of the caller's card and its shadow */}
                     <CallLines calls={lines} />
 
                     {shelf && (view.objects.length > 0 || !!start?.objects.some(object => object.isLoose)) && (
@@ -595,6 +640,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                             hasPlate={metrics.isNarrow}
                         />
                     )}
+                    {source && <MainScroll code={code} width={scrollWidth} height={getScriptHeight(code, getMainScript(code), scrollWidth)} place={source} />}
                     {scrolls && (view.scrolls.length > 0 || !!start?.scrolls.some(scroll => scroll.isLoose)) && (
                         <ScrollShelf
                             scrolls={view.scrolls}
@@ -603,6 +649,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                             width={scrollWidth}
                             isNarrow={metrics.isNarrow}
                             read={getReadFunctions(view)}
+                            called={view.calling?.ref}
                             style={{ transform: `translate(${scrolls.x}px, ${scrolls.y}px) scale(${scrolls.scale})` }}
                         />
                     )}
@@ -619,6 +666,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
 
                 {trace && <PointedLinks trace={trace} />}
 
+                {pressed && <Press key={`${view.index}`} pressed={pressed} />}
                 {routes.map((route, position) => <Pulses key={`pulses-${position}`} route={route} />)}
                 {routes.map((route, position) => <Packet key={`packet-${position}`} route={route} fontSize={metrics.font} />)}
             </div>

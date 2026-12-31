@@ -14,15 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.201.5 (2026-12-31)
+## 2.204.0 (2026-12-31)
 
-The voice turns on again on a computer, a click on the slider jumps straight to a step, and a phone can repeat a step.
+A scroll is now only the code, and it stays as it was written; what runs is a copy of it on its own card, with its own memory. A name that holds a function shows that function's spirit with a play button, and every call presses it.
 
-### Fixes
+### New
 
-- **voice:** let a computer turn the voice on, and repeat a step on a phone (0fcc037)
-- **player:** jump on a click on the slider without playing a change (ecc60b0)
-- **step-views:** name a called function instead of repeating the line (b14ae3f)
+- **stage:** keep the scroll as code only and run a copy on its own card (50c7fa93)
 
 ## 2.201.3 (2026-12-26)
 

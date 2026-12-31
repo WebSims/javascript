@@ -4,7 +4,8 @@ import { QueueItem, QueuesView } from '@/core/stepViews'
 import { fitValue } from '@/components/stage/geometry'
 import { EASING, TIMING, useFilmParts } from '@/components/stage/motion'
 import { PAPERS, getSheetFill } from '@/components/stage/paper'
-import Token, { FunctionSeal, TokenText } from '@/components/stage/Token'
+import Sigil from '@/components/stage/Sigil'
+import Token, { TokenText } from '@/components/stage/Token'
 import { useStageWords } from '@/components/stage/words'
 
 // How wide the tickets are on a wide screen. The camera keeps this much of the screen free for them.
@@ -71,7 +72,7 @@ type TicketProps = {
     isLeaving?: boolean
 }
 
-// One thing that waits: what will run, by its seal, and the value it will be given.
+// One thing that waits: what will run, by its spirit, and the value it will be given.
 const Ticket: React.FC<TicketProps> = ({ item, isNarrow, moved, isLeaving = false }) => {
     const ticketRef = useRef<HTMLLIElement>(null)
 
@@ -107,7 +108,7 @@ const Ticket: React.FC<TicketProps> = ({ item, isNarrow, moved, isLeaving = fals
                         {item.time} ms
                     </span>
                 )}
-                {item.mark && <FunctionSeal mark={item.mark} className='text-[13px]' />}
+                {item.mark && <Sigil mark={item.mark} isSpirit className='mr-0.5 text-[14px]' />}
                 {!(isNarrow && item.mark) && <span className={cn('min-w-0 truncate font-code text-xs font-semibold', isNarrow && 'max-w-24')}>{label}</span>}
                 {item.value && !isNarrow && (
                     <Token value={item.value} className='ml-auto shrink-0 text-[11px] leading-4'>
@@ -175,7 +176,7 @@ type QueuePanelProps = {
 // What waits to run later, as paper tickets in a corner of the canvas: first the ones that are
 // next in line (promise jobs), under them the ones that wait for a time on the clock. A ticket
 // comes in when something starts to wait and leaves when its turn has come. On a narrow screen
-// the tickets stand in one row and show only their seals.
+// the tickets stand in one row and show only their spirits.
 const QueuePanel: React.FC<QueuePanelProps> = ({ queues, before, isNarrow }) => {
     const words = useStageWords()
     const { jobs, timers, clock } = queues

@@ -301,7 +301,6 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             line: frame.root ? renderWithSubs(code, getRootRange(code, frame.root), frame.subs.values()) : '',
             lineRange: frame.root ? getRootRange(code, frame.root) : null,
             memory,
-            ...(groups[depth] ? { hasScope: true as const } : null),
             status: frame.status,
             waitingFor: frame.waitingFor,
             result: frame.resultShown,
@@ -450,9 +449,12 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             scroll.isCut = true
             cut = taken
         }
+        const called = step.type === 'function_call' ? reading.pendingCall?.fn : undefined
+        const mark = called === undefined ? undefined : marks.get(called)
         return {
             index: step.index,
             sentence: note.sentence + describeLetGo(step, cut),
+            calling: called !== undefined && mark ? { ref: called, mark, layerId: layers[layers.length - 1].id } : null,
             layers,
             leaving: note.leaving,
             flights: note.flights,
@@ -640,6 +642,8 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
                 cellCount: 0,
                 children: [],
             })
+            // The card of the main program opens with its scope. Until then there is only its scroll.
+            if (step.type === 'script_execution' && steps.length > step.index + 1) (calls.get(frame.id) as Call).firstStep = step.index + 1
             if (parent) calls.get(parent.id)?.children.push(frame.id)
             else if (tree.rootId === null) tree.rootId = frame.id
         } else if (frames.length < depthBefore) {

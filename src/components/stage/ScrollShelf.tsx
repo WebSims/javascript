@@ -3,15 +3,71 @@ import { Unlink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ScrollItem } from '@/core/stepViews'
 import CodeText from '@/components/code/CodeText'
-import { Metrics, Rect, shorten } from '@/components/stage/geometry'
-import { EASING, TIMING, useFilmParts } from '@/components/stage/motion'
-import { SCROLL, ROLL, cutScrollLines, getScrollFont, getScrollLines, layoutScrolls } from '@/components/stage/paper'
+import { Metrics, Place, Rect, shorten } from '@/components/stage/geometry'
+import { EASING, PRESS, TIMING, useFilmParts } from '@/components/stage/motion'
+import { ROLL, SCROLL, Script, cutScrollLines, getMainScript, getScrollFont, layoutScrolls } from '@/components/stage/paper'
 import Paper from '@/components/stage/Paper'
-import { FunctionSeal, KeptBadge } from '@/components/stage/Token'
+import Sigil from '@/components/stage/Sigil'
+import { getSigil } from '@/components/stage/sigils'
+import { KeptBadge } from '@/components/stage/Token'
 import { useStageWords } from '@/components/stage/words'
 
 // How much of a scroll is left to see when nothing links to its function any more.
 const LOOSE_OPACITY = 0.5
+
+type WrittenProps = {
+    code: string
+    script: Script
+    width: number
+    // what stands over the code: the name of the script
+    children: React.ReactNode
+}
+
+// What is written on a scroll: a name, and under it the code as it was written.
+const Written: React.FC<WrittenProps> = ({ code, script, width, children }) => {
+    const { lines, more } = cutScrollLines(code, script)
+    const font = getScrollFont(code, script, width)
+    return (
+        <>
+            <h4 className='flex items-center gap-2 font-serif text-base font-bold' style={{ height: SCROLL.title }}>{children}</h4>
+            <div className='whitespace-pre font-code font-medium' style={{ fontSize: font, lineHeight: `${font * SCROLL.lineRatio}px` }}>
+                {lines.map(line => (
+                    <div key={line[0]} style={{ height: font * SCROLL.lineRatio }}><CodeText code={code} range={line} /></div>
+                ))}
+                {more > 0 && <div className='italic opacity-60'>… {more} more lines</div>}
+            </div>
+        </>
+    )
+}
+
+const SHEET: React.CSSProperties = { top: ROLL.height / 2, bottom: ROLL.height / 2, paddingLeft: SCROLL.padX, paddingRight: SCROLL.padX }
+
+type MainScrollProps = {
+    code: string
+    width: number
+    height: number
+    place: Place
+}
+
+// The main program as it was written. It stands there from before the run to its end and never
+// changes: what runs is a copy of it, on a card of its own.
+export const MainScroll: React.FC<MainScrollProps> = ({ code, width, height, place }) => {
+    const words = useStageWords()
+    return (
+        <section
+            data-main-scroll=''
+            aria-label={words.mainScroll}
+            className='absolute left-0 top-0 origin-top-left'
+            style={{ width, height, transform: `translate(${place.x}px, ${place.y}px) scale(${place.scale})` }}
+        >
+            <Paper kind='main'>
+                <div className='absolute inset-x-0 overflow-hidden' style={SHEET}>
+                    <Written code={code} script={getMainScript(code)} width={width}>{words.main}</Written>
+                </div>
+            </Paper>
+        </section>
+    )
+}
 
 type ScrollProps = {
     scroll: ScrollItem
@@ -23,10 +79,13 @@ type ScrollProps = {
     change?: 'new' | 'gone'
     // the step reads a variable that is this function
     isRead: boolean
+    // the step presses the play button of a link to this function
+    isCalled: boolean
 }
 
-// One function as it was written: a paper with its symbol, its name and its code. No memory.
-const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRead }) => {
+// One function as it was written: a paper with its sigil, its name and its code. No memory.
+const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRead, isCalled }) => {
+    const glowRef = useRef<HTMLDivElement>(null)
     const rootRef = useRef<HTMLDivElement>(null)
     const paperRef = useRef<HTMLDivElement>(null)
     const sheetRef = useRef<HTMLDivElement>(null)
@@ -47,6 +106,8 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRea
             film.add(sheetRef.current, [{ clipPath: `inset(0 -20px ${shut}px -20px)` }, { clipPath: 'inset(0 -20px -30px -20px)' }], timing)
             film.add(rollRef.current, [{ transform: `translateY(${-shut}px)` }, { transform: 'translateY(0px)' }], timing)
         }
+        // It lights up when the light from the play button gets here.
+        if (isCalled) film.add(glowRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: PRESS.lands, duration: PRESS.glow, easing: 'ease-out' })
         // Nothing links to the function any more: its scroll fades. At the next step it is gone.
         if (scroll.isLoose) {
             film.add(paperRef.current, [{ opacity: 1, filter: 'grayscale(0)' }, { opacity: LOOSE_OPACITY, filter: 'grayscale(1)' }], { at: TIMING.flight, duration: TIMING.morph, easing: 'ease-in' })
@@ -57,10 +118,7 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRea
     })
 
     const isGone = change === 'gone'
-    const lines = getScrollLines(code, scroll.range)
-    const { lines: drawn, more } = cutScrollLines(lines)
     const label = scroll.type === 'class' ? words.classScroll : words.functionScroll
-    const font = scroll.more ? SCROLL.maxFont : getScrollFont(code, scroll, rect.width)
 
     return (
         <div
@@ -71,28 +129,29 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRea
             style={{ width: rect.width, height, transform: `translate(${rect.x}px, ${rect.y}px)` }}
         >
             <div ref={paperRef} className={cn('absolute inset-0', scroll.isLoose && 'grayscale')} style={{ opacity: isGone ? 0 : scroll.isLoose ? LOOSE_OPACITY : undefined }}>
-                {isRead && <div aria-hidden='true' className='absolute -inset-x-3 -inset-y-1.5 rounded-lg ring-4 ring-amber-400/70' />}
+                {(isRead || isCalled) && (
+                    <div
+                        ref={glowRef}
+                        aria-hidden='true'
+                        className={cn('absolute -inset-2 rounded-lg blur-lg', isRead && !isCalled && 'opacity-45')}
+                        style={{ backgroundColor: getSigil(scroll.mark).color }}
+                    />
+                )}
                 <Paper kind='function' sheetRef={sheetRef} rollRef={rollRef}>
                     {scroll.more ? (
                         <p className='absolute inset-0 flex items-center justify-center font-code text-xs' data-more-scrolls={scroll.more}>
                             … {scroll.more.toLocaleString('en-US')} more {scroll.more === 1 ? 'function' : 'functions'}
                         </p>
                     ) : (
-                        <div className='absolute inset-x-0 overflow-hidden' style={{ top: ROLL.height / 2, bottom: ROLL.height / 2, paddingLeft: SCROLL.padX, paddingRight: SCROLL.padX }}>
-                            <h4 className='flex items-center gap-2 font-serif text-base font-bold' style={{ height: SCROLL.title }}>
-                                <FunctionSeal mark={scroll.mark} className='text-[1.25rem]' />
+                        <div className='absolute inset-x-0 overflow-hidden' style={SHEET}>
+                            <Written code={code} script={scroll} width={rect.width}>
+                                <Sigil mark={scroll.mark} className='text-[1.05rem]' />
                                 <span className={cn('min-w-0 truncate', !scroll.name && 'font-normal italic opacity-70')}>
                                     <span className='sr-only'>{label} </span>
                                     {scroll.name ? shorten(scroll.name, 22) : words.noName}
                                 </span>
                                 {scroll.keeps !== undefined && <KeptBadge kept={scroll.keeps} />}
-                            </h4>
-                            <div className='whitespace-pre font-code font-medium' style={{ fontSize: font, lineHeight: `${font * SCROLL.lineRatio}px` }}>
-                                {drawn.map(line => (
-                                    <div key={line[0]} style={{ height: font * SCROLL.lineRatio }}><CodeText code={code} range={line} /></div>
-                                ))}
-                                {more > 0 && <div className='italic opacity-60'>… {more} more lines</div>}
-                            </div>
+                            </Written>
                             {scroll.isLoose && (
                                 <span className='absolute bottom-1.5 right-2.5 flex items-center gap-1 whitespace-nowrap rounded-full bg-slate-200 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-700'>
                                     <Unlink aria-hidden='true' className='h-3 w-3' />
@@ -116,24 +175,26 @@ type ScrollShelfProps = {
     isNarrow: Metrics['isNarrow']
     // the functions the step reads from memory, by their refs
     read: Set<number>
+    // the function the step calls
+    called: number | undefined
     style: React.CSSProperties
 }
 
 // The functions of the program stand on the canvas in one column of scrolls beside the main
-// program. A variable does not hold a scroll: it holds the symbol on its seal.
-const ScrollShelf: React.FC<ScrollShelfProps> = ({ scrolls, previous, code, width, isNarrow, read, style }) => {
+// program. A variable does not hold a scroll: it holds the spirit of its sigil.
+const ScrollShelf: React.FC<ScrollShelfProps> = ({ scrolls, previous, code, width, isNarrow, read, called, style }) => {
     const words = useStageWords()
     const rects = layoutScrolls(code, scrolls, width, isNarrow)
     const rectsBefore = previous ? layoutScrolls(code, previous, width, isNarrow) : []
     const gone = (previous ?? []).flatMap((scroll, index) => scroll.isLoose && !scrolls.some(item => item.ref === scroll.ref) ? [{ scroll, rect: rectsBefore[index] }] : [])
     return (
         <section aria-label={words.scrolls} data-scrolls='' className='absolute left-0 top-0 origin-top-left' style={{ ...style, width }}>
-            {gone.map(({ scroll, rect }) => <Scroll key={`gone-${scroll.ref}`} scroll={scroll} code={code} rect={rect} change='gone' isRead={false} />)}
+            {gone.map(({ scroll, rect }) => <Scroll key={`gone-${scroll.ref}`} scroll={scroll} code={code} rect={rect} change='gone' isRead={false} isCalled={false} />)}
             {scrolls.map((scroll, index) => {
                 const place = previous?.findIndex(item => item.ref === scroll.ref) ?? -1
                 // A scroll that was only counted before is not new: ones made later were drawn already.
                 const isNew = !!previous && place < 0 && !scroll.more && !previous.some(item => item.ref > scroll.ref)
-                return <Scroll key={scroll.ref} scroll={scroll} code={code} rect={rects[index]} from={rectsBefore[place]} change={isNew ? 'new' : undefined} isRead={read.has(scroll.ref)} />
+                return <Scroll key={scroll.ref} scroll={scroll} code={code} rect={rects[index]} from={rectsBefore[place]} change={isNew ? 'new' : undefined} isRead={read.has(scroll.ref)} isCalled={scroll.ref === called} />
             })}
         </section>
     )

@@ -60,7 +60,8 @@ const treeOf = (views: StepView[]) => {
                 depth: layer.depth,
                 scopeIndex: layer.scopeIndex,
                 codeRange: layer.codeRange,
-                firstStep: view.index,
+                // before its scope is made, the main program is only a scroll
+                firstStep: layer.isScroll && views.length > 1 ? view.index + 1 : view.index,
                 lastStep: view.index,
                 last: layer,
                 cellCount: layer.memory.length,

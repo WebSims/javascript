@@ -19,18 +19,15 @@ import {
     fitCamera,
     getFreeWidth,
     getCardHeight,
-    getCardHeightAt,
-    getCardWidth,
     getFocusRect,
     getMetrics,
     getShelfSize,
-    isMemoryOpen,
     layoutCalls,
     layoutShelf,
     seePlaceFrom,
     uniteRects,
 } from '@/components/stage/geometry'
-import { SCROLL, getPaperReach, getScrollWidth, getScrollsSize } from '@/components/stage/paper'
+import { SCROLL, getMainScript, getScriptHeight, getScrollWidth, getScrollsSize } from '@/components/stage/paper'
 import { getMemoryWidth } from '@/components/stage/memoryFit'
 import { getUsedObjects } from '@/components/stage/wires'
 
@@ -49,9 +46,12 @@ const OBJECT_VIEW_SHARE = 0.8
 // while the view stays at least this big, against the main program alone.
 const NARROW_OBJECT_SHARE = 0.6
 
-// The scrolls beside the main program come into view with it while the view stays at least this
-// big, against the view without them.
-const SCROLL_VIEW_SHARE = 0.62
+// The scrolls beside the card of the main program come into view with it while the view stays at
+// least this big, against the view without them.
+const SCROLL_VIEW_SHARE = 0.5
+// Before the run starts there is only the scroll of the main program. It is drawn up to this
+// much bigger than in the column beside its card.
+const MAX_SOURCE_SCALE = 1.6
 
 // Objects that are too far from a call for that are shown again beside its card, or under it
 // on a narrow screen: a peek at them. This is the room between the card and the peek.
@@ -82,7 +82,9 @@ export type Canvas = {
     // where the objects stand, and the room they ever take
     shelfPlace: Place
     shelfRect: Rect | null
-    // where the scrolls stand, how wide they are, and the room they ever take
+    // The scroll of the main program: its code as it was written, which stays there for the whole run.
+    sourceRect: Rect
+    // where the scrolls of the functions stand, how wide all scrolls are, and the room they ever take
     scrollsPlace: Place
     scrollWidth: number
     scrollsRect: Rect | null
@@ -102,7 +104,7 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
         const key = `${call.codeRange[0]}:${call.codeRange[1]}`
         let lineCount = lineCounts.get(key)
         if (lineCount === undefined) lineCounts.set(key, lineCount = countLines(code, call.codeRange))
-        sizes.set(call.id, { width: getCardWidth(metrics, true), height: getCardHeight(lineCount, call.cellCount, metrics) })
+        sizes.set(call.id, { width: metrics.cardWidth, height: getCardHeight(lineCount, call.cellCount, metrics) })
     })
     const rootSize = tree.rootId !== null ? sizes.get(tree.rootId) : undefined
     const shelfSize = { width: 0, height: 0 }
@@ -114,6 +116,7 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
     const hasShelf = shelfSize.height > 0
 
     const scrollWidth = getScrollWidth(code, views.scrollLoads.flat())
+    const sourceHeight = getScriptHeight(code, getMainScript(code), scrollWidth)
     const scrollsHeight = Math.max(0, ...views.scrollLoads.map(scrolls => getScrollsSize(code, scrolls, scrollWidth, metrics.isNarrow).height))
 
     const places: Map<number, CallPlace> = tree.rootId === null ? new Map() : layoutCalls(
@@ -121,12 +124,12 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
         id => tree.calls.get(id)?.children ?? [],
         id => {
             const size = sizes.get(id) ?? { width: metrics.cardWidth, height: 0 }
-            if (id !== tree.rootId || (!hasShelf && scrollsHeight === 0)) return size
+            if (id !== tree.rootId) return size
             // The calls the main program makes stand under the objects and the scrolls too: beside the main
             // program on a wide screen, under it on a narrow one.
             return {
                 width: size.width,
-                height: metrics.isNarrow ? size.height + (hasShelf ? SHELF.gap + shelfSize.height : 0) : Math.max(size.height, shelfSize.height, scrollsHeight),
+                height: metrics.isNarrow ? size.height + (hasShelf ? SHELF.gap + shelfSize.height : 0) : Math.max(size.height, shelfSize.height, sourceHeight + (scrollsHeight > 0 ? SCROLL.between + scrollsHeight : 0)),
             }
         },
     )
@@ -137,17 +140,23 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
             ? { x: root.card.x + SHELF.indent, y: root.card.y + rootSize.height + SHELF.gap, scale: 1 }
             : { x: root.card.x + rootSize.width + SHELF.gap, y: root.card.y, scale: 1 }
     const shelfRect: Rect | null = hasShelf ? { x: shelfPlace.x, y: shelfPlace.y, ...shelfSize } : null
-    // The scrolls stand at the left of the main program, or over it on a narrow screen: there
-    // their corner is the lower one. Beside it, they start as high as its paper.
-    const scrollsPlace: Place = !root || !rootSize
-        ? { x: 0, y: 0, scale: 1 }
-        : metrics.isNarrow
-            ? { x: root.card.x + (rootSize.width - scrollWidth) / 2, y: root.card.y - SCROLL.gap / 2, scale: 1 }
-            : { x: root.card.x - SCROLL.gap - scrollWidth, y: root.card.y - getPaperReach('main', false).end, scale: 1 }
+    // The scrolls stand at the left of the main program's card, or over it on a narrow screen. The
+    // one of the main program is the nearest to it: the first one, or the lowest one.
+    const sourceRect: Rect = {
+        ...(!root || !rootSize
+            ? { x: 0, y: 0 }
+            : metrics.isNarrow
+                ? { x: root.card.x + (rootSize.width - scrollWidth) / 2, y: root.card.y - SCROLL.gap / 2 - sourceHeight }
+                : { x: root.card.x - SCROLL.gap - scrollWidth, y: root.card.y }),
+        width: scrollWidth,
+        height: sourceHeight,
+    }
+    // Over it, the corner of the others is the lower one.
+    const scrollsPlace: Place = { x: sourceRect.x, y: metrics.isNarrow ? sourceRect.y - SCROLL.between : sourceRect.y + sourceHeight + SCROLL.between, scale: 1 }
     const scrollsRect: Rect | null = scrollsHeight > 0
         ? { x: scrollsPlace.x, y: scrollsPlace.y - (metrics.isNarrow ? scrollsHeight : 0), width: scrollWidth, height: scrollsHeight }
         : null
-    const rects = [...(root ? [root.box] : []), ...(shelfRect ? [shelfRect] : []), ...(scrollsRect ? [scrollsRect] : [])]
+    const rects = [...(root ? [root.box, sourceRect] : []), ...(shelfRect ? [shelfRect] : []), ...(scrollsRect ? [scrollsRect] : [])]
     let smallest = 1
     places.forEach(place => { smallest = Math.min(smallest, place.card.scale) })
 
@@ -161,6 +170,7 @@ export const layoutCanvas = (views: StepViews, code: string, isNarrow: boolean):
         places,
         shelfPlace,
         shelfRect,
+        sourceRect,
         scrollsPlace,
         scrollWidth,
         scrollsRect,
@@ -178,8 +188,9 @@ const SHELF_LIMITS = { scale: 64, reach: 1e6 }
 
 // The canvas as it is drawn from an origin. A place is worked out when it is asked for: only
 // the calls the camera sees are.
-export const seeCanvasFrom = (canvas: Canvas, origin: Origin): { places: Places, shelf: Place | null, scrolls: Place | null } => {
-    if (origin === MAIN_ORIGIN) return { places: canvas.places, shelf: canvas.shelfPlace, scrolls: canvas.scrollsPlace }
+export const seeCanvasFrom = (canvas: Canvas, origin: Origin): { places: Places, shelf: Place | null, source: Place | null, scrolls: Place | null } => {
+    const sourcePlace = { x: canvas.sourceRect.x, y: canvas.sourceRect.y, scale: 1 }
+    if (origin === MAIN_ORIGIN) return { places: canvas.places, shelf: canvas.shelfPlace, source: sourcePlace, scrolls: canvas.scrollsPlace }
     const known = new Map<number, CallPlace>()
     const get = (id: number) => {
         const seen = known.get(id)
@@ -198,7 +209,7 @@ export const seeCanvasFrom = (canvas: Canvas, origin: Origin): { places: Places,
         const place = seePlaceFrom(own, origin)
         return place.scale <= SHELF_LIMITS.scale && Math.abs(place.x) <= SHELF_LIMITS.reach && Math.abs(place.y) <= SHELF_LIMITS.reach ? place : null
     }
-    return { places: { get }, shelf: seeNear(canvas.shelfPlace), scrolls: seeNear(canvas.scrollsPlace) }
+    return { places: { get }, shelf: seeNear(canvas.shelfPlace), source: seeNear(sourcePlace), scrolls: seeNear(canvas.scrollsPlace) }
 }
 
 // The canvas of the program in the simulator.
@@ -207,16 +218,15 @@ export const useCanvas = (isNarrow: boolean): Canvas => {
     return useMemo(() => layoutCanvas(stepViews, stepsCode, isNarrow), [stepViews, stepsCode, isNarrow])
 }
 
-// The room the scrolls take at a step, on the canvas.
-const getScrollsRectAt = ({ code, metrics, scrollsPlace, scrollWidth }: Canvas, view: StepView): Rect | null => {
-    if (view.scrolls.length === 0) return null
+const withRolls = ({ x, y, width, height }: Rect): Rect =>
+    ({ x: x - SCROLL.pad, y: y - SCROLL.pad, width: width + 2 * SCROLL.pad, height: height + 2 * SCROLL.pad })
+
+// The room the scrolls take at a step, on the canvas: the one of the main program, and the ones
+// of the functions there are.
+const getScrollsRectAt = ({ code, metrics, sourceRect, scrollsPlace, scrollWidth }: Canvas, view: StepView): Rect => {
+    if (view.scrolls.length === 0) return withRolls(sourceRect)
     const { width, height } = getScrollsSize(code, view.scrolls, scrollWidth, metrics.isNarrow)
-    return {
-        x: scrollsPlace.x - SCROLL.pad,
-        y: scrollsPlace.y - (metrics.isNarrow ? height : 0) - SCROLL.pad,
-        width: width + 2 * SCROLL.pad,
-        height: height + 2 * SCROLL.pad,
-    }
+    return withRolls(uniteRects([sourceRect, { x: scrollsPlace.x, y: scrollsPlace.y - (metrics.isNarrow ? height : 0), width, height }]))
 }
 
 // The camera that shows the whole run.
@@ -236,21 +246,14 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     const call = activeId !== null ? tree.calls.get(activeId) : undefined
     const place = call && canvas.places.get(call.id)?.card
     const size = call && canvas.sizes.get(call.id)
+    // Before the run starts, the scroll of the main program is all there is.
+    if (layer?.isScroll) return fitCamera(withRolls(canvas.sourceRect), stage, margins, MAX_SOURCE_SCALE)
     if (!view || !call || !place || !size) return getOverview(canvas, stage, margins)
 
     // The calls it made come into view under it once the first of them has been made.
     const hasCalls = call.children.some(id => (tree.calls.get(id)?.firstStep ?? Infinity) <= index)
     // On a narrow screen the card keeps its size: the calls show as far as there is room.
-    const focus = getFocusRect(place, size, call.parentId !== null, hasCalls && !metrics.isNarrow)
-    // A card whose memory is not open yet stands at the left of its room, or at the top of it
-    // on a narrow screen. The camera keeps the card in the middle, as big as it is with memory:
-    // opening memory moves the view, and does not zoom it.
-    const isOpen = !layer || isMemoryOpen(layer)
-    const spare = {
-        x: size.width - getCardWidth(metrics, isOpen),
-        y: isOpen ? 0 : size.height - getCardHeightAt(size.height, countLines(canvas.code, call.codeRange), metrics, false),
-    }
-    const alone = { ...focus, x: focus.x - (spare.x / 2) * place.scale, y: focus.y - (spare.y / 2) * place.scale }
+    const alone = getFocusRect(place, size, call.parentId !== null, hasCalls && !metrics.isNarrow)
     const maxZoom = MAX_CARD_SCALE / place.scale
 
     const rectOf = (id: number): Rect[] => {
@@ -303,29 +306,29 @@ const getWholeCameraAt = (canvas: Canvas, index: number, stage: Size, margins: M
     const isNear = fitCamera(wide, stage, margins, maxZoom).zoom >= fitCamera(alone, stage, margins, maxZoom).zoom * KEPT_VIEW_SHARE
     const own = isNear ? wide : alone
 
-    // The scrolls belong in the view of the main program. On a narrow screen they stand over it,
-    // out of the way of the code: there they come into view when one is made or thrown away.
-    const papers = call.parentId === null ? getScrollsRectAt(canvas, view) : null
+    // The scrolls belong in the view of the main program: all of them, or else its own scroll. On
+    // a narrow screen they stand over it, out of the way of the code: there they come into view
+    // when the card opens out of its scroll, and when one is made or thrown away.
+    const papers = call.parentId === null ? [getScrollsRectAt(canvas, view), withRolls(canvas.sourceRect)] : []
     const withPapers = (rect: Rect): Rect => {
-        if (!papers) return rect
-        const both = uniteRects([rect, papers])
-        return fitCamera(both, stage, margins, maxZoom).zoom >= fitCamera(rect, stage, margins, maxZoom).zoom * SCROLL_VIEW_SHARE ? both : rect
+        const least = fitCamera(rect, stage, margins, maxZoom).zoom * SCROLL_VIEW_SHARE
+        return papers.map(paper => uniteRects([rect, paper])).find(both => fitCamera(both, stage, margins, maxZoom).zoom >= least) ?? rect
     }
-    if (metrics.isNarrow && papers) {
+    if (metrics.isNarrow && papers.length > 0) {
         const old = new Set((views.at(index - 1)?.scrolls ?? []).map(scroll => scroll.ref))
-        const isAbout = view.scrolls.some(scroll => scroll.isLoose || !old.has(scroll.ref))
+        const isAbout = index === call.firstStep || view.scrolls.some(scroll => scroll.isLoose || !old.has(scroll.ref))
         const both = withPapers(alone)
         if (isAbout && both !== alone) return fitCamera(both, stage, margins, maxZoom)
     }
 
     // The objects come into view with the first of them: until then the main program is alone.
-    if (!metrics.isNarrow && papers && (!shelfRect || view.objects.length === 0)) return fitCamera(withPapers(own), stage, margins, maxZoom)
+    if (!metrics.isNarrow && (!shelfRect || view.objects.length === 0)) return fitCamera(withPapers(own), stage, margins, maxZoom)
     if (!shelfRect || view.objects.length === 0) {
         const close = fitCamera(own, stage, margins, maxZoom)
         if (!metrics.isNarrow || !hasCalls || own !== alone) return close
         // The room that is left under the card shows the top of the calls it made.
         const room = (stage.height - margins.top - margins.bottom) / close.zoom
-        const withCalls = getFocusRect(place, size, call.parentId !== null, true).height - focus.height
+        const withCalls = getFocusRect(place, size, call.parentId !== null, true).height - alone.height
         return fitCamera({ ...alone, height: Math.min(Math.max(alone.height, room), alone.height + withCalls) }, stage, margins, maxZoom)
     }
     const objects = layoutShelf(view.objects)
@@ -437,7 +440,7 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
     const call = layer && canvas.tree.calls.get(layer.id)
     const place = call && canvas.places.get(call.id)?.card
     const size = call && canvas.sizes.get(call.id)
-    if (!margins.minFont || !layer || !call || !place || !size) return whole
+    if (!margins.minFont || !layer || layer.isScroll || !call || !place || !size) return whole
 
     const { metrics } = canvas
     const widest = getFreeWidth(stage, margins) / (size.width * place.scale)
