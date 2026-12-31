@@ -47,6 +47,11 @@ const clampPlace = (place: number, { last }: Strip) => clamp(place, 0, last)
 export const takeKnob = (x: number, at: number, strip: Strip): Hand =>
     ({ place: clampPlace(x / strip.room, strip), x, at, speed: 0 })
 
+// The step a press on the strip goes to: the one nearest to it. A press at the side of the knob,
+// up to `reach` pixels from its middle, takes it where it stands, on step `index`.
+export const getPressedStep = (x: number, index: number, reach: number, strip: Strip) =>
+    Math.abs(x - index * strip.room) <= reach ? index : Math.round(clampPlace(x / strip.room, strip))
+
 // The hand that holds the knob has moved to `x`.
 export const moveHand = (hand: Hand, x: number, at: number, strip: Strip): Hand => {
     // Every step has room enough: the knob is always right under the hand.

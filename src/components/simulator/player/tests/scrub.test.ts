@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Hand, STEP_ROOM, Strip, moveHand, takeKnob } from '@/components/simulator/player/scrub'
+import { Hand, STEP_ROOM, Strip, getPressedStep, moveHand, takeKnob } from '@/components/simulator/player/scrub'
 
 // Moves the hand from where it is to `to` at a steady speed, in pixels per millisecond, with
 // an event every 16 ms like a real pointer. Gives every place the knob was at.
@@ -16,6 +16,22 @@ const drag = (hand: Hand, to: number, speed: number, strip: Strip) => {
 }
 
 const isRising = (places: number[]) => places.every((place, index) => index === 0 || place >= places[index - 1])
+
+describe('a press on the strip', () => {
+    const strip: Strip = { room: 60, last: 25 }
+
+    it('goes to a whole step, the nearest one', () => {
+        expect(getPressedStep(20.3 * 60, 2, 14, strip)).toBe(20)
+        expect(getPressedStep(19.6 * 60, 2, 14, strip)).toBe(20)
+        expect(getPressedStep(4000, 2, 14, strip)).toBe(25)
+        expect(getPressedStep(-30, 2, 14, strip)).toBe(0)
+    })
+
+    it('at the side of the knob leaves it where it is, also where steps are narrow', () => {
+        expect(getPressedStep(2 * 60 + 13, 2, 14, strip)).toBe(2)
+        expect(getPressedStep(108, 12, 14, { room: 8, last: 149 })).toBe(12)
+    })
+})
 
 describe('scrub', () => {
     const long: Strip = { room: 8, last: 149 }
