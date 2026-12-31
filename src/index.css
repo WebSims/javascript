@@ -322,15 +322,17 @@
 }
 
 /* Code mode: the code around the part under the mouse (components/code-editor/EditorBoxes.tsx,
-   and components/code-view/pointing.ts on the page of parts). Letting
-   go waits a moment, so the code does not flash while the mouse goes from one part to the next. */
+   and components/code-view/pointing.ts on the page of parts) goes soft, but can still be read. */
+:root {
+  --code-soft: blur(1px) opacity(0.55);
+}
+
 [data-blur], .cm-content [data-sign] {
-  transition: filter 0.15s ease-out 0.08s;
+  transition: filter 0.28s ease-in-out;
 }
 
 [data-blur='on'] {
-  filter: blur(2px);
-  transition-delay: 0s;
+  filter: var(--code-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {

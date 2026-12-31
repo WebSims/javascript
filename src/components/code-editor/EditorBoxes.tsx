@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 import { boxes, getBoxes, setOutline } from './boxes'
 import { byProgram } from './editorSetup'
 import { holds, readFrames, toBox, toPath, type Frame } from './frames'
+import { SLIDE, slideTo } from './slide'
 
 type EditorBoxesProps = {
     view: EditorView
@@ -27,6 +28,9 @@ const TYPING_REST = 450
 const CARET_REST = 120
 // How long the mouse stays on the code before a part lights up, so crossing it changes nothing.
 const POINT_REST = 90
+// How long a part stays lit after the mouse has left it, so the code does not flash while the
+// mouse goes on to the next one.
+const LET_GO = 160
 // How far the mouse moves, after a key or a press, before it points again.
 const WAKE = 12
 // The room that the name below a part needs.
@@ -60,8 +64,8 @@ const Shape = ({ frame, className, ...rest }: { frame: Frame, className: string 
 }
 
 // Makes the editor show the parts of the code right on the text. The part under the mouse lights
-// up with its name below it, the code around its own signs is blurred, and the cheat sheet goes
-// to its entry. Pointing at an entry there lights every part of that kind here. A key or a press
+// up with its name below it, and the cheat sheet goes to its entry. Around the signs of a part
+// that has others in it, like an operator, the code goes soft. Pointing at an entry there lights every part of that kind here. A key or a press
 // ends the light, so the code is sharp while the learner works on it.
 const EditorBoxes = ({ view }: EditorBoxesProps) => {
     const { astOfCode, astError, files, activeFile } = useSimulatorStore()
@@ -94,6 +98,13 @@ const EditorBoxes = ({ view }: EditorBoxesProps) => {
     const now = useRef({ outline, hasMistake: !!astError })
     useEffect(() => { now.current = { outline, hasMistake: !!astError } })
     const lastTyped = useRef(0)
+    // true after a change by the learner's own hand: its boxes slide in. A program that is opened
+    // is there at once.
+    const isTyped = useRef(false)
+    const slideEnd = useRef(0)
+    const stopSlide = useRef<(() => void) | null>(null)
+    // the boxes of more than one line, on their way to a new place
+    const [sliding, setSliding] = useState<Map<number, Frame> | null>(null)
 
     const point = useCallback((index: number | null) => {
         if (pointedRef.current === index) return
@@ -117,9 +128,27 @@ const EditorBoxes = ({ view }: EditorBoxesProps) => {
         const drawn = getBoxes(view.state)
         if (!outline || (drawn?.outline === outline && !drawn.since) || view.state.doc.toString() !== outline.code) return
         point(null)
-        view.dispatch({ effects: setOutline.of(outline) })
+        const draw = () => view.dispatch({ effects: setOutline.of(outline) })
+        if (isTyped.current) {
+            const stopLast = stopSlide.current
+            stopSlide.current = slideTo(view, {
+                outline,
+                layer,
+                draw: () => {
+                    // one that is still under way goes on from where it is
+                    stopLast?.()
+                    draw()
+                },
+                readLong: () => {
+                    const frames = readFrames(view)
+                    return frames.readLong().map(index => ({ index, frame: frames.read(index) as Frame }))
+                },
+                onLong: setSliding,
+            })
+            if (stopSlide.current) slideEnd.current = performance.now() + SLIDE
+        } else draw()
         readCaret()
-    }, [view, point, readCaret])
+    }, [view, layer, point, readCaret])
 
     // What stands where. It is read after the editor has laid out its lines.
     const spotId = spot?.from === 'sheet' ? spot.id : null
@@ -168,6 +197,10 @@ const EditorBoxes = ({ view }: EditorBoxesProps) => {
         asked.current = { spotId, tapped }
         measure()
     }, [measure, spotId, tapped, pointed])
+    // what was read while the text was on its way is read again where it stays
+    useEffect(() => {
+        if (!sliding) measure()
+    }, [sliding, measure])
 
     // Set up once: the boxes, their layer behind the text, and what the learner does.
     useEffect(() => {
@@ -209,8 +242,10 @@ const EditorBoxes = ({ view }: EditorBoxesProps) => {
             drawNow()
             if (getBoxes(view.state)?.since) return point(null)
             const index = findPointed(event)
-            if (pointedRef.current !== null || index === null) point(index)
-            else pointTimer = setTimeout(() => point(index), POINT_REST)
+            if (index === pointedRef.current) return
+            if (index === null) pointTimer = setTimeout(() => point(null), LET_GO)
+            else if (pointedRef.current !== null) point(index)
+            else pointTimer = setTimeout(() => point(index), Math.max(POINT_REST, slideEnd.current - performance.now() + 30))
         }
         const handleLeave = () => {
             clearTimeout(pointTimer)
@@ -229,6 +264,7 @@ const EditorBoxes = ({ view }: EditorBoxesProps) => {
                     const isByProgram = update.transactions.some(transaction => transaction.annotation(byProgram))
                     if (update.docChanged) {
                         rest()
+                        isTyped.current = !isByProgram
                         if (!isByProgram) lastTyped.current = performance.now()
                         // The parts of this text can be known already: they were read before it was
                         // put here, or a change was undone.
@@ -250,6 +286,7 @@ const EditorBoxes = ({ view }: EditorBoxesProps) => {
             clearTimeout(caretTimer)
             clearTimeout(pointTimer)
             clearTimeout(drawTimer)
+            stopSlide.current?.()
             scrollDOM.removeEventListener('pointermove', handleMove)
             scrollDOM.removeEventListener('pointerdown', rest)
             scrollDOM.removeEventListener('pointerleave', handleLeave)
@@ -296,11 +333,12 @@ const EditorBoxes = ({ view }: EditorBoxesProps) => {
 
     return createPortal(
         <>
-            {/* Only the signs of the part under the mouse stay sharp. As a rule of its own, it never
+            {/* Only the signs of the part under the mouse stay sharp. A name or a value has nothing
+                in it to tell apart, so there the code stays as it is. As a rule of its own, it never
                 touches the elements of the text, which belong to the editor. */}
-            {pointed !== null && <style>{`.cm-content [data-sign]:not([data-sign="${pointed}"]) { filter: blur(2px); transition-delay: 0s; }`}</style>}
-            {long.map(({ index, isCall, frame }) => (
-                <Shape key={index} data-long='' frame={frame} className={cn('-z-20', isCall ? 'fill-teal-500/12' : 'fill-slate-500/8')} />
+            {part && part.look !== 'leaf' && <style>{`.cm-content [data-sign]:not([data-sign="${pointed}"]) { filter: var(--code-soft); }`}</style>}
+            {long.map(({ index, isCall, frame }, place) => (
+                <Shape key={place} data-long='' frame={sliding?.get(index) ?? frame} className={cn('-z-20 animate-in fade-in duration-250 motion-reduce:animate-none', isCall ? 'fill-teal-500/12' : 'fill-slate-500/8')} />
             ))}
             {washes.map(frame => (
                 <Shape key={toPath(frame) + frame.left + frame.top} data-wash='' frame={frame} className={cn('-z-10 animate-in fade-in duration-150 motion-reduce:animate-none', getTone(spotId).washFill)} />
