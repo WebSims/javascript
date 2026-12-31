@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.201.4 (2026-12-31)
+
+The Beginner / Advanced switch sits in the middle of the header.
+
+### Fixes
+
+- **header:** move the beginner and advanced switch to the center (c524a99)
+
 ## 2.201.3 (2026-12-26)
 
 The cheat sheet marks the row you point at with a soft tint instead of a border.
