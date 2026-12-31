@@ -99,3 +99,13 @@ describe('the code of a line', () => {
         expect(sentences).toContain('The loop evaluates its condition. Careful: a single = is an assignment: it assigns 1 to n. To compare, use ===.')
     })
 })
+
+describe('a line that is only a call', () => {
+    // the line is marked in the code: saying it again tells the viewer nothing
+    const CALL = 'function add(a, b) {\n  return a + b\n}\nadd(2, 3)\n'
+
+    it('is named by its function, and not repeated', () => {
+        expect(sentencesOf(CALL, 'beginner')).toContain('Next: call add.')
+        expect(sentencesOf(CALL, 'advanced')).toContain('Next: evaluate the call to add.')
+    })
+})

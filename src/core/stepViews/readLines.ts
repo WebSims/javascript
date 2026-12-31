@@ -177,13 +177,13 @@ const describeCallLine = (call: ESTree.CallExpression, src: Tools['src']) => {
         const print = say('Next: print a line on the screen.', `Next: call console.${callee.property.name} to print a line.`)
         return isWorked ? `${print}${say(' What it shows is worked out first.', ' Its arguments are evaluated first.')}` : print
     }
-    const written = namePlain(call, src, MAX_QUOTE)
-    if (written) return say(`Next: call ${written}.`, `Next: evaluate the call ${written}.`)
     // `order.then(…).then(…)`: each call works on the answer of the one before it.
     if (callee.type === 'MemberExpression' && callee.object.type === 'CallExpression') return say('Next: run a chain of calls, one after another, from left to right.', 'Next: evaluate a chain of method calls, left to right.')
     const name = namePlain(callee, src)
     if (!name) return say('Next: run this line.', 'Next: evaluate this call expression.')
     if (call.arguments.some(isFunctionCode)) return say(`Next: call ${name} and give it a function.`, `Next: call ${name} with a callback.`)
+    // The line itself is marked in the code: the sentence names the function and does not repeat the call.
+    if (!isWorked) return say(`Next: call ${name}.`, `Next: evaluate the call to ${name}.`)
     return say(`Next: call ${name}. Its inputs are worked out first.`, `Next: evaluate the arguments, then call ${name}.`)
 }
 
@@ -214,8 +214,9 @@ const describeLine = (expression: ESTree.Expression, src: Tools['src']): string 
     }
     if (expression.type === 'CallExpression') return describeCallLine(expression, src)
     if (expression.type === 'AwaitExpression') {
-        const awaited = namePlain(expression.argument, src)
-        if (awaited && expression.argument.type === 'CallExpression') return say(`Next: call ${awaited} and wait for its answer.`, `Next: await ${awaited}. The async function is suspended until the promise settles.`)
+        const isCall = expression.argument.type === 'CallExpression'
+        const awaited = namePlain(expression.argument.type === 'CallExpression' ? expression.argument.callee : expression.argument, src)
+        if (awaited && isCall) return say(`Next: call ${awaited} and wait for its answer.`, `Next: await ${awaited}. The async function is suspended until the promise settles.`)
         return awaited ? say(`Next: wait for ${awaited}.`, `Next: await ${awaited}. The async function is suspended until it settles.`)
             : say('Next: work out a value, then wait for it.', 'Next: an await expression. Evaluate its operand, then suspend until it settles.')
     }
