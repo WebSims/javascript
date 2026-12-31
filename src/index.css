@@ -342,11 +342,11 @@
 /* Run mode: what is pointed at, and what it leads to, lights up in the color of the object
    (components/stage/usePointedLinks.ts). The light follows the shape: it is no frame. A ghost
    comes to life with it, so the two ends look the same. */
-[data-character], [data-seal], [data-cell], [data-entry-row], [data-object], [data-scroll] {
+[data-character], [data-sigil], [data-spirit], [data-cell], [data-entry-row], [data-object], [data-scroll] {
   transition: filter 0.18s ease-out, scale 0.18s ease-out;
 }
 
-[data-now] :is([data-character], [data-seal]) {
+[data-now] :is([data-character], [data-sigil], [data-spirit]) {
   filter: drop-shadow(0 0 1px var(--color-amber-500)) drop-shadow(0 0 3px var(--color-amber-500));
 }
 
@@ -360,7 +360,7 @@
   filter: drop-shadow(0 0 4px var(--lit));
 }
 
-[data-lit]:is([data-character], [data-seal]) {
+[data-lit]:is([data-character], [data-sigil], [data-spirit]) {
   --life: 100%;
   --awake: 100%;
   scale: 1.25;
@@ -368,7 +368,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-character], [data-seal], [data-cell], [data-entry-row], [data-object], [data-scroll] {
+  [data-character], [data-sigil], [data-spirit], [data-cell], [data-entry-row], [data-object], [data-scroll] {
     transition: none;
   }
 }

@@ -98,7 +98,7 @@ describe('a peek at the objects a call uses', () => {
         expect(getPeekAt(wide, index, huge, margins)).toBeNull()
         const view = getWindow(getCameraAt(wide, index, huge, margins), huge)
         expect(view.right).toBeGreaterThanOrEqual(wide.shelfRect!.x + SHELF.width)
-        expect(view.top).toBeLessThanOrEqual(wide.shelfRect!.y + SHELF.head)
+        expect(view.top).toBeLessThanOrEqual(wide.shelfRect!.y)
     })
 
     it('stands under the card on a narrow screen, until the call makes a call of its own', () => {

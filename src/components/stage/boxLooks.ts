@@ -1,46 +1,56 @@
+import { ValueType } from '@/core/stepViews'
+
 // What the boxes that hold values are made of (see Box.tsx), and how their paper labels are lit.
 
+// a color that changes from the top of a part to its bottom
+type Fade = readonly [string, string]
+
 export type BoxLook = {
-    // the edge around the opening
-    rim: string
-    // inside: the wall at the back, the walls at the sides and the floor
-    back: string
-    sides: string
-    floor: string
-    front: string
-    // the words printed on the front
-    print: string
+    // the edges of the walls, seen from above: they catch the light
+    edge: string
+    // inside: the wall at the back, the walls at the left and the right, and the floor
+    back: Fade
+    sides: Fade
+    floor: Fade
+    front: Fade
 }
 
-// Thin upright lines, like the ribs of cardboard.
-const RIBS = 'repeating-linear-gradient(90deg, rgba(120, 72, 24, 0.09) 0 1px, transparent 1px 4px)'
-// The light runs over steel in soft bands.
-const SHINE = 'linear-gradient(100deg, transparent 12%, rgba(255, 255, 255, 0.5) 22%, transparent 34%, transparent 62%, rgba(255, 255, 255, 0.35) 70%, transparent 80%)'
-
 export const CARDBOARD: BoxLook = {
-    rim: '#ecca98',
-    back: '#8f6638',
-    sides: '#a97c49',
-    floor: 'linear-gradient(#a57743, #c39460)',
-    front: `${RIBS}, linear-gradient(#dcb47e, #cc9c62)`,
-    print: '#5a3714',
+    edge: '#efd3a8',
+    back: ['#b98a55', '#a37441'],
+    sides: ['#a87a47', '#c0915c'],
+    floor: ['#8a5f32', '#99703f'],
+    front: ['#dcb581', '#cd9f67'],
 }
 
 export const STEEL: BoxLook = {
-    rim: '#e8edf3',
-    back: '#475569',
-    sides: '#64748b',
-    floor: 'linear-gradient(#64748b, #8593a7)',
-    front: `${SHINE}, linear-gradient(#c3ccd7, #93a0b1)`,
-    print: '#1e293b',
+    edge: '#eef2f7',
+    back: ['#8492a6', '#6f7e94'],
+    sides: ['#74839a', '#93a1b4'],
+    floor: ['#56647a', '#66758b'],
+    front: ['#c5ced9', '#a9b6c5'],
+}
+
+// What a plain value is printed in: the color of its type, dark enough to read on paper.
+export const INKS: Record<ValueType, string> = {
+    number: '#075985',
+    string: '#9f1239',
+    boolean: '#5b21b6',
+    undefined: '#64748b',
+    null: '#475569',
+    symbol: '#92400e',
+    function: '#115e59',
+    object: '#1e293b',
+    array: '#1e293b',
+    promise: '#1e293b',
 }
 
 // Amber marks what this step touches, on the label only: the box and what it holds keep their look.
-export const PLAIN_LABEL = { backgroundColor: 'rgb(255, 253, 245)', boxShadow: '0 0 0 0px rgb(245, 158, 11)' }
-const READ_LABEL = { backgroundColor: 'rgb(254, 243, 199)', boxShadow: '0 0 0 2px rgb(245, 158, 11)' }
-const CHANGED_LABEL = { backgroundColor: 'rgb(252, 211, 77)', boxShadow: '0 0 0 2px rgb(245, 158, 11)' }
+export const PLAIN_LABEL = { backgroundColor: 'rgb(255, 253, 245)' }
+const READ_LABEL = { backgroundColor: 'rgb(253, 224, 71)' }
+const CHANGED_LABEL = { backgroundColor: 'rgb(251, 191, 36)' }
 // the item a loop is at
-const CURRENT_LABEL = { backgroundColor: 'rgb(186, 230, 253)', boxShadow: '0 0 0 2px rgb(56, 189, 248)' }
+const CURRENT_LABEL = { backgroundColor: 'rgb(125, 211, 252)' }
 
 type Touched = { changed: boolean, read?: boolean, isCurrent?: boolean }
 

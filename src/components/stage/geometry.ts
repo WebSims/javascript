@@ -32,28 +32,25 @@ export const CARD = {
 }
 
 export const MEMORY = {
-    // Memory beside the code is this wide, and wider when long names or values need it.
+    // Memory beside the code: a box, and the room at its right for the value it held before.
     width: 208,
-    maxWidth: 276,
     head: 36,
-    // A variable is a low box: the part you look into, and its front with the name. A row is
-    // both, and the gap under them.
-    boxOpen: 30,
-    boxFront: 22,
-    row: 58,
+    // A variable is a box (see tray.ts). A row is a box and the gap under it.
+    box: 60,
+    row: 68,
     padBottom: 10,
     gap: 14,
     maxRows: 10,
-    // On a narrow screen memory is one row under the code, or two for a call with many variables.
-    narrowHeight: 98,
+    // On a narrow screen the boxes are smaller, and memory is one row under the code, or two for a call with many variables.
+    narrowHeight: 96,
+    narrowRow: 56,
     narrowRows: 2,
 }
 
 export const TREE = {
     // A call's card is this much smaller than the card of its caller.
     shrink: 0.66,
-    // the room between a card, with the roll of its paper, and the calls it made, and between
-    // those calls, in the caller's pixels
+    // the room between a card and the calls it made, and between those calls, in the caller's pixels
     drop: 88,
     between: 36,
     // The calls one caller made stand in rows of this many.
@@ -65,19 +62,15 @@ export const TREE = {
 }
 
 export const SHELF = {
-    width: 232,
+    width: 148,
     // between the main program and the objects: wires from memory cross this gap
     gap: 64,
-    // the line over the objects that are shown again beside a call
-    head: 28,
     between: 18,
     // sizes of one object: its title, one entry, and the room under the entries
     title: 30,
-    // An entry is a box like a variable, a little smaller: the part you look into, its front,
-    // and the gap under them.
-    boxOpen: 24,
-    boxFront: 18,
-    row: 46,
+    // An entry is a box like a variable, a little smaller. A row is a box and the gap under it.
+    box: 48,
+    row: 53,
     pad: 6,
     // room at the right of the objects for the wires that run between them
     arcs: 64,
@@ -153,15 +146,15 @@ export const getMemoryRoom = (metrics: Pick<Metrics, 'isNarrow' | 'memoryWidth'>
 export const getNarrowRows = (cellCount: number) => cellCount > 2 ? MEMORY.narrowRows : 1
 
 // how tall memory is on a narrow screen, with this many rows
-export const getNarrowHeight = (rows: number) => MEMORY.narrowHeight + (rows - 1) * MEMORY.row
+export const getNarrowHeight = (rows: number) => MEMORY.narrowHeight + (rows - 1) * MEMORY.narrowRow
 
 // The room memory takes under the code, on a narrow screen.
 export const getMemoryDrop = (isNarrow: boolean, cellCount = 0) => isNarrow ? MEMORY.gap + getNarrowHeight(getNarrowRows(cellCount)) : 0
 
 // The code font is as big as the longest line allows, and the card is as wide as the code needs.
-export const getMetrics = (code: string, isNarrow: boolean, memoryWidth: number = MEMORY.width): Metrics => {
+export const getMetrics = (code: string, isNarrow: boolean): Metrics => {
     const longest = Math.max(16, ...code.split('\n').map(line => line.length)) + 3
-    const beside = 2 * CARD.pad + getMemoryRoom({ isNarrow, memoryWidth })
+    const beside = 2 * CARD.pad + getMemoryRoom({ isNarrow, memoryWidth: MEMORY.width })
     const minWidth = isNarrow ? CARD.narrowMin : CARD.wideMin
     const maxWidth = isNarrow ? CARD.narrowMax : CARD.wideMax
     const room = maxWidth - beside - CODE.gutter - CODE.padRight
@@ -173,19 +166,10 @@ export const getMetrics = (code: string, isNarrow: boolean, memoryWidth: number 
         char,
         line: font * CODE.lineRatio,
         cardWidth: clamp(Math.ceil(codeWidth + beside), minWidth, maxWidth),
-        memoryWidth,
+        memoryWidth: MEMORY.width,
         isNarrow,
     }
 }
-
-// The main program opens its memory, still empty, at the step that makes its scope: until then
-// its card is only its code. A call gets its card and its scope in one step, so its memory is
-// open from the start.
-export const isMemoryOpen = (layer: Layer) => layer.depth > 0 || !!layer.hasScope
-
-// How wide a card is drawn: `metrics.cardWidth` with memory, and only as wide as its code without.
-export const getCardWidth = (metrics: Metrics, hasMemory: boolean) =>
-    metrics.cardWidth - (hasMemory ? 0 : getMemoryRoom(metrics))
 
 // Splits the code into plain parts, parts that already have a value, and the part in focus.
 // `marks` are extra ranges that must become parts of their own, so a value can fly to or from them.
@@ -292,28 +276,23 @@ const getMemoryHeight = (cellCount: number) =>
     MEMORY.head + clamp(cellCount, 1, MEMORY.maxRows) * MEMORY.row + MEMORY.padBottom
 
 // The room under a card's header: the code with memory beside it, or under it on a narrow
-// screen. `hasMemory` is false for a card on a narrow screen that has no memory under its code.
-const getBodyHeight = (lineCount: number, cellCount: number, metrics: Metrics, hasMemory = true) => {
+// screen.
+const getBodyHeight = (lineCount: number, cellCount: number, metrics: Metrics) => {
     const codeHeight = getCodeHeight(lineCount, metrics)
-    if (metrics.isNarrow) return codeHeight + (hasMemory ? getMemoryDrop(true, cellCount) : 0)
+    if (metrics.isNarrow) return codeHeight + getMemoryDrop(true, cellCount)
     return Math.max(codeHeight, getMemoryHeight(cellCount))
 }
 
 // A card's height depends only on the code as written and on how many variables the layer will
 // ever hold, so a card keeps its room while the program runs.
-export const getCardHeight = (lineCount: number, cellCount: number, metrics: Metrics, hasMemory = true) =>
-    CARD.header + 2 * CARD.pad + getBodyHeight(lineCount, cellCount, metrics, hasMemory)
-
-// How tall a card is drawn: `height`, the room it has. On a narrow screen a card whose memory
-// is shut ends under its code.
-export const getCardHeightAt = (height: number, lineCount: number, metrics: Metrics, hasMemory: boolean) =>
-    metrics.isNarrow && !hasMemory ? getCardHeight(lineCount, 0, metrics, false) : height
+export const getCardHeight = (lineCount: number, cellCount: number, metrics: Metrics) =>
+    CARD.header + 2 * CARD.pad + getBodyHeight(lineCount, cellCount, metrics)
 
 // How many rows memory has under the code of a card on a narrow screen. `height` is the room
 // of the card, which was made for them.
 export const getNarrowRowsIn = (height: number, lineCount: number, metrics: Metrics) => {
     const memoryHeight = height - CARD.header - 2 * CARD.pad - getCodeHeight(lineCount, metrics) - MEMORY.gap
-    return clamp(1 + Math.round((memoryHeight - MEMORY.narrowHeight) / MEMORY.row), 1, MEMORY.narrowRows)
+    return clamp(1 + Math.round((memoryHeight - MEMORY.narrowHeight) / MEMORY.narrowRow), 1, MEMORY.narrowRows)
 }
 
 type Room = Size & { ownHeight: number, rows: { ids: number[], width: number, height: number }[] }
@@ -611,7 +590,7 @@ export const routeWire = (link: Rect, object: Rect, { isFromObject, lane, zoneTo
     return { end, path: toRoundedPath([...out, ...down, [laneX, turnY], [laneX, y], [end.x, y]], 8) }
 }
 
-type Dot = [number, number]
+export type Dot = [number, number]
 
 const fix = (value: number) => Math.round(value * 100) / 100
 
@@ -696,7 +675,7 @@ export const findDetours = (rows: (Rect & { id: number, to: number })[][], cente
 // The way an answer takes back to its caller: along the top of its own card, round a wide corner
 // and up the very line of the call, to where that line starts under the call (`end`). `turn` is
 // where the straight part of the line above the card starts, and `bottom` is where the line
-// leaves the caller's paper. `via` as in routeCall.
+// leaves the caller's card. `via` as in routeCall.
 export const routeAnswer = (start: Point, turn: Point, bottom: Point, end: Point, via: Detour[] = []) => {
     const radius = Math.max(0, Math.min(Math.abs(start.x - turn.x), (start.y - turn.y) * 0.8))
     const corner = turn.x + Math.sign(start.x - turn.x) * radius
@@ -725,8 +704,9 @@ export const ARROW = { length: 3.6, half: 2.2, lead: 3 }
 // caller's line stands there (`hasTab`), and at the card itself after. The line comes in
 // straight above the arrow and ends inside its head: the arrow is as straight as its head, and
 // its tip stays sharp. `turn` is how high the straight part starts. `from` is where the line
-// leaves the paper of the caller; it starts `rod` higher, and runs straight over the rod there.
-export const routeCallLine = (from: Point & { rod?: number }, to: Point, drop: number, hasTab: boolean, width: number, via: Detour[] = []) => {
+// leaves the card of the caller; it starts `foot` higher, and runs straight down over the
+// lower edge of that card.
+export const routeCallLine = (from: Point & { foot?: number }, to: Point, drop: number, hasTab: boolean, width: number, via: Detour[] = []) => {
     const tip = { x: to.x, y: hasTab ? to.y - drop : to.y }
     const end = { x: to.x, y: tip.y - (width * ARROW.length) / 2 }
     const top = to.y - drop
@@ -735,7 +715,7 @@ export const routeCallLine = (from: Point & { rod?: number }, to: Point, drop: n
     // never more than half of the way down: the line needs room to bend
     const turn = Math.min(end.y, Math.max(top - width * (ARROW.length + ARROW.lead), (start + top) / 2))
     const path = routeCall(from, end, end.y - turn, via)
-    return { tip, turn, path: from.rod ? path.replace('M', `M ${fix(from.x)} ${fix(from.y - from.rod)} L`) : path }
+    return { tip, turn, path: from.foot ? path.replace('M', `M ${fix(from.x)} ${fix(from.y - from.foot)} L`) : path }
 }
 
 // The head of the arrow a call's line ends in: it points down at `tip`. `size` is the width of the line.
@@ -756,7 +736,7 @@ const getPathLength = (dots: Dot[]) =>
     dots.slice(1).reduce((sum, dot, index) => sum + Math.hypot(dot[0] - dots[index][0], dot[1] - dots[index][1]), 0)
 
 // Draws a path through the dots as an SVG path, with its corners rounded.
-const toRoundedPath = (dots: Dot[], radius = 10) => {
+export const toRoundedPath = (dots: Dot[], radius = 10) => {
     if (dots.length < 2) return ''
     const round = (value: number) => Math.round(value * 10) / 10
     let path = `M ${round(dots[0][0])} ${round(dots[0][1])}`

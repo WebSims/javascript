@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createStepViews, parseCode, runProgram } from '@/core'
 import type { StepView } from '@/core/stepViews'
-import { MAX_SCROLLS, toMark } from '@/core/stepViews/scrolls'
+import { MAX_SCROLLS, numberOfMark, toMark } from '@/core/stepViews/scrolls'
 import { readFileSync, readdirSync } from 'node:fs'
 
 const run = (code: string) => {
@@ -18,6 +18,13 @@ describe('the marks of functions', () => {
         const marks = Array.from({ length: 300 }, (_, index) => [toMark(index), toMark(index, true)]).flat()
         expect(new Set(marks).size).toBe(marks.length)
         expect(toMark(18)).toBe('Ω₂')
+    })
+
+    it('knows the number of a mark', () => {
+        for (const number of [0, 5, 17, 18, 40, 299]) {
+            expect(numberOfMark(toMark(number))).toEqual({ number, isMember: false })
+            expect(numberOfMark(toMark(number, true))).toEqual({ number, isMember: true })
+        }
     })
 
     it('marks each function, also two made from the same code', () => {
@@ -43,8 +50,10 @@ describe('the marks of functions', () => {
 
 describe('the scrolls', () => {
     it('is only the scroll of the main program before the run starts', () => {
-        const { all } = run('let a = 1')
+        const { views, all } = run('let a = 1')
         expect(all[0].layers[0].isScroll).toBe(true)
+        // its card opens at the next step, with its scope
+        expect([...views.tree.calls.values()][0].firstStep).toBe(1)
         expect(all[0].layers[0].memory).toEqual([])
         expect(all.slice(1).some(view => view.layers.some(layer => layer.isScroll))).toBe(false)
     })
@@ -58,6 +67,15 @@ describe('the scrolls', () => {
             ['double', 'function double(n) {\n  return n * 2\n}'],
             ['half', 'n => n / 2'],
         ])
+    })
+
+    it('names the function that a call step plays, one step before its card opens', () => {
+        const { all, last } = run('function double(n) { return n * 2 }\ndouble(1)')
+        const index = all.findIndex(view => view.calling)
+        expect(all[index].calling).toEqual({ ref: last.scrolls[0].ref, mark: last.scrolls[0].mark, layerId: 0 })
+        expect(all[index].layers).toHaveLength(1)
+        expect(all[index + 1].layers[1].fn?.ref).toBe(last.scrolls[0].ref)
+        expect(all[index + 1].calling).toBeNull()
     })
 
     it('says on the card of a call which scroll it runs', () => {
