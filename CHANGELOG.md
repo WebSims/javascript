@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.205.2 (2026-12-31)
+
+The line of a waiting card shows its call in full. A variable stands next to it whole, or not at all.
+
+### Fixes
+
+- **stage:** keep the waiting line and its variables whole on the strip (65f132b3)
+
 ## 2.205.1 (2026-12-31)
 
 The Beginner / Advanced switch sits in the middle of the header.
