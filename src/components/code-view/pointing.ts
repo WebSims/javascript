@@ -16,7 +16,7 @@ const blurAll = (element: HTMLElement): HTMLElement[] => (hasBox(element) ? [ele
 
 // Parts that are written with parens of their own, like `fib(4)` and `if (ok)`. In every other
 // part a paren only holds an operand together, so it is blurred along with it.
-const WITH_PARENS = /^(Call|New|Import|Function|ArrowFunction|MethodDefinition|If|For|ForIn|ForOf|While|DoWhile|Switch|With|Catch)(Expression|Declaration|Statement|Clause)?$/
+export const WITH_PARENS = /^(Call|New|Import|Function|ArrowFunction|MethodDefinition|If|For|ForIn|ForOf|While|DoWhile|Switch|With|Catch)(Expression|Declaration|Statement|Clause)?$/
 
 const readAsides = (gap: HTMLElement, hasParens: boolean) =>
     childrenOf(gap).filter(child => child.dataset.aside === 'comment' || (child.dataset.aside === 'paren' && !hasParens))

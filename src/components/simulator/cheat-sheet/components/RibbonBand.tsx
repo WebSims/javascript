@@ -21,9 +21,9 @@ const LOOSE: Size = { row: 'h-9', text: 'text-xs' }
 // What pointing at a kind, or at a whole band, does: the code washes every part of it. On a
 // touch screen a tap does. A note stands for no part, so it only shows its tip.
 const usePointing = (id: string, isNote = false) => {
-    const { spot, counts, setHover, tap } = useCodeLink()
+    const { spot, counts, setHover, endHover, tap } = useCodeLink()
     const point = () => setHover({ from: 'sheet', id })
-    const leave = () => setHover(null)
+    const leave = () => endHover('sheet')
     return {
         count: counts[id] ?? 0,
         isLit: spot?.id === id,

@@ -10,7 +10,7 @@ Live: https://websims-js.pages.dev
 
 - **Run mode.** The program plays on an endless canvas. The main program and every function stand there as paper scrolls: the code as it was written, with a wax seal that has a symbol of its own. A variable that holds a function shows that seal. When the program starts, its scroll opens wider to make room for its memory. A call is a running copy of a scroll, on the same paper: the code, the part that runs now and its own memory. Values fly from where they are made to where they are kept. Every object and array sits beside the cards as a character with a shape, a color and eyes of its own, and whatever links to it holds its pale ghost. Point at a ghost to see the line to its object, or at a property to see the whole way there. What nothing links to any more fades away.
 - **A player.** Play, pause, step forward and back, skip a call, finish a call, or drag the slider. Going back rewinds the step exactly. Each step has a sentence and a sound.
-- **Code mode.** An editor on the left, the same code as named parts on the right, and a cheat sheet of what each part is called. Point at one and the other two show the same part.
+- **Code mode.** An editor that shows the parts of the code as boxes on the text you type, and a cheat sheet of what each part is called. Point at one and the other shows the same part.
 - **A voice.** Every step can be read out loud. The voice is Kokoro, run in the browser, after a one-time download of about 90 MB.
 - **Examples.** Short programs in the menu, from math to closures, recursion, promises and async/await.
 - **Its own engine.** The code runs in a small JavaScript engine written for this project, so every step and every change to memory is recorded. Tests compare its results with Node.
@@ -80,13 +80,13 @@ const views = createStepViews(steps, code)
 | `src/core` | The engine. `index.ts` is its way in, `types.ts` holds its types. Inside: `simulator.ts`, `execution.ts`, `hoisting.ts`, `coercion.ts`, `builtins.ts`, `promises.ts` (promises, async functions, timers and the event loop), and `stepViews/` and `runTree.ts`, which shape steps for the screen. |
 | `src/components/stage` | Run mode: canvas, cards, memory, flights, camera, sound |
 | `src/components/code-view` | Code drawn as parts, one component per kind of part |
-| `src/components/code-editor` | The code editor (CodeMirror) |
+| `src/components/code-editor` | The code editor (CodeMirror), with the parts of the code drawn on its text |
 | `src/components/simulator` | The player and the cheat sheet. `player/steps.ts` gives each kind of step its name and colour. |
 | `src/voice` | The voice: the model in a worker, sentences a site recorded ahead, and code turned into words |
 | `src/sim` | The simulator as a package for other sites: what they may use, in three entries |
 | `src/components/ui` | shadcn components |
 | `src/containers` | Pages |
-| `src/contexts` | `SimulatorContext`, made of three hooks in `simulator/`: the files, the run and the player. `CodeLinkContext` links the editor, the code parts and the cheat sheet. |
+| `src/contexts` | `SimulatorContext`, made of three hooks in `simulator/`: the files, the run and the player. `CodeLinkContext` links the editor and the cheat sheet. |
 | `src/examples` | The example programs. Their titles and descriptions are in `src/configs/examples.ts`. |
 
 Tests sit in a `tests` folder beside the code they test.

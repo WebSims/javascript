@@ -58,7 +58,6 @@ export const toBodyRows = (code: string, range: Range, statements: RangedNode[])
     return rows
 }
 
-// Cuts a range where `mark` starts and ends, and says which pieces are inside `mark`.
 // A piece of the text between two parts. An aside is no sign of the part it stands in: a comment,
 // or a paren, which may only hold an operand together, like the ( ) in `(a + b) * 2`.
 export type GapPiece = {
@@ -73,9 +72,17 @@ export const splitAsides = (code: string, [start, end]: Range): GapPiece[] => {
         if (last && last.aside === null && aside === null) last.range = [last.range[0], to]
         else pieces.push({ range: [from, to], aside })
     }
-    for (const ink of inkCode(code)) {
-        if (ink.end <= start) continue
-        if (ink.start >= end) break
+    // a long program is asked about once for every part, so the first word is looked up
+    const inks = inkCode(code)
+    let low = 0
+    let high = inks.length
+    while (low < high) {
+        const middle = (low + high) >> 1
+        if (inks[middle].end <= start) low = middle + 1
+        else high = middle
+    }
+    for (let at = low; at < inks.length && inks[at].start < end; at++) {
+        const ink = inks[at]
         const from = Math.max(start, ink.start)
         const to = Math.min(end, ink.end)
         if (ink.kind === 'comment') push(from, to, 'comment')
@@ -85,6 +92,7 @@ export const splitAsides = (code: string, [start, end]: Range): GapPiece[] => {
     return pieces
 }
 
+// Cuts a range where `mark` starts and ends, and says which pieces are inside `mark`.
 export const splitByMark = (range: Range, mark: Range | null): { range: Range, isMarked: boolean }[] => {
     if (!mark || mark[1] <= range[0] || mark[0] >= range[1]) return [{ range, isMarked: false }]
     const cuts = [range[0], Math.max(range[0], mark[0]), Math.min(range[1], mark[1]), range[1]]

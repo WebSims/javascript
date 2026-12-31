@@ -5,11 +5,13 @@ import { historyField } from '@codemirror/commands'
 import { byProgram, getEditorSetup } from './editorSetup'
 import { askNote, mistakeNote } from './mistakeNote'
 import type { EditorHandle } from './editorWords'
-import EditorLink from './EditorLink'
+import EditorBoxes from './EditorBoxes'
 import EditorMistake from './EditorMistake'
 import EditorLeave from './EditorLeave'
 import EditorKeys from './EditorKeys'
 import EditorInvite from './EditorInvite'
+import '@fontsource/jetbrains-mono/latin-500.css'
+import '@fontsource/jetbrains-mono/latin-700.css'
 
 type EditorFieldProps = {
     // the text the editor opens with; later texts from outside come through the handle
@@ -107,7 +109,7 @@ const EditorField = ({ text, hasInvite, onText, onRun, onToggle, onSave, onReady
         <>
             {/* 16 px on a touch screen: below that, a phone zooms into the page when the editor gets the focus */}
             <div ref={hostRef} className='h-full text-[14px] pointer-coarse:text-[16px]' />
-            {view && <EditorLink view={view} />}
+            {view && <EditorBoxes view={view} />}
             {view && <EditorMistake view={view} />}
             {view && hasInvite && <EditorInvite view={view} />}
             {view && <EditorLeave view={view} />}

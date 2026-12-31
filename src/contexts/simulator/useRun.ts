@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as ESTree from 'estree'
 import { CannotRunError, Host, Limit, LimitError, NO_STEP_VIEWS, StepViews, createStepViews, runProgram } from '@/core'
 import { ExecStep } from '@/core/types'
@@ -50,14 +50,12 @@ type RunOptions = {
     mode: 'CODE' | 'RUN'
     program: ESTree.Program | null
     code: string
-    // called when the steps of a new run are there
-    onRun: () => void
 }
 
 // Runs the program and keeps its steps. The steps are made when the program changes, and only
 // in RUN mode. A long program keeps the page busy while it runs (a million steps take about a
 // second), so the page first shows that it is running, and the run starts once that is painted.
-export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
+export const useRun = ({ mode, program, code }: RunOptions) => {
     const [run, setRun] = useState<Run>(NO_RUN)
     const [simulatorError, setSimulatorError] = useState<string | null>(null)
     const [runLimit, setRunLimit] = useState<Limit | null>(null)
@@ -73,7 +71,6 @@ export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
         setPending(isDue ? { program, code } : null)
     }, [mode, program, code])
 
-    const handleRun = useEffectEvent(onRun)
 
     useEffect(() => {
         if (!pending) return
@@ -84,7 +81,6 @@ export const useRun = ({ mode, program, code, onRun }: RunOptions) => {
                 setRunLimit(null)
                 setRunLimitLine(null)
                 ranRef.current = pending.program
-                handleRun()
             } catch (error) {
                 console.error('Simulator error:', error)
                 setSimulatorError(error instanceof Error ? error.message : 'Unknown error')

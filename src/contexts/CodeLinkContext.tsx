@@ -1,9 +1,8 @@
 import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react'
 import { Marked, PartInfo, isSamePart } from '@/components/code-view/marks'
-import { Range } from '@/components/code-view/source'
 
-// Code mode shows the same program three times: as text in the editor, as parts beside it and
-// as entries in the cheat sheet. This links the three. A "spot" is what the learner points at:
+// Code mode shows the same program twice: in the editor, which draws its parts on the text, and
+// as entries in the cheat sheet. This links the two. A "spot" is what the learner points at:
 // one part of the code, or one cheat sheet entry and with it every part of that kind.
 type Spot =
     | (PartInfo & { from: 'code' | 'editor' })
@@ -14,26 +13,20 @@ type CodeLink = {
     hover: Spot | null
     // where the caret of the editor stands or, on a touch screen, what was tapped last
     pick: Spot | null
-    // the part whose code the editor scrolls to, new with every click
-    asked: { part: PartInfo } | null
     // what everything shows: the hover or, without one, the pick
     spot: Spot | null
-    // the parts on screen that count for a cheat sheet entry, and the code they were made from
-    parts: Marked[]
-    partsCode: string
     // how often each entry shows up in the code, entries below it included
     counts: Record<string, number>
-    // the selection in the editor, as places in the code
-    caret: Range | null
-    setHover: (spot: Spot | null) => void
+    setHover: (spot: Spot) => void
+    // the mouse left the code or the cheat sheet; what the other one shows by then stays
+    endHover: (from: Spot['from']) => void
     // A finger can't point, so there a tap does: the spot shows until the next tap. With a
     // mouse it does nothing, as pointing shows the spot already.
     tap: (spot: Spot | null) => void
-    askEditor: (part: PartInfo) => void
     // the part the caret of the editor stands in; nothing only ends an earlier caret pick
     pickByCaret: (part: PartInfo | null) => void
-    setParts: (parts: Marked[], code: string) => void
-    setCaret: (caret: Range | null) => void
+    // the parts of the code that count for a cheat sheet entry
+    setParts: (parts: Marked[]) => void
 }
 
 const CodeLinkContext = createContext<CodeLink | null>(null)
@@ -49,30 +42,25 @@ const canPoint = () => window.matchMedia('(hover: hover)').matches
 
 const keyOfParts = (parts: Marked[]) => parts.map(part => `${part.id}@${part.range[0]}:${part.range[1]}`).join(' ')
 
-type Shown = {
-    parts: Marked[]
-    code: string
-}
-
-const NOTHING_SHOWN: Shown = { parts: [], code: '' }
+const NO_PARTS: Marked[] = []
 
 export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const [hover, setHoverState] = useState<Spot | null>(null)
     const [pick, setPickState] = useState<Spot | null>(null)
-    const [asked, setAsked] = useState<{ part: PartInfo } | null>(null)
-    const [shown, setShown] = useState<Shown>(NOTHING_SHOWN)
-    const [caret, setCaretState] = useState<Range | null>(null)
+    const [parts, setPartsState] = useState<Marked[]>(NO_PARTS)
 
-    const setHover = useCallback((spot: Spot | null) => {
+    const setHover = useCallback((spot: Spot) => {
         setHoverState(current => (isSameSpot(current, spot) ? current : spot))
+    }, [])
+
+    const endHover = useCallback((from: Spot['from']) => {
+        setHoverState(current => (current?.from === from ? null : current))
     }, [])
 
     const tap = useCallback((spot: Spot | null) => {
         if (canPoint()) return
         setPickState(current => (isSameSpot(current, spot) ? current : spot))
     }, [])
-
-    const askEditor = useCallback((part: PartInfo) => setAsked({ part }), [])
 
     const pickByCaret = useCallback((part: PartInfo | null) => {
         const spot: Spot | null = part ? { ...part, from: 'editor' } : null
@@ -82,12 +70,8 @@ export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         })
     }, [])
 
-    const setParts = useCallback((parts: Marked[], code: string) => {
-        setShown(current => (current.code === code && keyOfParts(current.parts) === keyOfParts(parts) ? current : { parts, code }))
-    }, [])
-
-    const setCaret = useCallback((next: Range | null) => {
-        setCaretState(current => (current && next && current[0] === next[0] && current[1] === next[1] ? current : next))
+    const setParts = useCallback((next: Marked[]) => {
+        setPartsState(current => (keyOfParts(current) === keyOfParts(next) ? current : next))
     }, [])
 
     // Escape ends the pick.
@@ -101,7 +85,7 @@ export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const counts = useMemo(() => {
         const counts: Record<string, number> = {}
-        for (const part of shown.parts) {
+        for (const part of parts) {
             const steps = part.id.split('-')
             steps.forEach((_, index) => {
                 const id = steps.slice(0, index + 1).join('-')
@@ -109,24 +93,19 @@ export const CodeLinkProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             })
         }
         return counts
-    }, [shown])
+    }, [parts])
 
     const value = useMemo<CodeLink>(() => ({
         hover,
         pick,
-        asked,
         spot: hover ?? pick,
-        parts: shown.parts,
-        partsCode: shown.code,
         counts,
-        caret,
         setHover,
+        endHover,
         tap,
-        askEditor,
         pickByCaret,
         setParts,
-        setCaret,
-    }), [hover, pick, asked, shown, counts, caret, setHover, tap, askEditor, pickByCaret, setParts, setCaret])
+    }), [hover, pick, counts, setHover, endHover, tap, pickByCaret, setParts])
 
     return <CodeLinkContext.Provider value={value}>{children}</CodeLinkContext.Provider>
 }

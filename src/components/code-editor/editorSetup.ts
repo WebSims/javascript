@@ -1,7 +1,7 @@
 // How the editor is put together: its look, its keys and the list of names it offers.
 // The editor is CodeMirror, which works with a touch keyboard as well as with a real one.
 import { EditorState, Annotation, Prec, type Extension } from '@codemirror/state'
-import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, type Rect } from '@codemirror/view'
+import { EditorView, drawSelection, highlightActiveLineGutter, keymap, lineNumbers, placeholder, type Rect } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { HighlightStyle, LanguageSupport, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { javascriptLanguage, localCompletionSource, snippets } from '@codemirror/lang-javascript'
@@ -16,7 +16,7 @@ import { NAME_SOURCES, NO_NAMES } from './editorNames'
 export const byProgram = Annotation.define<boolean>()
 
 // The quiet syntax colors that every place showing code shares (see lib/codeInk.ts). They live
-// in index.css, so the editor and the code beside it can never drift apart.
+// in index.css, so the editor and the run view can never drift apart.
 const ink = (name: string) => `var(--color-code-${name})`
 const colors = HighlightStyle.define([
     { tag: [tags.keyword, tags.definitionKeyword, tags.controlKeyword, tags.operatorKeyword, tags.modifier, tags.self], color: ink('keyword') },
@@ -34,17 +34,16 @@ const look = EditorView.theme({
     '.cm-scroller': {
         fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
         fontVariantLigatures: 'none',
-        lineHeight: '22px',
     },
-    '.cm-content': { padding: '12px 0', caretColor: '#0f172a' },
-    '.cm-line': { padding: '0 12px 0 4px' },
+    '.cm-content': { padding: '16px 0 28px', caretColor: '#0f172a' },
+    // boxes of more than one line stand out a little on the left
+    '.cm-line': { padding: '0 24px 0 20px' },
     '.cm-gutters': { backgroundColor: '#ffffff', color: '#64748b', border: 'none' },
     '.cm-lineNumbers .cm-gutterElement': { minWidth: '3ch', padding: '0 8px 0 12px' },
     '.cm-placeholder': { color: '#64748b' },
-    '.cm-activeLine': { backgroundColor: '#f8fafc' },
-    '.cm-activeLineGutter': { backgroundColor: '#f8fafc', color: '#0f172a' },
+    '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#0f172a' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: '#bfdbfe' },
-    '&.cm-focused .cm-matchingBracket': { backgroundColor: '#e2e8f0', outline: '1px solid #94a3b8' },
+    '&.cm-focused .cm-matchingBracket': { backgroundColor: '#e2e8f0', borderRadius: '3px' },
     '.cm-tooltip': { border: '1px solid #e2e8f0', borderRadius: '8px', backgroundColor: '#ffffff', boxShadow: '0 4px 12px rgb(15 23 42 / 0.12)' },
     '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'inherit', maxHeight: '14em', borderRadius: '8px' },
     // in em, so the rows grow with the bigger letters of a touch screen
@@ -115,7 +114,6 @@ type Keys = {
 
 export const getEditorSetup = ({ onRun, onToggle, onSave }: Keys): Extension[] => [
     lineNumbers(),
-    highlightActiveLine(),
     highlightActiveLineGutter(),
     history(),
     drawSelection(),

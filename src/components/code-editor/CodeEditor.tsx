@@ -1,5 +1,5 @@
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
-import { Suspense, lazy, startTransition, useCallback, useEffect, useRef, forwardRef, useImperativeHandle } from 'react'
+import { Suspense, lazy, startTransition, useCallback, useEffect, useRef } from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from 'radix-ui/tabs'
 import { cn } from '@/lib/utils'
 import { useNavigate } from 'react-router'
@@ -11,10 +11,10 @@ import CodeOrigin from './CodeOrigin'
 import type { EditorHandle } from './editorWords'
 import { Spinner } from '@/components/ui/spinner'
 import { CircleAlertIcon } from 'lucide-react'
-import { useResponsive } from '@/hooks/useResponsive'
 import { useMistake } from './useMistake'
+import StartChoices from '@/components/simulator/start/StartChoices'
 
-// The editor is a download of its own: the parts beside it and the run view do not wait for it.
+// The editor is a download of its own: the page and the run view do not wait for it.
 const EditorField = lazy(() => import('./EditorField'))
 
 // The caret goes to a place that was asked for, like the line of a mistake.
@@ -30,34 +30,23 @@ const EditorLoading = () => (
     </div>
 )
 
-export interface CodeEditorRef {
-    focus: () => void
-}
-
 type CodeEditorProps = {
     // true while the starter program invites a first change
     hasInvite?: boolean
 }
 
-const CodeEditor = forwardRef<CodeEditorRef, CodeEditorProps>(({ hasInvite = false }, ref) => {
+const CodeEditor = ({ hasInvite = false }: CodeEditorProps) => {
     const { files, updateFileContent, activeFile, changeCurrentFile, settings } = useSimulatorStore()
     const fileContent = files[activeFile]
     const navigate = useNavigate()
     const { isOwn, ownPath } = useCodeAddress()
     const { toggleMode } = useModeToggle()
-    // On a phone the parts are not beside the editor, so the editor's own row says that there
-    // is a mistake. A tap goes to it, and its note opens there.
-    const { isDesktop } = useResponsive()
+    // The editor's row says that there is a mistake. A press goes to it, and its note opens there.
     const mistake = useMistake()
-    const hasMistakeWord = !isDesktop && !!mistake
 
     const editorRef = useRef<EditorHandle | null>(null)
     // Texts the editor reported that the store has not shown back yet, oldest first.
     const reportedRef = useRef<string[]>([])
-
-    useImperativeHandle(ref, () => ({
-        focus: () => editorRef.current?.focus(),
-    }))
 
     // true once a change to this example or shared program made it the learner's own code
     const hasAdoptedRef = useRef(false)
@@ -65,7 +54,7 @@ const CodeEditor = forwardRef<CodeEditorRef, CodeEditorProps>(({ hasInvite = fal
         hasAdoptedRef.current = false
     }, [isOwn])
 
-    // A place asked for while the editor is open, like from the parts beside it.
+    // A place asked for while the editor is open, like the place of a mistake.
     useEffect(() => onEditorJump(() => {
         if (editorRef.current) goToPlace(editorRef.current)
     }), [])
@@ -94,7 +83,7 @@ const CodeEditor = forwardRef<CodeEditorRef, CodeEditorProps>(({ hasInvite = fal
             }
             saveFiles(newFiles)
         }
-        // The typed letter shows at once. Reading the code again and drawing its parts can
+        // The typed letter shows at once. Reading the code again can
         // take many times longer than a key on a phone, so that follows when there is time.
         startTransition(() => updateFileContent(activeFile, text))
 
@@ -150,8 +139,8 @@ const CodeEditor = forwardRef<CodeEditorRef, CodeEditorProps>(({ hasInvite = fal
                         </TabsTrigger>
                     ))}
                 </TabsList>
-                <p role='status' className={cn('ml-auto flex h-full min-w-0', !hasMistakeWord && 'sr-only')}>
-                    {hasMistakeWord && (
+                <p role='status' className={cn('ml-auto flex h-full min-w-0', !mistake && 'sr-only')}>
+                    {mistake && (
                         <button
                             type='button'
                             disabled={!mistake.place}
@@ -159,11 +148,13 @@ const CodeEditor = forwardRef<CodeEditorRef, CodeEditorProps>(({ hasInvite = fal
                             className='flex h-full min-w-0 items-center gap-1.5 bg-rose-50 px-3 text-xs font-medium text-rose-700 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-rose-600 animate-in fade-in duration-200 motion-reduce:animate-none'
                         >
                             <CircleAlertIcon aria-hidden='true' className='h-3.5 w-3.5 flex-none' />
-                            <span className='truncate'>{mistake.place ? `Mistake on line ${mistake.place.line}` : 'There is a mistake'}</span>
+                            <span className='flex-none'>{mistake.place ? `Mistake on line ${mistake.place.line}` : 'There is a mistake'}</span>
+                            {/* on a phone the note at the mark has the words */}
+                            <span className='hidden truncate font-normal lg:inline'>{mistake.message}</span>
                         </button>
                     )}
                 </p>
-                {!hasMistakeWord && <CodeOrigin />}
+                {!mistake && <CodeOrigin />}
             </div>
             <TabsContent value={activeFile} tabIndex={-1} className="relative min-h-0 grow">
                 <Suspense fallback={<EditorLoading />}>
@@ -177,9 +168,14 @@ const CodeEditor = forwardRef<CodeEditorRef, CodeEditorProps>(({ hasInvite = fal
                         onReady={handleReady}
                     />
                 </Suspense>
+                {(fileContent ?? '').trim() === '' && (
+                    <div className='pointer-events-none absolute left-14 top-16 max-w-md pr-4 *:pointer-events-auto'>
+                        <StartChoices />
+                    </div>
+                )}
             </TabsContent>
         </Tabs>
     )
-})
+}
 
 export default CodeEditor

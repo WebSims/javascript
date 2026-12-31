@@ -9,6 +9,7 @@ import { PartInfo, PartRef, readPart } from '@/components/code-view/marks'
 import { readPointing } from '@/components/code-view/pointing'
 import { getTone } from '@/components/code-view/tones'
 import Node from '@/components/code-view/Node'
+import Tag from '@/components/code-view/Tag'
 import { CodeContext, Look, RING_ROOMS } from '@/components/code-view/context'
 import { CodeState } from '@/components/code-view/state'
 import { Range, RangedNode, isSameRange, keyOf } from '@/components/code-view/source'
@@ -135,17 +136,6 @@ const findNode = (root: RangedNode, type: string | undefined, range: number[]): 
     }
     return null
 }
-
-// The name of a part: a badge just below the bottom left of its ring. It is low enough to fit in
-// the gap between two rows. `lift` moves it up, for a long part whose end is out of view.
-const Tag: React.FC<{ box: PartBox, lift?: number }> = ({ box, lift = 0 }) => (
-    <span
-        className={cn('absolute left-0 top-full h-[13px] whitespace-nowrap rounded-[5px] px-1.5 font-sans text-[11px] font-medium leading-[13px] text-white shadow-xs transition-colors duration-200', getTone(box.id).tag)}
-        style={{ marginTop: 1 - lift }}
-    >
-        {box.label}
-    </span>
-)
 
 // Shows any part of the code, from one number to the whole program, built from one component
 // per type of node. Statements stand on their own rows; the pieces inside them sit in boxes, so
@@ -285,10 +275,10 @@ const CodeView: React.FC<CodeViewProps> = ({ code, node, state = null, isInterac
                 />
             ))}
             <GlideBox box={hover ? null : pickedBox} className={cn('rounded-lg ring-2 ring-inset transition-colors duration-200', kept && getTone(kept.id).picked)}>
-                {isPickedNamed && kept && !hover && <Tag box={kept} />}
+                {isPickedNamed && kept && !hover && <Tag label={kept.label} id={kept.id} />}
             </GlideBox>
             <GlideBox box={hover} className={cn('z-10 rounded-lg ring-2 ring-inset transition-shadow duration-200', ringed && getTone(ringed.id).ring)}>
-                {ringed && <Tag box={ringed} lift={lift} />}
+                {ringed && <Tag label={ringed.label} id={ringed.id} lift={lift} />}
             </GlideBox>
         </div>
     )

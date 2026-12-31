@@ -8,7 +8,7 @@ type EditorMistakeProps = {
 }
 
 // Marks a mistake in the editor, at the place a beginner should look at, with the same plain
-// words as the parts beside the editor and the run view (see mistakeNote for when the words
+// words as the run view (see mistakeNote for when the words
 // show). The mark goes as soon as the code can be read again. Draws nothing itself.
 const EditorMistake = ({ view }: EditorMistakeProps) => {
     const mistake = useMistake()

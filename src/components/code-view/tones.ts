@@ -11,6 +11,8 @@ export type Tone = {
     picked: string
     // the wash over every part of one kind
     wash: string
+    // the same wash, for a shape that is drawn
+    washFill: string
     // in the cheat sheet: the dot of the group, the words on the way to an entry, the marker
     // behind the entry and the line down to it
     dot: string
@@ -25,6 +27,7 @@ const TONES: Record<Group, Tone> = {
         tag: 'bg-indigo-600',
         picked: 'bg-indigo-400/10 ring-indigo-400/70',
         wash: 'bg-indigo-400/20',
+        washFill: 'fill-indigo-400/20',
         dot: 'bg-indigo-500',
         ink: 'text-indigo-700',
         marker: 'bg-indigo-100',
@@ -35,6 +38,7 @@ const TONES: Record<Group, Tone> = {
         tag: 'bg-teal-600',
         picked: 'bg-teal-400/10 ring-teal-400/70',
         wash: 'bg-teal-400/25',
+        washFill: 'fill-teal-400/25',
         dot: 'bg-teal-500',
         ink: 'text-teal-700',
         marker: 'bg-teal-100',
@@ -45,6 +49,7 @@ const TONES: Record<Group, Tone> = {
         tag: 'bg-sky-600',
         picked: 'bg-sky-400/10 ring-sky-400/70',
         wash: 'bg-sky-400/25',
+        washFill: 'fill-sky-400/25',
         dot: 'bg-sky-500',
         ink: 'text-sky-700',
         marker: 'bg-sky-100',
@@ -58,6 +63,7 @@ const PLAIN: Tone = {
     tag: 'bg-slate-600',
     picked: 'bg-slate-400/10 ring-slate-400/70',
     wash: 'bg-slate-400/20',
+    washFill: 'fill-slate-400/20',
     dot: 'bg-slate-400',
     ink: 'text-slate-700',
     marker: 'bg-slate-100',

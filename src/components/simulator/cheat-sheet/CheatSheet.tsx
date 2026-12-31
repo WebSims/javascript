@@ -124,11 +124,11 @@ const measure = (element: HTMLElement, frame: HTMLElement): Box => {
 
 // The name of a group. Pointing at it washes every part of the group in the code.
 const GroupName: React.FC<{ group: SheetGroup, className: string, children: React.ReactNode }> = ({ group, className, children }) => {
-    const { setHover } = useCodeLink()
+    const { setHover, endHover } = useCodeLink()
     return (
         <h3
             onMouseEnter={() => setHover({ from: 'sheet', id: group.id })}
-            onMouseLeave={() => setHover(null)}
+            onMouseLeave={() => endHover('sheet')}
             className={cn('flex flex-none items-center font-semibold text-slate-900', className)}
         >
             {children}
