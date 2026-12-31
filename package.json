@@ -1,7 +1,7 @@
 {
   "name": "javascript",
   "private": true,
-  "version": "2.205.1",
+  "version": "2.206.0",
   "type": "module",
   "description": "A JavaScript simulator that plays code one step at a time, for people who have never coded",
   "scripts": {
