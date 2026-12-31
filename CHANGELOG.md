@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.203.0 (2026-12-31)
+
+Variables and properties stand in low paper trays, as wide as the sheet of paper in them. The value is printed on the sheet and lies flat.
+
+### New
+
+- **stage:** draw boxes as low paper trays with the value printed on a sheet (a4fcceff)
+
 ## 2.201.3 (2026-12-26)
 
 The cheat sheet marks the row you point at with a soft tint instead of a border.
