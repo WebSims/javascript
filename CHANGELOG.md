@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.204.0 (2026-12-31)
+
+A scroll is now only the code, and it stays as it was written; what runs is a copy of it on its own card, with its own memory. A name that holds a function shows that function's spirit with a play button, and every call presses it.
+
+### New
+
+- **stage:** keep the scroll as code only and run a copy on its own card (50c7fa93)
+
 ## 2.201.3 (2026-12-26)
 
 The cheat sheet marks the row you point at with a soft tint instead of a border.
