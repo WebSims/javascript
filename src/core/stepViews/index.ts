@@ -423,12 +423,14 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             const into = left.into === undefined ? undefined : objects.find(item => item.ref === left.into && item.more === undefined)
             if (into) into.from = 'splice took this out'
         }
+        // the function this step calls: its scroll is there before the card comes out of it
+        const called = step.type === 'function_call' ? reading.pendingCall?.fn : undefined
         const scrolls = collectScrolls(step, {
             marks,
             refs: functions.filter(item => item.madeAt <= step.index).map(item => item.ref),
             members,
             gone,
-            ...findMarked(shownLayers, note.flights, [...kept.values()], objects),
+            ...findMarked(shownLayers, note.flights, [...kept.values()], objects, called),
         })
         // the object whose last link this very step took away: the sentence says so
         const taken = findCut(step, steps[step.index - 1])
@@ -449,7 +451,6 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             scroll.isCut = true
             cut = taken
         }
-        const called = step.type === 'function_call' ? reading.pendingCall?.fn : undefined
         const mark = called === undefined ? undefined : marks.get(called)
         return {
             index: step.index,

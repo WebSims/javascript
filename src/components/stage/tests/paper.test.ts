@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createStepViews, parseCode, runProgram } from '@/core'
-import { getCameraAt, layoutCanvas } from '@/components/stage/canvas'
-import { ROLL, SCROLL, cutScrollLines, getAround, getMainScript, getScrollLines, layoutScrolls, routeSpirit } from '@/components/stage/paper'
+import { getCameraAt, getScrollRect, isCopyInSight, layoutCanvas } from '@/components/stage/canvas'
+import { ROLL, SCROLL, cutScrollLines, getAround, getMainScript, getScrollLines, layoutScrolls, routePress, routeSpirit } from '@/components/stage/paper'
 
 const PROGRAM = `const kit = {
     twice(n) {
@@ -87,5 +87,43 @@ describe('the line from a spirit to its scroll', () => {
         const code = { left: place.x, right: around.lane - 1, top: place.y, bottom: place.y + size.height }
         expect(dots.some(([x, y]) => x > code.left && x < code.right && y > code.top && y < code.bottom)).toBe(false)
         expect(end.x).toBe(canvas.sourceRect.x + canvas.sourceRect.width)
+    })
+})
+
+describe('a call', () => {
+    const STAGE = { width: 1440, height: 740 }
+    const MARGINS = { x: 28, top: 56, bottom: 24 }
+    const DEEP = 'function count(n) {\n  if (n === 0) return 0\n  return count(n - 1)\n}\ncount(3)'
+    const callsOf = (views: ReturnType<typeof lay>['views']) => Array.from({ length: views.length }, (_, index) => index).filter(index => views.at(index)?.calling)
+
+    it('sends its light under the line of the call and beside the scrolls, over no code', () => {
+        const card = { x: 300, y: 0, width: 400, height: 300 }
+        const scroll = { x: 0, y: 200, width: 200, height: 100 }
+        const path = routePress({ x: 400, y: 90 }, 105, card, scroll, false, 1)
+        const dots = [...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)])
+        expect(dots[0]).toEqual([400, 90])
+        expect(dots[dots.length - 1][0]).toBe(200)
+        // on the card it is on the gap under the line, and off it it stands clear of the scroll
+        expect(dots.slice(1).filter(([x]) => x > card.x).every(([, y]) => y >= 90 && y <= 105)).toBe(true)
+        expect(dots.every(([x]) => x >= 200)).toBe(true)
+    })
+
+    it('shows the scroll it runs, and its card comes out of it', () => {
+        const { views, canvas } = lay(DEEP)
+        const [first] = callsOf(views)
+        const camera = getCameraAt(canvas, first, STAGE, MARGINS)
+        const view = views.at(first)
+        const scroll = view && getScrollRect(canvas, view, view.calling?.ref)
+        if (!scroll) throw new Error('no scroll')
+        expect(scroll.x).toBeGreaterThan(camera.x - STAGE.width / 2 / camera.zoom)
+        expect(isCopyInSight(canvas, first + 1, STAGE, MARGINS)).toBe(true)
+        // the step after that opens no card
+        expect(isCopyInSight(canvas, first + 2, STAGE, MARGINS)).toBe(false)
+    })
+
+    it('opens its card out of the call when the scroll is far bigger than the card', () => {
+        const { views, canvas } = lay(DEEP)
+        const calls = callsOf(views)
+        expect(isCopyInSight(canvas, calls[calls.length - 1] + 1, STAGE, MARGINS)).toBe(false)
     })
 })

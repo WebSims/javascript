@@ -1,5 +1,5 @@
 import { StepView } from '@/core/stepViews'
-import { LEAD, getBurstTimes } from '@/components/stage/motion'
+import { LEAD, PRESS, TIMING, getBurstTimes } from '@/components/stage/motion'
 import { Layer, getSoundLength, renderSound, reverseSound } from '@/components/stage/synth'
 
 // What a step sounds like. Every kind of action has a sound of its own, so that a viewer can
@@ -34,6 +34,8 @@ export const getCues = (view: StepView, previous: StepView | undefined, { flight
     const hasOther = view.flights.some(item => item.kind !== 'answer')
     const leave = flight * LEAD
 
+    // The spirit of the called function flies to the call, its button is pressed, and the light leaves.
+    if (view.calling) cues.push({ name: 'laser', at: 0 }, { name: 'land', at: TIMING.flight }, { name: 'solve', at: PRESS.at + PRESS.duration * 0.6 }, { name: 'send', at: PRESS.light })
     if (hasNewCall) cues.push({ name: 'call', at: 0 })
     if (view.leaving) cues.push({ name: 'close', at: 0 })
     if (previous && view.output.length > previous.output.length) cues.push({ name: 'print', at: 0 })

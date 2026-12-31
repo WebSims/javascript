@@ -6,11 +6,11 @@ import { cn } from '@/lib/utils'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import useElementSize from '@/hooks/useElementSize'
 import { StepViews } from '@/core/stepViews'
-import { Camera, MAIN_ORIGIN, Margins, ORIGIN, Origin, clamp, getOriginAt, isNearOrigin, seePlaceFrom } from '@/components/stage/geometry'
+import { Camera, MAIN_ORIGIN, Margins, ORIGIN, Origin, clamp, getOriginAt, isNearOrigin, moveCamera, seePlaceFrom } from '@/components/stage/geometry'
 import { useStageWords } from '@/components/stage/words'
-import { getCameraAt, getOverview, getPeekAt, seeCanvasFrom, useCanvas } from '@/components/stage/canvas'
+import { getCameraAt, getOverview, getPeekAt, isCopyInSight, seeCanvasFrom, useCanvas } from '@/components/stage/canvas'
 import { Sight, getFlightPath, getSight, uniteSights } from '@/components/stage/sight'
-import { Film, StageMotionContext, TIMING, createFilm, getNow, isMotionReduced } from '@/components/stage/motion'
+import { COPY, Film, StageMotionContext, TIMING, createFilm, getNow, isMotionReduced } from '@/components/stage/motion'
 import { QUIET_GAP, countAhead, getBaseRate, getNextChange, getRate } from '@/components/stage/playhead'
 import { SoundPlayer, createSoundPlayer, getCues, readSoundSetting, saveSoundSetting } from '@/components/stage/sound'
 import Printed from '@/components/stage/Printed'
@@ -20,7 +20,7 @@ import QueuePanel, { QUEUE_PANEL_WIDTH } from '@/components/stage/QueuePanel'
 import Scene from '@/components/stage/Scene'
 import StageControls from '@/components/stage/StageControls'
 import StageNotice from '@/components/stage/StageNotice'
-import { useCamera } from '@/components/stage/useCamera'
+import { ease, useCamera } from '@/components/stage/useCamera'
 import { useGestures } from '@/components/stage/useGestures'
 
 const NARROW_BELOW = 640
@@ -132,6 +132,14 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
         return { callId: now.callId, refs: now.refs, isNew, place: seePlaceFrom(now.place, shown.origin) }
     }, [canvas, view, shown.step, shown.origin, hasFilm, stageSize, margins, getMargins])
 
+    // The card that opens comes out of its scroll first. Then it moves to its place, and only then
+    // the camera leaves too. The step before, a call, is about that scroll already.
+    const isCalling = !!view?.calling
+    const isCopyShown = useMemo(() => {
+        const opens = isCalling ? shown.step + 1 : shown.step
+        return stageSize.width > 0 && isCopyInSight(canvas, opens, stageSize, getMargins(opens - 1), isFollowing)
+    }, [canvas, shown.step, isCalling, stageSize, getMargins, isFollowing])
+
     // The printer and the tickets of what waits stand on the screen, not on the canvas, and move
     // with the same film.
     const cornerMotion = useMemo(() => ({ film: shown.film, land: 0, targets: [] }), [shown.film])
@@ -170,7 +178,27 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     }, [])
 
     const { worldRef, cameraRef, showCamera, stopCamera, flyTo } = useCamera({ liveRef: live, setShown, look })
-    const { isHeld, handlePointerDown, handlePointerMove, handlePointerUp } = useGestures({ stageNode, cameraRef, limits, showCamera, stopCamera, look })
+    // Where the camera stands at each moment of a change whose card comes out of its scroll. The
+    // knob holds that change, or held it until now: the camera then keeps to the film, so the card
+    // never leaves the screen on its way. `from` and `since`: where the camera came from, and when.
+    const lockRef = useRef<{ step: number, start: Camera, end: Camera, from: Camera, since: number } | null>(null)
+
+    // Shows the camera at this moment of the locked film. Whether it is still on its way there.
+    const showLocked = useCallback((time: number): boolean => {
+        const lock = lockRef.current
+        if (!lock) return false
+        const camera = moveCamera(lock.start, lock.end, ease(clamp((time - COPY.rise) / COPY.move, 0, 1)))
+        const arrived = clamp((getNow() - lock.since) / TIMING.jump, 0, 1)
+        showCamera(moveCamera(lock.from, camera, ease(arrived)))
+        return arrived < 1
+    }, [showCamera])
+
+    // The viewer looks around: the camera is theirs from here on.
+    const freeCamera = useCallback(() => {
+        lockRef.current = null
+        stopCamera()
+    }, [stopCamera])
+    const { isHeld, handlePointerDown, handlePointerMove, handlePointerUp } = useGestures({ stageNode, cameraRef, limits, showCamera, stopCamera: freeCamera, look })
 
     const headRef = useRef<Playhead>({ step: index, isMoving: false, time: 0, direction: 1, ahead: 0, rate: 1, at: null })
     const targetRef = useRef(index)
@@ -245,10 +273,11 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
     // The knob of the slider is held at `place`, like 12.4: the canvas shows the change from step
     // 12 to step 13, four tenths of the way. Nothing plays by itself and nothing is heard. The
     // camera goes to the step the knob is nearest to, quickly.
-    const showSeek = (place: number) => {
+    // Says whether the camera still has a way to go.
+    const showSeek = (place: number): boolean => {
         const head = headRef.current
         const last = live.current.stepViews.length - 1
-        if (last < 1) return
+        if (last < 1) return false
         const at = clamp(place, 0, last)
         // the change shown: the one that ends on `step`
         const step = clamp(Math.floor(at) + 1, 1, last)
@@ -259,18 +288,30 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
             Object.assign(head, { step, isMoving: filmRef.current !== null, direction: 1, ahead: 0, rate: 1, at: null })
         }
         const nearest = Math.round(at)
-        if (aimRef.current !== nearest) aim(nearest, isMotionReduced() ? 0 : TIMING.jump)
         const film = filmRef.current
+        const { canvas: laidOut, stageSize: size, getMargins: roomAt, isFollowing: follows } = live.current
+        const isLocked = film !== null && follows && isCopyInSight(laidOut, step, size, roomAt(step - 1))
+        const wasLocked = lockRef.current !== null
+        if (!isLocked) lockRef.current = null
+        else if (lockRef.current?.step !== step) {
+            const [start, end] = [step - 1, step].map(index => getCameraAt(laidOut, index, size, roomAt(index)))
+            stopCamera()
+            look(getFlightPath(start, end))
+            lockRef.current = { step, start, end, from: cameraRef.current, since: getNow() }
+        }
+        if (isLocked) aimRef.current = nearest
+        else if (wasLocked || aimRef.current !== nearest) aim(nearest, isMotionReduced() ? 0 : TIMING.jump)
         if (!film) {
             // Nothing moves: the canvas shows the step the knob is nearest to.
             if (head.step !== nearest) {
                 show(nearest, null)
                 head.step = nearest
             }
-            return
+            return false
         }
         head.time = clamp(at - (step - 1), 0, 1) * film.getLength()
         film.seek(head.time)
+        return showLocked(head.time)
     }
 
     // One frame: moves the film on by the time that has passed, and starts the next film when
@@ -285,11 +326,12 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
         head.at = now
 
         if (seekRef.current !== null) {
-            showSeek(seekRef.current)
+            if (showSeek(seekRef.current)) loopRef.current = requestAnimationFrame(() => tickRef.current())
             return
         }
         if (jumpRef.current) {
             jumpRef.current = false
+            lockRef.current = null
             soundRef.current?.hush()
             show(target, null, target)
             aim(target, isMotionReduced() ? 0 : TIMING.jump)
@@ -331,10 +373,14 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
                 const rate = getRate({ ahead, remaining, base })
                 const hasTurned = direction !== head.direction
                 Object.assign(head, { direction, ahead, rate })
-                if (hasStarted || hasTurned) {
-                    // Forward, the camera leaves with the film. Backward, it arrives with it.
-                    const wait = direction === 1 ? 0 : Math.max(0, remaining - TIMING.camera)
-                    aim(direction === 1 ? head.step : head.step - 1, TIMING.camera / rate, wait / rate)
+                if (hasStarted || hasTurned && !lockRef.current) {
+                    // Forward, the camera leaves with the film, or with the card that has come out
+                    // of its scroll. Backward, it arrives with it.
+                    const { canvas: laidOut, stageSize: size, getMargins: roomAt } = live.current
+                    const isCopy = isCopyInSight(laidOut, head.step, size, roomAt(head.step - 1), live.current.isFollowing)
+                    const [start, duration] = isCopy ? [COPY.rise, COPY.move] : [0, TIMING.camera]
+                    const wait = direction === 1 ? Math.max(0, start - head.time) : Math.max(0, remaining - start - duration)
+                    aim(direction === 1 ? head.step : head.step - 1, duration / rate, wait / rate)
                 }
                 // Only a step that plays at its own speed is heard: a scrub is silent.
                 if (hasStarted && ahead === 0 && !paceRef.current.isQuiet) playSound(head.step, direction, length, rate)
@@ -350,12 +396,17 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
             if (left < need) {
                 head.time += direction * left * head.rate
                 film?.seek(head.time)
+                showLocked(head.time)
                 break
             }
             // This film is over: the canvas stands on a step again.
             left -= need
             head.isMoving = false
             if (direction === -1) head.step -= 1
+            if (lockRef.current) {
+                lockRef.current = null
+                aim(head.step, 0)
+            }
             if (head.step === target) {
                 show(head.step, null)
                 head.at = null
@@ -379,6 +430,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
         headRef.current = { step: index, isMoving: false, time: 0, direction: 1, ahead: 0, rate: 1, at: null }
         targetRef.current = index
         aimRef.current = index
+        lockRef.current = null
         jumpRef.current = false
         seekRef.current = seekHead.get()
     }, [stepViews]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -493,6 +545,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
                             peek={peek}
                             maxScopeIndex={canvas.maxScopeIndex}
                             isOverview={!isFollowing}
+                            isCopyInSight={isCopyShown}
                         />
                     </div>
                 )}

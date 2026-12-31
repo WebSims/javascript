@@ -1,7 +1,7 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { Detour, Point, routeArrowHead, routeCallLine } from '@/components/stage/geometry'
-import { EASING, Film, LEAD, TIMING, useFilmParts, useStageMotion } from '@/components/stage/motion'
+import { COPY, EASING, Film, LEAD, TIMING, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import { FAR_LOOK } from '@/components/stage/sight'
 import type { Trace } from '@/components/stage/usePointedLinks'
 
@@ -39,7 +39,8 @@ export type CallLine = {
         scale: number
     } | null
     // Given while the step on the screen changes the line: it is new, or the tab came or went.
-    was: { isNew: boolean, hadTab: boolean } | null
+    // `at`: when a new one is drawn, in milliseconds after the start of the film.
+    was: { isNew: boolean, hadTab: boolean, at: number } | null
 }
 
 type LinesProps = {
@@ -88,10 +89,12 @@ const Line: React.FC<{ line: CallLine }> = ({ line }) => {
         // The arrow points down, and the answer goes up: it is gone before the tube is there.
         if (line.isAnswering) hideForTube(film, headRef.current, land, HEAD_LEAVE, 1)
         if (!was) return
-        // A new call: the line runs from the call to the card while the card opens, and the arrow lands.
+        // A new call: the line runs from the call to the card while the card opens, and the arrow
+        // lands. A card that comes out of its scroll is in its place first.
         if (was.isNew) {
-            film.add(pathRef.current, [{ strokeDashoffset: DASH.hidden }, { strokeDashoffset: DASH.shown }], { duration: TIMING.move, easing: EASING.flight })
-            film.add(headRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: TIMING.move - 140, duration: 140 })
+            const duration = was.at > 0 ? COPY.link : TIMING.move
+            film.add(pathRef.current, [{ strokeDashoffset: DASH.hidden }, { strokeDashoffset: DASH.shown }], { at: was.at, duration, easing: EASING.flight })
+            film.add(headRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: was.at + duration - 140, duration: 140 })
             return
         }
         // The tab goes: the arrow drops onto the card itself.
@@ -143,7 +146,7 @@ const Stem: React.FC<{ line: CallLine, stem: NonNullable<CallLine['stem']> }> = 
 
     useLineLeaving(groupRef, line)
     useFilmParts(film => {
-        if (was?.isNew) film.add(partsRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: 160 })
+        if (was?.isNew) film.add(partsRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: was.at, duration: 160 })
     })
 
     return (

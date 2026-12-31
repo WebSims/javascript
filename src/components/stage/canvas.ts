@@ -27,7 +27,8 @@ import {
     seePlaceFrom,
     uniteRects,
 } from '@/components/stage/geometry'
-import { SCROLL, getMainScript, getScriptHeight, getScrollWidth, getScrollsSize } from '@/components/stage/paper'
+import { SCROLL, getMainScript, getScriptHeight, getScrollWidth, getScrollsSize, layoutScrolls } from '@/components/stage/paper'
+import { getViewRect } from '@/components/stage/sight'
 import { getUsedObjects } from '@/components/stage/wires'
 
 // The card the camera follows is never drawn bigger than this.
@@ -48,6 +49,11 @@ const NARROW_OBJECT_SHARE = 0.6
 // The scrolls beside the card of the main program come into view with it while the view stays at
 // least this big, against the view without them.
 const SCROLL_VIEW_SHARE = 0.5
+// At a call, the scroll it runs comes into view too, while the view stays at least this big.
+const CALLED_VIEW_SHARE = 0.42
+// The card of a call comes out of its scroll when the scroll is not drawn bigger than this many
+// times the card. Deeper in the run it comes out of the call.
+export const MAX_SOURCE = 3
 // Before the run starts there is only the scroll of the main program. It is drawn up to this
 // much bigger than in the column beside its card.
 const MAX_SOURCE_SCALE = 1.6
@@ -226,6 +232,34 @@ const getScrollsRectAt = ({ code, metrics, sourceRect, scrollsPlace, scrollWidth
     if (view.scrolls.length === 0) return withRolls(sourceRect)
     const { width, height } = getScrollsSize(code, view.scrolls, scrollWidth, metrics.isNarrow)
     return withRolls(uniteRects([sourceRect, { x: scrollsPlace.x, y: scrollsPlace.y - (metrics.isNarrow ? height : 0), width, height }]))
+}
+
+const isWithin = (inner: Rect, outer: Rect) =>
+    inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
+
+// Where the scroll of a function stands at a step, or the one of the main program without a
+// ref. null for one that is not drawn.
+export const getScrollRect = ({ code, metrics, sourceRect, scrollsPlace, scrollWidth }: Canvas, view: StepView, ref?: number): Rect | null => {
+    if (ref === undefined) return sourceRect
+    const position = view.scrolls.findIndex(scroll => scroll.ref === ref && !scroll.more)
+    if (position < 0) return null
+    const rect = layoutScrolls(code, view.scrolls, scrollWidth, metrics.isNarrow)[position]
+    return { ...rect, x: rect.x + scrollsPlace.x, y: rect.y + scrollsPlace.y }
+}
+
+// Whether the card that opens at this step comes out of its scroll before the eyes of the viewer:
+// the camera shows that scroll one step earlier, and not much bigger than the card.
+export const isCopyInSight = (canvas: Canvas, index: number, stage: Size, margins: Margins, isFollowing = true): boolean => {
+    const view = canvas.views.at(index)
+    const layer = view?.layers[view.layers.length - 1]
+    const place = layer && canvas.places.get(layer.id)?.card
+    if (!view || !layer || layer.isScroll || !place || canvas.tree.calls.get(layer.id)?.firstStep !== index) return false
+    const scroll = layer.depth === 0 || layer.fn ? getScrollRect(canvas, view, layer.fn?.ref) : null
+    if (!scroll || scroll.width > MAX_SOURCE * canvas.metrics.cardWidth * place.scale) return false
+    // The viewer looks around freely: the camera does not say what is seen.
+    if (!isFollowing) return true
+    const seen = getViewRect(getCameraAt(canvas, index - 1, stage, margins), stage, 0)
+    return isWithin(scroll, seen)
 }
 
 // The camera that shows the whole run.
@@ -426,6 +460,21 @@ export const getPeekAt = (canvas: Canvas, index: number, stage: Size, margins: M
     return found.peek ?? null
 }
 
+// The step that calls a function is about two things: the call and the scroll it runs. The camera
+// shows both, unless that makes the card too small to follow.
+const getCalledCamera = (canvas: Canvas, view: StepView, whole: Camera, found: Found, stage: Size, margins: Margins): Camera | null => {
+    const { calling } = view
+    const place = calling && canvas.places.get(calling.layerId)?.card
+    const size = calling && canvas.sizes.get(calling.layerId)
+    const scroll = calling && getScrollRect(canvas, view, calling.ref)
+    if (!place || !size || !scroll) return null
+    const card = { x: place.x, y: place.y, width: size.width * place.scale, height: size.height * place.scale }
+    const seen = getViewRect(whole, stage, 0)
+    if (isWithin(scroll, seen)) return null
+    const both = fitCamera(uniteRects([card, withRolls(scroll), ...(found.peek ? [found.peek.rect] : [])]), stage, margins, whole.zoom)
+    return both.zoom >= whole.zoom * CALLED_VIEW_SHARE ? both : null
+}
+
 // The camera that follows the run, at one step. It shows the call that is running then. On a
 // short screen that can come out too small to read. With `margins.minFont` the camera then shows
 // a part of it, with the code big enough to read: from the line before the one that runs, down
@@ -435,6 +484,8 @@ export const getCameraAt = (canvas: Canvas, index: number, stage: Size, margins:
     const found: Found = {}
     const whole = getWholeCameraAt(canvas, index, stage, margins, found)
     const view = canvas.views.at(index)
+    const called = view?.calling && getCalledCamera(canvas, view, whole, found, stage, margins)
+    if (called) return called
     const layer = view?.layers[view.layers.length - 1]
     const call = layer && canvas.tree.calls.get(layer.id)
     const place = call && canvas.places.get(call.id)?.card

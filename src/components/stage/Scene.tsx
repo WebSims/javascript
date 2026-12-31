@@ -2,9 +2,9 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Anchor, Layer, Shown, StepView, StepViews } from '@/core/stepViews'
 import { findLayer, getCallAt } from '@/core/runTree'
 import { CARD, Detour, Metrics, Place, Point, Range, Rect, Size, TREE, canDraw, findDetours, routeAnswer, routeCallLine, routeThrow, toRoundedPath } from '@/components/stage/geometry'
-import { Places } from '@/components/stage/canvas'
+import { MAX_SOURCE, Places } from '@/components/stage/canvas'
 import { Box, getAnchorBox, getBoxWithin, getFocusBox, getLastLineBox } from '@/components/stage/anchors'
-import { EASING, Film, StageMotion, StageMotionContext, TIMING, pressPlay } from '@/components/stage/motion'
+import { COPY, EASING, Film, StageMotion, StageMotionContext, TIMING, pressPlay } from '@/components/stage/motion'
 import { OVER_COLOR, getKeptColor, getLayerColor } from '@/components/stage/colors'
 import { Sight } from '@/components/stage/sight'
 import LayerCard, { FarCard } from '@/components/stage/LayerCard'
@@ -13,9 +13,8 @@ import Press, { Pressed } from '@/components/stage/Press'
 import ScrollShelf, { MainScroll } from '@/components/stage/ScrollShelf'
 import { Packet, Pulses, Route, Spot } from '@/components/stage/Flights'
 import { CallLine, CallLines, CallStems, PointedLinks } from '@/components/stage/Links'
-import { PAPERS, getAround, getMainScript, getScriptHeight, layoutScrolls, routeSpirit } from '@/components/stage/paper'
+import { PAPERS, getAround, getMainScript, getScriptHeight, layoutScrolls, routePress } from '@/components/stage/paper'
 import { usePointed, usePointedLinks } from '@/components/stage/usePointedLinks'
-import { getReadFunctions } from '@/components/stage/wires'
 
 type SceneProps = {
     // The step on the canvas.
@@ -47,6 +46,10 @@ type SceneProps = {
     maxScopeIndex: number
     // The whole run is in view: the lines of the calls that are over show too, as a map of the run.
     isOverview: boolean
+    // The card that opens in this step comes out of its scroll, which the camera shows, or the one
+    // that this step calls will. It is not so when the scroll is too far away: then the card
+    // comes out of its call, and no way leads to the scroll.
+    isCopyInSight: boolean
 }
 
 // What is read from the laid out cards: positions that depend on the text in them.
@@ -76,13 +79,10 @@ type Site = Point & {
 const NO_SITES = new Map<number, Site>()
 // how thick the line of a call is, on a card drawn at its full size
 const CALL_LINE_WIDTH = 5
-// how big a spirit that comes up at a call is, in the caller's pixels
-const SPIRIT_SIZE = 44
 // where the play button is on a spirit, in parts of its size (see Sigil.tsx)
-const PLAY = { x: 0.86, y: 0.81 }
-// The card of a call comes out of its scroll when the scroll is not drawn bigger than this many
-// times the card. Deeper in the run it comes out of the call.
-const MAX_SOURCE = 3
+const PLAY = { x: 0.86, y: 0.81, radius: 0.24 }
+// how much bigger than its scroll a copy gets as it rises from it
+const RISE = 1.12
 
 type LayerColor = ReturnType<typeof getLayerColor>
 
@@ -100,7 +100,9 @@ type DrawnCall = {
         caller: { layer: Layer, marks: Range[] } | null
         isOver: boolean
         was: { hadCaller: boolean, isOver: boolean } | null
-        isOpening: boolean
+        opening: 'scroll' | 'call' | null
+        calling: string | null
+        called: string | null
         // whether the call is on the stack in this step, or was at its start
         isActive: boolean
     } | null
@@ -167,7 +169,7 @@ const isOverAt = (id: number, at: StepView) => !findLayer(at, id) && !at.paused.
 // Everything that stands on the canvas: the calls made so far that the camera can see, the lines
 // between them, the objects, and the values that fly. The lines from links to objects show only
 // where the pointer is.
-const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, source, scrolls, scrollWidth, peek, maxScopeIndex, isOverview }) => {
+const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views, sight, places, sizes, shelf, source, scrolls, scrollWidth, peek, maxScopeIndex, isOverview, isCopyInSight }) => {
     const { tree } = views
     const sceneRef = useRef<HTMLDivElement>(null)
     const [measured, setMeasured] = useState<Measured | null>(null)
@@ -271,7 +273,9 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     isOver,
                     // only given when the card changes in this step: its tab comes up, or it steps back
                     was: start && ((caller && !hadCaller) || (isOver && !wasOver)) ? { hadCaller, isOver: wasOver } : null,
-                    isOpening: !!start && start.index < call.firstStep,
+                    opening: !start || start.index >= call.firstStep ? null : isCopyInSight ? 'scroll' : 'call',
+                    calling: view.calling?.layerId === id ? view.calling.mark : null,
+                    called: start?.calling?.layerId === id ? start.calling.mark : null,
                     isActive: active.has(id),
                 },
                 place,
@@ -279,7 +283,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 color,
             }]
         })
-    }, [shown, active, view, start, views, colors])
+    }, [shown, active, view, start, views, colors, isCopyInSight])
 
     // Every call that is drawn and has a line to its caller.
     const pairs = useMemo(() => {
@@ -467,6 +471,28 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             return scrolls && position >= 0 ? toRect(layoutScrolls(code, view.scrolls, scrollWidth, metrics.isNarrow)[position], scrolls) : null
         }
 
+        // Where a name or an object holds the spirit of a function: in the memory of the call itself
+        // first, then in an object, then in the memory of the calls around it.
+        const findSpirit = (mark: string, layerId: number, to: Spot): Spot | null => {
+            const zone = scene.querySelector<HTMLElement>('[data-zone]')
+            const own = cardOf(layerId)
+            const others = [...view.layers].reverse().map(layer => cardOf(layer.id)).filter(card => card !== own)
+            for (const holder of [own, zone, ...others]) {
+                const place = holder && (holder === zone ? shelf : placeOf(holder))
+                if (!holder || !place) continue
+                const item = [...holder.querySelectorAll<SVGElement>(holder === zone ? '[data-entry] [data-spirit]' : '[data-cell] [data-spirit]')].find(one => one.dataset.spirit === mark)
+                // the spirit stands in the middle of its token
+                const token = item?.closest<HTMLElement>('[data-link]')
+                if (!item || !token) continue
+                const around = getBoxWithin(token, holder)
+                const [width, height] = [item.clientWidth, item.clientHeight]
+                const spot = toSpot({ x: around.x + (around.width - width) / 2, y: around.y + (around.height - height) / 2, width, height }, place)
+                // One on a card that is drawn much bigger is too far away.
+                return spot.scale <= MAX_SOURCE * to.scale ? spot : null
+            }
+            return null
+        }
+
         // A script starts to run: a card with a copy of it comes out of its scroll. It is covered
         // by the paper of the scroll at first.
         if (film && start && fresh) {
@@ -481,8 +507,30 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                 const from = caller && places.get(caller.id)?.card
                 const site = callerCard && getFocusBox(callerCard)
                 const scroll = !caller || layer.fn ? findScroll(layer.fn?.ref) : null
-                const isNear = scroll && scroll.width <= MAX_SOURCE * card.offsetWidth * home.scale
-                const written = isNear ? scroll : site && from ? toRect(site, from) : null
+                const { sheet } = PAPERS[caller ? 'function' : 'main']
+                const paper = card.querySelector('[data-morph]')
+                // The scroll is in view: a copy of it rises, as wide as the scroll, and turns from
+                // paper into a card. Only then it leaves for its place, and the camera with it.
+                if (isCopyInSight && scroll) {
+                    const at = (grow: number) => {
+                        const scale = scroll.width / card.offsetWidth * grow
+                        return `translate(${scroll.x + (scroll.width - card.offsetWidth * scale) / 2}px, ${scroll.y + Math.max(0, scroll.height - card.offsetHeight * scale) / 2}px) scale(${scale})`
+                    }
+                    const duration = COPY.rise + COPY.move
+                    film.add(
+                        card,
+                        [
+                            { transform: at(1), easing: EASING.move },
+                            { transform: at(RISE), offset: COPY.rise / duration, easing: EASING.camera },
+                            { transform: `translate(${home.x}px, ${home.y}px) scale(${home.scale})` },
+                        ],
+                        { duration },
+                    )
+                    film.add(card, [{ opacity: 0 }, { opacity: 1 }], { duration: 140 })
+                    film.add(paper, [{ opacity: 1, backgroundColor: sheet }, { opacity: 0, backgroundColor: sheet }], { duration: COPY.rise, easing: 'ease-in-out' })
+                    return
+                }
+                const written = site && from ? toRect(site, from) : null
                 if (!written) return
                 film.add(
                     card,
@@ -492,49 +540,50 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     ],
                     { duration: TIMING.move, easing: EASING.flight },
                 )
-                const { sheet } = PAPERS[caller ? 'function' : 'main']
                 film.add(
-                    card.querySelector('[data-morph]'),
+                    paper,
                     [{ opacity: 1, backgroundColor: sheet }, { opacity: 0.9, backgroundColor: sheet, offset: 0.3 }, { opacity: 0, backgroundColor: sheet }],
                     { duration: TIMING.move, easing: 'ease-in' },
                 )
             })
         }
 
-        // A function is called: the play button of its spirit is pressed. That is the spirit in
-        // the caller's memory. Where the caller does not hold the function itself, one comes up
-        // at the call.
+        // A function is called: its spirit comes to the call, and its play button is pressed there.
         let pressed: Pressed | null = null
-        const callerCard = view.calling && cardOf(view.calling.layerId)
+        // One step later all that is left of it is on its way out.
+        const isLeaving = !view.calling
+        const calling = view.calling ?? start?.calling
+        const callerCard = calling && cardOf(calling.layerId)
         const callerPlace = callerCard && placeOf(callerCard)
-        if (view.calling && callerCard && callerPlace) {
-            const { ref, mark } = view.calling
-            const spirit = [...callerCard.querySelectorAll<SVGElement>('[data-cell] [data-spirit]')].find(item => item.dataset.spirit === mark) ?? null
-            // the spirit stands in the middle of its token
-            const token = spirit?.closest<HTMLElement>('[data-link]')
-            const around = token && getBoxWithin(token, callerCard)
-            const box = spirit && around && {
-                x: around.x + (around.width - spirit.clientWidth) / 2,
-                y: around.y + (around.height - spirit.clientHeight) / 2,
-                width: spirit.clientWidth,
-                height: spirit.clientHeight,
-            }
-            const call = getFocusBox(callerCard)
-            // beside the card, at the line of the call: there it is over no code
-            const held = box ?? (call && { x: -SPIRIT_SIZE * (metrics.isNarrow ? 0.4 : 1.15), y: call.y + (call.height - SPIRIT_SIZE) / 2, width: SPIRIT_SIZE, height: SPIRIT_SIZE })
+        const room = callerCard?.querySelector<HTMLElement>('[data-call-spirit]')
+        const spirit = room?.querySelector<SVGElement>('[data-spirit]')
+        if (calling && callerCard && callerPlace && room && spirit) {
+            const { ref, mark, layerId } = calling
+            // it takes its room at the end of the film, and has it until the start of the next one
+            if (!isLeaving) film?.seek(film.getLength())
+            const corner = getBoxWithin(room, callerCard)
+            film?.seek(0)
+            const [width, height] = [spirit.clientWidth, spirit.clientHeight]
+            const to = toSpot({ x: corner.x, y: corner.y + (corner.height - height) / 2, width, height }, callerPlace)
+            const size = sizes.get(layerId)
             const target = findScroll(ref)
-            const size = sizes.get(view.calling.layerId)
-            if (held) {
-                const rect = toRect(held, callerPlace)
-                pressed = {
-                    mark,
-                    x: rect.x + rect.width * PLAY.x,
-                    y: rect.y + rect.height * PLAY.y,
-                    scale: callerPlace.scale,
-                    ...(box ? null : { size: rect.width }),
-                    path: target && routeSpirit(rect, target, metrics.isNarrow, box && size ? getAround(callerPlace, size, metrics) : undefined).path,
-                }
-                if (fresh && film) pressPlay(film, spirit)
+            const card = size && { x: callerPlace.x, y: callerPlace.y, width: size.width * callerPlace.scale, height: size.height * callerPlace.scale }
+            // the light leaves the button at its lower end
+            const button = { x: to.x + (PLAY.x - 0.5) * to.width, y: to.y + (PLAY.y - 0.5 + PLAY.radius) * to.height }
+            pressed = {
+                mark,
+                to,
+                from: film && !isLeaving ? findSpirit(mark, layerId, to) : null,
+                isLeaving,
+                path: isCopyInSight && target && card ? routePress(button, to.y + metrics.line / 2 * callerPlace.scale, card, target, metrics.isNarrow, callerPlace.scale) : null,
+            }
+            if (fresh && film && !isLeaving) {
+                film.add(
+                    spirit,
+                    pressed.from ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'scale(0.3)' }, { opacity: 1, transform: 'none' }],
+                    pressed.from ? { at: TIMING.flight, duration: 60 } : { at: TIMING.flight - TIMING.pop, duration: TIMING.pop, easing: EASING.pop },
+                )
+                pressPlay(film, spirit)
             }
         }
 
@@ -548,7 +597,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             }
             return { film, routes, pressed, sites, views, metrics }
         })
-    }, [view, start, film, shown, active, drawn, pairs, tree, places, sizes, shelf, source, scrolls, scrollWidth, code, peek, views, metrics])
+    }, [view, start, film, shown, active, drawn, pairs, tree, places, sizes, shelf, source, scrolls, scrollWidth, code, peek, views, metrics, isCopyInSight])
 
     const { trace, pointers } = usePointedLinks({ sceneRef, view, film, code, crowd: views.getCrowd(), metrics, places, sizes, shelf, scrolls, scrollWidth, peek })
 
@@ -593,13 +642,13 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
             isLeaving,
             isAnswering,
             stem: top !== null && cards.has(parentId) ? { top, scale: callerPlace.scale } : null,
-            was: start && active.has(id) && (isNew || hadTab !== hasTab) ? { isNew, hadTab } : null,
+            was: start && active.has(id) && (isNew || hadTab !== hasTab) ? { isNew, hadTab, at: isNew && isCopyInSight ? COPY.rise + COPY.move : 0 } : null,
         }]
     })
 
     const allPointers = [pointers, keptPointers, cardPointers]
     const routes = film && measured?.film === film ? measured.routes : []
-    const pressed = view.calling && measured?.film === film ? measured.pressed : null
+    const pressed = measured?.film === film ? measured.pressed : null
 
     return (
         <StageMotionContext.Provider value={motion}>
@@ -614,7 +663,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                     <style>{`[data-kept="${pointedKept}"], [data-keeps="${pointedKept}"] { filter: drop-shadow(0 0 2px ${getKeptColor(Number(pointedKept))}) drop-shadow(0 0 6px ${getKeptColor(Number(pointedKept))}); }`}</style>
                 )}
                 {/* the spirit whose button is pressed comes to life */}
-                {view.calling && <style>{`[data-layer="${view.calling.layerId}"] [data-spirit="${view.calling.mark}"] { --life: 100%; --awake: 100%; }`}</style>}
+                {view.calling && <style>{`[data-call-spirit] { --life: 100%; --awake: 100%; }`}</style>}
                 {/* What stands on the canvas. A card that opens is over the rest of it, and under what flies. */}
                 <div className='isolate'>
                     {drawn.map(({ id, far, card, place, height, color }) => {
@@ -648,8 +697,8 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
                             code={code}
                             width={scrollWidth}
                             isNarrow={metrics.isNarrow}
-                            read={getReadFunctions(view)}
                             called={view.calling?.ref}
+                            calledBefore={start?.calling?.ref}
                             style={{ transform: `translate(${scrolls.x}px, ${scrolls.y}px) scale(${scrolls.scale})` }}
                         />
                     )}
@@ -666,7 +715,7 @@ const Scene: React.FC<SceneProps> = ({ view, before, film, code, metrics, views,
 
                 {trace && <PointedLinks trace={trace} />}
 
-                {pressed && <Press key={`${view.index}`} pressed={pressed} />}
+                {pressed && <Press key={`${view.index}`} pressed={pressed} fontSize={metrics.font} />}
                 {routes.map((route, position) => <Pulses key={`pulses-${position}`} route={route} />)}
                 {routes.map((route, position) => <Packet key={`packet-${position}`} route={route} fontSize={metrics.font} />)}
             </div>

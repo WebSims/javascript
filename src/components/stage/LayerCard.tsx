@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { Layer, Shown } from '@/core/stepViews'
 import { getKeptColor } from '@/components/stage/colors'
 import { CARD, MEMORY, Metrics, Place, Range, TREE, countLines, fitValue, getCodeHeight, getNarrowHeight, getNarrowRowsIn, shorten, toSummary } from '@/components/stage/geometry'
-import { TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
+import { COPY, TIMING, useFilmParts, useResultLanding } from '@/components/stage/motion'
 import { useCardTitle } from '@/components/stage/words'
 import { FAR_LOOK } from '@/components/stage/sight'
 import CodeRow from '@/components/stage/CodeRow'
@@ -34,8 +34,12 @@ type LayerCardProps = {
     isOver: boolean
     // How the card stood one step earlier, while the change from that step is on the screen.
     was: { hadCaller: boolean, isOver: boolean } | null
-    // The card opens in this step: it comes out of its caller, over the lines that are there.
-    isOpening: boolean
+    // The card opens in this step, over the lines that are there: a copy that comes out of its
+    // scroll, or out of its call when the scroll is too far away to see.
+    opening: 'scroll' | 'call' | null
+    // the mark of the function this card calls in this step, and in the step before
+    calling: string | null
+    called: string | null
 }
 
 const MAX_TITLE_LENGTH = 22
@@ -187,7 +191,7 @@ const LIT_SHADOW = `0 0 40px 4px rgba(251, 191, 36, 0.32), ${SHADOW}`
 // One call on the canvas: the main program that runs, or one call of a function. It is a plain
 // card, made out of a scroll when the scroll is run: a copy of its code, with its own memory.
 // A card whose call has finished looks the same at every later step, so it is drawn once.
-const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was, isOpening }) => {
+const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was, opening, calling, called }) => {
     const title = useCardTitle(layer.title, layer.depth)
     const callerTitle = useCardTitle(caller?.layer.title ?? '', caller?.layer.depth ?? 1)
     const callerName = shorten(callerTitle, MAX_TITLE_LENGTH)
@@ -241,7 +245,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
             film.add(
                 tabRef.current,
                 [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }],
-                { duration: TIMING.move, easing: 'ease-out' },
+                opening === 'scroll' ? { at: COPY.rise + COPY.move, duration: COPY.link, easing: 'ease-out' } : { duration: TIMING.move, easing: 'ease-out' },
             )
         }
         // A call that is over steps back a little.
@@ -274,7 +278,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
     return (
         <div
             data-layer={layer.id}
-            className={cn('absolute left-0 top-0 origin-top-left', isOpening && 'z-1')}
+            className={cn('absolute left-0 top-0 origin-top-left', opening && 'z-1')}
             style={{
                 width: metrics.cardWidth,
                 transform: `translate(${place.x}px, ${place.y}px) scale(${place.scale})`,
@@ -319,7 +323,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                             </span>
                         </header>
                         <div className='flex' style={{ padding: CARD.pad, gap: MEMORY.gap }}>
-                            <CodeSheet layer={layer} previous={previous} code={code} metrics={metrics} marks={marks} />
+                            <CodeSheet layer={layer} previous={previous} code={code} metrics={metrics} marks={marks} calling={calling} called={called} />
                             {!isNarrow && <div className='shrink-0' style={{ width: metrics.memoryWidth }} />}
                         </div>
                     </section>
@@ -340,6 +344,7 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                         layer={layer}
                         previous={previous}
                         isNarrow={isNarrow}
+                        isCalling={calling !== null || layer.status === 'waiting'}
                         width={isNarrow ? metrics.cardWidth - 2 * CARD.pad : metrics.memoryWidth}
                         rows={narrowRows}
                         style={memoryStyle}

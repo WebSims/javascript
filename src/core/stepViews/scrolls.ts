@@ -119,9 +119,9 @@ export const collectScrolls = (step: ExecStep, { marks, refs, members, gone, lin
 }
 
 // The functions the stage shows the mark of at a step (`linked`), and the ones among them the
-// step works with (`active`).
-export const findMarked = (layers: Layer[], flights: Flight[], kept: KeptMemory[], objects: HeapItem[]) => {
-    const active = new Set<number>()
+// step works with (`active`). `called` is the function the step calls.
+export const findMarked = (layers: Layer[], flights: Flight[], kept: KeptMemory[], objects: HeapItem[], called?: number) => {
+    const active = new Set<number>(called === undefined ? [] : [called])
     const linked = new Set<number>()
     const addTo = (marked: Set<number>, values: { ref?: number, mark?: string }[]) => {
         for (const value of values) if (value.mark && value.ref !== undefined) marked.add(value.ref)

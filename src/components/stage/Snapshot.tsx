@@ -65,6 +65,7 @@ const Snapshot: React.FC<SnapshotProps> = ({ index, width, height }) => {
                             peek={peek}
                             maxScopeIndex={canvas.maxScopeIndex}
                             isOverview={false}
+                            isCopyInSight={false}
                         />
                     </CrowdContext>
                 </div>

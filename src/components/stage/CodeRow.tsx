@@ -13,13 +13,15 @@ type CodeRowProps = {
     pieces: Piece[]
     // The colors of the mark. null for a row that marks nothing.
     mark: string | null
+    // what stands on the mark, before the code
+    lead?: React.ReactNode
     children: (piece: Piece) => React.ReactNode
 }
 
 // The pieces of one row of code, for a parent that lays them out in a row (`flex items-center
 // whitespace-pre`): everything then stands on the middle of the row, whatever its height. The
 // pieces in focus stand together on one mark, values included.
-const CodeRow: React.FC<CodeRowProps> = ({ pieces, mark, children }) => {
+const CodeRow: React.FC<CodeRowProps> = ({ pieces, mark, lead, children }) => {
     const first = pieces.findIndex(piece => piece.inFocus)
     const count = pieces.filter(piece => piece.inFocus).length
     const marked = pieces.slice(first, first + count)
@@ -29,7 +31,7 @@ const CodeRow: React.FC<CodeRowProps> = ({ pieces, mark, children }) => {
     return (
         <>
             {pieces.slice(0, first).map(children)}
-            <span className={cn(MARK, mark)}>{marked.map(children)}</span>
+            <span className={cn(MARK, mark)}>{lead}{marked.map(children)}</span>
             {pieces.slice(first + count).map(children)}
         </>
     )

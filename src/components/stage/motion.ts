@@ -29,10 +29,14 @@ export const TIMING = {
     jump: 300,
 }
 
-// The play button of a function's spirit is pressed, in milliseconds after the start of the step:
-// it comes forward and goes down, then a light runs to the scroll of the function, and that
-// scroll lights up.
-export const PRESS = { duration: 460, light: 300, lands: 720, glow: 200 }
+// A function is called, one thing after another, in milliseconds after the start of the step: its
+// spirit flies from memory to the call and lands there (TIMING.flight), its play button is
+// pressed, a light runs from the button to the scroll of the function, and that scroll lights up.
+export const PRESS = { at: 800, duration: 440, light: 1080, lands: 1500, glow: 220 }
+
+// A card comes out of a scroll: a copy of the scroll rises from it (`rise`), then it moves to its
+// place together with the camera (`move`), and then the line from the call reaches it (`link`).
+export const COPY = { rise: 620, move: 700, link: 360 }
 
 export const EASING = {
     move: 'cubic-bezier(0.22, 1, 0.36, 1)',
@@ -119,7 +123,7 @@ export const pressPlay = (film: Film, spirit: Element | null) => film.add(
         { transform: 'scale(1.45)', offset: 0.78 },
         { transform: 'scale(1)' },
     ],
-    { duration: PRESS.duration, easing: 'ease-out' },
+    { at: PRESS.at, duration: PRESS.duration, easing: 'ease-out' },
 )
 
 export type StageMotion = {

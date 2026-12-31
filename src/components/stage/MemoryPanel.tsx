@@ -15,6 +15,8 @@ type MemoryPanelProps = {
     // The same layer one step earlier, while the change from that step is on the screen.
     previous: Layer | null
     isNarrow: boolean
+    // The call is busy with a call of its own: no variable gets its value before that is over.
+    isCalling: boolean
     // how wide the panel is, in pixels
     width: number
     // how many rows of variables it has room for on a narrow screen
@@ -38,7 +40,7 @@ const toSlots = (memory: MemoryCell[]) => {
 // The memory of one call: its variables, right on the call's card. When the call is over and a
 // function can still use them, they were kept: they stay bright on the pale card, in the light of
 // that function's backpack.
-const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, width, rows = 1, style, ref }) => {
+const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, isCalling, width, rows = 1, style, ref }) => {
     const words = useStageWords()
     const headRef = useRef<HTMLHeadingElement>(null)
     const narrow = isNarrow ? layNarrowCells(layer.memory, width, rows) : null
@@ -122,6 +124,7 @@ const MemoryPanel: React.FC<MemoryPanelProps> = ({ layer, previous, isNarrow, wi
                                 isNew={!!previous && !old}
                                 burstAt={burst[burstPosition]}
                                 isNarrow={isNarrow}
+                                isCalling={isCalling}
                                 wasRoom={narrow ? narrow.wasRooms[first + position] : WAS_ROOM}
                             />
                         </React.Fragment>

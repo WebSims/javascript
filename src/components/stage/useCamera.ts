@@ -7,7 +7,7 @@ import { getNow, isMotionReduced } from '@/components/stage/motion'
 // The camera on its way: where it left, where it goes, and when, on the clock of the films.
 type Flight = { from: Camera, to: Camera, start: number, duration: number, frame: number }
 
-const ease = (amount: number) => amount < 0.5 ? 4 * amount ** 3 : 1 - (-2 * amount + 2) ** 3 / 2
+export const ease = (amount: number) => amount < 0.5 ? 4 * amount ** 3 : 1 - (-2 * amount + 2) ** 3 / 2
 
 type Options<Shown> = {
     // The newest size of the stage, and the origin the scene is drawn from. The camera sets the

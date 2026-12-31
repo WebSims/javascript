@@ -77,14 +77,14 @@ type ScrollProps = {
     from?: Rect
     // 'new': it opens in this step. 'gone': it is not there any more, and fades out.
     change?: 'new' | 'gone'
-    // the step reads a variable that is this function
-    isRead: boolean
     // the step presses the play button of a link to this function
     isCalled: boolean
+    // the step before did: the light goes
+    wasCalled: boolean
 }
 
 // One function as it was written: a paper with its sigil, its name and its code. No memory.
-const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRead, isCalled }) => {
+const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isCalled, wasCalled }) => {
     const glowRef = useRef<HTMLDivElement>(null)
     const rootRef = useRef<HTMLDivElement>(null)
     const paperRef = useRef<HTMLDivElement>(null)
@@ -107,7 +107,15 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRea
             film.add(rollRef.current, [{ transform: `translateY(${-shut}px)` }, { transform: 'translateY(0px)' }], timing)
         }
         // It lights up when the light from the play button gets here.
-        if (isCalled) film.add(glowRef.current, [{ opacity: 0 }, { opacity: 1 }], { at: PRESS.lands, duration: PRESS.glow, easing: 'ease-out' })
+        if (isCalled) film.add(glowRef.current, [{ opacity: 0 }, { opacity: 0.6 }], { at: PRESS.lands, duration: PRESS.glow, easing: 'ease-out' })
+        if (wasCalled && !isCalled) film.add(glowRef.current, [{ opacity: 0.6 }, { opacity: 0 }], { duration: TIMING.morph })
+        if (isCalled) {
+            film.add(
+                sheetRef.current?.querySelector('[data-sigil]'),
+                [{ transform: 'scale(1)' }, { transform: 'scale(1.5)', offset: 0.4 }, { transform: 'scale(1)' }],
+                { at: PRESS.lands, duration: TIMING.ring, easing: 'ease-in-out' },
+            )
+        }
         // Nothing links to the function any more: its scroll fades. At the next step it is gone.
         if (scroll.isLoose) {
             film.add(paperRef.current, [{ opacity: 1, filter: 'grayscale(0)' }, { opacity: LOOSE_OPACITY, filter: 'grayscale(1)' }], { at: TIMING.flight, duration: TIMING.morph, easing: 'ease-in' })
@@ -129,11 +137,11 @@ const Scroll: React.FC<ScrollProps> = ({ scroll, code, rect, from, change, isRea
             style={{ width: rect.width, height, transform: `translate(${rect.x}px, ${rect.y}px)` }}
         >
             <div ref={paperRef} className={cn('absolute inset-0', scroll.isLoose && 'grayscale')} style={{ opacity: isGone ? 0 : scroll.isLoose ? LOOSE_OPACITY : undefined }}>
-                {(isRead || isCalled) && (
+                {(isCalled || wasCalled) && (
                     <div
                         ref={glowRef}
                         aria-hidden='true'
-                        className={cn('absolute -inset-2 rounded-lg blur-lg', isRead && !isCalled && 'opacity-45')}
+                        className={cn('absolute -inset-2 rounded-lg blur-lg', isCalled ? 'opacity-60' : 'opacity-0')}
                         style={{ backgroundColor: getSigil(scroll.mark).color }}
                     />
                 )}
@@ -173,28 +181,28 @@ type ScrollShelfProps = {
     code: string
     width: number
     isNarrow: Metrics['isNarrow']
-    // the functions the step reads from memory, by their refs
-    read: Set<number>
     // the function the step calls
     called: number | undefined
+    // and the one the step before called, while the change from that step is on the screen
+    calledBefore: number | undefined
     style: React.CSSProperties
 }
 
 // The functions of the program stand on the canvas in one column of scrolls beside the main
 // program. A variable does not hold a scroll: it holds the spirit of its sigil.
-const ScrollShelf: React.FC<ScrollShelfProps> = ({ scrolls, previous, code, width, isNarrow, read, called, style }) => {
+const ScrollShelf: React.FC<ScrollShelfProps> = ({ scrolls, previous, code, width, isNarrow, called, calledBefore, style }) => {
     const words = useStageWords()
     const rects = layoutScrolls(code, scrolls, width, isNarrow)
     const rectsBefore = previous ? layoutScrolls(code, previous, width, isNarrow) : []
     const gone = (previous ?? []).flatMap((scroll, index) => scroll.isLoose && !scrolls.some(item => item.ref === scroll.ref) ? [{ scroll, rect: rectsBefore[index] }] : [])
     return (
         <section aria-label={words.scrolls} data-scrolls='' className='absolute left-0 top-0 origin-top-left' style={{ ...style, width }}>
-            {gone.map(({ scroll, rect }) => <Scroll key={`gone-${scroll.ref}`} scroll={scroll} code={code} rect={rect} change='gone' isRead={false} isCalled={false} />)}
+            {gone.map(({ scroll, rect }) => <Scroll key={`gone-${scroll.ref}`} scroll={scroll} code={code} rect={rect} change='gone' isCalled={false} wasCalled={false} />)}
             {scrolls.map((scroll, index) => {
                 const place = previous?.findIndex(item => item.ref === scroll.ref) ?? -1
                 // A scroll that was only counted before is not new: ones made later were drawn already.
                 const isNew = !!previous && place < 0 && !scroll.more && !previous.some(item => item.ref > scroll.ref)
-                return <Scroll key={scroll.ref} scroll={scroll} code={code} rect={rects[index]} from={rectsBefore[place]} change={isNew ? 'new' : undefined} isRead={read.has(scroll.ref)} isCalled={scroll.ref === called} />
+                return <Scroll key={scroll.ref} scroll={scroll} code={code} rect={rects[index]} from={rectsBefore[place]} change={isNew ? 'new' : undefined} isCalled={scroll.ref === called} wasCalled={scroll.ref === calledBefore} />
             })}
         </section>
     )

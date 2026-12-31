@@ -245,7 +245,7 @@ describe('step views of loops, jumps and errors', () => {
 
     it('names a method call as the code calls it, with its object', () => {
         const sentences = sentencesOf('const counter = { add(n) { return n + 1 } }\nlet r = counter.add(1)')
-        expect(sentences).toContain('Call counter.add(1). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('Call counter.add(1). Its play button is pressed, and that starts its scroll.')
         expect(sentences).toContain('The counter.add(1) card is finished. Its answer, 2, goes back to the main program.')
     })
 })
@@ -319,7 +319,7 @@ describe('step views of built-ins and classes', () => {
         const sentences = sentencesOf('class A { constructor(x) { this.x = x } }\nclass B extends A { constructor() { super(1) } }\nconst b = new B()\nfunction hi(greeting) { return greeting + this.x }\nlet r = hi.call(b, "x is ")')
         expect(sentences).toContain('super(1) runs the constructor of A on the same new object. new B() waits.')
         expect(sentences).toContain('A is a class in memory.')
-        expect(sentences).toContain('Call hi("x is "). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('Call hi("x is "). Its play button is pressed, and that starts its scroll.')
     })
 })
 
@@ -546,7 +546,7 @@ describe('step views of a tagged template', () => {
 
     it('opens a card for the tag, like for any call', () => {
         expect(viewsOf('function tag(texts) {\n  return texts[0]\n}\nconsole.log(tag`Hi`)').map(view => view.sentence)).toContain('Get ready to call tag with the pieces of the text.')
-        expect(sentences).toContain('Call tag(array, "Ana"). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('Call tag(array, "Ana"). Its play button is pressed, and that starts its scroll.')
         expect(sentences).toContain('tag(array, "Ana") gets its own memory: texts = ["Hi ", ""] and value = "Ana".')
         expect(sentences).toContain('Back in the main program: the call to tag is replaced by its answer, "Hi Ana".')
     })

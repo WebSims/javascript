@@ -78,6 +78,14 @@ describe('the scrolls', () => {
         expect(all[index + 1].calling).toBeNull()
     })
 
+    it('brings the scroll of a method when a step calls it, before its card opens', () => {
+        const { all } = run('class Dog { bark() { return "wuf" } }\nconst rex = new Dog()\nrex.bark()')
+        const index = all.findIndex(view => view.calling && view.scrolls.some(scroll => scroll.name === 'bark'))
+        expect(index).toBeGreaterThan(0)
+        expect(all[index].scrolls.map(scroll => scroll.ref)).toContain(all[index].calling?.ref)
+        expect(all[index + 1].layers[1].fn?.ref).toBe(all[index].calling?.ref)
+    })
+
     it('says on the card of a call which scroll it runs', () => {
         const { all, last } = run('function double(n) { return n * 2 }\ndouble(1)\ndouble(2)')
         const calls = all.flatMap(view => view.layers.slice(1))

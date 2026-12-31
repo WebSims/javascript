@@ -5,6 +5,7 @@ import { Layer } from '@/core/stepViews'
 import { CODE, Metrics, Piece, Range, getCodeHeight, countLines, getRestLine, pageLines, toLines, toPieces } from '@/components/stage/geometry'
 import { EASING, TIMING, getCodeLanding, useFilmParts, useStageMotion } from '@/components/stage/motion'
 import CodeRow from '@/components/stage/CodeRow'
+import Sigil from '@/components/stage/Sigil'
 import ValueTile from '@/components/stage/ValueTile'
 import CodeText from '@/components/code/CodeText'
 
@@ -16,6 +17,10 @@ type CodeSheetProps = {
     metrics: Metrics
     // Parts of the code that a value flies to or from in this step.
     marks: Range[]
+    // The mark of the function that the part in focus calls, at the step that presses its play
+    // button, and of the one that was called in the step before.
+    calling: string | null
+    called: string | null
 }
 
 const keyOf = (range: Range) => `${range[0]}:${range[1]}`
@@ -129,6 +134,26 @@ const ErrorMark: React.FC<{ isNew: boolean, isPast: boolean, isShort: boolean }>
     )
 }
 
+// The spirit of the function a call is about to run, on the mark, right before the call: a name
+// that holds a function is read like any other name, so the spirit comes here from memory (see
+// Scene.tsx). The code makes room for it just before it lands. `isLeaving` one step later: the
+// button has been pressed, and the code closes again.
+const CallSpirit: React.FC<{ mark: string, isLeaving: boolean }> = ({ mark, isLeaving }) => {
+    const roomRef = useRef<HTMLSpanElement>(null)
+    useFilmParts(film => {
+        const room = roomRef.current
+        if (!room) return
+        const open = `${room.scrollWidth}px`
+        if (isLeaving) film.add(room, [{ width: open, opacity: 1 }, { width: '0px', opacity: 0 }], { duration: TIMING.morph, easing: EASING.move })
+        else film.add(room, [{ width: '0px' }, { width: open }], { at: TIMING.flight - TIMING.morph, duration: TIMING.morph, easing: EASING.move })
+    })
+    return (
+        <span ref={roomRef} data-call-spirit={isLeaving ? 'leaving' : 'here'} className={cn('flex h-0 items-center', isLeaving ? 'w-0 opacity-0' : 'w-[2.2em]')}>
+            <span className='flex w-[2.2em] shrink-0'><Sigil mark={mark} isSpirit /></span>
+        </span>
+    )
+}
+
 // The mark on the part in focus. A call that gives its answer back marks nothing. A call that
 // has paused marks the yield it will go on from.
 const getMark = (layer: Layer) => {
@@ -139,7 +164,7 @@ const getMark = (layer: Layer) => {
 
 // The code of one layer. Parts that have a value are replaced by that value, in place,
 // so the line reads like an equation being solved.
-const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, marks }) => {
+const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, marks, calling, called }) => {
     const bandRef = useRef<HTMLDivElement>(null)
     const linesRef = useRef<HTMLDivElement>(null)
     const motion = useStageMotion()
@@ -166,6 +191,8 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
     const isWaiting = layer.status === 'waiting'
     const isPaused = layer.status === 'paused'
     const band = getBand(code, layer, marks, metrics)
+    const spirit = calling ?? called
+    const firstInFocus = lines.find(line => line.pieces.some(piece => piece.inFocus))
 
     // The band glides from the lines it marked one step ago.
     useFilmParts(film => {
@@ -227,7 +254,11 @@ const CodeSheet: React.FC<CodeSheetProps> = ({ layer, previous, code, metrics, m
                             {line.number}
                         </span>
                         <span className='flex items-center whitespace-pre'>
-                            <CodeRow pieces={line.pieces} mark={getMark(layer)}>
+                            <CodeRow
+                                pieces={line.pieces}
+                                mark={getMark(layer)}
+                                lead={spirit && line === firstInFocus && <CallSpirit key='spirit' mark={spirit} isLeaving={!calling} />}
+                            >
                                 {piece => {
                                     const key = keyOf(piece.range)
                                     if (!piece.value) {

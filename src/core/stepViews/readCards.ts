@@ -478,7 +478,7 @@ export const readCall: Reader = (tools, moment) => {
             : compare ? describeCompareCall(compare, title, waits, moment.before?.type !== 'pop_scope') : ''
         note.sentence = forItem || (calledBy
             ? say(`${calledBy} calls ${title}. ${waits}`, `${calledBy} calls the callback ${title}. ${waits}`)
-            : say(`Call ${title}. ${waiter} pauses here and waits for the answer.`, `Call ${title}. ${waiter} pauses here until the call returns.`))
+            : say(fnObject?.type === 'function' && !fnObject.native && !fnObject.bound ? `Call ${title}. Its play button is pressed, and that starts its scroll.` : `Call ${title}. ${waiter} pauses here and waits for the answer.`, `Call ${title}. ${waiter} pauses here until the call returns.`))
     }
 }
 

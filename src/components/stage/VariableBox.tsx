@@ -22,12 +22,14 @@ type VariableBoxProps = {
     // undefined when it is not part of one.
     burstAt: number | undefined
     isNarrow: boolean
+    // its call waits for another call: no value is on its way to a box yet
+    isCalling: boolean
     // the room beside its box for the value it held before, in pixels
     wasRoom: number
 }
 
 // One variable, as a box (see Box.tsx). A const has a steel one, locked over its value for good.
-const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew, burstAt, isNarrow, wasRoom }) => {
+const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew, burstAt, isNarrow, isCalling, wasRoom }) => {
     const boxRef = useRef<HTMLLIElement>(null)
     const labelRef = useRef<HTMLSpanElement>(null)
     const valueRef = useRef<HTMLSpanElement>(null)
@@ -113,7 +115,7 @@ const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew,
                 look={look}
                 isSmall={isNarrow}
                 lid={lid}
-                isWaiting={cell.isTarget && !cell.read && !cell.changed && !shown}
+                isWaiting={cell.isTarget && !isCalling && !cell.read && !cell.changed && !shown}
                 label={<BoxLabel ref={labelRef} isSmall={isNarrow} length={fit.name.length} look={getLabelLook(cell)}>{fit.name}</BoxLabel>}
             >
                 <span data-memory={cell.name} data-scope={cell.scope} className='relative block'>

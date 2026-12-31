@@ -15,7 +15,7 @@ describe('the card of a method call', () => {
     it('is named as the code calls it, with the object before the dot', () => {
         expect(titlesOf(JARS)).toEqual(['Main program', 'jar.add(3)', 'box.add(3)'])
         const sentences = sentencesOf(JARS)
-        expect(sentences).toContain('Call box.add(3). The main program pauses here and waits for the answer.')
+        expect(sentences).toContain('Call box.add(3). Its play button is pressed, and that starts its scroll.')
         expect(sentences).toContain('this is box here: the object that add was called on.')
     })
 
@@ -48,7 +48,7 @@ describe('a method that calls the one it replaces', () => {
     it('gives each of the two cards its own name', () => {
         expect(titlesOf(PETS)).toEqual(['Main program', 'new Dog("Rex")', 'rex.play()', 'super.play()'])
         const sentences = sentencesOf(PETS)
-        expect(sentences).toContain('Call super.play(). rex.play() pauses here and waits for the answer.')
+        expect(sentences).toContain('Call super.play(). Its play button is pressed, and that starts its scroll.')
         expect(sentences).toContain('The super.play() card is finished. Its answer, "Rex plays", goes back to rex.play().')
     })
 

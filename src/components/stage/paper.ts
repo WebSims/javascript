@@ -1,5 +1,5 @@
 import { ScrollItem } from '@/core/stepViews'
-import { CARD, Dot, MEMORY, Metrics, Place, Rect, Size, Wire, clamp, countLines, roundTo, toRoundedPath } from '@/components/stage/geometry'
+import { CARD, Dot, MEMORY, Metrics, Place, Point, Rect, Size, Wire, clamp, countLines, roundTo, toRoundedPath } from '@/components/stage/geometry'
 
 // The papers of the stage. A scroll is a script as it was written: only its code. It never runs
 // and never changes; what runs is a copy of it, on a card with its own memory (LayerCard.tsx).
@@ -175,6 +175,16 @@ export const routeSpirit = (link: Rect, scroll: Rect, isNarrow: boolean, around?
     const start: Dot[] = isNarrow ? [[middle.x, link.y + link.height]] : [[link.x, middle.y], [lane, middle.y]]
     const down = start[start.length - 1][0]
     return { end, path: toRoundedPath([...start, [down, bottom], [side, bottom], [side, end.y], [end.x, end.y]], 14) }
+}
+
+// The way from the play button of a call to the scroll it runs: down to `low`, the gap under the
+// line of the call, out of the card at its left side, and up or down beside the scrolls to the
+// title of the scroll. No code is in the way there.
+export const routePress = (button: Point, low: number, card: Rect, scroll: Rect, isNarrow: boolean, scale: number): string => {
+    const title = scroll.y + Math.min((ROLL.height + SCROLL.title) / 2, scroll.height / 2)
+    const end = isNarrow ? scroll.x : scroll.x + scroll.width
+    const side = isNarrow ? Math.min(card.x, scroll.x) - AROUND : end + AROUND * 2
+    return toRoundedPath([[button.x, button.y], [button.x, low], [side, low], [side, title], [end, title]], 12 * scale)
 }
 
 // The way round a card for a line from its memory: in the gap between the code and memory, or

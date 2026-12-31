@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildStepViews } from '@/core/stepViews'
 import { runEngine } from '@/core/tests/run'
-import { LEAD, getBurstTimes } from '@/components/stage/motion'
+import { LEAD, PRESS, getBurstTimes } from '@/components/stage/motion'
 import { SOUNDS, SoundName, getCues, planSounds } from '@/components/stage/sound'
 import { getSoundLength, renderSound, reverseSound } from '@/components/stage/synth'
 
@@ -36,6 +36,14 @@ describe('the sounds of a step', () => {
         expect(times).toHaveLength(30)
         expect(times[29]).toBeCloseTo(440)
         expect(getBurstTimes(0)).toEqual([])
+    })
+
+    it('lets a call be heard as one chain: the spirit comes, its button is pressed, the light leaves', () => {
+        const index = views.findIndex(view => view.calling)
+        const cues = getCues(views[index], views[index - 1], { flight: 0, isLastStep: false })
+        expect(cues.map(cue => cue.name)).toEqual(['laser', 'land', 'solve', 'send'])
+        expect(cues.map(cue => cue.at)).toEqual(cues.map(cue => cue.at).sort((a, b) => a - b))
+        expect(cues[3].at).toBe(PRESS.light)
     })
 
     it('plays two notes up when a call opens its card', () => {
