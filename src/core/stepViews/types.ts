@@ -79,7 +79,8 @@ export type Layer = {
     title: string
     // The function a call runs: this card is a running copy of its scroll.
     fn?: { ref: number, mark: string }
-    // Set on the main program before it starts to run: until then it is only its scroll.
+    // Set on the main program before it starts to run: until then there is only its scroll, and
+    // no card that runs a copy of it.
     isScroll?: true
     codeRange: [number, number]
     subs: Sub[]
@@ -90,9 +91,6 @@ export type Layer = {
     line: string
     lineRange: [number, number] | null
     memory: MemoryCell[]
-    // Set once the scope of the call is there, so it has a memory, with or without variables in
-    // it. The main program has a card one step before it has a memory.
-    hasScope?: true
     // The code the computer passes over for now: the side of an if, or of a `? :`, that its test
     // did not pick. It stays until that if is finished.
     skipped?: [number, number][]
@@ -254,6 +252,9 @@ export type StepView = {
     objects: HeapItem[]
     // the functions the program has made and can still use
     scrolls: ScrollItem[]
+    // The function this step calls, and the call that calls it (`layerId`): the play button of
+    // a link to it is pressed. Its own card opens at the next step.
+    calling: { ref: number, mark: string, layerId: number } | null
     output: string[]
     // the memory that lives on of calls that are over, by the id of the call
     kept: Map<number, KeptMemory>

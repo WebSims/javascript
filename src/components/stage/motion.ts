@@ -29,6 +29,11 @@ export const TIMING = {
     jump: 300,
 }
 
+// The play button of a function's spirit is pressed, in milliseconds after the start of the step:
+// it comes forward and goes down, then a light runs to the scroll of the function, and that
+// scroll lights up.
+export const PRESS = { duration: 460, light: 300, lands: 720, glow: 200 }
+
 export const EASING = {
     move: 'cubic-bezier(0.22, 1, 0.36, 1)',
     flight: 'cubic-bezier(0.45, 0, 0.25, 1)',
@@ -103,6 +108,19 @@ export const createFilm = (isAtEnd = false): Film => {
         },
     }
 }
+
+// The play button of a spirit comes forward, goes down, and lets go.
+export const pressPlay = (film: Film, spirit: Element | null) => film.add(
+    spirit?.querySelector('[data-play]'),
+    [
+        { transform: 'scale(1)' },
+        { transform: 'scale(1.7)', offset: 0.35, easing: 'ease-in' },
+        { transform: 'scale(1.1)', offset: 0.6, easing: 'ease-out' },
+        { transform: 'scale(1.45)', offset: 0.78 },
+        { transform: 'scale(1)' },
+    ],
+    { duration: PRESS.duration, easing: 'ease-out' },
+)
 
 export type StageMotion = {
     // The film of the change of step that is on the screen now. null when the canvas stands still.

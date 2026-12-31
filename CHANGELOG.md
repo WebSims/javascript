@@ -14,13 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.203.0 (2026-12-31)
+## 2.204.0 (2026-12-31)
 
-Variables and properties stand in low paper trays, as wide as the sheet of paper in them. The value is printed on the sheet and lies flat.
+A scroll is now only the code, and it stays as it was written; what runs is a copy of it on its own card, with its own memory. A name that holds a function shows that function's spirit with a play button, and every call presses it.
 
 ### New
 
-- **stage:** draw boxes as low paper trays with the value printed on a sheet (a4fcceff)
+- **stage:** keep the scroll as code only and run a copy on its own card (50c7fa93)
 
 ## 2.201.3 (2026-12-26)
 

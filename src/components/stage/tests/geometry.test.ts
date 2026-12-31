@@ -89,8 +89,6 @@ describe('the size of the code and the cards', () => {
         expect(getMemoryDrop(true, 3) - getMemoryDrop(true)).toBe(MEMORY.narrowRow)
         expect(getNarrowRowsIn(getCardHeight(6, 2, narrow), 6, narrow)).toBe(1)
         expect(getNarrowRowsIn(getCardHeight(6, 5, narrow), 6, narrow)).toBe(2)
-        // a card with no room for memory at all
-        expect(getNarrowRowsIn(getCardHeight(6, 0, narrow, false), 6, narrow)).toBe(1)
     })
 
     it('makes a card as tall as its code, or as its memory when that needs more room', () => {
@@ -493,10 +491,10 @@ describe('the ways values travel', () => {
         expect(short.turn).toBe(220)
     })
 
-    it('brings the line of a call straight down over the rod of its caller, in one piece', () => {
+    it('brings the line of a call straight down over the lower edge of its caller, in one piece', () => {
         const to = { x: 300, y: 280 }
         const plain = routeCallLine({ x: 100, y: 50 }, to, 30, true, 5)
-        const line = routeCallLine({ x: 100, y: 50, rod: 16 }, to, 30, true, 5)
+        const line = routeCallLine({ x: 100, y: 50, foot: 16 }, to, 30, true, 5)
         expect(line.path).toBe(plain.path.replace('M 100 50', 'M 100 34 L 100 50'))
         expect(line.path.match(/M/g)).toHaveLength(1)
         expect(line.turn).toBe(plain.turn)

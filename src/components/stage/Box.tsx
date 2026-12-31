@@ -11,7 +11,7 @@ import { CUT_DEPTH, FRONT, OPEN, PAPER, PAPER_LIES, PAPER_MIDDLE, PATHS, SMALL, 
 // The box that holds a value: a variable, a property of an object or an item of an array. It is
 // a low paper tray, seen from the front and above (see tray.ts), with its name on a paper label
 // on the front wall. A plain value is printed on a sheet of paper that lies in it. A link to an
-// object is the ghost of that object, and a function is the seal of its scroll. The box is the
+// object is the ghost of that object, and a function is the spirit of its scroll. The box is the
 // same whatever it holds. Only a box that is closed for good is another one: steel, with a glass
 // lid that slides shut over the value.
 
@@ -88,7 +88,12 @@ export const BoxContent: React.FC<BoxContentProps> = ({ value, text, isNow, isSm
                 isNow={isNow}
                 data-holds='reference'
                 className='block leading-none'
-                style={{ fontSize: (isGhost(value) ? 25 : 23) * scale, filter: 'drop-shadow(0 3px 2px rgba(40, 20, 0, 0.45))' }}
+                style={{
+                    fontSize: (isGhost(value) ? 25 : 20) * scale,
+                    // the play button of a spirit stays above the front wall
+                    top: isGhost(value) ? undefined : -3 * scale,
+                    filter: 'drop-shadow(0 3px 2px rgba(40, 20, 0, 0.45))',
+                }}
             >
                 <TokenText value={value} text={text} />
             </Token>

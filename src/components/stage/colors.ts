@@ -1,6 +1,5 @@
 import { getStepColorByDepth } from '@/components/simulator/player/steps'
 import { FlightKind, ValueType } from '@/core/stepViews'
-import { placeOfMark } from '@/core/stepViews/scrolls'
 
 // Same depth colors as the step slider, so a layer and its part of the timeline match.
 export const getLayerColor = (scopeIndex: number, maxScopeIndex: number) =>
@@ -14,8 +13,8 @@ export const OVER_COLOR: ReturnType<typeof getLayerColor> = { ...getLayerColor(1
 //   pill: round ends             box: square corners        hexagon: pointed ends
 //   tab: a cap with ƒ in front   dashed: an empty outline   link: a plain frame, for an object that is not on the stage
 //   ghost: the ghost of the object it leads to
-//   seal: the wax seal of a function of the program, which points to its scroll
-export type TokenShape = 'pill' | 'box' | 'hexagon' | 'tab' | 'dashed' | 'link' | 'ghost' | 'seal'
+//   spirit: the spirit of a function of the program, which plays its scroll
+export type TokenShape = 'pill' | 'box' | 'hexagon' | 'tab' | 'dashed' | 'link' | 'ghost' | 'spirit'
 
 export type TypeLook = {
     shape: TokenShape
@@ -43,12 +42,6 @@ export const TYPE_LOOKS: Record<ValueType, TypeLook> = {
     array: { shape: 'link', fill: 'bg-white', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-800', word: 'link to an array', sample: 'array' },
     promise: { shape: 'link', fill: 'bg-white', border: 'border-slate-400', edge: 'bg-slate-400', ink: 'text-slate-800', word: 'link to a promise', sample: 'promise' },
 }
-
-const WAX_COLORS = ['#9f1239', '#1e40af', '#0f766e', '#7e22ce', '#9a3412']
-
-// The color of the wax a function's symbol is pressed in. The symbol says which function it is;
-// the color helps to find the same one again.
-export const getSealColor = (mark: string) => WAX_COLORS[placeOfMark(mark) % WAX_COLORS.length]
 
 const KEPT_COLORS = ['#0891b2', '#c026d3', '#ea580c', '#2563eb', '#65a30d']
 

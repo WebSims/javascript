@@ -131,5 +131,5 @@ export const getPrintFont = (text: string) =>
     Math.min(MAX_FONT, Math.floor((PAPER.width - 2 * PAPER_PAD) / (Math.max(1, text.length) * CHAR_RATIO)))
 
 // A plain value is printed on a sheet of paper. A link to an object is the object's ghost, and a
-// function of the program its seal: they stand in the tray themselves.
+// function of the program its spirit: they stand in the tray themselves.
 export const isPrinted = (value: Shown) => value.mark === undefined && !isGhost(value)

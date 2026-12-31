@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createStepViews, parseCode, runProgram } from '@/core'
 import { getCameraAt, layoutCanvas } from '@/components/stage/canvas'
-import { ROLL, SCROLL, getPaperReach, cutScrollLines, getScrollLines, layoutScrolls } from '@/components/stage/paper'
+import { ROLL, SCROLL, cutScrollLines, getAround, getMainScript, getScrollLines, layoutScrolls, routeSpirit } from '@/components/stage/paper'
 
 const PROGRAM = `const kit = {
     twice(n) {
@@ -30,9 +30,11 @@ describe('the code on a scroll', () => {
 
     it('cuts long code and counts the lines it leaves out', () => {
         const code = Array.from({ length: 30 }, (_, index) => `line${index}`).join('\n')
-        const cut = cutScrollLines(getScrollLines(code, [0, code.length]))
+        const cut = cutScrollLines(code, { range: [0, code.length] })
         expect(cut.lines).toHaveLength(SCROLL.maxLines - 1)
         expect(cut.lines.length + cut.more).toBe(30)
+        // the main program has more room
+        expect(cutScrollLines(code, getMainScript(code)).lines).toHaveLength(SCROLL.main.maxLines - 1)
     })
 })
 
@@ -42,10 +44,10 @@ describe('where the scrolls stand', () => {
         const room = canvas.scrollsRect
         const main = canvas.places.get(0)?.card
         if (!room || !main) throw new Error('nothing laid out')
-        // the main program is a paper too, a little bigger than its card
-        const paper = getPaperReach('main', false)
-        expect(room.x + room.width).toBeLessThan(main.x - paper.side - ROLL.side)
-        expect(room.y).toBe(main.y - paper.end)
+        expect(room.x + room.width).toBeLessThan(main.x - ROLL.side)
+        // the scroll of the main program is the first of them, beside its card
+        expect(canvas.sourceRect.y).toBe(main.y)
+        expect(room.y).toBe(canvas.sourceRect.y + canvas.sourceRect.height + SCROLL.between)
         for (const [id, place] of canvas.places) if (id !== 0) expect(place.box.y).toBeGreaterThan(room.y + room.height)
         // no step needs more room than was made
         for (let index = 0; index < views.length; index++) {
@@ -57,7 +59,8 @@ describe('where the scrolls stand', () => {
     it('is over the main program on a phone, and a new one never moves the others', () => {
         const { views, canvas } = lay(PROGRAM, true)
         const room = canvas.scrollsRect
-        expect((room?.y ?? 0) + (room?.height ?? 0)).toBeLessThan(canvas.places.get(0)?.card.y ?? 0)
+        expect((room?.y ?? 0) + (room?.height ?? 0)).toBeLessThan(canvas.sourceRect.y)
+        expect(canvas.sourceRect.y + canvas.sourceRect.height).toBeLessThan(canvas.places.get(0)?.card.y ?? 0)
         const scrolls = views.scrollLoads[views.scrollLoads.length - 1]
         const all = layoutScrolls(PROGRAM, scrolls, 200, true)
         expect(all.slice(0, 1)).toEqual(layoutScrolls(PROGRAM, scrolls.slice(0, 1), 200, true))
@@ -68,5 +71,21 @@ describe('where the scrolls stand', () => {
         const stage = { width: 1440, height: 740 }
         const camera = getCameraAt(canvas, views.length - 1, stage, { x: 28, top: 56, bottom: 24 })
         expect(camera.x - stage.width / 2 / camera.zoom).toBeLessThan(canvas.scrollsRect?.x ?? 0)
+    })
+})
+
+describe('the line from a spirit to its scroll', () => {
+    it('goes round the card, over none of its code', () => {
+        const { canvas } = lay(PROGRAM)
+        const place = canvas.places.get(0)?.card
+        const size = canvas.sizes.get(0)
+        if (!place || !size) throw new Error('nothing laid out')
+        const around = getAround(place, size, canvas.metrics)
+        const spirit = { x: around.lane + 60, y: place.y + 100, width: 30, height: 30 }
+        const { path, end } = routeSpirit(spirit, canvas.sourceRect, false, around)
+        const dots = [...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)])
+        const code = { left: place.x, right: around.lane - 1, top: place.y, bottom: place.y + size.height }
+        expect(dots.some(([x, y]) => x > code.left && x < code.right && y > code.top && y < code.bottom)).toBe(false)
+        expect(end.x).toBe(canvas.sourceRect.x + canvas.sourceRect.width)
     })
 })
