@@ -6,10 +6,8 @@ import { MAX_PRINT, SMALL, WIDTH } from '@/components/stage/tray'
 // What fits on the box of a variable: its name on the front, and its value inside. Every box is
 // as wide as any other, so what does not fit is cut. The stage needs to know before it draws.
 
-// A name is cut after this many letters on a tab, where room is short.
-export const MAX_NAME_LENGTH = 9
-// the longest name on a box, and on the smaller box of a property and of a narrow screen
-const LABEL_LENGTH = 14
+// the longest name on a box and on a tab, and on the smaller box of a property and of a narrow screen
+export const LABEL_LENGTH = 14
 export const SMALL_LABEL_LENGTH = 12
 // A name with more letters than this is written smaller.
 export const LARGE_LABEL_LENGTH = 11

@@ -14,15 +14,13 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
-## 2.206.0 (2026-12-31)
+## 2.205.2 (2026-12-31)
 
-Code mode is one panel: you type right inside the boxes that show the parts of the code, and they slide smoothly to their places.
+The line of a waiting card shows its call in full. A variable stands next to it whole, or not at all.
 
-### New
+### Fixes
 
-- **editor:** draw the parts of the code on the text you type (7a27a6b7)
-- **simulator:** fade between the code and the run view (a4b9d888)
-- **editor:** slide the boxes to their place and soften the blur (dffad5a2)
+- **stage:** keep the waiting line and its variables whole on the strip (65f132b3)
 
 ## 2.205.1 (2026-12-31)
 
