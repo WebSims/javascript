@@ -76,9 +76,10 @@ const DesktopMenu: React.FC = () => {
     }
 
     return (
-        <NavigationMenu delayDuration={100} className='z-50'>
-            <NavigationMenuList>
-                <NavigationMenuItem>
+        // Every box down to the name of the example may shrink: a long name is cut before the middle of the header.
+        <NavigationMenu delayDuration={100} className='z-50 min-w-0 [&>div:first-child]:min-w-0'>
+            <NavigationMenuList className='min-w-0'>
+                <NavigationMenuItem className='shrink-0'>
                     <NavigationMenuLink asChild className={cn(navigationMenuTriggerStyle(), isPlaying && "text-blue-600 focus:text-blue-600")}>
                         <Link to="/" aria-current={isPlaying ? 'page' : undefined} className="flex-row items-center gap-1.5">
                             <SquarePenIcon className="w-4 h-4" aria-hidden="true" />
@@ -86,17 +87,22 @@ const DesktopMenu: React.FC = () => {
                         </Link>
                     </NavigationMenuLink>
                 </NavigationMenuItem>
-                <NavigationMenuItem>
+                <NavigationMenuItem className='min-w-0'>
                     <NavigationMenuTrigger
                         onPointerDown={(event) => { pointerRef.current = event.pointerType }}
                         onClick={handleTriggerClick}
                         className={cn(
-                            navigationMenuTriggerStyle(),
+                            'max-w-full [&>svg]:shrink-0',
                             currentExample ? "text-blue-600 focus:text-blue-600" : ""
                         )}
                     >
                         {/* An open example is named here: nothing else on the page says which one runs. */}
-                        {currentExample ? <span className='max-w-64 truncate'>Example: {currentExample.title}</span> : 'Examples'}
+                        {currentExample ? (
+                            <span className='max-w-64 truncate'>
+                                <span className='max-xl:sr-only'>Example: </span>
+                                {currentExample.title}
+                            </span>
+                        ) : 'Examples'}
                     </NavigationMenuTrigger>
                     <NavigationMenuContent>
                         {/* A column for each group where the window has the width: all of the menu then shows on most laptops without a scroll. */}

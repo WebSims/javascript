@@ -35,7 +35,8 @@ const Header: React.FC<HeaderProps> = ({ actions, isRunCalling = false }) => {
     }
 
     return (
-        <header className='h-14 bg-background flex justify-between items-center gap-2 px-3 border-b border-slate-200'>
+        // On a wide screen the two sides are equally wide, so the level sits in the very middle.
+        <header className='h-14 bg-background flex justify-between items-center gap-2 px-3 border-b border-slate-200 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'>
             <div className='lg:hidden'>
                 <Button
                     variant='ghost'
@@ -49,11 +50,11 @@ const Header: React.FC<HeaderProps> = ({ actions, isRunCalling = false }) => {
                 </Button>
             </div>
 
-            <div className='flex w-full items-center gap-6'>
+            <div className='flex w-full min-w-0 items-center gap-3 xl:gap-6'>
                 <Link
                     to="/"
                     aria-label="WebSims.org/js, go to the playground"
-                    className='flex flex-col items-start rounded-md font-bold transition-colors hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 lg:text-lg'
+                    className='flex shrink-0 flex-col items-start rounded-md font-bold transition-colors hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 lg:text-lg'
                 >
                     <span>WebSims.org/js</span>
                     <span
@@ -66,9 +67,10 @@ const Header: React.FC<HeaderProps> = ({ actions, isRunCalling = false }) => {
                 {isDesktop && <DesktopMenu />}
             </div>
 
-            <div className='flex items-center gap-2'>
-                {/* On a phone the level is in the menu: the header has no room. */}
-                {isDesktop && <LevelSwitch />}
+            {/* On a phone the level is in the menu: the header has no room. */}
+            {isDesktop && <LevelSwitch />}
+
+            <div className='flex items-center justify-end gap-2'>
                 {actions ?? <div className="flex items-center space-x-2">
                     <Button
                         variant='default'
