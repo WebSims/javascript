@@ -4,7 +4,7 @@ import type { Call, RunTree } from '@/core/runTree'
 import { findKeptScopes } from '@/core/reach'
 import { listHeapChanges } from '@/core/heapChanges'
 import type { Crowd, KeptMemory, Layer, MemoryCell, ScrollItem, ShelfLoad, Shown, StepView, StepViews, ValueChange, ValueType } from '@/core/stepViews/types'
-import { MAX_ITEMS, Memory, formatEntry, formatValue, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
+import { MAX_ITEMS, Memory, formatEntry, getValueType, isEmptyScope, isTdz, listEntries, listRowKeys, showValue } from '@/core/stepViews/values'
 import { ChoiceNode, Deciders, HEADED, LoopPlace, Member, RangedNode, findBlockWords, findDeciders, findJumps, findTargets, findHeads, findMembers, findTests, getRootRange, isInside, makeDeciders, outermostSubs, rangeKey, renderWithSubs, squash } from '@/core/stepViews/code'
 import { CUT_GAPS, MAX_SHELF_ROWS, OBJECT_HEAD, collectObjects, getCutRows, countRows, findNeededObjects, findNeededRows, findVariable, getChangedCells, getReadScope, groupScopesByLayer, showWas, toCell, topOfMemval } from '@/core/stepViews/memory'
 import { FrameState, Kept, Reader, Reading, StepMoment, StepNote, Tools, copyReading, nameOf } from '@/core/stepViews/reading'
@@ -301,7 +301,6 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             line: frame.root ? renderWithSubs(code, getRootRange(code, frame.root), frame.subs.values()) : '',
             lineRange: frame.root ? getRootRange(code, frame.root) : null,
             memory,
-            ...(groups[depth] ? { hasScope: true as const } : null),
             status: frame.status,
             waitingFor: frame.waitingFor,
             result: frame.resultShown,
@@ -450,9 +449,12 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             scroll.isCut = true
             cut = taken
         }
+        const called = step.type === 'function_call' ? reading.pendingCall?.fn : undefined
+        const mark = called === undefined ? undefined : marks.get(called)
         return {
             index: step.index,
             sentence: note.sentence + describeLetGo(step, cut),
+            calling: called !== undefined && mark ? { ref: called, mark, layerId: layers[layers.length - 1].id } : null,
             layers,
             leaving: note.leaving,
             flights: note.flights,
@@ -491,7 +493,6 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
     const keptCells = new Map<number, number>()
     const keys: { index: number, reading: Reading }[] = []
     let maxScopeIndex = 0
-    let widestCell = 0
     let usesQueues = false
 
     // The variables a scope holds, counted once: a snapshot shares a scope until it changes.
@@ -502,19 +503,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
             const names = Object.keys(scope.variables)
             count = names.length
             cellCounts.set(scope, count)
-            for (const name of names) {
-                const { value, declarationType } = scope.variables[name]
-                // the lock of a const stands beside its name
-                const named = name.length + (declarationType === 'const' ? 2 : 0)
-                let held = 0
-                if (!isTdz(value)) {
-                    const type = getValueType(value, heap)
-                    types.add(type)
-                    // A text is shown with its quotes, and a link counts as the word for what it leads to.
-                    held = value.type !== 'primitive' ? type.length + 2 : typeof value.value === 'string' ? value.value.length + 2 : formatValue(value, heap).length
-                }
-                widestCell = Math.max(widestCell, named, held)
-            }
+            for (const { value } of Object.values(scope.variables)) if (!isTdz(value)) types.add(getValueType(value, heap))
         }
         return count
     }
@@ -640,6 +629,8 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
                 cellCount: 0,
                 children: [],
             })
+            // The card of the main program opens with its scope. Until then there is only its scroll.
+            if (step.type === 'script_execution' && steps.length > step.index + 1) (calls.get(frame.id) as Call).firstStep = step.index + 1
             if (parent) calls.get(parent.id)?.children.push(frame.id)
             else if (tree.rootId === null) tree.rootId = frame.id
         } else if (frames.length < depthBefore) {
@@ -858,7 +849,7 @@ export const createStepViews = (steps: ExecStep[], code: string, level: Level = 
         }
     }
 
-    const inLevel = (wordLevel: Level): StepViews => ({ length: steps.length, tree, types, maxScopeIndex, usesQueues, shelfLoads, getCrowd, scrollLoads, widestCell, level: wordLevel, ...makeViewer(wordLevel), inLevel })
+    const inLevel = (wordLevel: Level): StepViews => ({ length: steps.length, tree, types, maxScopeIndex, usesQueues, shelfLoads, getCrowd, scrollLoads, level: wordLevel, ...makeViewer(wordLevel), inLevel })
     return inLevel(level)
 })
 

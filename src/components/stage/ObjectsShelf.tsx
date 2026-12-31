@@ -1,16 +1,16 @@
 import React, { useRef } from 'react'
-import { ArrowUpRight, Check, ChevronsRight, EyeOff, Hourglass, LucideIcon, Snowflake, Telescope, Unlink, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronsRight, Hourglass, LucideIcon, Snowflake, Unlink, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HeapItem, ObjectEntry } from '@/core/stepViews'
 import { SHELF, fitValue, layoutShelf, shorten } from '@/components/stage/geometry'
-import { BoxContent, BoxFront, BoxLabel, BoxLock, BoxOpening } from '@/components/stage/Box'
+import Box, { BoxContent, BoxLabel } from '@/components/stage/Box'
 import { CARDBOARD, PLAIN_LABEL, STEEL, getLabelLook } from '@/components/stage/boxLooks'
 import Character from '@/components/stage/Character'
-import { isGhost, useFace } from '@/components/stage/faces'
+import { useFace } from '@/components/stage/faces'
 import { TIMING, useFilmParts, useRowLanding, useStageMotion } from '@/components/stage/motion'
-import { fitWas, isBig } from '@/components/stage/memoryFit'
+import { SMALL_LABEL_LENGTH, fitWas } from '@/components/stage/memoryFit'
+import { MAX_PRINT } from '@/components/stage/tray'
 import WasValue from '@/components/stage/WasValue'
-import { useStageWords } from '@/components/stage/words'
 
 type ObjectsShelfProps = {
     objects: HeapItem[]
@@ -31,9 +31,6 @@ const LOOSE_OPACITY = 0.5
 // What the object's card says when the program has closed the object for changes.
 const LOCKED_WORDS = { frozen: 'frozen', sealed: 'sealed', closed: 'no new properties' } as const
 
-const MAX_KEY_LENGTH = 10
-const MAX_VALUE_LENGTH = 12
-
 type EntryProps = {
     // the object the entry belongs to
     objectRef: number
@@ -45,16 +42,8 @@ type EntryProps = {
     isFresh: boolean
 }
 
-// how wide the ghost of an object is in the box of an entry, in pixels
-const GHOST_WIDTH = 34
-
-// The room at the left of an entry's value, in the middle of its box, for the value it held
-// before, in pixels.
-const getWasRoom = (entry: ObjectEntry, text: string) => {
-    const box = SHELF.width - 2 * 10 - 28
-    const held = isGhost(entry) ? GHOST_WIDTH : text.length * (isBig(entry, text) ? 8.4 : 7.2) + 18 + (entry.ref !== undefined ? 28 : 0)
-    return (box - held) / 2
-}
+// The room beside an object's card for the value an entry held before, in pixels.
+const WAS_ROOM = SHELF.arcs - 6
 
 // what an entry says to a reader that does not see the box
 const describe = (entry: ObjectEntry) => [
@@ -78,7 +67,7 @@ const ROW_WORDS: Record<HeapItem['type'], [string, string]> = {
 const MoreRows: React.FC<{ count: number, word: [string, string] }> = ({ count, word }) => (
     <li
         className='flex items-center justify-center rounded-lg border border-dashed border-slate-300 font-code text-xs text-slate-500'
-        style={{ height: SHELF.boxOpen + SHELF.boxFront }}
+        style={{ height: SHELF.box }}
         data-more={count}
     >
         … {count.toLocaleString('en-US')} more {count === 1 ? word[0] : word[1]}
@@ -91,7 +80,7 @@ const LEAVING_OPACITY = 0.55
 // What lies in the box of an entry. A place of an array that holds nothing is an empty box: it
 // has no value to show, not even undefined.
 const EntryContent: React.FC<{ entry: ObjectEntry, isNow: boolean }> = ({ entry, isNow }) =>
-    <BoxContent isSmall value={entry.isEmpty ? null : entry} text={fitValue(entry, MAX_VALUE_LENGTH)} isNow={isNow} />
+    <BoxContent isSmall value={entry.isEmpty ? null : entry} text={fitValue(entry, MAX_PRINT)} isNow={isNow} />
 
 // One entry of an object: a box with its name on it, like a variable in memory, only smaller.
 const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
@@ -101,10 +90,9 @@ const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
     const oldRef = useRef<HTMLSpanElement>(null)
     const { film } = useStageMotion()
     const key = entry.id ?? entry.key
-    const text = fitValue(entry, MAX_VALUE_LENGTH)
     // What the step before said the entry held until then fades away now.
     const was = entry.was ?? before?.was
-    const wasText = was ? fitWas(was, getWasRoom(entry, text)) : null
+    const wasText = was ? fitWas(was, WAS_ROOM) : null
     // A value that flies here takes its place when it lands. Until then the row holds what it held.
     const landing = useRowLanding(objectRef, key)
     const old = film && landing > 0 && isFresh ? before : undefined
@@ -132,7 +120,7 @@ const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
     return (
         <li
             ref={rowRef}
-            className='flex flex-col'
+            className='relative flex justify-center'
             style={{ opacity: entry.isLeaving ? LEAVING_OPACITY : undefined }}
             data-entry-row={key}
             data-box={entry.isReadonly ? 'steel' : 'cardboard'}
@@ -140,13 +128,20 @@ const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
             data-leaving={entry.isLeaving || undefined}
             aria-label={describe(entry)}
         >
-            <BoxOpening look={look} height={SHELF.boxOpen} lid={lid}>
-                {was && wasText && (
-                    <span className='absolute right-full top-1/2 mr-1.5 -translate-y-1/2'>
-                        <WasValue value={was} text={wasText} at={landing} isLeaving={!entry.was} />
-                    </span>
+            <Box
+                look={look}
+                lid={lid}
+                isSmall
+                // a value of a Set has no name, so its box has no label
+                label={(entry.key || entry.isCurrent || entry.isLeaving) && (
+                    <BoxLabel ref={labelRef} isSmall length={entry.key.length} look={getLabelLook(entry)}>
+                        {entry.isLeaving && <ArrowUpRight aria-hidden='true' className='-ml-0.5 h-3 w-3 text-slate-500' strokeWidth={3} />}
+                        {entry.isCurrent && <ChevronsRight aria-hidden='true' className='-ml-0.5 h-3 w-3 text-sky-700' strokeWidth={3} />}
+                        {shorten(entry.key, SMALL_LABEL_LENGTH)}
+                    </BoxLabel>
                 )}
-                <span data-entry={key} className='relative z-2 shrink-0'>
+            >
+                <span data-entry={key} className='relative block'>
                     <span ref={valueRef} className='block'>
                         <EntryContent entry={entry} isNow={entry.changed} />
                     </span>
@@ -156,21 +151,12 @@ const Entry: React.FC<EntryProps> = ({ objectRef, entry, before, isFresh }) => {
                         </span>
                     )}
                 </span>
-            </BoxOpening>
-            <BoxFront look={look} height={SHELF.boxFront}>
-                {/* a value of a Set has no name, so its box has no label */}
-                {(entry.key || entry.isCurrent || entry.isLeaving) && (
-                    <BoxLabel ref={labelRef} isSmall look={getLabelLook(entry)}>
-                        {entry.isLeaving && <ArrowUpRight aria-hidden='true' className='-ml-0.5 h-3 w-3 text-slate-500' strokeWidth={3} />}
-                        {entry.isCurrent && <ChevronsRight aria-hidden='true' className='-ml-0.5 h-3 w-3 text-sky-700' strokeWidth={3} />}
-                        {shorten(entry.key, MAX_KEY_LENGTH)}
-                    </BoxLabel>
-                )}
-                <span className='ml-auto flex shrink-0 items-center gap-1'>
-                    {entry.isPrivate && <EyeOff aria-hidden='true' className='h-3.5 w-3.5' strokeWidth={2.75} />}
-                    {lid && <BoxLock {...lid} />}
+            </Box>
+            {was && wasText && (
+                <span className='absolute left-full top-1/2 ml-5 -translate-y-1/2'>
+                    <WasValue value={was} text={wasText} at={landing} isLeaving={!entry.was} />
                 </span>
-            </BoxFront>
+            )}
         </li>
     )
 }
@@ -206,20 +192,23 @@ const PromiseSlot: React.FC<PromiseSlotProps> = ({ object, status, isFresh }) =>
     })
 
     return (
-        <div data-promise={status} data-box='cardboard' role='group' aria-label={`${status}: ${entry ? entry.text : 'no value yet'}`} className='flex flex-col'>
-            <BoxOpening look={CARDBOARD} height={SHELF.boxOpen}>
-                <span ref={valueRef} className='relative z-2 block'>
+        <div data-promise={status} data-box='cardboard' role='group' aria-label={`${status}: ${entry ? entry.text : 'no value yet'}`} className='flex justify-center'>
+            <Box
+                look={CARDBOARD}
+                isSmall
+                label={(
+                    <BoxLabel isSmall length={status.length} look={entry?.changed ? getLabelLook(entry) : { ...PLAIN_LABEL, backgroundColor: paper }}>
+                        <span className={cn('flex items-center gap-1', className)}>
+                            <Icon aria-hidden='true' className='h-3 w-3' strokeWidth={3} />
+                            {status}
+                        </span>
+                    </BoxLabel>
+                )}
+            >
+                <span ref={valueRef} className='block'>
                     {entry ? <EntryContent entry={entry} isNow={entry.changed} /> : <BoxContent isSmall value={null} text='' isNow={false} />}
                 </span>
-            </BoxOpening>
-            <BoxFront look={CARDBOARD} height={SHELF.boxFront}>
-                <BoxLabel isSmall look={entry?.changed ? getLabelLook(entry) : { ...PLAIN_LABEL, backgroundColor: paper }}>
-                    <span className={cn('flex items-center gap-1', className)}>
-                        <Icon aria-hidden='true' className='h-3 w-3' strokeWidth={3} />
-                        {status}
-                    </span>
-                </BoxLabel>
-            </BoxFront>
+            </Box>
         </div>
     )
 }
@@ -286,20 +275,20 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before, isGone = false 
                 {object.isLoose && (
                     <span className='ml-auto flex items-center gap-1 whitespace-nowrap rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700'>
                         <Unlink aria-hidden='true' className='h-3 w-3' />
-                        no link left
+                        <span className='sr-only'>no link left</span>
                     </span>
                 )}
                 {object.locked && !object.isLoose && (
                     <span className='ml-auto flex items-center gap-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800'>
                         <Snowflake aria-hidden='true' className='h-3 w-3' />
-                        {LOCKED_WORDS[object.locked]}
+                        <span className='sr-only'>{LOCKED_WORDS[object.locked]}</span>
                     </span>
                 )}
             </div>
             {object.status && <PromiseSlot object={object} status={object.status} isFresh={!!before && before.status !== object.status} />}
             {!object.status && object.entries.length === 0 && <span className='text-sm text-slate-400'>empty</span>}
             {!object.status && (
-                <ul className='isolate flex flex-col' style={{ gap: SHELF.row - SHELF.boxOpen - SHELF.boxFront }}>
+                <ul className='isolate flex flex-col' style={{ gap: SHELF.row - SHELF.box }}>
                     {object.entries.map(entry => {
                         if (entry.more !== undefined) return <MoreRows key={entry.id} count={entry.more} word={ROW_WORDS[object.type]} />
                         const old = before?.entries.find(item => (item.id ?? item.key) === (entry.id ?? entry.key))
@@ -324,7 +313,6 @@ const ObjectCard: React.FC<ObjectCardProps> = ({ object, before, isGone = false 
 // Objects, arrays and promises stand on the canvas in one column, apart from the calls, because every call
 // can reach them. A variable does not hold one: it holds a link, drawn as the object's ghost.
 const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, peek, hasPlate }) => {
-    const words = useStageWords()
     const peekRef = useRef<HTMLDivElement>(null)
 
     // The objects that nothing linked to one step earlier: they have left, and fade out where they stood.
@@ -347,15 +335,7 @@ const ObjectsShelf: React.FC<ObjectsShelfProps> = ({ objects, previous, style, p
             style={{ ...style, width: SHELF.width }}
         >
             <div ref={peekRef}>
-                {/* a peek has a frame of its own: these are not new objects, they are the ones that stand further away */}
-                {peek && <div aria-hidden='true' className='absolute -inset-2 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/70' />}
-                {hasPlate && !peek && <div aria-hidden='true' data-plate='' className='absolute -inset-2 rounded-2xl bg-slate-100' />}
-                {peek && (
-                    <h3 className='relative flex items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wide text-slate-500' style={{ height: SHELF.head }}>
-                        <Telescope aria-hidden='true' className='h-4 w-4 text-indigo-500' />
-                        {words.peek}
-                    </h3>
-                )}
+                {(peek || hasPlate) && <div aria-hidden='true' {...(peek ? {} : { 'data-plate': '' })} className='absolute -inset-2 rounded-2xl bg-slate-100' />}
                 {gone.map(({ object, place }) => (
                     <div key={object.ref} className='pointer-events-none absolute left-0' style={{ top: place.y, width: place.width }}>
                         <ObjectCard object={object} before={null} isGone />

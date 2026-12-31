@@ -79,7 +79,8 @@ export type Layer = {
     title: string
     // The function a call runs: this card is a running copy of its scroll.
     fn?: { ref: number, mark: string }
-    // Set on the main program before it starts to run: until then it is only its scroll.
+    // Set on the main program before it starts to run: until then there is only its scroll, and
+    // no card that runs a copy of it.
     isScroll?: true
     codeRange: [number, number]
     subs: Sub[]
@@ -90,9 +91,6 @@ export type Layer = {
     line: string
     lineRange: [number, number] | null
     memory: MemoryCell[]
-    // Set once the scope of the call is there, so it has a memory, with or without variables in
-    // it. The main program has a card one step before it has a memory.
-    hasScope?: true
     // The code the computer passes over for now: the side of an if, or of a `? :`, that its test
     // did not pick. It stays until that if is finished.
     skipped?: [number, number][]
@@ -254,6 +252,9 @@ export type StepView = {
     objects: HeapItem[]
     // the functions the program has made and can still use
     scrolls: ScrollItem[]
+    // The function this step calls, and the call that calls it (`layerId`): the play button of
+    // a link to it is pressed. Its own card opens at the next step.
+    calling: { ref: number, mark: string, layerId: number } | null
     output: string[]
     // the memory that lives on of calls that are over, by the id of the call
     kept: Map<number, KeptMemory>
@@ -316,9 +317,6 @@ export type StepViews = {
     // Every value a variable of a call was given up to the step `upTo`, oldest first: at most
     // the newest `limit` of them. `earlier` counts the ones before those.
     historyOf: (callId: number, name: string, upTo: number, limit?: number) => { changes: ValueChange[], earlier: number }
-    // The most characters the name of a variable or the text of its value ever has: memory is
-    // made wide enough to show both whole. A link counts as the word on it.
-    widestCell: number
     // the words of the sentences: 'beginner' or 'advanced'
     level: Level
     // the same run, with the sentences in the words of another level

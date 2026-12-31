@@ -24,8 +24,14 @@ export const toMark = (position: number, isMember = false) => {
     return marks[position % marks.length] + (round === 0 ? '' : [...String(round + 1)].map(digit => LOW_DIGITS[Number(digit)]).join(''))
 }
 
-// The place of a mark's symbol in its list, whatever its number: the stage picks its color by it.
-export const placeOfMark = (mark: string) => Math.max(MARKS.indexOf([...mark][0]), MEMBER_MARKS.indexOf([...mark][0]), 0)
+// The way back from a mark to its number: the stage draws a sigil by it.
+export const numberOfMark = (mark: string) => {
+    const [symbol, ...digits] = [...mark]
+    const isMember = MEMBER_MARKS.includes(symbol)
+    const marks = isMember ? MEMBER_MARKS : MARKS
+    const round = Number(digits.map(digit => LOW_DIGITS.indexOf(digit)).join('') || 1) - 1
+    return { number: round * marks.length + Math.max(marks.indexOf(symbol), 0), isMember }
+}
 
 // The code of a function that the program wrote. undefined for one that JavaScript brings, and
 // for one that bind() made: they have no code to show.

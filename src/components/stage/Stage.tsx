@@ -487,6 +487,7 @@ const Stage: React.FC<StageProps> = ({ isTight = false }) => {
                             places={seen.places}
                             sizes={canvas.sizes}
                             shelf={seen.shelf}
+                            source={seen.source}
                             scrolls={seen.scrolls}
                             scrollWidth={canvas.scrollWidth}
                             peek={peek}

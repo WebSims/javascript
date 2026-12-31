@@ -1,10 +1,9 @@
 import React, { useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { MemoryCell } from '@/core/stepViews'
-import { MEMORY } from '@/components/stage/geometry'
-import { BoxContent, BoxFront, BoxLabel, BoxLock, BoxOpening } from '@/components/stage/Box'
+import Box, { BoxContent, BoxLabel } from '@/components/stage/Box'
 import { CARDBOARD, PLAIN_LABEL, STEEL, getLabelLook } from '@/components/stage/boxLooks'
-import { EMPTY, Held, fitCell, fitWas, getCaption, isReference, toShown } from '@/components/stage/memoryFit'
+import { EMPTY, Held, fitCell, fitWas, getCaption, toShown } from '@/components/stage/memoryFit'
 import { EASING, TIMING, useFilmParts, useMemoryLanding, useStageMotion } from '@/components/stage/motion'
 import { KeptBadge } from '@/components/stage/Token'
 import WasValue from '@/components/stage/WasValue'
@@ -23,14 +22,12 @@ type VariableBoxProps = {
     // undefined when it is not part of one.
     burstAt: number | undefined
     isNarrow: boolean
-    // how wide memory is beside the code: undefined on a narrow screen, where a box is as wide as what it holds
-    width: number | undefined
-    // the room beside its value for the value it held before, in pixels
+    // the room beside its box for the value it held before, in pixels
     wasRoom: number
 }
 
 // One variable, as a box (see Box.tsx). A const has a steel one, locked over its value for good.
-const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew, burstAt, isNarrow, width, wasRoom }) => {
+const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew, burstAt, isNarrow, wasRoom }) => {
     const boxRef = useRef<HTMLLIElement>(null)
     const labelRef = useRef<HTMLSpanElement>(null)
     const valueRef = useRef<HTMLSpanElement>(null)
@@ -47,7 +44,7 @@ const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew,
     const was = cell.was ?? (film && !isNarrow ? before?.was : undefined)
     const wasText = was && shown ? fitWas(was, wasRoom) : null
     const caption = getCaption(cell)
-    const fit = fitCell(cell, cell, width)
+    const fit = fitCell(cell, cell, isNarrow)
     const isHidden = cell.hiddenBy !== undefined
     const look = cell.locked ? STEEL : CARDBOARD
     const isShut = !!cell.locked && cell.type !== 'empty'
@@ -106,47 +103,40 @@ const VariableBox: React.FC<VariableBoxProps> = ({ layerId, cell, before, isNew,
             data-cell={cell.name}
             data-box={cell.locked ? 'steel' : 'cardboard'}
             {...(cell.isTarget ? { 'data-target': '' } : {})}
-            className={cn('relative flex min-w-0 flex-col', isNarrow && 'shrink-0')}
+            className={cn('relative flex min-w-0 gap-2', isNarrow && 'shrink-0')}
             style={isHidden ? { opacity: HIDDEN_OPACITY } : undefined}
             {...(cell.block ? { 'data-block': cell.block } : {})}
             {...(isHidden ? { 'data-hidden': '' } : {})}
             aria-label={`${cell.name} is ${cell.type === 'empty' ? 'empty' : cell.value}${cell.was ? `, it was ${cell.was.text}` : ''}${cell.block ? `, only inside the ${cell.block}` : ''}${isHidden ? `, hidden for now by the ${cell.name} of the ${cell.hiddenBy}` : ''}${isKept ? ', kept alive for a function' : ''}${cell.locked ? ', locked: made with const' : ''}`}
         >
-            <BoxOpening look={look} height={MEMORY.boxOpen} lid={lid}>
-                {was && wasText && (
-                    <span className={cn('mr-1.5', !isNarrow && 'absolute right-full top-1/2 -translate-y-1/2')}>
-                        <WasValue value={was} text={wasText} at={landing} isLeaving={!cell.was} />
-                    </span>
-                )}
-                <span
-                    data-memory={cell.name}
-                    data-scope={cell.scope}
-                    // The box the line is about, before its value arrives. A ghost or a seal gets no frame.
-                    className={cn('relative z-2 shrink-0 rounded-md', cell.isTarget && !cell.read && !cell.changed && !(shown && isReference(shown.type)) && 'outline-2 outline-offset-1 outline-dashed outline-amber-300')}
-                >
+            <Box
+                look={look}
+                isSmall={isNarrow}
+                lid={lid}
+                isWaiting={cell.isTarget && !cell.read && !cell.changed && !shown}
+                label={<BoxLabel ref={labelRef} isSmall={isNarrow} length={fit.name.length} look={getLabelLook(cell)}>{fit.name}</BoxLabel>}
+            >
+                <span data-memory={cell.name} data-scope={cell.scope} className='relative block'>
                     <span ref={valueRef} className='block'>
-                        <BoxContent value={shown} text={fit.text} isNow={cell.changed && !cell.isMade} />
+                        <BoxContent value={shown} text={fit.text} isNow={cell.changed && !cell.isMade} isSmall={isNarrow} />
                     </span>
                     {old && (
                         <span ref={oldRef} aria-hidden='true' className='pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0'>
-                            <BoxContent value={toShown(old)} text={fitCell(cell, old, width).text} isNow={false} />
+                            <BoxContent value={toShown(old)} text={fitCell(cell, old, isNarrow).text} isNow={false} isSmall={isNarrow} />
                         </span>
                     )}
                 </span>
-            </BoxOpening>
-
-            <BoxFront look={look} height={MEMORY.boxFront}>
-                <BoxLabel ref={labelRef} look={getLabelLook(cell)}>{fit.name}</BoxLabel>
-                {/* the part of the code a variable lives in is printed on its box */}
-                {caption && <span className='ml-auto min-w-0 truncate text-[9px] font-bold uppercase leading-3 tracking-wide opacity-85'>{caption}</span>}
-                {isKept && (
-                    <span ref={keptRef} className={cn('flex shrink-0 rounded-sm bg-white/85 p-px', !caption && 'ml-auto')}>
-                        <KeptBadge kept={cell.kept as number} className='h-3.5 w-3.5' />
+            </Box>
+            {((was && wasText) || caption || isKept) && (
+                <span className='flex min-w-0 flex-1 flex-col justify-end gap-1 pb-1'>
+                    {was && wasText && <WasValue value={was} text={wasText} at={landing} isLeaving={!cell.was} />}
+                    <span className='flex items-center gap-1'>
+                        {isKept && <span ref={keptRef} className='flex'><KeptBadge kept={cell.kept as number} className='h-4 w-4' /></span>}
+                        {/* the part of the code a variable lives in */}
+                        {caption && <span className='truncate text-[11px] leading-3 opacity-65'>{caption}</span>}
                     </span>
-                )}
-                {/* made with const: no line can put another value in */}
-                {lid && <BoxLock {...lid} className={cn(!caption && !isKept && 'ml-auto')} />}
-            </BoxFront>
+                </span>
+            )}
         </li>
     )
 }

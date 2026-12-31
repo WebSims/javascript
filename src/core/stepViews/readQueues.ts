@@ -91,7 +91,7 @@ const labelJob = (job: QueuedJob, heap: Heap, tools: Tools, reading: Reading) =>
 // A job of a promise itself, which runs no function of the program.
 const isInternal = (job: QueuedJob) => job.kind === 'pass' || job.kind === 'thenable' || (methodOf(job) === 'finally' && job.kind !== 'finally')
 
-// The words on a ticket. The seal says which function it is, so code is not repeated beside it.
+// The words on a ticket. The spirit says which function it is, so code is not repeated beside it.
 const nameJob = (job: QueuedJob, heap: Heap, tools: Tools, reading: Reading, mark: string | undefined) => {
     if (!mark) return { label: labelJob(job, heap, tools, reading) }
     const name = nameFunction(job.fn, heap, tools, job.node)
@@ -103,7 +103,7 @@ export const viewQueues = (tools: Tools, step: ExecStep, before: ExecStep | unde
     const memory = step.memorySnapshot
     const { queues, heap } = memory
     const added = findNew(step, before)
-    // The seal of the function that will run, when it has a scroll to point at.
+    // The mark of the function that will run, when it has a scroll.
     const findMark = (job: QueuedJob) => job.fn && !isInternal(job) ? tools.show(job.fn, memory).mark : undefined
     const toItem = (job: QueuedJob, isNew: boolean): QueueItem => ({
         id: job.id,

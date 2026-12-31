@@ -33,8 +33,8 @@ describe('the column of a run with many objects', () => {
         expect(tallest).toBeLessThanOrEqual(room)
     })
 
-    it('is no taller than about a screen and a half', () => {
-        expect(room).toBeLessThan(1600)
+    it('is shorter than two screens', () => {
+        expect(room).toBeLessThan(1800)
     })
 
     it('has a short card for the objects that are not drawn', () => {

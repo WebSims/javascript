@@ -3,34 +3,12 @@ import { Backpack } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Shown } from '@/core/stepViews'
 import Character from '@/components/stage/Character'
-import { TYPE_LOOKS, TokenShape, getKeptColor, getSealColor } from '@/components/stage/colors'
+import { TYPE_LOOKS, TokenShape, getKeptColor } from '@/components/stage/colors'
 import { isGhost, useFace } from '@/components/stage/faces'
+import Sigil from '@/components/stage/Sigil'
 
 // A link to an object: the ghost of the object's character.
 const ObjectGhost: React.FC<{ objectRef: number }> = ({ objectRef }) => <Character face={useFace(objectRef)} isGhost />
-
-type FunctionSealProps = {
-    mark: string
-    className?: string
-}
-
-// The seal of one function: its own symbol, pressed in wax. It is on the function's scroll and
-// on every value that is this function. It is as big as the text around it.
-export const FunctionSeal: React.FC<FunctionSealProps> = ({ mark, className }) => (
-    <span
-        aria-hidden='true'
-        data-seal={mark}
-        className={cn('inline-flex h-[1.3em] min-w-[1.3em] shrink-0 items-center justify-center rounded-[48%_52%_50%_50%/52%_48%_52%_48%] px-[0.2em] text-amber-50', className)}
-        style={{
-            backgroundColor: getSealColor(mark),
-            // light from the upper left, a pressed rim, and the thickness of the wax
-            backgroundImage: 'radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.38), transparent 48%)',
-            boxShadow: 'inset 0 0 0 0.09em rgba(255, 255, 255, 0.28), inset 0 -0.1em 0.16em rgba(0, 0, 0, 0.35), 0 0.05em 0.1em rgba(0, 0, 0, 0.35)',
-        }}
-    >
-        <span className='whitespace-nowrap font-serif text-[0.82em] font-bold leading-none tracking-normal'>{mark}</span>
-    </span>
-)
 
 type KeptBadgeProps = {
     // the number of the kept memory
@@ -52,7 +30,8 @@ const SHAPE_CLASSES: Record<TokenShape, string> = {
     dashed: 'rounded-md border-dashed px-[0.4em]',
     ghost: 'rounded-[0.4em] px-[0.1em]',
     link: 'rounded-md px-[0.4em]',
-    seal: 'rounded-full px-[0.1em]',
+    // the play button of a spirit stands out at its right
+    spirit: 'rounded-[0.4em] pl-[0.1em] pr-[0.3em]',
 }
 
 // The pointed ends are as deep in every token, however wide it is.
@@ -64,12 +43,12 @@ type TokenTextProps = {
 }
 
 // What stands inside a token: the value's text. A link to an object is the object's ghost alone.
-// A function of the program is its seal alone: the symbol points to its scroll. One that
+// A function of the program is its spirit alone, which plays its scroll. One that
 // JavaScript brings has no scroll, and says ƒ. A function that keeps memory alive carries that
 // memory's backpack.
 export const TokenText: React.FC<TokenTextProps> = ({ value, text = value.text }) => (
     <span className='relative inline-flex items-center gap-[0.35em]'>
-        {value.mark && <FunctionSeal mark={value.mark} />}
+        {value.mark && <Sigil mark={value.mark} isSpirit />}
         {value.type === 'function' && !value.mark && (
             <span aria-hidden='true' className='self-stretch bg-teal-500 px-[0.4em] font-serif italic text-white'>ƒ</span>
         )}
@@ -90,24 +69,24 @@ type TokenProps = React.HTMLAttributes<HTMLSpanElement> & {
 // (`relative` or `absolute`), so they stand in front of the shape.
 const Token = forwardRef<HTMLSpanElement, TokenProps>(({ value, isNow = false, className, style, children, ...rest }, ref) => {
     const look = TYPE_LOOKS[value.type]
-    // A function of the program is only its seal, and a link to an object only its ghost:
+    // A function of the program is only its spirit, and a link to an object only its ghost:
     // nothing else is drawn around them.
-    const shape = value.mark ? 'seal' : isGhost(value) ? 'ghost' : look.shape
+    const shape = value.mark ? 'spirit' : isGhost(value) ? 'ghost' : look.shape
     const isHexagon = shape === 'hexagon'
-    const isBare = shape === 'seal' || shape === 'ghost'
+    const isBare = shape === 'spirit' || shape === 'ghost'
 
     return (
         <span
             ref={ref}
             {...(isBare ? { 'data-link': value.ref } : {})}
-            // a ghost and a seal have no edge to color: amber light around their shape marks them
+            // a ghost and a spirit have no edge to color: amber light around their shape marks them
             {...(isBare && isNow ? { 'data-now': '' } : {})}
             {...(value.keeps !== undefined ? { 'data-keeps': value.keeps } : {})}
             {...rest}
             className={cn(
                 'relative inline-block whitespace-nowrap border-2 text-center align-middle font-code font-bold',
-                // a hat may stand out of a ghost
-                shape !== 'ghost' && 'overflow-hidden',
+                // a hat may stand out of a ghost, and a play button out of a spirit
+                !isBare && 'overflow-hidden',
                 SHAPE_CLASSES[shape],
                 look.ink,
                 !isHexagon && !isBare && look.fill,

@@ -2,8 +2,10 @@ import React, { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import NarrationControls from '@/voice/NarrationControls'
+import { useVoice } from '@/voice/useVoice'
 import { useSimulatorStore } from '@/hooks/useSimulatorStore'
 import { useLevel } from '@/hooks/useLevel'
+import { useResponsive } from '@/hooks/useResponsive'
 import { getStepTag, getStepClassName, getStepTooltip } from '@/components/simulator/player/steps'
 
 type StepNoteProps = {
@@ -22,6 +24,8 @@ type StepNoteProps = {
 const StepNote: React.FC<StepNoteProps> = ({ className, canOpenItself = true }) => {
     const { steps, stepViews, currentStep, astError, isRunning, isPlaying } = useSimulatorStore()
     const { level } = useLevel()
+    const { isMobile } = useResponsive()
+    const { isOn: isVoiceOn } = useVoice()
     const textRef = useRef<HTMLSpanElement>(null)
     const [isCut, setIsCut] = useState(false)
     // the step whose whole sentence is open: the next step starts cut again
@@ -67,7 +71,8 @@ const StepNote: React.FC<StepNoteProps> = ({ className, canOpenItself = true }) 
                 aria-expanded={isCut || isOpen ? isOpen : undefined}
                 className={cn('flex h-11 min-w-0 flex-1 touch-manipulation items-center gap-2 px-1.5 text-left', !isCut && !isOpen && 'cursor-default')}
             >
-                {tag}
+                {/* With the voice on, its buttons need this room. */}
+                {!isVoiceOn && tag}
                 <span
                     ref={textRef}
                     aria-live='polite'
@@ -86,8 +91,10 @@ const StepNote: React.FC<StepNoteProps> = ({ className, canOpenItself = true }) 
                     </span>
                 )}
             </button>
-            {/* The voice that reads the sentence out, beside it */}
-            {hasStep && <NarrationControls isCompact />}
+            {/* The voice that reads the sentence out, beside it. Not on a computer, where this note is
+                hidden and the slider has the buttons: two of them would both ask to download the
+                voice, and the hidden one would take the question away again. */}
+            {hasStep && isMobile && <NarrationControls isCompact />}
 
             {/* The whole sentence, over the canvas: the player keeps its height. */}
             {isOpen && (
