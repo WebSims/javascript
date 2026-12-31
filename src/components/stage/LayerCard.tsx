@@ -13,6 +13,7 @@ import MemoryPanel, { MemoryChips } from '@/components/stage/MemoryPanel'
 import Sigil from '@/components/stage/Sigil'
 import Token, { TokenText } from '@/components/stage/Token'
 import ValueTile from '@/components/stage/ValueTile'
+import { WAITING_FONT, fitLine } from '@/components/stage/waitingLine'
 
 type LayerColor = { backgroundColor: string, textColor: string }
 
@@ -40,19 +41,24 @@ type LayerCardProps = {
 const MAX_TITLE_LENGTH = 22
 const MAX_RESULT_LENGTH = 14
 
+// The strip with the caller's line: how far it stands in from the sides of the card, the paper
+// beside its words, the room between its parts, and how wide a letter of its title is.
+const STRIP = { inset: 20, pad: 16, gap: 12, letter: 9 }
+
 const keyOf = (range: Range) => `${range[0]}:${range[1]}`
 
 type WaitingLineProps = {
     layer: Layer
     code: string
     marks: Range[]
+    // how wide the line can be, in pixels
+    room: number
 }
 
-// The line a waiting call stopped on. The call it waits for is marked. A line that is too long
-// for the tab fades out at its end.
-const WaitingLine: React.FC<WaitingLineProps> = ({ layer, code, marks }) => (
-    <span className='flex min-w-12 shrink items-center overflow-hidden whitespace-pre pr-3 font-code text-[15px] font-medium leading-8 [mask-image:linear-gradient(to_right,black_calc(100%-0.75rem),transparent)]'>
-        <CodeRow pieces={toSummary(code, layer, marks)} mark='bg-amber-300 font-bold text-amber-950'>
+// The line a waiting call stopped on. The call it waits for is marked.
+const WaitingLine: React.FC<WaitingLineProps> = ({ layer, code, marks, room }) => (
+    <span data-waiting-line='' className='flex shrink-0 items-center whitespace-pre font-code font-medium leading-8' style={{ fontSize: WAITING_FONT }}>
+        <CodeRow pieces={fitLine(toSummary(code, layer, marks), room)} mark='bg-amber-300 font-bold text-amber-950'>
             {piece => {
                 const key = keyOf(piece.range)
                 if (piece.value) return <ValueTile key={`value-${key}`} value={piece.value} anchor={{ 'data-summary': key }} />
@@ -184,6 +190,8 @@ const LIT_SHADOW = `0 0 40px 4px rgba(251, 191, 36, 0.32), ${SHADOW}`
 const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, color, place, height, marks, caller, isOver, was, isOpening }) => {
     const title = useCardTitle(layer.title, layer.depth)
     const callerTitle = useCardTitle(caller?.layer.title ?? '', caller?.layer.depth ?? 1)
+    const callerName = shorten(callerTitle, MAX_TITLE_LENGTH)
+    const lineRoom = metrics.cardWidth - 2 * (STRIP.inset + STRIP.pad) - callerName.length * STRIP.letter - STRIP.gap
     const tabRef = useRef<HTMLDivElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
     const shellRef = useRef<HTMLDivElement>(null)
@@ -278,13 +286,13 @@ const LayerCard = React.memo<LayerCardProps>(({ layer, previous, code, metrics, 
                 <div
                     ref={tabRef}
                     data-tab-of={caller.layer.id}
-                    className='absolute left-5 right-5 flex items-center gap-3 rounded-t-xl bg-white px-4 text-slate-800 shadow-md'
-                    style={{ top: -TREE.rise, height: TREE.rise }}
+                    className='absolute flex items-center rounded-t-xl bg-white text-slate-800 shadow-md'
+                    style={{ top: -TREE.rise, height: TREE.rise, left: STRIP.inset, right: STRIP.inset, paddingInline: STRIP.pad, gap: STRIP.gap }}
                 >
-                    <span className='shrink-0 text-base font-semibold'>
-                        {shorten(callerTitle, MAX_TITLE_LENGTH)}
+                    <span className='min-w-0 truncate text-base font-semibold'>
+                        {callerName}
                     </span>
-                    <WaitingLine layer={caller.layer} code={code} marks={caller.marks} />
+                    <WaitingLine layer={caller.layer} code={code} marks={caller.marks} room={lineRoom} />
                     <MemoryChips layer={caller.layer} />
                 </div>
             )}

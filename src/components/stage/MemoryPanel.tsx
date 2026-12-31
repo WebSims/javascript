@@ -3,7 +3,7 @@ import { Backpack, Brain } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Layer, MemoryCell } from '@/core/stepViews'
 import { MEMORY, fitValue, shorten } from '@/components/stage/geometry'
-import { MAX_NAME_LENGTH, WAS_ROOM, layNarrowCells, layWideCells, toShown } from '@/components/stage/memoryFit'
+import { LABEL_LENGTH, WAS_ROOM, layNarrowCells, layWideCells, toShown } from '@/components/stage/memoryFit'
 import { TIMING, getBurstTimes, useFilmParts } from '@/components/stage/motion'
 import { getKeptColor } from '@/components/stage/colors'
 import Token, { TokenText } from '@/components/stage/Token'
@@ -136,24 +136,22 @@ type MemoryChipsProps = {
     layer: Layer
 }
 
-// The memory of a waiting call, small enough for the tab on the call it waits for: each
-// variable stays in view while that call runs. Where the tab is too short for all of them, the
-// first ones fade out.
+// The memory of a waiting call, small enough for the tab on the call it waits for. The newest
+// variables stand there, each one whole: one that finds no room wraps under the row, out of
+// sight, with all that come before it.
 export const MemoryChips: React.FC<MemoryChipsProps> = ({ layer }) => {
     // Only variables that hold a value: there is little room, and these are what the call may use.
-    const cells = layer.memory.filter(cell => cell.type !== 'function' && cell.type !== 'empty')
-    const hidden = Math.max(0, cells.length - MAX_CHIPS)
+    const cells = layer.memory.filter(cell => cell.type !== 'function' && cell.type !== 'empty').slice(-MAX_CHIPS).reverse()
 
     return (
-        <span
-            className='ml-auto flex min-w-0 items-center justify-end gap-3 overflow-hidden pl-3 [mask-image:linear-gradient(to_left,black_calc(100%-0.75rem),transparent)]'
-        >
-            {hidden > 0 && <span className='text-xs opacity-80'>+{hidden}</span>}
-            {cells.slice(hidden).map((cell, position) => {
+        <span className='-mr-3 flex h-9 min-w-0 flex-1 flex-row-reverse flex-wrap gap-x-3 overflow-hidden'>
+            {/* holds the row open: also the first variable wraps when it finds no room */}
+            <span aria-hidden='true' className='h-9' />
+            {cells.map((cell, position) => {
                 const value = toShown(cell)
                 return (
-                    <span key={`${cell.name}-${position}`} className='flex shrink-0 items-center gap-1.5'>
-                        <span className='font-code text-sm font-medium opacity-90'>{shorten(cell.name, MAX_NAME_LENGTH)}</span>
+                    <span key={`${cell.name}-${cells.length - position}`} data-chip='' className='flex h-9 shrink-0 items-center gap-1.5'>
+                        <span className='font-code text-sm font-medium opacity-90'>{shorten(cell.name, LABEL_LENGTH)}</span>
                         {value && (
                             <span>
                                 <Token value={value} isNow={cell.read} className={cn('block leading-6 shadow-xs', value.text.length > 5 || value.ref !== undefined ? 'text-sm' : 'text-base')}>
