@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.205.1 (2026-12-31)
+
+The Beginner / Advanced switch sits in the middle of the header.
+
+### Fixes
+
+- **header:** move the beginner and advanced switch to the center (c524a99)
+
 ## 2.205.0 (2026-12-31)
 
 Variables and properties stand in low paper trays, as wide as the sheet of paper in them. The value is printed on the sheet and lies flat.
