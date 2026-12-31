@@ -14,6 +14,14 @@ npm version major   # big rebuilds:     2.0.0 -> 3.0.0
 
 <!-- versions -->
 
+## 2.205.0 (2026-12-31)
+
+Variables and properties stand in low paper trays, as wide as the sheet of paper in them. The value is printed on the sheet and lies flat.
+
+### New
+
+- **stage:** draw boxes as low paper trays with the value printed on a sheet (a4fcceff)
+
 ## 2.204.1 (2026-12-31)
 
 The voice turns on again on a computer, a click on the slider jumps straight to a step, and a phone can repeat a step.
